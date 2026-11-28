@@ -1,0 +1,184 @@
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+
+TEMPLATE = "index.html"
+BUNDLE = os.path.join("audio_cache", "audio_bundle.json")
+VERSION_FILE = "version.json"
+OUT_LOCAL = "soundseekers-poc.html"
+OUT_DOWNLOADS = os.path.join(os.environ["USERPROFILE"], "Downloads", "soundseekers-poc.html")
+DOCS_DIR = "docs"
+GDRIVE_ROOT = r"G:\My Drive"
+GDRIVE_PROJECT_DIR = os.path.join(GDRIVE_ROOT, "Hljodleit-SoundSeekers")
+
+MARKER = "const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };"
+
+
+def load_version_state():
+    """Load existing semantic version metadata or initialize v1.0.0."""
+    if os.path.exists(VERSION_FILE):
+        with open(VERSION_FILE, "r", encoding="utf-8") as f:
+            return json.load(f), False
+    return {
+        "major": 1,
+        "minor": 0,
+        "patch": 0,
+        "last_content_hash": "",
+        "last_built_sha256": "",
+        "history": [],
+    }, True
+
+
+def build_docs_site(version_str):
+    """Populate docs/ for GitHub Pages (docs/index.html, manifest.json, sw.js, .nojekyll)."""
+    os.makedirs(DOCS_DIR, exist_ok=True)
+    shutil.copy2(OUT_LOCAL, os.path.join(DOCS_DIR, "index.html"))
+
+    if os.path.exists("manifest.json"):
+        with open("manifest.json", "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        manifest["start_url"] = "./"
+        with open(os.path.join(DOCS_DIR, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+
+    if os.path.exists("sw.js"):
+        with open("sw.js", "r", encoding="utf-8") as f:
+            sw_src = f.read()
+        sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
+        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./', './index.html', './manifest.json'];", sw_src, count=1)
+        with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
+            f.write(sw_src)
+
+    with open(os.path.join(DOCS_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
+        f.write("")
+    print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, manifest.json, sw.js, .nojekyll)")
+
+
+def write_gdrive_manifest(history, manifest_path):
+    """Write human-readable version log (newest first) in the Google Drive folder."""
+    lines = [
+        "Hljóðleit / SoundSeekers — Release History",
+        "==========================================",
+        "",
+    ]
+    for entry in reversed(history):
+        sha_short = entry.get("sha256", "")[:12]
+        note = entry.get("note", "")
+        note_part = f" | {note}" if note else ""
+        lines.append(
+            f"{entry['version']} | {entry['timestamp']} | {entry['filename']} | "
+            f"{entry['size_kb']:.1f} KB | sha256:{sha_short}{note_part}"
+        )
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build standalone Hljóðleit HTML with semantic versioning & Drive sync.")
+    parser.add_argument("--bump", choices=["auto", "patch", "minor", "major", "none"], default="auto")
+    parser.add_argument("--note", default="", help="Optional release note saved in version.json and versions.txt")
+    args = parser.parse_args()
+
+    with open(TEMPLATE, "r", encoding="utf-8") as f:
+        html = f.read()
+
+    if MARKER not in html:
+        raise RuntimeError("Marker not found in index.html")
+
+    with open(BUNDLE, "r", encoding="utf-8") as f:
+        bundle_str = f.read()
+
+    bundle_obj = json.loads(bundle_str)
+    content_hash = hashlib.sha256((html + "\n" + bundle_str).encode("utf-8")).hexdigest()
+
+    state, is_initial = load_version_state()
+    major = int(state.get("major", 1))
+    minor = int(state.get("minor", 0))
+    patch = int(state.get("patch", 0))
+    changed = content_hash != state.get("last_content_hash", "")
+
+    if is_initial:
+        should_record = True
+    elif args.bump == "major":
+        major += 1
+        minor = 0
+        patch = 0
+        should_record = True
+    elif args.bump == "minor":
+        minor += 1
+        patch = 0
+        should_record = True
+    elif args.bump == "patch":
+        patch += 1
+        should_record = True
+    elif args.bump == "auto" and changed:
+        patch += 1
+        should_record = True
+    else:
+        should_record = False
+
+    version_str = f"v{major}.{minor}.{patch}"
+    print(f"Building {version_str} — Embedding {len(bundle_obj['sfx'])} SFX clips and {len(bundle_obj['tts'])} TTS clips...")
+
+    built = html.replace(MARKER, f"const EMBEDDED_AUDIO = {bundle_str};", 1)
+    built = built.replace("__APP_VERSION__", version_str)
+
+    with open(OUT_LOCAL, "w", encoding="utf-8") as f:
+        f.write(built)
+
+    with open(OUT_LOCAL, "rb") as f:
+        built_sha256 = hashlib.sha256(f.read()).hexdigest()
+    size_kb = os.path.getsize(OUT_LOCAL) / 1024.0
+    print(f"Wrote {OUT_LOCAL} ({size_kb:.1f} KB, sha256:{built_sha256[:12]})")
+
+    os.makedirs(os.path.dirname(OUT_DOWNLOADS), exist_ok=True)
+    shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
+    print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
+
+    build_docs_site(version_str)
+
+    state["major"] = major
+    state["minor"] = minor
+    state["patch"] = patch
+    state["last_content_hash"] = content_hash
+    state["last_built_sha256"] = built_sha256
+
+    versioned_name = f"soundseekers-poc-{version_str}.html"
+    if should_record:
+        state.setdefault("history", []).append({
+            "version": version_str,
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "filename": versioned_name,
+            "size_kb": round(size_kb, 1),
+            "sha256": built_sha256,
+            "content_hash": content_hash,
+            "note": args.note.strip(),
+        })
+    elif state.get("history") and state["history"][-1].get("version") == version_str:
+        state["history"][-1]["sha256"] = built_sha256
+        state["history"][-1]["size_kb"] = round(size_kb, 1)
+
+    with open(VERSION_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+    if os.path.isdir(GDRIVE_ROOT):
+        os.makedirs(GDRIVE_PROJECT_DIR, exist_ok=True)
+        gdrive_versioned = os.path.join(GDRIVE_PROJECT_DIR, versioned_name)
+        gdrive_latest = os.path.join(GDRIVE_PROJECT_DIR, "soundseekers-poc-latest.html")
+        shutil.copy2(OUT_LOCAL, gdrive_versioned)
+        shutil.copy2(OUT_LOCAL, gdrive_latest)
+        write_gdrive_manifest(state["history"], os.path.join(GDRIVE_PROJECT_DIR, "versions.txt"))
+        print(f"Saved versioned build to Google Drive: {gdrive_versioned}")
+        print(f"Updated latest build on Google Drive: {gdrive_latest}")
+    else:
+        print(f"Warning: {GDRIVE_ROOT} not mounted; skipped Google Drive sync.")
+
+
+if __name__ == "__main__":
+    main()

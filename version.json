@@ -1,0 +1,18 @@
+{
+  "major": 1,
+  "minor": 0,
+  "patch": 0,
+  "last_content_hash": "ae70cf5b2a6e6bcee5158a6ab3f0be4a89d9d02aac8f8f54ccf45643631c61e9",
+  "last_built_sha256": "c3e13fd18a783c34460ab911033a57ac10bb32ab1a3e2783305df1f358813aea",
+  "history": [
+    {
+      "version": "v1.0.0",
+      "timestamp": "2026-11-28 08:44 UTC",
+      "filename": "soundseekers-poc-v1.0.0.html",
+      "size_kb": 10182.9,
+      "sha256": "c3e13fd18a783c34460ab911033a57ac10bb32ab1a3e2783305df1f358813aea",
+      "content_hash": "ae70cf5b2a6e6bcee5158a6ab3f0be4a89d9d02aac8f8f54ccf45643631c61e9",
+      "note": "Initial versioned release (distance acoustics, headset media controls, O&M accessibility, scoring/levels, 7 creatures)"
+    }
+  ]
+}

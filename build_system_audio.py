@@ -1,0 +1,360 @@
+import base64
+import json
+import os
+import subprocess
+import wave
+from piper import PiperVoice
+
+AUDIO_DIR = "audio_cache"
+PIPER_MODELS_DIR = "piper_models"
+EXTRA_DIR = os.path.join(AUDIO_DIR, "piper_extra")
+BUNDLE_PATH = os.path.join(AUDIO_DIR, "audio_bundle.json")
+os.makedirs(EXTRA_DIR, exist_ok=True)
+
+VOICES_ONNX = {
+    "is_salka": os.path.join(PIPER_MODELS_DIR, "is_IS-salka-medium.onnx"),
+    "is_bui": os.path.join(PIPER_MODELS_DIR, "is_IS-bui-medium.onnx"),
+    "is_ugla": os.path.join(PIPER_MODELS_DIR, "is_IS-ugla-medium.onnx"),
+    "is_steinn": os.path.join(PIPER_MODELS_DIR, "is_IS-steinn-medium.onnx"),
+    "en_amy": os.path.join(PIPER_MODELS_DIR, "en_US-amy-medium.onnx"),
+    "en_bryce": os.path.join(PIPER_MODELS_DIR, "en_US-bryce-medium.onnx"),
+    "da_tale": os.path.join(PIPER_MODELS_DIR, "da_DK-talesyntese-medium.onnx"),
+}
+
+SYS_VOICE_MAP = {
+    "is": ("is_ugla", 1.0),
+    "en": ("en_amy", 1.0),
+    "da": ("da_tale", 1.0),
+}
+
+CREATURE_VOICE_MAP = {
+    "is": {
+        "cricket": ("is_salka", 1.06),
+        "frog": ("is_bui", 0.95),
+        "chime": ("is_ugla", 1.04),
+        "owl": ("is_steinn", 0.93),
+        "puffin": ("is_salka", 1.01),
+        "fox": ("is_ugla", 0.97),
+        "bee": ("is_salka", 1.09),
+    },
+    "en": {
+        "cricket": ("en_amy", 1.07),
+        "frog": ("en_bryce", 0.95),
+        "chime": ("en_amy", 1.02),
+        "owl": ("en_bryce", 0.91),
+        "puffin": ("en_amy", 1.04),
+        "fox": ("en_amy", 0.98),
+        "bee": ("en_amy", 1.09),
+    },
+    "da": {
+        "cricket": ("da_tale", 1.07),
+        "frog": ("da_tale", 0.94),
+        "chime": ("da_tale", 1.03),
+        "owl": ("da_tale", 0.91),
+        "puffin": ("da_tale", 1.01),
+        "fox": ("da_tale", 0.97),
+        "bee": ("da_tale", 1.09),
+    },
+}
+
+SYS_CLIPS = {
+    "is": {
+        "clk_1": "á klukkan eitt",
+        "clk_2": "á klukkan tvö",
+        "clk_3": "á klukkan þrjú",
+        "clk_4": "á klukkan fjögur",
+        "clk_5": "á klukkan fimm",
+        "clk_6": "fyrir aftan þig, klukkan sex",
+        "clk_7": "á klukkan sjö",
+        "clk_8": "á klukkan átta",
+        "clk_9": "á klukkan níu",
+        "clk_10": "á klukkan tíu",
+        "clk_11": "á klukkan ellefu",
+        "clk_12": "beint áfram, klukkan tólf",
+        "dir_ahead": "beint áfram",
+        "dir_slight_right": "aðeins til hægri",
+        "dir_right": "til hægri",
+        "dir_slight_left": "aðeins til vinstri",
+        "dir_left": "til vinstri",
+        "dir_behind": "fyrir aftan þig",
+        "near": "Veran er rétt hjá þér! Ýttu á Space til að fagna.",
+        "boundary": "Þú ert komin út fyrir leiksvæðið! Snúðu við í átt að miðjunni:",
+        "hurry": "Flýttu þér, tíminn er að renna út!",
+        "levelup": "Til hamingju! Þú komst upp á næsta stig!",
+        "escaped": "Úps! Veran slapp í burtu. Ný vera birtist bráðum!",
+        "home_beacon": "Heimakall! Fylgdu bjöllunni til baka í miðjuna.",
+        "sound_match": "Hlustaðu vel! Hvaða vera gefur frá sér þetta hljóð?",
+        "caught": "Vel gert! Þú fannst veruna!",
+        "cal_done": "Áttaviti stilltur beint áfram!",
+        "riddles_unlocked": "Gátur eru nú virkar! Hlustaðu vel.",
+        "num_1": "Eitt:",
+        "num_2": "Tvö:",
+        "num_3": "Þrjú:",
+        "name_cricket": "Fliss-engispretta",
+        "name_frog": "Bólufroskur",
+        "name_chime": "Vindhörpuálfur",
+        "name_owl": "Skógarugla",
+        "name_puffin": "Lundi Lúðrasveinn",
+        "name_fox": "Skógarrefur",
+        "name_bee": "Hunangshumla",
+    },
+    "en": {
+        "clk_1": "at 1 o'clock",
+        "clk_2": "at 2 o'clock",
+        "clk_3": "at 3 o'clock",
+        "clk_4": "at 4 o'clock",
+        "clk_5": "at 5 o'clock",
+        "clk_6": "behind you, at 6 o'clock",
+        "clk_7": "at 7 o'clock",
+        "clk_8": "at 8 o'clock",
+        "clk_9": "at 9 o'clock",
+        "clk_10": "at 10 o'clock",
+        "clk_11": "at 11 o'clock",
+        "clk_12": "straight ahead, at 12 o'clock",
+        "dir_ahead": "straight ahead",
+        "dir_slight_right": "slightly right",
+        "dir_right": "to your right",
+        "dir_slight_left": "slightly left",
+        "dir_left": "to your left",
+        "dir_behind": "behind you",
+        "near": "Right next to you! Press Space or tap to greet.",
+        "boundary": "You stepped outside the play area! Turn back toward center:",
+        "hurry": "Hurry, almost out of time!",
+        "levelup": "Level up! Awesome job!",
+        "escaped": "Oops! That creature slipped away. Another is respawning soon!",
+        "home_beacon": "Call home beacon! Follow the bell back to center.",
+        "sound_match": "Listen closely! Which creature makes this sound?",
+        "caught": "Awesome catch!",
+        "cal_done": "Forward direction calibrated!",
+        "riddles_unlocked": "Riddles are now unlocked!",
+        "num_1": "One:",
+        "num_2": "Two:",
+        "num_3": "Three:",
+        "name_cricket": "Giggle Cricket",
+        "name_frog": "Bubble Frog",
+        "name_chime": "Wind Chime Sprite",
+        "name_owl": "Melody Owl",
+        "name_puffin": "Puddle Puffin",
+        "name_fox": "Whisper Fox",
+        "name_bee": "Honey Bumble",
+    },
+    "da": {
+        "clk_1": "klokken et",
+        "clk_2": "klokken to",
+        "clk_3": "klokken tre",
+        "clk_4": "klokken fire",
+        "clk_5": "klokken fem",
+        "clk_6": "bag dig, klokken seks",
+        "clk_7": "klokken syv",
+        "clk_8": "klokken otte",
+        "clk_9": "klokken ni",
+        "clk_10": "klokken ti",
+        "clk_11": "klokken elleve",
+        "clk_12": "lige frem, klokken tolv",
+        "dir_ahead": "lige frem",
+        "dir_slight_right": "lidt til højre",
+        "dir_right": "til højre",
+        "dir_slight_left": "lidt til venstre",
+        "dir_left": "til venstre",
+        "dir_behind": "bag dig",
+        "near": "Lige ved siden af dig! Tryk Space eller tryk for at hilse.",
+        "boundary": "Du er uden for spilleområdet! Drej tilbage mod midten:",
+        "hurry": "Skynd dig, tiden løber snart ud!",
+        "levelup": "Nyt niveau! Super godt gået!",
+        "escaped": "Ups! Væsnet slap væk. Et nyt kommer snart!",
+        "home_beacon": "Hjemme-fyr! Følg klokken tilbage til midten.",
+        "sound_match": "Lyt godt! Hvilket væsen laver denne lyd?",
+        "caught": "Sejt fanget!",
+        "cal_done": "Retning fremad kalibreret!",
+        "riddles_unlocked": "Gåder er nu aktive!",
+        "num_1": "Et:",
+        "num_2": "To:",
+        "num_3": "Tre:",
+        "name_cricket": "Fnise-græshoppe",
+        "name_frog": "Boblefrø",
+        "name_chime": "Vindspils-alf",
+        "name_owl": "Skovugle",
+        "name_puffin": "Lystig lunde",
+        "name_fox": "Skovræv",
+        "name_bee": "Honninghumle",
+    },
+}
+
+EXTRA_RIDDLES = {
+    "cricket": {
+        "is": {
+            "r2": "Ég er kringlóttur og hoppa hátt þegar þú kastar mér í leik. Hvað er ég?",
+            "h1": "Ég á fjóra fætur en get ekki gengið, og þú situr á mér. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I am round and bounce high when you play catch with me. What am I?",
+            "h1": "I have four legs yet cannot walk, and you sit upon me. What am I?",
+        },
+        "da": {
+            "r2": "Jeg er rund og hopper højt når du kaster mig i leg. Hvad er jeg?",
+            "h1": "Jeg har fire ben men kan ikke gå, og du sidder på mig. Hvad er jeg?",
+        },
+    },
+    "frog": {
+        "is": {
+            "r2": "Ég hef vængi úr fiðri, byggi hreiður í trjám og syng á morgnana. Hvað er ég?",
+            "h1": "Ég er fullur af götum en samt get ég haldið miklu vatni. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I have feathers and wings, build a cozy nest, and sing in the morning. What am I?",
+            "h1": "I am full of tiny holes, yet I hold lots of water. What am I?",
+        },
+        "da": {
+            "r2": "Jeg har fjer og vinger, bygger rede og synger om morgenen. Hvad er jeg?",
+            "h1": "Jeg er fuld af huller, og alligevel holder jeg på meget vand. Hvad er jeg?",
+        },
+    },
+    "chime": {
+        "is": {
+            "r2": "Ég er mjúkur og kaldur á veturna og þú getur búið til kúlur úr mér. Hvað er ég?",
+            "h1": "Ég stækka því meira sem þú tekur af mér. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I am cold and white in winter, and you can roll me into a snowman. What am I?",
+            "h1": "The more you take away from me, the larger I become. What am I?",
+        },
+        "da": {
+            "r2": "Jeg er kold og hvid om vinteren, og du kan trille mig til en snemand. Hvad er jeg?",
+            "h1": "Jo mere du fjerner fra mig, jo større bliver jeg. Hvad er jeg?",
+        },
+    },
+    "owl": {
+        "is": {
+            "r2": "Ég ljóma hátt á næturhimninum og breyti stundum um lögun eins og ostsneið. Hvað er ég?",
+            "h1": "Ég á greinar og lauf en engan ávöxt, samt get ég kveikt hlýjan eld. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I glow softly in the night sky and change from a circle to a silver crescent. What am I?",
+            "h1": "I have bark like a puppy but cannot bark at all, and I shade the park. What am I?",
+        },
+        "da": {
+            "r2": "Jeg lyser på nattehimlen og skifter form fra en rund skive til en lille båd. Hvad er jeg?",
+            "h1": "Jeg har bark men kan ikke gø, og jeg giver skygge i parken. Hvad er jeg?",
+        },
+    },
+    "puffin": {
+        "is": {
+            "r2": "Ég sigli á öldunum, hef segl og ferðast yfir bláa hafið. Hvað er ég?",
+            "h1": "Ég kem einu sinni í mínútu og tvisvar í andartaki, en aldrei í þúsund árum. Hvaða stafur er ég?",
+        },
+        "en": {
+            "r2": "I glide across sea waves with wind in my sails and carry explorers to islands. What am I?",
+            "h1": "I glide over tall ocean waves without fins, carrying wind inside a triangle of cloth. What am I?",
+        },
+        "da": {
+            "r2": "Jeg glider hen over bølgerne med vind i sejlene. Hvad er jeg?",
+            "h1": "Jeg har sejl men ingen vinger og glider over havet med vinden. Hvad er jeg?",
+        },
+    },
+    "fox": {
+        "is": {
+            "r2": "Ég vex hátt upp til himins með brúnan stofn og græn lauf á sumrin. Hvað er ég?",
+            "h1": "Ég á tennur sem tyggja ekkert og tennurnar mínar halda hurðum lokuðum. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I stand tall in the forest with a wooden trunk, deep roots, and rustling leaves. What am I?",
+            "h1": "I have teeth that never bite, and turning me lets you open a locked treasure door. What am I?",
+        },
+        "da": {
+            "r2": "Jeg står højt i skoven med stamme, rødder og raslende blade. Hvad er jeg?",
+            "h1": "Jeg har tænder der aldrig bider, og når du drejer mig åbner jeg en låst dør. Hvad er jeg?",
+        },
+    },
+    "bee": {
+        "is": {
+            "r2": "Ég á fjögur litrík vængi og flýg hljóðlega á milli blóma á sumrin. Hvað er ég?",
+            "h1": "Ég er léttur eins og fjöður, en jafnvel sterkasti maður getur ekki haldið mér lengi. Hvað er ég?",
+        },
+        "en": {
+            "r2": "I flutter silently on four colorful wings from flower to flower in summer. What am I?",
+            "h1": "I am as light as a feather, yet even the strongest giant cannot hold me for long. What am I?",
+        },
+        "da": {
+            "r2": "Jeg flagrer stille på fire farverige vinger fra blomst til blomst. Hvad er jeg?",
+            "h1": "Jeg er let som en fjer, men selv den stærkeste kan ikke holde mig længe. Hvad er jeg?",
+        },
+    },
+}
+
+
+def synth_clip(voice_obj, text, pitch_factor, out_mp3):
+    if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 400:
+        return
+    tmp_wav = out_mp3 + ".tmp.wav"
+    with wave.open(tmp_wav, "wb") as wf:
+        voice_obj.synthesize_wav(text, wf)
+
+    sr = voice_obj.config.sample_rate
+    if abs(pitch_factor - 1.0) > 0.01:
+        af = f"asetrate={int(sr * pitch_factor)},aresample=22050,atempo={1.0 / pitch_factor:.4f},loudnorm=I=-16:TP=-1.5:LRA=11"
+    else:
+        af = "aresample=22050,loudnorm=I=-16:TP=-1.5:LRA=11"
+
+    subprocess.run([
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", tmp_wav, "-ac", "1", "-af", af, "-b:a", "32k", out_mp3
+    ], check=True)
+    os.remove(tmp_wav)
+
+
+def main():
+    with open(BUNDLE_PATH, "r", encoding="utf-8") as f:
+        bundle = json.load(f)
+
+    orig_sfx = len(bundle["sfx"])
+    orig_tts = len(bundle["tts"])
+    assert orig_sfx == 7, f"Expected 7 SFX, found {orig_sfx}"
+    assert orig_tts >= 189, f"Expected >=189 TTS, found {orig_tts}"
+    orig_keys = set(bundle["tts"].keys())
+
+    loaded_voices = {}
+    def get_voice(vkey):
+        if vkey not in loaded_voices:
+            print(f"[Piper] Loading {vkey}...", flush=True)
+            loaded_voices[vkey] = PiperVoice.load(VOICES_ONNX[vkey])
+        return loaded_voices[vkey]
+
+    added = 0
+    # 1. Offline System Clips (is/en/da)
+    for lang, mapping in SYS_CLIPS.items():
+        vkey, pitch = SYS_VOICE_MAP[lang]
+        vobj = get_voice(vkey)
+        for skey, text in mapping.items():
+            clip_id = f"{lang}|sys|{skey}"
+            out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_sys_{skey}.mp3")
+            synth_clip(vobj, text, pitch, out_mp3)
+            with open(out_mp3, "rb") as f:
+                bundle["tts"][clip_id] = base64.b64encode(f.read()).decode("ascii")
+            added += 1
+
+    # 2. Extra Riddles r2 & h1 per creature per language (do NOT overwrite existing keys!)
+    for cid, lang_map in EXTRA_RIDDLES.items():
+        for lang, rmap in lang_map.items():
+            vkey, pitch = CREATURE_VOICE_MAP[lang][cid]
+            vobj = get_voice(vkey)
+            for lkey, text in rmap.items():
+                clip_id = f"{lang}|{cid}|{lkey}"
+                assert clip_id not in orig_keys, f"Refusing to overwrite {clip_id}"
+                out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_{cid}_{lkey}.mp3")
+                synth_clip(vobj, text, pitch, out_mp3)
+                with open(out_mp3, "rb") as f:
+                    bundle["tts"][clip_id] = base64.b64encode(f.read()).decode("ascii")
+                added += 1
+
+    # Verify zero original Gemini/SFX keys lost
+    assert set(bundle["sfx"].keys()) == {'bee', 'chime', 'cricket', 'fox', 'frog', 'owl', 'puffin'}
+    assert orig_keys.issubset(bundle["tts"].keys())
+
+    with open(BUNDLE_PATH, "w", encoding="utf-8") as f:
+        json.dump(bundle, f)
+
+    print(f"[DONE] Preserved {orig_sfx} SFX + {orig_tts} Gemini clips; added {added} Piper clips -> {len(bundle['tts'])} total TTS ({os.path.getsize(BUNDLE_PATH)/1024:.1f} KB)")
+
+
+if __name__ == "__main__":
+    main()

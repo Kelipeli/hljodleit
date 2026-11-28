@@ -1,0 +1,8 @@
+audio/
+audio_cache/
+piper_models/
+__pycache__/
+*.pyc
+.env
+.env.*
+soundseekers-poc.html
