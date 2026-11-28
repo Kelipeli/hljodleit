@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 1,
-  "patch": 0,
-  "last_content_hash": "f848e4087e27a95c41676ab209889c469fd68e6cc2bbcb90d90ac9a480ac685c",
-  "last_built_sha256": "adbe0662eed75f718fc3f2ca29f1b081a55e8d77f3d48bf147e0b217b8d902da",
+  "patch": 1,
+  "last_content_hash": "ac01a538f051fa493538ae50d7d4bfea85a3b3a4a3ffff540d776766e4fb92df",
+  "last_built_sha256": "b83338e0343b56f5b50c931378325b3982cfd67361c6a3f6c4128971cf41fb74",
   "history": [
     {
       "version": "v1.0.0",
@@ -22,6 +22,15 @@
       "sha256": "adbe0662eed75f718fc3f2ca29f1b081a55e8d77f3d48bf147e0b217b8d902da",
       "content_hash": "f848e4087e27a95c41676ab209889c469fd68e6cc2bbcb90d90ac9a480ac685c",
       "note": "v1.1.0: Safe Spots + Indoor Step/Gyro Mode, OpenStreetMap safe-spawning, 2-peak Shake-to-Catch, non-repeating balanced riddles, and new whimsical Gemini 3.8 TTS riddles"
+    },
+    {
+      "version": "v1.1.1",
+      "timestamp": "2026-11-28 13:40 UTC",
+      "filename": "soundseekers-poc-v1.1.1.html",
+      "size_kb": 17240.0,
+      "sha256": "b83338e0343b56f5b50c931378325b3982cfd67361c6a3f6c4128971cf41fb74",
+      "content_hash": "ac01a538f051fa493538ae50d7d4bfea85a3b3a4a3ffff540d776766e4fb92df",
+      "note": "Improve indoor creature audibility at room distances while retaining outdoor acoustics."
     }
   ]
 }
