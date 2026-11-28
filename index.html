@@ -668,6 +668,87 @@
       outline: 4px solid #fde047;
     }
 
+    .indoor-subcontrols {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .setting-subtitle {
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin: 12px 0 4px;
+      color: #e2e8f0;
+    }
+
+    .inline-range-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 0.88rem;
+    }
+
+    .safe-spot-row,
+    .osm-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .safe-spot-row input[type="text"] {
+      flex: 1 1 180px;
+      min-width: 140px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      font-size: 0.88rem;
+    }
+
+    .safe-spot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .safe-spot-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.58);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      font-size: 0.84rem;
+    }
+
+    .osm-status {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
+    .radar-edit-active {
+      outline: 2px dashed #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+      cursor: crosshair;
+    }
+
+    body.high-contrast .safe-spot-item {
+      background: #000000;
+      border: 2px solid #fde047;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -878,11 +959,54 @@
         <h3 id="lblModeGroup">Leikhamur og garður</h3>
         <div class="btn-row">
           <button id="btnMode" class="small">Skipta í GPS + áttavita</button>
+          <button id="btnIndoorMode" class="small">🏠 Innanhúss hamur</button>
+          <button id="btnRecenterHome" class="small">📍 Miðja hér</button>
           <button id="btnCalibrateHeading" class="small">🧭 Stilla fram</button>
           <button id="btnRespawn" class="small">Nýjar verur í garðinn</button>
           <button id="btnDropHere" class="small">Sleppa veru hér</button>
           <button id="btnResetScore" class="small warn">🔄 Nýr stigaleikur</button>
         </div>
+        <div class="indoor-subcontrols">
+          <div class="inline-range-row">
+            <label for="strideSlider" id="lblStride">Skreflengd:</label>
+            <input id="strideSlider" type="range" min="0.40" max="0.85" step="0.01" value="0.55" />
+            <span id="strideVal">0.55 m</span>
+          </div>
+        </div>
+        <div class="setting-subtitle" id="lblSafeSpots">🛡️ Örugg svæði (Inni og úti)</div>
+        <div class="safe-spot-row">
+          <input id="safeSpotNameInput" type="text" maxlength="28" placeholder="Heiti staðar (t.d. Stofa / Róla)..." />
+          <button id="btnAddSafeSpot" class="small primary">➕ Bæta stað hér</button>
+        </div>
+        <div class="inline-range-row">
+          <label for="safeSpotRadiusSlider" id="lblSafeSpotRadius">Radíus staðar:</label>
+          <input id="safeSpotRadiusSlider" type="range" min="0.5" max="25" step="0.5" value="2.5" />
+          <span id="safeSpotRadiusVal">2.5 m</span>
+          <button id="btnToggleRadarEdit" class="small">🎯 Pikka á kort</button>
+          <button id="btnClearSafeSpots" class="small warn">🗑️ Hreinsa</button>
+        </div>
+        <div class="safe-spot-list" id="safeSpotList"></div>
+        <div class="setting-subtitle" id="lblOsmGroup">🗺️ OpenStreetMap örugg svæði (Úti)</div>
+        <div class="osm-row">
+          <label for="osmModeSelect" id="lblOsmMode">Öryggisregla:</label>
+          <select id="osmModeSelect">
+            <option value="parks_paths" id="optOsmParksPaths">Garðar, gras og göngustígar</option>
+            <option value="paths_only" id="optOsmPathsOnly">Aðeins við göngustíga</option>
+            <option value="off" id="optOsmOff">Slökkt (hringur)</option>
+          </select>
+          <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
+        </div>
+        <div class="osm-row">
+          <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
+          <select id="osmPresetSelect">
+            <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
+            <option value="klambratun">Klambratún (Reykjavík)</option>
+            <option value="laugardalur">Laugardalur (Reykjavík)</option>
+            <option value="tjornin">Hljómskálagarður / Tjörnin</option>
+          </select>
+          <button id="btnFetchOsm" class="small primary">🌍 Sækja gögn</button>
+        </div>
+        <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         <div class="route-save-row">
           <input id="routeNameInput" type="text" maxlength="32" placeholder="Heiti leiðar (t.d. Skólalóð)..." />
           <button id="btnSaveRoute" class="small primary">💾 Vista leið</button>
@@ -1151,6 +1275,40 @@
           msgHeadsetPaused: 'Leikur á pásu.',
           msgCallHomeHint: (phrase, m) => `Miðjan er ${phrase}, um ${m} metra í burtu.`,
           omMetrics: (walkM, effPct, leftAvg, rightAvg) => `Ganga: ${walkM}m • Bein leið: ${effPct}% • V/H meðaltal: ${leftAvg}/${rightAvg}`,
+          modeIndoor: '🏠 Innanhúss (Skref + snúningur)',
+          switchToIndoor: '🏠 Innanhúss hamur',
+          recenterHomeBtn: '📍 Miðja hér',
+          strideLabel: 'Skreflengd:',
+          safeSpotsTitle: '🛡️ Örugg svæði (Inni og úti)',
+          safeSpotPlaceholder: 'Heiti staðar (t.d. Stofa / Róla)...',
+          safeSpotDefaultName: (n) => `Öruggur staður ${n}`,
+          addSafeSpotBtn: '➕ Bæta stað hér',
+          safeSpotRadiusLabel: 'Radíus staðar:',
+          radarEditOnBtn: '✅ Ljúka kortapikki',
+          radarEditOffBtn: '🎯 Pikka á kort',
+          clearSafeSpotsBtn: '🗑️ Hreinsa',
+          safeSpotEmpty: 'Engin örugg svæði skilgreind — verur nota venjulega staðsetningu.',
+          safeSpotRemoveBtn: 'Eyða',
+          msgSafeSpotAdded: (name, r) => `Öruggur staður bætt við: ${name} (${r.toFixed(1)} m radíus).`,
+          msgSafeSpotsCleared: 'Öll örugg svæði hreinsuð.',
+          msgRadarEditHint: 'Smelltu á ratsjárkortið til að setja inn öruggan stað.',
+          msgIndoorStart: 'Innanhúss hamur virkur! Gakktu um rýmið og snúðu þér — skref og snúningur uppfæra staðsetninguna.',
+          msgRecenteredHome: 'Heimamiðja endurstillt hér (0, 0).',
+          osmTitle: '🗺️ OpenStreetMap örugg svæði (Úti)',
+          osmModeLabel: 'Öryggisregla:',
+          osmParksPaths: 'Garðar, gras og göngustígar',
+          osmPathsOnly: 'Aðeins við göngustíga',
+          osmOff: 'Slökkt (hringur)',
+          avoidStairsOpt: 'Forðast tröppur',
+          osmPresetLabel: 'Prófunarsvæði:',
+          osmPresetGps: 'Núverandi GPS / Hermir',
+          fetchOsmBtn: '🌍 Sækja gögn',
+          osmLoading: 'Sæki OpenStreetMap kortagögn...',
+          osmStatusIdle: 'OpenStreetMap: Ekki sótt enn (notar hring eða vistaða leið).',
+          osmStatusReady: (p, w, h, s) => `OSM tilbúið: ${p} garðar, ${w} stígar, ${h} hindranir${s ? ` • ${s} tröppur varðar` : ''}.`,
+          osmStatusOffline: 'OpenStreetMap ótengt — nota vistað kort eða örugga hringreglu.',
+          osmStatusNone: 'OpenStreetMap skilaði engum gögnum hér — nota hefðbundinn leikhring.',
+          osmFallbackNotice: 'OSM: Slökkt eða utan svæðis.',
           logRespawn: (name, reason) => `✨ ${name} (${reason === 'escape' ? 'birtist aftur' : 'ný'})`
         },
         en: {
@@ -1355,6 +1513,40 @@
           msgHeadsetPaused: 'Game paused.',
           msgCallHomeHint: (phrase, m) => `Home center is ${phrase}, about ${m} meters away.`,
           omMetrics: (walkM, effPct, leftAvg, rightAvg) => `Walk: ${walkM}m • Path Eff: ${effPct}% • L/R Avg: ${leftAvg}/${rightAvg}`,
+          modeIndoor: '🏠 Indoor (Step + Gyro)',
+          switchToIndoor: '🏠 Indoor Mode',
+          recenterHomeBtn: '📍 Recenter Here',
+          strideLabel: 'Stride:',
+          safeSpotsTitle: '🛡️ Safe Spots (Indoor & Outdoor)',
+          safeSpotPlaceholder: 'Spot name (e.g. Living Room / Swing)...',
+          safeSpotDefaultName: (n) => `Safe Spot ${n}`,
+          addSafeSpotBtn: '➕ Add Spot Here',
+          safeSpotRadiusLabel: 'Spot Radius:',
+          radarEditOnBtn: '✅ Done Picking',
+          radarEditOffBtn: '🎯 Tap Radar',
+          clearSafeSpotsBtn: '🗑️ Clear',
+          safeSpotEmpty: 'No safe spots set — creatures use standard spawning.',
+          safeSpotRemoveBtn: 'Remove',
+          msgSafeSpotAdded: (name, r) => `Safe spot added: ${name} (${r.toFixed(1)} m radius).`,
+          msgSafeSpotsCleared: 'All safe spots cleared.',
+          msgRadarEditHint: 'Tap on the radar map to place a safe spot.',
+          msgIndoorStart: 'Indoor Mode active! Walk and turn around your space — steps and gyro update your position.',
+          msgRecenteredHome: 'Home center recentered here (0, 0).',
+          osmTitle: '🗺️ OpenStreetMap Safe Zones (Outdoor)',
+          osmModeLabel: 'Safety Rule:',
+          osmParksPaths: 'Parks, lawns & footpaths',
+          osmPathsOnly: 'Near footpaths only',
+          osmOff: 'Off (circle)',
+          avoidStairsOpt: 'Avoid stairs',
+          osmPresetLabel: 'Test Area:',
+          osmPresetGps: 'Current GPS / Sim',
+          fetchOsmBtn: '🌍 Fetch Map',
+          osmLoading: 'Fetching OpenStreetMap data...',
+          osmStatusIdle: 'OpenStreetMap: Not fetched yet (using play circle or saved route).',
+          osmStatusReady: (p, w, h, s) => `OSM ready: ${p} parks, ${w} paths, ${h} hazards${s ? ` • ${s} stairs avoided` : ''}.`,
+          osmStatusOffline: 'OpenStreetMap offline — using saved map or standard play circle.',
+          osmStatusNone: 'OpenStreetMap returned no features here — using standard play circle.',
+          osmFallbackNotice: 'OSM: Off or unavailable.',
           logRespawn: (name, reason) => `✨ ${name} (${reason === 'escape' ? 'respawned' : 'new'})`
         },
         da: {
@@ -1559,6 +1751,40 @@
           msgHeadsetPaused: 'Spil sat på pause.',
           msgCallHomeHint: (phrase, m) => `Midten er ${phrase}, cirka ${m} meter væk.`,
           omMetrics: (walkM, effPct, leftAvg, rightAvg) => `Gang: ${walkM}m • Lige rute: ${effPct}% • V/H gns.: ${leftAvg}/${rightAvg}`,
+          modeIndoor: '🏠 Indendørs (Skridt + Gyro)',
+          switchToIndoor: '🏠 Indendørs tilstand',
+          recenterHomeBtn: '📍 Centrer her',
+          strideLabel: 'Skridtlængde:',
+          safeSpotsTitle: '🛡️ Sikre steder (Inde & Ude)',
+          safeSpotPlaceholder: 'Stednavn (f.eks. Stue / Gynge)...',
+          safeSpotDefaultName: (n) => `Sikkert sted ${n}`,
+          addSafeSpotBtn: '➕ Tilføj sted her',
+          safeSpotRadiusLabel: 'Radius for sted:',
+          radarEditOnBtn: '✅ Afslut valg',
+          radarEditOffBtn: '🎯 Prik på radar',
+          clearSafeSpotsBtn: '🗑️ Ryd',
+          safeSpotEmpty: 'Ingen sikre steder valgt — væsner bruger almindelig placering.',
+          safeSpotRemoveBtn: 'Fjern',
+          msgSafeSpotAdded: (name, r) => `Sikkert sted tilføjet: ${name} (${r.toFixed(1)} m radius).`,
+          msgSafeSpotsCleared: 'Alle sikre steder ryddet.',
+          msgRadarEditHint: 'Tryk på radarkortet for at placere et sikkert sted.',
+          msgIndoorStart: 'Indendørs tilstand aktiv! Gå og drej i rummet — skridt og gyro opdaterer din position.',
+          msgRecenteredHome: 'Hjemmecenter nulstillet her (0, 0).',
+          osmTitle: '🗺️ OpenStreetMap sikre zoner (Ude)',
+          osmModeLabel: 'Sikkerhedsregel:',
+          osmParksPaths: 'Parker, græs og gangstier',
+          osmPathsOnly: 'Kun ved gangstier',
+          osmOff: 'Fra (cirkel)',
+          avoidStairsOpt: 'Undgå trapper',
+          osmPresetLabel: 'Testområde:',
+          osmPresetGps: 'Nuværende GPS / Sim',
+          fetchOsmBtn: '🌍 Hent kort',
+          osmLoading: 'Henter OpenStreetMap data...',
+          osmStatusIdle: 'OpenStreetMap: Ikke hentet endnu (bruger cirkel eller gemt rute).',
+          osmStatusReady: (p, w, h, s) => `OSM klar: ${p} parker, ${w} stier, ${h} forhindringer${s ? ` • ${s} trapper undgået` : ''}.`,
+          osmStatusOffline: 'OpenStreetMap offline — bruger gemt kort eller standard cirkel.',
+          osmStatusNone: 'OpenStreetMap fandt ingen data her — bruger standard cirkel.',
+          osmFallbackNotice: 'OSM: Fra eller utilgængelig.',
           logRespawn: (name, reason) => `✨ ${name} (${reason === 'escape' ? 'genopstod' : 'ny'})`
         }
       };
@@ -1578,51 +1804,87 @@
               easy: [
                 { key: 'r0', q: 'Ég er gul á himninum, hlý og björt á daginn, en fel mig á nóttunni. Hvað er ég?', choices: ['Sólin', 'Snjókall', 'Regnhlíf'], correct: 0 },
                 { key: 'r1', q: 'Ég dett niður úr skýjunum og geri grasið blautt og grænt. Hvað er ég?', choices: ['Sandur', 'Rigning', 'Koddi'], correct: 1 },
-                { key: 'r2', q: 'Ég er kringlóttur og hoppa hátt þegar þú kastar mér í leik. Hvað er ég?', choices: ['Bolti', 'Skór', 'Epli'], correct: 0 }
+                { key: 'r2', q: 'Ég er kringlóttur og hoppa hátt þegar þú kastar mér í leik. Hvað er ég?', choices: ['Bolti', 'Skór', 'Epli'], correct: 0 },
+                { key: 'r3', q: "Ég spinn fína silfurvefi á milli greina og tel átta fætur. Hver er ég?", choices: ["Fiskur", "Könguló", "Fugl"], correct: 1 },
+                { key: 'r4', q: "Ég vex appelsínugul undir moldinni með grænan topp og kanínur elska að narta í mig. Hvað er ég?", choices: ["Epli", "Brauð", "Gulrót"], correct: 2 },
+                { key: 'r5', q: "Ég er agnarlítil, skærrauð með svörtum doppum og skríð gætilega eftir grænum laufum. Hver er ég?", choices: ["Maríubjalla", "Mús", "Önd"], correct: 0 },
+                { key: 'r6', q: "Ég á tvö snúningshjól, hringjandi bjöllu á stýrinu og pedala fyrir fætur þína. Hvað er ég?", choices: ["Lest", "Reiðhjól", "Kajakk"], correct: 1 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég hef hendur en get ekki klappað, og ég segi þér hvað tímanum líður. Hvað er ég?', choices: ['Klukka', 'Tré', 'Skór'], correct: 0 },
                 { key: 'r1', q: 'Ég dett niður úr skýjunum og geri grasið blautt og grænt. Hvað er ég?', choices: ['Sandur', 'Rigning', 'Koddi'], correct: 1 },
-                { key: 'r2', q: 'Ég er kringlóttur og hoppa hátt þegar þú kastar mér í leik. Hvað er ég?', choices: ['Bolti', 'Skór', 'Epli'], correct: 0 }
+                { key: 'r2', q: 'Ég er kringlóttur og hoppa hátt þegar þú kastar mér í leik. Hvað er ég?', choices: ['Bolti', 'Skór', 'Epli'], correct: 0 },
+                { key: 'm1', q: "Ég opnast eins og þak þegar rigningin dettur en sef samanbrotið þegar sólin skín. Hvað er ég?", choices: ["Flugdreki", "Hattur", "Regnhlíf"], correct: 2 },
+                { key: 'm2', q: "Ég á einn þumal og fjóra fingur til að halda hita á þér, þótt ég sé ekki með neitt hjarta. Hvað er ég?", choices: ["Hanski", "Húfa", "Trefill"], correct: 0 },
+                { key: 'm3', q: "Ég minnka og bráðna því lengur sem ég stend og lýsi upp dimmt herbergi með hlýjum loga. Hvað er ég?", choices: ["Tré", "Kerti", "Vasaljós"], correct: 1 },
+                { key: 'm4', q: "Ég ber krullaða litla kotið mitt beint á bakinu hvert sem ég skríð hægt og rólega. Hver er ég?", choices: ["Ormur", "Maur", "Snigill"], correct: 2 }
               ],
               hard: [
                 { key: 'h0', q: 'Því meira sem ég þurrka, því blautari verð ég. Hvað er ég?', choices: ['Sólin', 'Handklæði', 'Vindur'], correct: 1 },
                 { key: 'h1', q: 'Ég á fjóra fætur en get ekki gengið, og þú situr á mér. Hvað er ég?', choices: ['Stóll', 'Hundur', 'Fjall'], correct: 0 },
-                { key: 'm0', q: 'Ég hef hendur en get ekki klappað, og ég segi þér hvað tímanum líður. Hvað er ég?', choices: ['Klukka', 'Tré', 'Skór'], correct: 0 }
+                { key: 'm0', q: 'Ég hef hendur en get ekki klappað, og ég segi þér hvað tímanum líður. Hvað er ég?', choices: ['Klukka', 'Tré', 'Skór'], correct: 0 },
+                { key: 'h2', q: "Ég á eitt pínulítið silfurauga en ég get samt aldrei nokkru sinni séð neitt. Hvað er ég?", choices: ["Saumnál", "Ugla", "Kartafla"], correct: 0 },
+                { key: 'h3', q: "Ég á fullt af blöðum en er samt ekki tré, og ég segi sögur án þess að tala. Hvað er ég?", choices: ["Koddi", "Bók", "Runni"], correct: 1 },
+                { key: 'h4', q: "Ég skil eftir dökka línu þar sem ég dansa yfir blað og styttist eftir því sem ég ydda mig snjallari. Hvað er ég?", choices: ["Skeið", "Laufblað", "Blýantur"], correct: 2 },
+                { key: 'h5', q: "Ef þú brosir til mín brosi ég strax á móti; ef þú veifar veifa ég til baka án eigin handa. Hvað er ég?", choices: ["Spegill", "Skuggi", "Koddi"], correct: 0 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I shine bright and warm in the sky all day, and hide away at night. What am I?', choices: ['The Sun', 'A Snowman', 'An Umbrella'], correct: 0 },
                 { key: 'r1', q: 'I fall from the clouds and help the grass and flowers drink. What am I?', choices: ['Sand', 'Rain', 'A Pillow'], correct: 1 },
-                { key: 'r2', q: 'I am round and bounce high when you play catch with me. What am I?', choices: ['A Ball', 'A Shoe', 'An Apple'], correct: 0 }
+                { key: 'r2', q: 'I am round and bounce high when you play catch with me. What am I?', choices: ['A Ball', 'A Shoe', 'An Apple'], correct: 0 },
+                { key: 'r3', q: "I spin shiny silver webs between branches and have eight tiny legs. What am I?", choices: ["A Fish", "A Spider", "A Bird"], correct: 1 },
+                { key: 'r4', q: "I grow bright orange underground with leafy green hair, and bunnies crunch me happily. What am I?", choices: ["An Apple", "Bread", "A Carrot"], correct: 2 },
+                { key: 'r5', q: "I am tiny, bright crimson red with neat black spots, crawling gently along sunny leaves. What am I?", choices: ["A Ladybug", "A Mouse", "A Duck"], correct: 0 },
+                { key: 'r6', q: "I roll fast on two spinning wheels, ring a shiny silver bell, and have pedals for your feet! What am I?", choices: ["A Train", "A Bicycle", "A Canoe"], correct: 1 }
               ],
               medium: [
                 { key: 'm0', q: 'I have hands that cannot clap, and I tell you the time. What am I?', choices: ['A Clock', 'A Tree', 'A Shoe'], correct: 0 },
                 { key: 'r1', q: 'I fall from the clouds and help the grass and flowers drink. What am I?', choices: ['Sand', 'Rain', 'A Pillow'], correct: 1 },
-                { key: 'r2', q: 'I am round and bounce high when you play catch with me. What am I?', choices: ['A Ball', 'A Shoe', 'An Apple'], correct: 0 }
+                { key: 'r2', q: 'I am round and bounce high when you play catch with me. What am I?', choices: ['A Ball', 'A Shoe', 'An Apple'], correct: 0 },
+                { key: 'm1', q: "I pop open like a little roof when rain falls, and nap folded tight in sunshine. What am I?", choices: ["A Kite", "A Hat", "An Umbrella"], correct: 2 },
+                { key: 'm2', q: "I have one thumb and four cozy fingers to keep you warm, yet I am not alive at all. What am I?", choices: ["A Glove", "A Hat", "A Scarf"], correct: 0 },
+                { key: 'm3', q: "I grow shorter and shorter the longer I stand warming dark rooms with my dancing flame! What am I?", choices: ["A Tree", "A Candle", "A Flashlight"], correct: 1 },
+                { key: 'm4', q: "I pack my cozy curly house right upon my own back wherever I glide slowly along! What am I?", choices: ["A Worm", "An Ant", "A Snail"], correct: 2 }
               ],
               hard: [
                 { key: 'h0', q: 'The more I dry, the wetter I get. What am I?', choices: ['The Sun', 'A Towel', 'The Wind'], correct: 1 },
                 { key: 'h1', q: 'I have four legs yet cannot walk, and you sit upon me. What am I?', choices: ['A Chair', 'A Puppy', 'A Mountain'], correct: 0 },
-                { key: 'm0', q: 'I have hands that cannot clap, and I tell you the time. What am I?', choices: ['A Clock', 'A Tree', 'A Shoe'], correct: 0 }
+                { key: 'm0', q: 'I have hands that cannot clap, and I tell you the time. What am I?', choices: ['A Clock', 'A Tree', 'A Shoe'], correct: 0 },
+                { key: 'h2', q: "I have one tiny silver eye, yet I can never see anything at all. What am I?", choices: ["A Sewing Needle", "An Owl", "A Potato"], correct: 0 },
+                { key: 'h3', q: "I have hundreds of leaves yet I am not a tree, and I tell wild stories without a voice. What am I?", choices: ["A Pillow", "A Book", "A Bush"], correct: 1 },
+                { key: 'h4', q: "I leave dark winding trails dancing over paper, growing shorter the sharper I stay! What am I?", choices: ["A Spoon", "A Leaf", "A Pencil"], correct: 2 },
+                { key: 'h5', q: "Smile at me and I beam right back! Wave hello and I wave too—yet I have no hands! What am I?", choices: ["A Mirror", "A Shadow", "A Pillow"], correct: 0 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg er gul og varm på himlen om dagen, men gemmer mig om natten. Hvad er jeg?', choices: ['Solen', 'En snemand', 'En paraply'], correct: 0 },
                 { key: 'r1', q: 'Jeg falder ned fra skyerne og giver græsset og blomsterne vand. Hvad er jeg?', choices: ['Sand', 'Regn', 'En pude'], correct: 1 },
-                { key: 'r2', q: 'Jeg er rund og hopper højt når du kaster mig i leg. Hvad er jeg?', choices: ['En bold', 'En sko', 'Et æble'], correct: 0 }
+                { key: 'r2', q: 'Jeg er rund og hopper højt når du kaster mig i leg. Hvad er jeg?', choices: ['En bold', 'En sko', 'Et æble'], correct: 0 },
+                { key: 'r3', q: "Jeg spinder fine sølvnet mellem grene og har otte små ben. Hvad er jeg?", choices: ["En fisk", "En edderkop", "En fugl"], correct: 1 },
+                { key: 'r4', q: "Jeg vokser orange under jorden med grøn top, og kaniner elsker at gnaske i mig. Hvad er jeg?", choices: ["Et æble", "Brød", "En gulerod"], correct: 2 },
+                { key: 'r5', q: "Jeg er lillebitte, knaldrød med fine sorte prikker og kravler stille hen over grønne blade. Hvad er jeg?", choices: ["En mariehøne", "En mus", "En and"], correct: 0 },
+                { key: 'r6', q: "Jeg har to snurrende hjul, en lille ringeklokke på styret og pedaler til dine fødder! Hvad er jeg?", choices: ["Et tog", "En cykel", "En kano"], correct: 1 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg har visere men ingen fingre, og jeg viser dig hvad klokken er. Hvad er jeg?', choices: ['Et ur', 'Et træ', 'En sko'], correct: 0 },
                 { key: 'r1', q: 'Jeg falder ned fra skyerne og giver græsset og blomsterne vand. Hvad er jeg?', choices: ['Sand', 'Regn', 'En pude'], correct: 1 },
-                { key: 'r2', q: 'Jeg er rund og hopper højt når du kaster mig i leg. Hvad er jeg?', choices: ['En bold', 'En sko', 'Et æble'], correct: 0 }
+                { key: 'r2', q: 'Jeg er rund og hopper højt når du kaster mig i leg. Hvad er jeg?', choices: ['En bold', 'En sko', 'Et æble'], correct: 0 },
+                { key: 'm1', q: "Jeg åbner mig som et tag i regnvejr, men sover foldet sammen når solen skinner. Hvad er jeg?", choices: ["En drage", "En hat", "En paraply"], correct: 2 },
+                { key: 'm2', q: "Jeg har en tommelfinger og fire fingre til at varme dig, selvom jeg slet ikke lever. Hvad er jeg?", choices: ["En handske", "En hue", "Et halstørklæde"], correct: 0 },
+                { key: 'm3', q: "Jeg bliver kortere og kortere jo længere jeg lyser et mørkt rum op med min varme flamme! Hvad er jeg?", choices: ["Et træ", "Et stearinlys", "En lommelygte"], correct: 1 },
+                { key: 'm4', q: "Jeg bærer mit eget hyggelige, snoede hus lige på ryggen uanset hvor langsomt jeg glider frem! Hvad er jeg?", choices: ["En orm", "En myre", "En snegl"], correct: 2 }
               ],
               hard: [
                 { key: 'h0', q: 'Jo mere jeg tørrer, jo vådere bliver jeg. Hvad er jeg?', choices: ['Solen', 'Et håndklæde', 'Vinden'], correct: 1 },
                 { key: 'h1', q: 'Jeg har fire ben men kan ikke gå, og du sidder på mig. Hvad er jeg?', choices: ['En stol', 'En hund', 'Et bjerg'], correct: 0 },
-                { key: 'm0', q: 'Jeg har visere men ingen fingre, og jeg viser dig hvad klokken er. Hvad er jeg?', choices: ['Et ur', 'Et træ', 'En sko'], correct: 0 }
+                { key: 'm0', q: 'Jeg har visere men ingen fingre, og jeg viser dig hvad klokken er. Hvad er jeg?', choices: ['Et ur', 'Et træ', 'En sko'], correct: 0 },
+                { key: 'h2', q: "Jeg har ét lillebitte sølvøje, men jeg kan aldrig nogensinde se noget. Hvad er jeg?", choices: ["En synål", "En ugle", "En kartoffel"], correct: 0 },
+                { key: 'h3', q: "Jeg har mange blade men er ikke et træ, og jeg fortæller eventyr uden en stemme. Hvad er jeg?", choices: ["En pude", "En bog", "En busk"], correct: 1 },
+                { key: 'h4', q: "Jeg sætter mørke streger når jeg danser på papir, og bliver kortere jo spidsere jeg bliver! Hvad er jeg?", choices: ["En ske", "Et blad", "En blyant"], correct: 2 },
+                { key: 'h5', q: "Smiler du til mig, smiler jeg straks igen; vinker du, vinker jeg tilbage uden selv at have hænder! Hvad er jeg?", choices: ["Et spejl", "En skygge", "En pude"], correct: 0 }
               ]
             }
           }
@@ -1638,51 +1900,69 @@
               easy: [
                 { key: 'r0', q: 'Ég er grænn, elska tjarnir og hoppa hátt með sterkum fótum. Hvað er ég?', choices: ['Fiskur', 'Froskur', 'Hundur'], correct: 1 },
                 { key: 'r1', q: 'Ég á enga fætur en ég syndi um allan sjóinn með uggum. Hvað er ég?', choices: ['Fiskur', 'Fugl', 'Köttur'], correct: 0 },
-                { key: 'r2', q: 'Ég hef vængi úr fiðri, byggi hreiður í trjám og syng á morgnana. Hvað er ég?', choices: ['Fugl', 'Fiskur', 'Skjaldbaka'], correct: 0 }
+                { key: 'r2', q: 'Ég hef vængi úr fiðri, byggi hreiður í trjám og syng á morgnana. Hvað er ég?', choices: ['Fugl', 'Fiskur', 'Skjaldbaka'], correct: 0 },
+                { key: 'r3', q: "Ég segi bra-bra á tjörninni, á appelsínugula sundfit og elska að busla í vatninu. Hver er ég?", choices: ["Broddgöltur", "Önd", "Kanína"], correct: 1 },
+                { key: 'r4', q: "Klæddu þig í okkur áður en þú hoppar ofan í stóra drullupolla svo sokkarnir haldist þurrir. Hvað erum við?", choices: ["Hanskar", "Sólgleraugu", "Gúmmístígvél"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég fylgi þér alltaf í sólskini en hverf alveg í myrkri. Hvað er ég?', choices: ['Hundur', 'Skuggi', 'Ský'], correct: 1 },
                 { key: 'r1', q: 'Ég á enga fætur en ég syndi um allan sjóinn með uggum. Hvað er ég?', choices: ['Fiskur', 'Fugl', 'Köttur'], correct: 0 },
-                { key: 'r2', q: 'Ég hef vængi úr fiðri, byggi hreiður í trjám og syng á morgnana. Hvað er ég?', choices: ['Fugl', 'Fiskur', 'Skjaldbaka'], correct: 0 }
+                { key: 'r2', q: 'Ég hef vængi úr fiðri, byggi hreiður í trjám og syng á morgnana. Hvað er ég?', choices: ['Fugl', 'Fiskur', 'Skjaldbaka'], correct: 0 },
+                { key: 'm1', q: "Ég er lítill og flatur á ströndinni og get fleytt kerlingar þvert yfir tjörnina. Hvað er ég?", choices: ["Fjöður", "Ský", "Flatur steinn"], correct: 2 },
+                { key: 'm2', q: "Ég syndi rólega um tjörnina og kippi hausnum inn í harða skel ef ég fæ hroll. Hver er ég?", choices: ["Skjaldbaka", "Snákur", "Refur"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Ég á rúm en sef aldrei, ég á munn en tala aldrei, og ég hleyp alltaf áfram. Hvað er ég?', choices: ['Á / Fljót', 'Stóll', 'Snjókall'], correct: 0 },
                 { key: 'h1', q: 'Ég er fullur af götum en samt get ég haldið miklu vatni. Hvað er ég?', choices: ['Sigti', 'Svampur', 'Fata'], correct: 1 },
-                { key: 'm0', q: 'Ég fylgi þér alltaf í sólskini en hverf alveg í myrkri. Hvað er ég?', choices: ['Hundur', 'Skuggi', 'Ský'], correct: 1 }
+                { key: 'm0', q: 'Ég fylgi þér alltaf í sólskini en hverf alveg í myrkri. Hvað er ég?', choices: ['Hundur', 'Skuggi', 'Ský'], correct: 1 },
+                { key: 'h2', q: "Ég hangi á hvolfi undir þakskegginu á veturna eins og glær kristalsgulrót úr frosti. Hvað er ég?", choices: ["Grýlukerti", "Steinn", "Laufblað"], correct: 0 },
+                { key: 'h3', q: "Ég svíf um garðinn í regnbogalituðum kjól þar til popp! Ég hverf á augabragði. Hvað er ég?", choices: ["Steinn", "Sápukúla", "Ský"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I am green, I love lily pads, and I jump super high. What am I?', choices: ['A Fish', 'A Frog', 'A Puppy'], correct: 1 },
                 { key: 'r1', q: 'I have no legs, but I have shiny fins and swim in the water. What am I?', choices: ['A Fish', 'A Bird', 'A Cat'], correct: 0 },
-                { key: 'r2', q: 'I have feathers and wings, build a cozy nest, and sing in the morning. What am I?', choices: ['A Bird', 'A Fish', 'A Turtle'], correct: 0 }
+                { key: 'r2', q: 'I have feathers and wings, build a cozy nest, and sing in the morning. What am I?', choices: ['A Bird', 'A Fish', 'A Turtle'], correct: 0 },
+                { key: 'r3', q: "I say quack-quack, paddle with orange webbed feet, and love splashing in puddles. What am I?", choices: ["A Hedgehog", "A Duck", "A Bunny"], correct: 1 },
+                { key: 'r4', q: "Pull us on before jumping into muddy puddles so your cozy socks stay dry. What are we?", choices: ["Mittens", "Sunglasses", "Rain Boots"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I follow you everywhere in the sunshine, but disappear in the dark. What am I?', choices: ['A Puppy', 'A Shadow', 'A Cloud'], correct: 1 },
                 { key: 'r1', q: 'I have no legs, but I have shiny fins and swim in the water. What am I?', choices: ['A Fish', 'A Bird', 'A Cat'], correct: 0 },
-                { key: 'r2', q: 'I have feathers and wings, build a cozy nest, and sing in the morning. What am I?', choices: ['A Bird', 'A Fish', 'A Turtle'], correct: 0 }
+                { key: 'r2', q: 'I have feathers and wings, build a cozy nest, and sing in the morning. What am I?', choices: ['A Bird', 'A Fish', 'A Turtle'], correct: 0 },
+                { key: 'm1', q: "Skip me flat across the shimmering pond! I sink if I stop, and I wear mossy coats. What am I?", choices: ["A Feather", "A Cloud", "A Pebble"], correct: 2 },
+                { key: 'm2', q: "I paddle slowly along and tuck my shy nose right inside a bumpy shield on my back. What am I?", choices: ["A Turtle", "A Snake", "A Fox"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'I have a bed but never sleep, a mouth but never speak, and I always run. What am I?', choices: ['A River', 'A Chair', 'A Snowman'], correct: 0 },
                 { key: 'h1', q: 'I am full of tiny holes, yet I hold lots of water. What am I?', choices: ['A Net', 'A Sponge', 'A Fork'], correct: 1 },
-                { key: 'm0', q: 'I follow you everywhere in the sunshine, but disappear in the dark. What am I?', choices: ['A Puppy', 'A Shadow', 'A Cloud'], correct: 1 }
+                { key: 'm0', q: 'I follow you everywhere in the sunshine, but disappear in the dark. What am I?', choices: ['A Puppy', 'A Shadow', 'A Cloud'], correct: 1 },
+                { key: 'h2', q: "I hang upside down from frosty roofs in winter like a gleaming crystal carrot. What am I?", choices: ["An Icicle", "A Stone", "A Leaf"], correct: 0 },
+                { key: 'h3', q: "I float through the sunny yard wearing shimmering rainbow colors until—pop! I vanish. What am I?", choices: ["A Rock", "A Soap Bubble", "A Cloud"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg er grøn, elsker vandpytter og hopper rigtig højt. Hvad er jeg?', choices: ['En fisk', 'En frø', 'En hund'], correct: 1 },
                 { key: 'r1', q: 'Jeg har ingen ben, men jeg har finner og svømmer i vandet. Hvad er jeg?', choices: ['En fisk', 'En fugl', 'En kat'], correct: 0 },
-                { key: 'r2', q: 'Jeg har fjer og vinger, bygger rede og synger om morgenen. Hvad er jeg?', choices: ['En fugl', 'En fisk', 'En skildpadde'], correct: 0 }
+                { key: 'r2', q: 'Jeg har fjer og vinger, bygger rede og synger om morgenen. Hvad er jeg?', choices: ['En fugl', 'En fisk', 'En skildpadde'], correct: 0 },
+                { key: 'r3', q: "Jeg siger rap-rap, padler med orange svømmefødder og elsker at plaske i vandpytter. Hvad er jeg?", choices: ["Et pindsvin", "En and", "En kanin"], correct: 1 },
+                { key: 'r4', q: "Tag os på før du hopper i mudrede vandpytter, så dine strømper holder sig tørre. Hvad er vi?", choices: ["Vanter", "Solbriller", "Gummistøvler"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg følger dig overalt i solskin, men forsvinder i mørket. Hvad er jeg?', choices: ['En hund', 'En skygge', 'En sky'], correct: 1 },
                 { key: 'r1', q: 'Jeg har ingen ben, men jeg har finner og svømmer i vandet. Hvad er jeg?', choices: ['En fisk', 'En fugl', 'En kat'], correct: 0 },
-                { key: 'r2', q: 'Jeg har fjer og vinger, bygger rede og synger om morgenen. Hvad er jeg?', choices: ['En fugl', 'En fisk', 'En skildpadde'], correct: 0 }
+                { key: 'r2', q: 'Jeg har fjer og vinger, bygger rede og synger om morgenen. Hvad er jeg?', choices: ['En fugl', 'En fisk', 'En skildpadde'], correct: 0 },
+                { key: 'm1', q: "Slå smut med mig hen over dammen! Jeg synker hvis jeg hviler og bærer ofte mosfrakke. Hvad er jeg?", choices: ["En fjer", "En sky", "En flad sten"], correct: 2 },
+                { key: 'm2', q: "Jeg padler langsomt rundt og trækker hovedet ind i et hårdt skjold på ryggen når jeg bliver genert. Hvad er jeg?", choices: ["En skildpadde", "En slange", "En ræv"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jeg har en seng men sover aldrig, en mund men taler aldrig, og jeg løber hele tiden. Hvad er jeg?', choices: ['En flod', 'En stol', 'En snemand'], correct: 0 },
                 { key: 'h1', q: 'Jeg er fuld af huller, og alligevel holder jeg på meget vand. Hvad er jeg?', choices: ['Et net', 'En svamp', 'En gaffel'], correct: 1 },
-                { key: 'm0', q: 'Jeg følger dig overalt i solskin, men forsvinder i mørket. Hvad er jeg?', choices: ['En hund', 'En skygge', 'En sky'], correct: 1 }
+                { key: 'm0', q: 'Jeg følger dig overalt i solskin, men forsvinder i mørket. Hvad er jeg?', choices: ['En hund', 'En skygge', 'En sky'], correct: 1 },
+                { key: 'h2', q: "Jeg hænger på hovedet fra taget om vinteren som en skinnende krystalgulerod af frost. Hvad er jeg?", choices: ["En istap", "En sten", "Et blad"], correct: 0 },
+                { key: 'h3', q: "Jeg svæver gennem haven i skinnende regnbuefarver indtil—pop! Så er jeg væk. Hvad er jeg?", choices: ["En sten", "En sæbeboble", "En sky"], correct: 1 }
               ]
             }
           }
@@ -1698,51 +1978,69 @@
               easy: [
                 { key: 'r0', q: 'Þú getur ekki séð mig, en ég blæs í laufin og syng í vindhörpum. Hvað er ég?', choices: ['Steinn', 'Vindurinn', 'Epli'], correct: 1 },
                 { key: 'r1', q: 'Ég er með sjö fallega liti á himninum þegar sólin skín í rigningunni. Hvað er ég?', choices: ['Regnbogi', 'Snjókorn', 'Máninn'], correct: 0 },
-                { key: 'r2', q: 'Ég er mjúkur og kaldur á veturna og þú getur búið til kúlur úr mér. Hvað er ég?', choices: ['Snjór', 'Sandur', 'Gras'], correct: 0 }
+                { key: 'r2', q: 'Ég er mjúkur og kaldur á veturna og þú getur búið til kúlur úr mér. Hvað er ég?', choices: ['Snjór', 'Sandur', 'Gras'], correct: 0 },
+                { key: 'r3', q: "Ég er mjúk, kitlandi og létt og svíf hægt niður þegar fugl hristir vængina. Hvað er ég?", choices: ["Segull", "Fjöður", "Múrsteinn"], correct: 1 },
+                { key: 'r4', q: "Haltu fast í spottann minn! Vindurinn lyftir litríka halanum mínum hátt upp á himininn. Hvað er ég?", choices: ["Reiðhjól", "Ketill", "Flugdreki"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég tala án munns og heyri án eyrna, og ég svara þegar þú kallar í fjöllunum. Hvað er ég?', choices: ['Bergmál', 'Ský', 'Laufblað'], correct: 0 },
                 { key: 'r1', q: 'Ég er með sjö fallega liti á himninum þegar sólin skín í rigningunni. Hvað er ég?', choices: ['Regnbogi', 'Snjókorn', 'Máninn'], correct: 0 },
-                { key: 'r2', q: 'Ég er mjúkur og kaldur á veturna og þú getur búið til kúlur úr mér. Hvað er ég?', choices: ['Snjór', 'Sandur', 'Gras'], correct: 0 }
+                { key: 'r2', q: 'Ég er mjúkur og kaldur á veturna og þú getur búið til kúlur úr mér. Hvað er ég?', choices: ['Snjór', 'Sandur', 'Gras'], correct: 0 },
+                { key: 'm1', q: "Hristu handfangið mitt blíðlega og gullna hjartað mitt syngur björtum tónum. Hvað er ég?", choices: ["Koddi", "Lykill", "Bjalla"], correct: 2 },
+                { key: 'm2', q: "Blástu létt á litríku pappírsvængina mína og sjáðu þá snúast í regnbogahring. Hvað er ég?", choices: ["Vindmylla", "Bók", "Klukka"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Ég er með lykla sem opna engar dyr, en ég get búið til fallega tónlist. Hvað er ég?', choices: ['Lás', 'Píanó', 'Hjól'], correct: 1 },
                 { key: 'h1', q: 'Ég stækka því meira sem þú tekur af mér. Hvað er ég?', choices: ['Hola', 'Kaka', 'Lækur'], correct: 0 },
-                { key: 'm0', q: 'Ég tala án munns og heyri án eyrna, og ég svara þegar þú kallar í fjöllunum. Hvað er ég?', choices: ['Bergmál', 'Ský', 'Laufblað'], correct: 0 }
+                { key: 'm0', q: 'Ég tala án munns og heyri án eyrna, og ég svara þegar þú kallar í fjöllunum. Hvað er ég?', choices: ['Bergmál', 'Ský', 'Laufblað'], correct: 0 },
+                { key: 'h2', q: "Ég á hvorki lungu né raddbönd, en ég kalla samt hátt og skært um leið og andardráttur þýtur í gegn. Hvað er ég?", choices: ["Flauta", "Tromma", "Skál"], correct: 0 },
+                { key: 'h3', q: "Ég svíf hljóðlaust hátt yfir hausnum eins og bómullarær sem bera faldar regnfötur. Hvað er ég?", choices: ["Eik", "Ský", "Fjall"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'You cannot see me, but I tickle the leaves and ring the wind chimes. What am I?', choices: ['A Rock', 'The Wind', 'An Apple'], correct: 1 },
                 { key: 'r1', q: 'I paint seven bright colors in the sky when sunshine meets the rain. What am I?', choices: ['A Rainbow', 'A Snowflake', 'The Moon'], correct: 0 },
-                { key: 'r2', q: 'I am cold and white in winter, and you can roll me into a snowman. What am I?', choices: ['Snow', 'Sand', 'Grass'], correct: 0 }
+                { key: 'r2', q: 'I am cold and white in winter, and you can roll me into a snowman. What am I?', choices: ['Snow', 'Sand', 'Grass'], correct: 0 },
+                { key: 'r3', q: "I am soft, tickly, and super light, floating lazily through the breeze from a bird's wing. What am I?", choices: ["A Magnet", "A Feather", "A Brick"], correct: 1 },
+                { key: 'r4', q: "Hold tight to my long string! Gusty breezes lift my ribbon tail dancing high in the sky. What am I?", choices: ["A Bicycle", "A Kettle", "A Kite"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I speak without a mouth and answer when you shout in the mountains. What am I?', choices: ['An Echo', 'A Cloud', 'A Leaf'], correct: 0 },
                 { key: 'r1', q: 'I paint seven bright colors in the sky when sunshine meets the rain. What am I?', choices: ['A Rainbow', 'A Snowflake', 'The Moon'], correct: 0 },
-                { key: 'r2', q: 'I am cold and white in winter, and you can roll me into a snowman. What am I?', choices: ['Snow', 'Sand', 'Grass'], correct: 0 }
+                { key: 'r2', q: 'I am cold and white in winter, and you can roll me into a snowman. What am I?', choices: ['Snow', 'Sand', 'Grass'], correct: 0 },
+                { key: 'm1', q: "Give my little handle a gentle wiggle and my golden throat sings merrily across the yard. What am I?", choices: ["A Pillow", "A Key", "A Bell"], correct: 2 },
+                { key: 'm2', q: "Blow softly on my bright paper sails and watch rainbow stripes spin round and round. What am I?", choices: ["A Pinwheel", "A Book", "A Clock"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'I have many keys that open no doors, yet I make beautiful music. What am I?', choices: ['A Padlock', 'A Piano', 'A Bicycle'], correct: 1 },
                 { key: 'h1', q: 'The more you take away from me, the larger I become. What am I?', choices: ['A Hole', 'A Cake', 'A Stream'], correct: 0 },
-                { key: 'm0', q: 'I speak without a mouth and answer when you shout in the mountains. What am I?', choices: ['An Echo', 'A Cloud', 'A Leaf'], correct: 0 }
+                { key: 'm0', q: 'I speak without a mouth and answer when you shout in the mountains. What am I?', choices: ['An Echo', 'A Cloud', 'A Leaf'], correct: 0 },
+                { key: 'h2', q: "I have no lungs or throat at all, yet I sing bright sharp notes whenever your breath rushes through. What am I?", choices: ["A Whistle", "A Drum", "A Bowl"], correct: 0 },
+                { key: 'h3', q: "I drift silently overhead like fluffy cotton sheep carrying hidden buckets of rain. What am I?", choices: ["An Oak Tree", "A Cloud", "A Mountain"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Du kan ikke se mig, men jeg puster i bladene og får vindspil til at synge. Hvad er jeg?', choices: ['En sten', 'Vinden', 'Et æble'], correct: 1 },
                 { key: 'r1', q: 'Jeg har syv smukke farver på himlen, når solen skinner i regnen. Hvad er jeg?', choices: ['En regnbue', 'Et snefnug', 'Månen'], correct: 0 },
-                { key: 'r2', q: 'Jeg er kold og hvid om vinteren, og du kan trille mig til en snemand. Hvad er jeg?', choices: ['Sne', 'Sand', 'Græs'], correct: 0 }
+                { key: 'r2', q: 'Jeg er kold og hvid om vinteren, og du kan trille mig til en snemand. Hvad er jeg?', choices: ['Sne', 'Sand', 'Græs'], correct: 0 },
+                { key: 'r3', q: "Jeg er blød, kildende og fjerlet og svæver stille ned fra en fugls vinge. Hvad er jeg?", choices: ["En magnet", "En fjer", "En mursten"], correct: 1 },
+                { key: 'r4', q: "Hold godt fast i min snor! Blæsten løfter min farverige hale højt op på himlen. Hvad er jeg?", choices: ["En cykel", "En kedel", "En drage"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg taler uden mund og svarer, når du råber i bjergene. Hvad er jeg?', choices: ['Et ekko', 'En sky', 'Et blad'], correct: 0 },
                 { key: 'r1', q: 'Jeg har syv smukke farver på himlen, når solen skinner i regnen. Hvad er jeg?', choices: ['En regnbue', 'Et snefnug', 'Månen'], correct: 0 },
-                { key: 'r2', q: 'Jeg er kold og hvid om vinteren, og du kan trille mig til en snemand. Hvad er jeg?', choices: ['Sne', 'Sand', 'Græs'], correct: 0 }
+                { key: 'r2', q: 'Jeg er kold og hvid om vinteren, og du kan trille mig til en snemand. Hvad er jeg?', choices: ['Sne', 'Sand', 'Græs'], correct: 0 },
+                { key: 'm1', q: "Ryst mit håndtag blidt, så synger min gyldne hals med klare toner ud over haven. Hvad er jeg?", choices: ["En pude", "En nøgle", "En klokke"], correct: 2 },
+                { key: 'm2', q: "Pust blidt på mine farvede papirsejl og se mig hvirvle rundt som en lille regnbue. Hvad er jeg?", choices: ["En vindmølle", "En bog", "Et ur"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jeg har tangenter der ikke åbner døre, men jeg laver smuk musik. Hvad er jeg?', choices: ['En lås', 'Et klaver', 'En cykel'], correct: 1 },
                 { key: 'h1', q: 'Jo mere du fjerner fra mig, jo større bliver jeg. Hvad er jeg?', choices: ['Et hul', 'En kage', 'En bæk'], correct: 0 },
-                { key: 'm0', q: 'Jeg taler uden mund og svarer, når du råber i bjergene. Hvad er jeg?', choices: ['Et ekko', 'En sky', 'Et blad'], correct: 0 }
+                { key: 'm0', q: 'Jeg taler uden mund og svarer, når du råber i bjergene. Hvad er jeg?', choices: ['Et ekko', 'En sky', 'Et blad'], correct: 0 },
+                { key: 'h2', q: "Jeg har hverken lunger eller stemmebånd, men jeg synger klart så snart din luft suser igennem mig. Hvad er jeg?", choices: ["En fløjte", "En tromme", "En skål"], correct: 0 },
+                { key: 'h3', q: "Jeg driver lydløst hen over himlen som bløde bomuldsfår med skjulte spande fulde af regn. Hvad er jeg?", choices: ["Et egetræ", "En sky", "Et bjerg"], correct: 1 }
               ]
             }
           }
@@ -1758,51 +2056,69 @@
               easy: [
                 { key: 'r0', q: 'Ég er með fjaðrir og vængi, ég sit í trjám og kalla ú-hú á kvöldin. Hvað er ég?', choices: ['Björn', 'Ugla', 'Refur'], correct: 1 },
                 { key: 'r1', q: 'Ég blikka hátt uppi á næturhimninum ásamt þúsund systkinum mínum. Hvað er ég?', choices: ['Stjarna', 'Bíll', 'Blóm'], correct: 0 },
-                { key: 'r2', q: 'Ég ljóma hátt á næturhimninum og breyti stundum um lögun eins og ostsneið. Hvað er ég?', choices: ['Tunglið', 'Tré', 'Steinn'], correct: 0 }
+                { key: 'r2', q: 'Ég ljóma hátt á næturhimninum og breyti stundum um lögun eins og ostsneið. Hvað er ég?', choices: ['Tunglið', 'Tré', 'Steinn'], correct: 0 },
+                { key: 'r3', q: "Klæddu þig í mig eftir gott bað áður en þú skríður undir hlýja sæng. Hvað er ég?", choices: ["Stígvél", "Náttföt", "Snjógalli"], correct: 1 },
+                { key: 'r4', q: "Smelltu á takkann minn í myrkrinu og ég lýsi þér leiðina með skærum geisla. Hvað er ég?", choices: ["Teppi", "Gaffall", "Vasaljós"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég hef borgir en engin hús, fjöll en engin tré, og höf en ekkert vatn. Hvað er ég?', choices: ['Bók', 'Landakort', 'Ský'], correct: 1 },
                 { key: 'r1', q: 'Ég blikka hátt uppi á næturhimninum ásamt þúsund systkinum mínum. Hvað er ég?', choices: ['Stjarna', 'Bíll', 'Blóm'], correct: 0 },
-                { key: 'r2', q: 'Ég ljóma hátt á næturhimninum og breyti stundum um lögun eins og ostsneið. Hvað er ég?', choices: ['Tunglið', 'Tré', 'Steinn'], correct: 0 }
+                { key: 'r2', q: 'Ég ljóma hátt á næturhimninum og breyti stundum um lögun eins og ostsneið. Hvað er ég?', choices: ['Tunglið', 'Tré', 'Steinn'], correct: 0 },
+                { key: 'm1', q: "Sama hvernig þú snýrð þér í hringi vísar töfranál mín alltaf rakleiðis í norður. Hvað er ég?", choices: ["Skeið", "Reglustika", "Áttaviti"], correct: 2 },
+                { key: 'm2', q: "Ég blikka eins og agnarlítil gyllt ljósker í háu grasi á hlýjum sumarkvöldum. Hver er ég?", choices: ["Eldfluga", "Steinn", "Íkorni"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Því meira sem þú tekur burt frá mér, því stærri verð ég. Hvað er ég?', choices: ['Hola', 'Kaka', 'Steinn'], correct: 0 },
                 { key: 'h1', q: 'Ég á greinar og lauf en engan ávöxt, samt get ég kveikt hlýjan eld. Hvað er ég?', choices: ['Tré', 'Ský', 'Snjór'], correct: 0 },
-                { key: 'm0', q: 'Ég hef borgir en engin hús, fjöll en engin tré, og höf en ekkert vatn. Hvað er ég?', choices: ['Bók', 'Landakort', 'Ský'], correct: 1 }
+                { key: 'm0', q: 'Ég hef borgir en engin hús, fjöll en engin tré, og höf en ekkert vatn. Hvað er ég?', choices: ['Bók', 'Landakort', 'Ský'], correct: 1 },
+                { key: 'h2', q: "Ég sýni þér kastala, fljúgandi hvali og ævintýri á meðan augu þín eru lokuð. Hvað er ég?", choices: ["Draumur", "Spegill", "Sjónvarp"], correct: 0 },
+                { key: 'h3', q: "Ég sprett upp á einni nóttu eftir rigningu eins og lítil kremhvít regnhlíf í skógarbotninum. Hvað er ég?", choices: ["Fífill", "Sveppur", "Múrsteinn"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I have soft feathers and wings, I perch in trees, and I hoot at night. What am I?', choices: ['A Bear', 'An Owl', 'A Fox'], correct: 1 },
                 { key: 'r1', q: 'I twinkle high in the night sky with thousands of sparkling friends. What am I?', choices: ['A Star', 'A Car', 'A Flower'], correct: 0 },
-                { key: 'r2', q: 'I glow softly in the night sky and change from a circle to a silver crescent. What am I?', choices: ['The Moon', 'A Tree', 'A Rock'], correct: 0 }
+                { key: 'r2', q: 'I glow softly in the night sky and change from a circle to a silver crescent. What am I?', choices: ['The Moon', 'A Tree', 'A Rock'], correct: 0 },
+                { key: 'r3', q: "Slip me on right after a warm bath before diving under your cozy bedtime covers. What am I?", choices: ["Boots", "Pyjamas", "A Snowsuit"], correct: 1 },
+                { key: 'r4', q: "Press my button in the dark and I beam a bright friendly pathway right ahead. What am I?", choices: ["A Blanket", "A Fork", "A Flashlight"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I have cities without houses, mountains without trees, and oceans without water. What am I?', choices: ['A Book', 'A Map', 'A Cloud'], correct: 1 },
                 { key: 'r1', q: 'I twinkle high in the night sky with thousands of sparkling friends. What am I?', choices: ['A Star', 'A Car', 'A Flower'], correct: 0 },
-                { key: 'r2', q: 'I glow softly in the night sky and change from a circle to a silver crescent. What am I?', choices: ['The Moon', 'A Tree', 'A Rock'], correct: 0 }
+                { key: 'r2', q: 'I glow softly in the night sky and change from a circle to a silver crescent. What am I?', choices: ['The Moon', 'A Tree', 'A Rock'], correct: 0 },
+                { key: 'm1', q: "No matter how you spin around, my magic red needle always points true North. What am I?", choices: ["A Spoon", "A Ruler", "A Compass"], correct: 2 },
+                { key: 'm2', q: "I blink softly like a tiny floating golden lantern over tall grass on summer evenings. What am I?", choices: ["A Firefly", "A Stone", "A Squirrel"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'The more you take away from me, the bigger I become. What am I?', choices: ['A Hole', 'A Cake', 'A Stone'], correct: 0 },
                 { key: 'h1', q: 'I have bark like a puppy but cannot bark at all, and I shade the park. What am I?', choices: ['A Tree', 'A Cloud', 'A Frog'], correct: 0 },
-                { key: 'm0', q: 'I have cities without houses, mountains without trees, and oceans without water. What am I?', choices: ['A Book', 'A Map', 'A Cloud'], correct: 1 }
+                { key: 'm0', q: 'I have cities without houses, mountains without trees, and oceans without water. What am I?', choices: ['A Book', 'A Map', 'A Cloud'], correct: 1 },
+                { key: 'h2', q: "I show you castles, flying whales, and wild quests—all while your eyes stay shut! What am I?", choices: ["A Dream", "A Mirror", "A Television"], correct: 0 },
+                { key: 'h3', q: "I pop up overnight after gentle rain like a tiny creamy umbrella beneath shady trees. What am I?", choices: ["A Daisy", "A Mushroom", "A Brick"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg har bløde fjer og vinger, sidder i træerne og siger u-hu om aftenen. Hvad er jeg?', choices: ['En bjørn', 'En ugle', 'En ræv'], correct: 1 },
                 { key: 'r1', q: 'Jeg blinker højt oppe på nattehimlen sammen med tusind venner. Hvad er jeg?', choices: ['En stjerne', 'En bil', 'En blomst'], correct: 0 },
-                { key: 'r2', q: 'Jeg lyser på nattehimlen og skifter form fra en rund skive til en lille båd. Hvad er jeg?', choices: ['Månen', 'Et træ', 'En sten'], correct: 0 }
+                { key: 'r2', q: 'Jeg lyser på nattehimlen og skifter form fra en rund skive til en lille båd. Hvad er jeg?', choices: ['Månen', 'Et træ', 'En sten'], correct: 0 },
+                { key: 'r3', q: "Tag mig på lige efter et varmt bad, før du kryber ind under din lune dyne. Hvad er jeg?", choices: ["Støvler", "En pyjamas", "En flyverdragt"], correct: 1 },
+                { key: 'r4', q: "Tryk på min knap i mørket, så lyser jeg en klar, venlig sti lige foran dig. Hvad er jeg?", choices: ["Et tæppe", "En gaffel", "En lommelygte"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg har byer uden huse, bjerge uden træer og have uden vand. Hvad er jeg?', choices: ['En bog', 'Et landkort', 'En sky'], correct: 1 },
                 { key: 'r1', q: 'Jeg blinker højt oppe på nattehimlen sammen med tusind venner. Hvad er jeg?', choices: ['En stjerne', 'En bil', 'En blomst'], correct: 0 },
-                { key: 'r2', q: 'Jeg lyser på nattehimlen og skifter form fra en rund skive til en lille båd. Hvad er jeg?', choices: ['Månen', 'Et træ', 'En sten'], correct: 0 }
+                { key: 'r2', q: 'Jeg lyser på nattehimlen og skifter form fra en rund skive til en lille båd. Hvad er jeg?', choices: ['Månen', 'Et træ', 'En sten'], correct: 0 },
+                { key: 'm1', q: "Uanset hvordan du drejer dig rundt, peger min magiske røde nål altid mod nord. Hvad er jeg?", choices: ["En ske", "En lineal", "Et kompas"], correct: 2 },
+                { key: 'm2', q: "Jeg blinker blidt som en lille svævende guldlantærne over højt græs på sommeraftener. Hvad er jeg?", choices: ["En ildflue", "En sten", "Et egern"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jo mere du fjerner fra mig, jo større bliver jeg. Hvad er jeg?', choices: ['Et hul', 'En kage', 'En sten'], correct: 0 },
                 { key: 'h1', q: 'Jeg har bark men kan ikke gø, og jeg giver skygge i parken. Hvad er jeg?', choices: ['Et træ', 'En sky', 'En frø'], correct: 0 },
-                { key: 'm0', q: 'Jeg har byer uden huse, bjerge uden træer og have uden vand. Hvad er jeg?', choices: ['En bog', 'Et landkort', 'En sky'], correct: 1 }
+                { key: 'm0', q: 'Jeg har byer uden huse, bjerge uden træer og have uden vand. Hvad er jeg?', choices: ['En bog', 'Et landkort', 'En sky'], correct: 1 },
+                { key: 'h2', q: "Jeg viser dig slotte, flyvende hvaler og eventyr—mens dine øjne er helt lukkede. Hvad er jeg?", choices: ["En drøm", "Et spejl", "Et fjernsyn"], correct: 0 },
+                { key: 'h3', q: "Jeg skyder op på én nat efter regnvejr som en lille cremefarvet paraply under skyggefulde træer. Hvad er jeg?", choices: ["En tusindfryd", "En svamp", "En mursten"], correct: 1 }
               ]
             }
           }
@@ -1818,51 +2134,69 @@
               easy: [
                 { key: 'r0', q: 'Ég er hvítur, kaldur og dett mjúklega af himninum á veturna. Hvað er ég?', choices: ['Snjór', 'Eldur', 'Klukka'], correct: 0 },
                 { key: 'r1', q: 'Ég er boginn og gulur ávöxtur sem þarf að flysja áður en maður borðar mig. Hvað er ég?', choices: ['Epli', 'Banani', 'Brauð'], correct: 1 },
-                { key: 'r2', q: 'Ég sigli á öldunum, hef segl og ferðast yfir bláa hafið. Hvað er ég?', choices: ['Bátur', 'Bíll', 'Skór'], correct: 0 }
+                { key: 'r2', q: 'Ég sigli á öldunum, hef segl og ferðast yfir bláa hafið. Hvað er ég?', choices: ['Bátur', 'Bíll', 'Skór'], correct: 0 },
+                { key: 'r3', q: "Taktu mig upp á sandströndinni og leggðu hvirfilinn minn upp að eyranu til að heyra öldugjálfrið. Hvað er ég?", choices: ["Smákaka", "Kuðungur / Skel", "Skeið"], correct: 1 },
+                { key: 'r4', q: "Ég er stærsti ljúfi sundkappi hafsins og blæs háum vatnsgosum upp í loftið. Hver er ég?", choices: ["Kanína", "Býfluga", "Hvalur"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég er með fjóra fætur en ég get hvorki gengið né hlaupið, og fólk borðar við mig. Hvað er ég?', choices: ['Hestur', 'Borð', 'Ský'], correct: 1 },
                 { key: 'r1', q: 'Ég er boginn og gulur ávöxtur sem þarf að flysja áður en maður borðar mig. Hvað er ég?', choices: ['Epli', 'Banani', 'Brauð'], correct: 1 },
-                { key: 'r2', q: 'Ég sigli á öldunum, hef segl og ferðast yfir bláa hafið. Hvað er ég?', choices: ['Bátur', 'Bíll', 'Skór'], correct: 0 }
+                { key: 'r2', q: 'Ég sigli á öldunum, hef segl og ferðast yfir bláa hafið. Hvað er ég?', choices: ['Bátur', 'Bíll', 'Skór'], correct: 0 },
+                { key: 'm1', q: "Ég stend hnarreistur á bröttu nesi og sný skæru ljósi svo skip rekist ekki á sker. Hvað er ég?", choices: ["Blöðrur", "Bekkur", "Viti"], correct: 2 },
+                { key: 'm2', q: "Ég á fimm sanduga arma á steinum í fjörupollum og kíki aldrei á klukku. Hver er ég?", choices: ["Krossfiskur", "Ugla", "Hjól"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Ég er léttur eins og fjöður, en jafnvel sterkasta manneskja getur ekki haldið mér í tvær mínútur. Hvað er ég?', choices: ['Andardráttur', 'Steinn', 'Bók'], correct: 0 },
                 { key: 'h1', q: 'Ég kem einu sinni í mínútu og tvisvar í andartaki, en aldrei í þúsund árum. Hvaða stafur er ég?', choices: ['M', 'A', 'S'], correct: 1 },
-                { key: 'm0', q: 'Ég er með fjóra fætur en ég get hvorki gengið né hlaupið, og fólk borðar við mig. Hvað er ég?', choices: ['Hestur', 'Borð', 'Ský'], correct: 1 }
+                { key: 'm0', q: 'Ég er með fjóra fætur en ég get hvorki gengið né hlaupið, og fólk borðar við mig. Hvað er ég?', choices: ['Hestur', 'Borð', 'Ský'], correct: 1 },
+                { key: 'h2', q: "Skóflur og fötur byggja háu turnana mína í fjörunni — þar til flóðið skolar mér sléttum. Hvað er ég?", choices: ["Sandkastali", "Steinhús", "Fjall"], correct: 0 },
+                { key: 'h3', q: "Ég hleyp þvert á ská yfir steinana í fjörunni með tvær stórar klær á undan mér. Hver er ég?", choices: ["Panda", "Krabbi", "Gíraffi"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I am white, soft, and cold, and I fall quietly from winter clouds. What am I?', choices: ['Snow', 'Fire', 'A Clock'], correct: 0 },
                 { key: 'r1', q: 'I am curved and bright yellow, and you peel my coat before you eat me. What am I?', choices: ['An Apple', 'A Banana', 'Bread'], correct: 1 },
-                { key: 'r2', q: 'I glide across sea waves with wind in my sails and carry explorers to islands. What am I?', choices: ['A Sailboat', 'A Bus', 'A Shoe'], correct: 0 }
+                { key: 'r2', q: 'I glide across sea waves with wind in my sails and carry explorers to islands. What am I?', choices: ['A Sailboat', 'A Bus', 'A Shoe'], correct: 0 },
+                { key: 'r3', q: "Pick me up along the sandy shore—hold my spiral shell near your ear to hear ocean waves! What am I?", choices: ["A Cookie", "A Seashell", "A Spoon"], correct: 1 },
+                { key: 'r4', q: "I am the biggest gentle swimmer in the deep ocean and spout tall water fountains into the air. What am I?", choices: ["A Rabbit", "A Bee", "A Whale"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I have four legs, yet I can never walk or run, and families eat dinner on me. What am I?', choices: ['A Horse', 'A Table', 'A Cloud'], correct: 1 },
                 { key: 'r1', q: 'I am curved and bright yellow, and you peel my coat before you eat me. What am I?', choices: ['An Apple', 'A Banana', 'Bread'], correct: 1 },
-                { key: 'r2', q: 'I glide across sea waves with wind in my sails and carry explorers to islands. What am I?', choices: ['A Sailboat', 'A Bus', 'A Shoe'], correct: 0 }
+                { key: 'r2', q: 'I glide across sea waves with wind in my sails and carry explorers to islands. What am I?', choices: ['A Sailboat', 'A Bus', 'A Shoe'], correct: 0 },
+                { key: 'm1', q: "I stand tall on rocky cliffs, spinning a bright warning beam so boats steer clear of rocks. What am I?", choices: ["A Balloon", "A Bench", "A Lighthouse"], correct: 2 },
+                { key: 'm2', q: "I stretch five sandy arms across rocky tidepools and never check a wristwatch! What am I?", choices: ["A Starfish", "An Owl", "A Bike"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'I am light as a feather, yet even the strongest person cannot hold me for two minutes. What am I?', choices: ['Your Breath', 'A Rock', 'A Book'], correct: 0 },
                 { key: 'h1', q: 'I glide over tall ocean waves without fins, carrying wind inside a triangle of cloth. What am I?', choices: ['A Sailboat', 'A Whale', 'A Stone'], correct: 0 },
-                { key: 'm0', q: 'I have four legs, yet I can never walk or run, and families eat dinner on me. What am I?', choices: ['A Horse', 'A Table', 'A Cloud'], correct: 1 }
+                { key: 'm0', q: 'I have four legs, yet I can never walk or run, and families eat dinner on me. What am I?', choices: ['A Horse', 'A Table', 'A Cloud'], correct: 1 },
+                { key: 'h2', q: "Toy buckets and shovels build my tall seaside towers—until the rising ocean tide melts me flat! What am I?", choices: ["A Sandcastle", "A Brick House", "A Mountain"], correct: 0 },
+                { key: 'h3', q: "I scuttle sideways across wet stones with two snappy pincers. What am I?", choices: ["A Panda", "A Crab", "A Giraffe"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg er hvid, blød og kold, og falder stille ned om vinteren. Hvad er jeg?', choices: ['Sne', 'Ild', 'Et ur'], correct: 0 },
                 { key: 'r1', q: 'Jeg er krum og gul, og du skal skrælle mig før du spiser mig. Hvad er jeg?', choices: ['Et æble', 'En banan', 'Brød'], correct: 1 },
-                { key: 'r2', q: 'Jeg glider hen over bølgerne med vind i sejlene. Hvad er jeg?', choices: ['En sejlbåd', 'En bus', 'En sko'], correct: 0 }
+                { key: 'r2', q: 'Jeg glider hen over bølgerne med vind i sejlene. Hvad er jeg?', choices: ['En sejlbåd', 'En bus', 'En sko'], correct: 0 },
+                { key: 'r3', q: "Saml mig op på sandstranden—hold min snoede skal op til øret for at høre havets bølger! Hvad er jeg?", choices: ["En småkage", "En muslingeskal", "En ske"], correct: 1 },
+                { key: 'r4', q: "Jeg er havets største blide svømmer og blæser høje vandspringvand op i luften. Hvad er jeg?", choices: ["En kanin", "En bi", "En hval"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg har fire ben, men jeg kan hverken gå eller løbe, og man spiser ved mig. Hvad er jeg?', choices: ['En hest', 'Et bord', 'En sky'], correct: 1 },
                 { key: 'r1', q: 'Jeg er krum og gul, og du skal skrælle mig før du spiser mig. Hvad er jeg?', choices: ['Et æble', 'En banan', 'Brød'], correct: 1 },
-                { key: 'r2', q: 'Jeg glider hen over bølgerne med vind i sejlene. Hvad er jeg?', choices: ['En sejlbåd', 'En bus', 'En sko'], correct: 0 }
+                { key: 'r2', q: 'Jeg glider hen over bølgerne med vind i sejlene. Hvad er jeg?', choices: ['En sejlbåd', 'En bus', 'En sko'], correct: 0 },
+                { key: 'm1', q: "Jeg står højt på klipperne og drejer et klart lys, så skibe styrer sikkert udenom rev. Hvad er jeg?", choices: ["En ballon", "En bænk", "Et fyrtårn"], correct: 2 },
+                { key: 'm2', q: "Jeg har fem sandede arme på stenene i tidevandsbassiner og kigger aldrig på et ur! Hvad er jeg?", choices: ["En søstjerne", "En ugle", "En cykel"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jeg er let som en fjer, men selv den stærkeste person kan ikke holde mig i to minutter. Hvad er jeg?', choices: ['Dit åndedræt', 'En sten', 'En bog'], correct: 0 },
                 { key: 'h1', q: 'Jeg har sejl men ingen vinger og glider over havet med vinden. Hvad er jeg?', choices: ['En sejlbåd', 'En hval', 'En sten'], correct: 0 },
-                { key: 'm0', q: 'Jeg har fire ben, men jeg kan hverken gå eller løbe, og man spiser ved mig. Hvad er jeg?', choices: ['En hest', 'Et bord', 'En sky'], correct: 1 }
+                { key: 'm0', q: 'Jeg har fire ben, men jeg kan hverken gå eller løbe, og man spiser ved mig. Hvad er jeg?', choices: ['En hest', 'Et bord', 'En sky'], correct: 1 },
+                { key: 'h2', q: "Spande og skovle bygger mine høje tårne på stranden — indtil højvandet skyller mig flad igen! Hvad er jeg?", choices: ["Et sandslot", "Et murstenshus", "Et bjerg"], correct: 0 },
+                { key: 'h3', q: "Jeg piler sidelæns hen over våde strandsten med to rappe klosakse. Hvad er jeg?", choices: ["En panda", "En krabbe", "En giraf"], correct: 1 }
               ]
             }
           }
@@ -1878,51 +2212,69 @@
               easy: [
                 { key: 'r0', q: 'Ég skín silfraður á næturhimninum og breyti stundum um lögun. Hvað er ég?', choices: ['Máninn', 'Epli', 'Tromma'], correct: 0 },
                 { key: 'r1', q: 'Ég er mjúk og loðin, elska að mala og drekka mjólk úr skál. Hvað er ég?', choices: ['Köttur', 'Fiskur', 'Bíll'], correct: 0 },
-                { key: 'r2', q: 'Ég vex hátt upp til himins með brúnan stofn og græn lauf á sumrin. Hvað er ég?', choices: ['Tré', 'Fiskur', 'Bók'], correct: 0 }
+                { key: 'r2', q: 'Ég vex hátt upp til himins með brúnan stofn og græn lauf á sumrin. Hvað er ég?', choices: ['Tré', 'Fiskur', 'Bók'], correct: 0 },
+                { key: 'r3', q: "Renndu hvasstönntum málminum mínum í lásinn, snúðu létt og smell! Hurðin opnast. Hvað er ég?", choices: ["Gulrót", "Lykill", "Fjöður"], correct: 1 },
+                { key: 'r4', q: "Vefðu hlýjum prjónalykkjunum mínum um hálsinn þegar napur vindurinn blæs. Hvað er ég?", choices: ["Hjálmur", "Skeið", "Trefill"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég á fullt af tönnum en ég bít aldrei, og ég hjálpa þér að greiða hárið. Hvað er ég?', choices: ['Hákarl', 'Greiða', 'Steinn'], correct: 1 },
                 { key: 'r1', q: 'Ég er mjúk og loðin, elska að mala og drekka mjólk úr skál. Hvað er ég?', choices: ['Köttur', 'Fiskur', 'Bíll'], correct: 0 },
-                { key: 'r2', q: 'Ég vex hátt upp til himins með brúnan stofn og græn lauf á sumrin. Hvað er ég?', choices: ['Tré', 'Fiskur', 'Bók'], correct: 0 }
+                { key: 'r2', q: 'Ég vex hátt upp til himins með brúnan stofn og græn lauf á sumrin. Hvað er ég?', choices: ['Tré', 'Fiskur', 'Bók'], correct: 0 },
+                { key: 'm1', q: "Dragðu litla málmflipann upp á úlpunni og pínu-tennurnar mínar krækja saman í röð. Hvað er ég?", choices: ["Stigi", "Kústur", "Rennilás"], correct: 2 },
+                { key: 'm2', q: "Ég vef mig saman í lítinn broddóttan bolta undir haustlaufunum þegar ég fæ mér lúr. Hver er ég?", choices: ["Broddgöltur", "Önd", "Gullfiskur"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Ég ferðast um allan heiminn þótt ég sitji alltaf fastur í sama horninu. Hvað er ég?', choices: ['Frímerki', 'Flugvél', 'Klukka'], correct: 0 },
                 { key: 'h1', q: 'Ég á tennur sem tyggja ekkert og tennurnar mínar halda hurðum lokuðum. Hvað er ég?', choices: ['Lykill', 'Epli', 'Snjókall'], correct: 0 },
-                { key: 'm0', q: 'Ég á fullt af tönnum en ég bít aldrei, og ég hjálpa þér að greiða hárið. Hvað er ég?', choices: ['Hákarl', 'Greiða', 'Steinn'], correct: 1 }
+                { key: 'm0', q: 'Ég á fullt af tönnum en ég bít aldrei, og ég hjálpa þér að greiða hárið. Hvað er ég?', choices: ['Hákarl', 'Greiða', 'Steinn'], correct: 1 },
+                { key: 'h2', q: "Ég hangi eins og tréskroppur með hreistur á greinum grenitrjáa og opnast í þurrki. Hvað er ég?", choices: ["Kögull", "Kartafla", "Rófa"], correct: 0 },
+                { key: 'h3', q: "Ég teppa skuggsæla steina eins og þykkt grænt flauel án þess að nokkur sláttuvél sjáist. Hvað er ég?", choices: ["Aska", "Mosi", "Sandur"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I glow silver in the night sky and slowly change my shape. What am I?', choices: ['The Moon', 'An Apple', 'A Drum'], correct: 0 },
                 { key: 'r1', q: 'I have soft whiskers, I love to purr, and I curl up for sunny naps. What am I?', choices: ['A Cat', 'A Fish', 'A Car'], correct: 0 },
-                { key: 'r2', q: 'I stand tall in the forest with a wooden trunk, deep roots, and rustling leaves. What am I?', choices: ['A Tree', 'A Fish', 'A Book'], correct: 0 }
+                { key: 'r2', q: 'I stand tall in the forest with a wooden trunk, deep roots, and rustling leaves. What am I?', choices: ['A Tree', 'A Fish', 'A Book'], correct: 0 },
+                { key: 'r3', q: "Slip my jagged brass teeth into a lock, give a gentle twist, and click! Open goes the door. What am I?", choices: ["A Carrot", "A Key", "A Feather"], correct: 1 },
+                { key: 'r4', q: "Wrap my long woolly knitted loops snugly round your neck on frosty mornings. What am I?", choices: ["A Helmet", "A Spoon", "A Scarf"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I have lots of teeth, yet I never take a bite, and I untangle your hair. What am I?', choices: ['A Shark', 'A Comb', 'A Rock'], correct: 1 },
                 { key: 'r1', q: 'I have soft whiskers, I love to purr, and I curl up for sunny naps. What am I?', choices: ['A Cat', 'A Fish', 'A Car'], correct: 0 },
-                { key: 'r2', q: 'I stand tall in the forest with a wooden trunk, deep roots, and rustling leaves. What am I?', choices: ['A Tree', 'A Fish', 'A Book'], correct: 0 }
+                { key: 'r2', q: 'I stand tall in the forest with a wooden trunk, deep roots, and rustling leaves. What am I?', choices: ['A Tree', 'A Fish', 'A Book'], correct: 0 },
+                { key: 'm1', q: "Pull my little tab up your jacket and two neat rows of shiny metal teeth lock right together! What am I?", choices: ["A Ladder", "A Broom", "A Zipper"], correct: 2 },
+                { key: 'm2', q: "I curl into a cozy spiky ball hidden beneath crisp autumn leaves while I nap! What am I?", choices: ["A Hedgehog", "A Duck", "A Goldfish"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'I travel all around the world while staying stuck in one corner. What am I?', choices: ['A Postage Stamp', 'An Airplane', 'A Clock'], correct: 0 },
                 { key: 'h1', q: 'I have teeth that never bite, and turning me lets you open a locked treasure door. What am I?', choices: ['A Key', 'An Apple', 'A Snowman'], correct: 0 },
-                { key: 'm0', q: 'I have lots of teeth, yet I never take a bite, and I untangle your hair. What am I?', choices: ['A Shark', 'A Comb', 'A Rock'], correct: 1 }
+                { key: 'm0', q: 'I have lots of teeth, yet I never take a bite, and I untangle your hair. What am I?', choices: ['A Shark', 'A Comb', 'A Rock'], correct: 1 },
+                { key: 'h2', q: "I hang like tiny wooden dragon scales from pine trees and open my flaps in dry sunshine. What am I?", choices: ["A Pinecone", "A Potato", "A Turnip"], correct: 0 },
+                { key: 'h3', q: "I carpet shady woodland rocks like lush green velvet without ever needing a lawnmower. What am I?", choices: ["Ashes", "Moss", "Sand"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg lyser sølv på nattehimlen og skifter langsomt form. Hvad er jeg?', choices: ['Månen', 'Et æble', 'En tromme'], correct: 0 },
                 { key: 'r1', q: 'Jeg har blød pels, knurhår og elsker at spinde i solen. Hvad er jeg?', choices: ['En kat', 'En fisk', 'En bil'], correct: 0 },
-                { key: 'r2', q: 'Jeg står højt i skoven med stamme, rødder og raslende blade. Hvad er jeg?', choices: ['Et træ', 'En fisk', 'En bog'], correct: 0 }
+                { key: 'r2', q: 'Jeg står højt i skoven med stamme, rødder og raslende blade. Hvad er jeg?', choices: ['Et træ', 'En fisk', 'En bog'], correct: 0 },
+                { key: 'r3', q: "Stik mine takkede tænder ind i låsen, drej blidt og klik! Så går døren op. Hvad er jeg?", choices: ["En gulerod", "En nøgle", "En fjer"], correct: 1 },
+                { key: 'r4', q: "Vikl mine bløde strikkede løkker lunt om halsen når vinterblæsten bider. Hvad er jeg?", choices: ["En hjelm", "En ske", "Et halstørklæde"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg har masser af tænder men bider aldrig, og jeg reder dit hår. Hvad er jeg?', choices: ['En haj', 'En kam', 'En sten'], correct: 1 },
                 { key: 'r1', q: 'Jeg har blød pels, knurhår og elsker at spinde i solen. Hvad er jeg?', choices: ['En kat', 'En fisk', 'En bil'], correct: 0 },
-                { key: 'r2', q: 'Jeg står højt i skoven med stamme, rødder og raslende blade. Hvad er jeg?', choices: ['Et træ', 'En fisk', 'En bog'], correct: 0 }
+                { key: 'r2', q: 'Jeg står højt i skoven med stamme, rødder og raslende blade. Hvad er jeg?', choices: ['Et træ', 'En fisk', 'En bog'], correct: 0 },
+                { key: 'm1', q: "Træk i min lille metaldims på jakken, og mine to rækker af små tænder fletter sig sammen! Hvad er jeg?", choices: ["En stige", "En kost", "En lynlås"], correct: 2 },
+                { key: 'm2', q: "Jeg ruller mig sammen til en lille pigget kugle under efterårsblade når jeg tager en lur! Hvad er jeg?", choices: ["Et pindsvin", "En and", "En guldfisk"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jeg rejser jorden rundt, selvom jeg altid sidder fast i et hjørne. Hvad er jeg?', choices: ['Et frimærke', 'Et fly', 'Et ur'], correct: 0 },
                 { key: 'h1', q: 'Jeg har tænder der aldrig bider, og når du drejer mig åbner jeg en låst dør. Hvad er jeg?', choices: ['En nøgle', 'Et æble', 'En snemand'], correct: 0 },
-                { key: 'm0', q: 'Jeg har masser af tænder men bider aldrig, og jeg reder dit hår. Hvad er jeg?', choices: ['En haj', 'En kam', 'En sten'], correct: 1 }
+                { key: 'm0', q: 'Jeg har masser af tænder men bider aldrig, og jeg reder dit hår. Hvad er jeg?', choices: ['En haj', 'En kam', 'En sten'], correct: 1 },
+                { key: 'h2', q: "Jeg hænger som små træ-drageskæl på fyrretræer og åbner mine flige i tørt solskin. Hvad er jeg?", choices: ["En grankogle", "En kartoffel", "En roe"], correct: 0 },
+                { key: 'h3', q: "Jeg dækker skyggefulde sten i skoven som blødt grønt fløjl uden nogensinde at bruge plæneklipper. Hvad er jeg?", choices: ["Aske", "Mos", "Sand"], correct: 1 }
               ]
             }
           }
@@ -1938,51 +2290,69 @@
               easy: [
                 { key: 'r0', q: 'Ég vex í garðinum, er litríkt og ilmar yndislega fyrir býflugur. Hvað er ég?', choices: ['Blóm', 'Steinn', 'Skór'], correct: 0 },
                 { key: 'r1', q: 'Ég er gullið og sætt góðgæti sem býflugur búa til úr blómasafa. Hvað er ég?', choices: ['Salt', 'Hunang', 'Snjór'], correct: 1 },
-                { key: 'r2', q: 'Ég á fjögur litrík vængi og flýg hljóðlega á milli blóma á sumrin. Hvað er ég?', choices: ['Fiðrildi', 'Hundur', 'Bíll'], correct: 0 }
+                { key: 'r2', q: 'Ég á fjögur litrík vængi og flýg hljóðlega á milli blóma á sumrin. Hvað er ég?', choices: ['Fiðrildi', 'Hundur', 'Bíll'], correct: 0 },
+                { key: 'r3', q: "Ég er skærrauð sumarbúða með pínu-gylltum kornum utan á mér og bragðast dásamlega sætt. Hvað er ég?", choices: ["Brauð", "Jarðarber", "Laukur"], correct: 1 },
+                { key: 'r4', q: "Bittu í græna eða rauða hýðið mitt og njóttu ferskra safaríkra bita innst í hjartanu. Hvað er ég?", choices: ["Kartafla", "Egg", "Epli"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Ég á háls en ekkert höfuð, og þú hellir vatni úr mér. Hvað er ég?', choices: ['Flaska', 'Gíraffi', 'Hattur'], correct: 0 },
                 { key: 'r1', q: 'Ég er gullið og sætt góðgæti sem býflugur búa til úr blómasafa. Hvað er ég?', choices: ['Salt', 'Hunang', 'Snjór'], correct: 1 },
-                { key: 'r2', q: 'Ég á fjögur litrík vængi og flýg hljóðlega á milli blóma á sumrin. Hvað er ég?', choices: ['Fiðrildi', 'Hundur', 'Bíll'], correct: 0 }
+                { key: 'r2', q: 'Ég á fjögur litrík vængi og flýg hljóðlega á milli blóma á sumrin. Hvað er ég?', choices: ['Fiðrildi', 'Hundur', 'Bíll'], correct: 0 },
+                { key: 'm1', q: "Ég teygi mig hærra en girðingar með stór gyllt blöð og sný andlitinu alltaf á eftir sólinni. Hvað er ég?", choices: ["Sveppur", "Kögull", "Sólblóm"], correct: 2 },
+                { key: 'm2', q: "Fyrst skín ég skærgulur í túninu en svo breytist ég í hvíta dúnkúlu sem þú blæst ósk út í bláinn. Hvað er ég?", choices: ["Fífill", "Rós", "Kaktus"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Ég er lítil hvít fjársjóðskista sem verður að brjóta áður en hægt er að nota mig, en á enga læsingu. Hvað er ég?', choices: ['Egg', 'Kassi', 'Lás'], correct: 0 },
                 { key: 'h1', q: 'Ég er léttur eins og fjöður, en jafnvel sterkasti maður getur ekki haldið mér lengi. Hvað er ég?', choices: ['Andardráttur', 'Hamarr', 'Fjall'], correct: 0 },
-                { key: 'm0', q: 'Ég á háls en ekkert höfuð, og þú hellir vatni úr mér. Hvað er ég?', choices: ['Flaska', 'Gíraffi', 'Hattur'], correct: 0 }
+                { key: 'm0', q: 'Ég á háls en ekkert höfuð, og þú hellir vatni úr mér. Hvað er ég?', choices: ['Flaska', 'Gíraffi', 'Hattur'], correct: 0 },
+                { key: 'h2', q: "Flettu af mér pappírsþunnu gylltu lögunum og passaðu þig — ég gæti látið þig tárfella í eldhúsinu! Hvað er ég?", choices: ["Laukur", "Hunang", "Smákaka"], correct: 0 },
+                { key: 'h3', q: "Flettu þykkum appelsínugulum jakkanum mínum af og finndu sæta báta sem raðast í hring. Hvað er ég?", choices: ["Epli", "Appelsína", "Gulrót"], correct: 1 }
               ]
             },
             en: {
               easy: [
                 { key: 'r0', q: 'I grow in gardens, have bright petals, and smell wonderful to bees. What am I?', choices: ['A Flower', 'A Stone', 'A Shoe'], correct: 0 },
                 { key: 'r1', q: 'I am golden, sweet, and sticky, and busy bees make me from nectar. What am I?', choices: ['Salt', 'Honey', 'Snow'], correct: 1 },
-                { key: 'r2', q: 'I flutter silently on four colorful wings from flower to flower in summer. What am I?', choices: ['A Butterfly', 'A Puppy', 'A Car'], correct: 0 }
+                { key: 'r2', q: 'I flutter silently on four colorful wings from flower to flower in summer. What am I?', choices: ['A Butterfly', 'A Puppy', 'A Car'], correct: 0 },
+                { key: 'r3', q: "I am bright ruby-red, wear my tiny golden seeds right on the outside, and taste sunny sweet! What am I?", choices: ["Bread", "A Strawberry", "An Onion"], correct: 1 },
+                { key: 'r4', q: "Bite right into my crisp green or rosy skin and find sweet juicy fruit waiting inside! What am I?", choices: ["A Potato", "An Egg", "An Apple"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'I have a neck, yet I have no head, and you pour water from me. What am I?', choices: ['A Bottle', 'A Giraffe', 'A Hat'], correct: 0 },
                 { key: 'r1', q: 'I am golden, sweet, and sticky, and busy bees make me from nectar. What am I?', choices: ['Salt', 'Honey', 'Snow'], correct: 1 },
-                { key: 'r2', q: 'I flutter silently on four colorful wings from flower to flower in summer. What am I?', choices: ['A Butterfly', 'A Puppy', 'A Car'], correct: 0 }
+                { key: 'r2', q: 'I flutter silently on four colorful wings from flower to flower in summer. What am I?', choices: ['A Butterfly', 'A Puppy', 'A Car'], correct: 0 },
+                { key: 'm1', q: "I tower above garden fences with giant golden petals and follow the sunshine across the sky! What am I?", choices: ["A Mushroom", "A Pinecone", "A Sunflower"], correct: 2 },
+                { key: 'm2', q: "First I glow sunny yellow in grass, then turn into a fluffy white ball you blow for wishes! What am I?", choices: ["A Dandelion", "A Rose", "A Cactus"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'I must be broken before you can use me, yet I have no lock or key. What am I?', choices: ['An Egg', 'A Box', 'A Lock'], correct: 0 },
                 { key: 'h1', q: 'I am as light as a feather, yet even the strongest giant cannot hold me for long. What am I?', choices: ['Your Breath', 'A Hammer', 'A Mountain'], correct: 0 },
-                { key: 'm0', q: 'I have a neck, yet I have no head, and you pour water from me. What am I?', choices: ['A Bottle', 'A Giraffe', 'A Hat'], correct: 0 }
+                { key: 'm0', q: 'I have a neck, yet I have no head, and you pour water from me. What am I?', choices: ['A Bottle', 'A Giraffe', 'A Hat'], correct: 0 },
+                { key: 'h2', q: "Peel back my papery golden jackets and watch out—I just might make your eyes water! What am I?", choices: ["An Onion", "Honey", "A Cookie"], correct: 0 },
+                { key: 'h3', q: "Zip off my bumpy citrus jacket and find sweet juicy segments tucked cozily side by side! What am I?", choices: ["An Apple", "An Orange", "A Carrot"], correct: 1 }
               ]
             },
             da: {
               easy: [
                 { key: 'r0', q: 'Jeg vokser i haven, har smukke blade og dufter dejligt for bier. Hvad er jeg?', choices: ['En blomst', 'En sten', 'En sko'], correct: 0 },
                 { key: 'r1', q: 'Jeg er gylden og sød, og flittige bier laver mig af nektar. Hvad er jeg?', choices: ['Salt', 'Honning', 'Sne'], correct: 1 },
-                { key: 'r2', q: 'Jeg flagrer stille på fire farverige vinger fra blomst til blomst. Hvad er jeg?', choices: ['En sommerfugl', 'En hund', 'En bil'], correct: 0 }
+                { key: 'r2', q: 'Jeg flagrer stille på fire farverige vinger fra blomst til blomst. Hvad er jeg?', choices: ['En sommerfugl', 'En hund', 'En bil'], correct: 0 },
+                { key: 'r3', q: "Jeg er knaldrød, bærer mine små gyldne frø på ydersiden og smager af dejlig sommer! Hvad er jeg?", choices: ["Brød", "Et jordbær", "Et løg"], correct: 1 },
+                { key: 'r4', q: "Bid i mit sprøde grønne eller røde skind og find saftig sødme gemt inden i! Hvad er jeg?", choices: ["En kartoffel", "Et æg", "Et æble"], correct: 2 }
               ],
               medium: [
                 { key: 'm0', q: 'Jeg har en hals men intet hoved, og du hælder vand fra mig. Hvad er jeg?', choices: ['En flaske', 'En giraf', 'En hat'], correct: 0 },
                 { key: 'r1', q: 'Jeg er gylden og sød, og flittige bier laver mig af nektar. Hvad er jeg?', choices: ['Salt', 'Honning', 'Sne'], correct: 1 },
-                { key: 'r2', q: 'Jeg flagrer stille på fire farverige vinger fra blomst til blomst. Hvad er jeg?', choices: ['En sommerfugl', 'En hund', 'En bil'], correct: 0 }
+                { key: 'r2', q: 'Jeg flagrer stille på fire farverige vinger fra blomst til blomst. Hvad er jeg?', choices: ['En sommerfugl', 'En hund', 'En bil'], correct: 0 },
+                { key: 'm1', q: "Jeg rækker over havehegn med store gyldne blade og drejer ansigtet efter solen hele dagen! Hvad er jeg?", choices: ["En svamp", "En grankogle", "En solsikke"], correct: 2 },
+                { key: 'm2', q: "Først lyser jeg solgul i græsset, så bliver jeg til en blød hvid fnugkugle du blæser ønsker på! Hvad er jeg?", choices: ["En mælkebøtte", "En rose", "En kaktus"], correct: 0 }
               ],
               hard: [
                 { key: 'h0', q: 'Jeg skal knækkes før du kan bruge mig, men jeg har ingen lås. Hvad er jeg?', choices: ['Et æg', 'En kasse', 'En lås'], correct: 0 },
                 { key: 'h1', q: 'Jeg er let som en fjer, men selv den stærkeste kan ikke holde mig længe. Hvad er jeg?', choices: ['Dit åndedræt', 'En hammer', 'Et bjerg'], correct: 0 },
-                { key: 'm0', q: 'Jeg har en hals men intet hoved, og du hælder vand fra mig. Hvad er jeg?', choices: ['En flaske', 'En giraf', 'En hat'], correct: 0 }
+                { key: 'm0', q: 'Jeg har en hals men intet hoved, og du hælder vand fra mig. Hvad er jeg?', choices: ['En flaske', 'En giraf', 'En hat'], correct: 0 },
+                { key: 'h2', q: "Pil mine tynde gyldne lag af et efter et — pas på, jeg kan få dine øjne til at løbe i vand! Hvad er jeg?", choices: ["Et løg", "Honning", "En småkage"], correct: 0 },
+                { key: 'h3', q: "Kræng min tykke orange jakke af og find søde, saftige både pakket tæt sammen i en ring! Hvad er jeg?", choices: ["Et æble", "En appelsin", "En gulerod"], correct: 1 }
               ]
             }
           }
@@ -2081,20 +2451,22 @@
       // =========================================================================
       // 3. Binaural Head-Shadow Spatializer (ILD + ITD + Front/Back Pinna Shadow)
       // =========================================================================
-      function computeDistanceCues(distMeters, playRadiusM) {
-        // Physically grounded inverse-distance law: refDist = 2.0m (arm's reach),
-        // independent of playRadiusM so 20m is ~ -20 dB (12 dB quieter than 5m!)
-        const refDist = 2.0;
+      function computeDistanceCues(distMeters, playRadiusM, isIndoor = false) {
+        // Physically grounded inverse-distance law: refDist = 2.0m outdoors, 1.0m indoors,
+        // independent of playRadiusM so 20m is ~ -20 dB (12 dB quieter than 5m outdoors)
+        const refDist = isIndoor ? 1.0 : 2.0;
         const d = Math.max(refDist, distMeters || 0);
-        const floor = (playRadiusM && playRadiusM > 80) ? 0.036 : 0.030;
+        const floor = isIndoor ? 0.035 : ((playRadiusM && playRadiusM > 80) ? 0.036 : 0.030);
         const atten = Math.min(1.0, Math.max(floor, refDist / d));
 
-        // Exponential outdoor air absorption (18 kHz @ <=2m -> 5.4 kHz @ 20m -> 2.8 kHz @ 35m)
+        // Exponential air absorption (faster falloff indoors across rooms)
         const airM = Math.max(0, (distMeters || 0) - refDist);
-        const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / 12.0);
+        const airDecay = isIndoor ? 7.0 : 12.0;
+        const wetDecay = isIndoor ? 10.0 : 16.0;
+        const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / airDecay);
 
         // Distance-coupled reverb send (dry close-up -> diffuse distant wash)
-        const wetRatio = Math.min(0.95, 0.03 + 0.92 * (1 - Math.exp(-airM / 16.0)));
+        const wetRatio = Math.min(0.95, 0.03 + 0.92 * (1 - Math.exp(-airM / wetDecay)));
         return { atten, airHz, wetRatio };
       }
 
@@ -2149,7 +2521,7 @@
           const sinA = Math.sin(relRad);
           const cosA = Math.cos(relRad);
 
-          const { atten, airHz, wetRatio } = computeDistanceCues(distMeters, playRadiusM);
+          const { atten, airHz, wetRatio } = computeDistanceCues(distMeters, playRadiusM, state.mode === 'indoor');
           setParam(this.distGain.gain, atten, 0.04);
           if (this.wetSend) {
             setParam(this.wetSend.gain, wetRatio, 0.05);
@@ -2404,9 +2776,35 @@
         playRadiusM: 35, // Configurable 12m–150m
         running: false,
         hasStartedOnce: false,
-        mode: 'sim', // 'sim' | 'gps'
+        mode: 'sim', // 'sim' | 'gps' | 'indoor'
         player: { x: 0, y: 0, heading: 0 },
         parkCenter: { x: 0, y: 0 },
+        strideM: 0.55,
+        indoorOriginDeg: null,
+        radarEditMode: false,
+        safeSpots: [],
+        osm: {
+          mode: 'parks_paths',
+          avoidStairs: true,
+          preset: '',
+          active: false,
+          statusKey: 'osmStatusIdle',
+          statusArgs: [],
+          parks: [],
+          paths: [],
+          hazards: [],
+          streetLines: [],
+          barrierLines: [],
+          stairPaths: [],
+          counts: { parks: 0, paths: 0, hazards: 0, stairs: 0 },
+          origin: null
+        },
+        motionState: {
+          shakePeaks: [],
+          lastStepAt: 0,
+          armedForStep: false,
+          avgMag: 9.81
+        },
         gpsOrigin: null,
         gpsOriginAccuracy: Infinity,
         gpsAccuracy: null,
@@ -2452,6 +2850,7 @@
         headingOffsetDeg: 0,
         lastRawCompassDeg: 0,
         riddlesUserOverride: null, // null | 'on' | 'off'
+        usedRiddleKeys: {},
         callHomeActive: false,
         lastCallHomePulseAt: 0,
         voiceSeqId: 0,
@@ -2530,6 +2929,22 @@
       const radiusVal = $('radiusVal');
       const btnStart = $('btnStart');
       const btnMode = $('btnMode');
+      const btnIndoorMode = $('btnIndoorMode');
+      const btnRecenterHome = $('btnRecenterHome');
+      const strideSlider = $('strideSlider');
+      const strideVal = $('strideVal');
+      const safeSpotNameInput = $('safeSpotNameInput');
+      const btnAddSafeSpot = $('btnAddSafeSpot');
+      const safeSpotRadiusSlider = $('safeSpotRadiusSlider');
+      const safeSpotRadiusVal = $('safeSpotRadiusVal');
+      const btnToggleRadarEdit = $('btnToggleRadarEdit');
+      const btnClearSafeSpots = $('btnClearSafeSpots');
+      const safeSpotList = $('safeSpotList');
+      const osmModeSelect = $('osmModeSelect');
+      const chkAvoidStairs = $('chkAvoidStairs');
+      const osmPresetSelect = $('osmPresetSelect');
+      const btnFetchOsm = $('btnFetchOsm');
+      const osmStatusText = $('osmStatusText');
       const btnCalibrateHeading = $('btnCalibrateHeading');
       const btnRespawn = $('btnRespawn');
       const btnDropHere = $('btnDropHere');
@@ -2576,9 +2991,12 @@
 
       function captureRadius() {
         // Gently scales from 4m (small yard) up to 7.5m (large park), scaled by level & GPS accuracy
-        const base = Math.min(7.5, Math.max(4.0, state.playRadiusM * 0.08));
         if (state.tutorialStep > 0) return 4.5;
         const rules = getActiveLevelRules();
+        if (state.mode === 'indoor') {
+          return Math.max(1.4, Math.min(2.8, 2.0 * rules.captureScale));
+        }
+        const base = Math.min(7.5, Math.max(4.0, state.playRadiusM * 0.08));
         let r = Math.max(3.2, base * rules.captureScale);
         if (state.mode === 'gps' && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy)) {
           r = Math.max(r, Math.min(11.0, state.gpsAccuracy * 0.65));
@@ -2899,6 +3317,7 @@
       const ROUTES_KEY = 'soundseekers_routes_v1';
       const PREFS_KEY = 'soundseekers_prefs_v1';
       const SCORE_KEY = 'soundseekers_score_v1';
+      const OSM_CACHE_KEY = 'soundseekers_osm_cache_v1';
 
       function loadScoreRecord() {
         try {
@@ -2939,7 +3358,12 @@
             headShadow: chkHeadShadow.checked,
             autoAnnounce: chkAutoAnnounce.checked,
             focusSparkle: chkFocusSparkle.checked,
-            speech: chkSpeech.checked
+            speech: chkSpeech.checked,
+            strideM: state.strideM,
+            safeSpots: state.safeSpots,
+            osmMode: state.osm.mode,
+            avoidStairs: state.osm.avoidStairs,
+            osmPreset: state.osm.preset
           }));
         } catch (_) {}
       }
@@ -2999,7 +3423,36 @@
           if (typeof p.autoAnnounce === 'boolean') chkAutoAnnounce.checked = p.autoAnnounce;
           if (typeof p.focusSparkle === 'boolean') chkFocusSparkle.checked = p.focusSparkle;
           if (typeof p.speech === 'boolean') chkSpeech.checked = p.speech;
+          if (typeof p.strideM === 'number' && Number.isFinite(p.strideM)) {
+            state.strideM = Math.min(0.85, Math.max(0.40, p.strideM));
+            if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
+            if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+          }
+          if (Array.isArray(p.safeSpots)) {
+            state.safeSpots = p.safeSpots
+              .filter((s) => s && typeof s.x === 'number' && typeof s.y === 'number' && typeof s.radius === 'number')
+              .map((s, idx) => ({
+                id: s.id || `sp-${idx}`,
+                name: String(s.name || t().safeSpotDefaultName(idx + 1)),
+                x: s.x,
+                y: s.y,
+                radius: Math.min(25, Math.max(0.5, s.radius))
+              }));
+          }
+          if (p.osmMode && ['parks_paths', 'paths_only', 'off'].includes(p.osmMode)) {
+            state.osm.mode = p.osmMode;
+            if (osmModeSelect) osmModeSelect.value = p.osmMode;
+          }
+          if (typeof p.avoidStairs === 'boolean') {
+            state.osm.avoidStairs = p.avoidStairs;
+            if (chkAvoidStairs) chkAvoidStairs.checked = p.avoidStairs;
+          }
+          if (typeof p.osmPreset === 'string' && osmPresetSelect) {
+            state.osm.preset = p.osmPreset;
+            osmPresetSelect.value = p.osmPreset;
+          }
           applyThemeFlags();
+          if (typeof renderSafeSpots === 'function') renderSafeSpots();
         } catch (_) {}
       }
 
@@ -3106,6 +3559,15 @@
             state.playRadiusM = rt.radius || state.playRadiusM;
             radiusSlider.value = state.playRadiusM;
             state.parkCenter = { x: state.player.x, y: state.player.y };
+            if (Array.isArray(rt.safeSpots)) {
+              state.safeSpots = rt.safeSpots.map((sp) => ({ ...sp }));
+              if (typeof renderSafeSpots === 'function') renderSafeSpots();
+              savePrefs();
+            }
+            if (rt.osm && rt.osm.active) {
+              Object.assign(state.osm, rt.osm);
+              if (typeof updateOsmStatusUI === 'function') updateOsmStatusUI();
+            }
             rt.targets.forEach((pt, i) => {
               const arch = CREATURES.find((c) => c.id === pt.id) || CREATURES[i % CREATURES.length];
               state.targets.push(createTarget(arch, state.parkCenter.x + pt.x, state.parkCenter.y + pt.y, getActiveLevelRules(), {
@@ -3140,6 +3602,23 @@
         routes.unshift({
           name,
           radius: state.playRadiusM,
+          safeSpots: state.safeSpots.map((sp) => ({ ...sp })),
+          osm: state.osm.active ? {
+            active: true,
+            mode: state.osm.mode,
+            avoidStairs: state.osm.avoidStairs,
+            preset: state.osm.preset,
+            parks: state.osm.parks,
+            paths: state.osm.paths,
+            hazards: state.osm.hazards,
+            streetLines: state.osm.streetLines,
+            barrierLines: state.osm.barrierLines,
+            stairPaths: state.osm.stairPaths,
+            counts: state.osm.counts,
+            origin: state.osm.origin,
+            statusKey: 'osmStatusReady',
+            statusArgs: [state.osm.counts.parks, state.osm.counts.paths, state.osm.counts.hazards, state.osm.counts.stairs]
+          } : null,
           targets: state.targets.map((tg) => ({
             id: tg.arch.id,
             x: Math.round((tg.x - state.parkCenter.x) * 10) / 10,
@@ -3363,6 +3842,384 @@
         };
       }
 
+      // =========================================================================
+      // 5c. Pure Geometry, Safe Spots & OpenStreetMap (Overpass) Safety Engine
+      // =========================================================================
+      const OSM_PRESETS = {
+        klambratun: { lat: 64.1381, lon: -21.9144 },
+        laugardalur: { lat: 64.1422, lon: -21.8780 },
+        tjornin: { lat: 64.1424, lon: -21.9422 }
+      };
+
+      function pointInPolygon(px, py, poly) {
+        if (!Array.isArray(poly) || poly.length < 3) return false;
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i].x, yi = poly[i].y;
+          const xj = poly[j].x, yj = poly[j].y;
+          const intersect = ((yi > py) !== (yj > py)) &&
+            (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-12) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function pointToSegmentDist(px, py, ax, ay, bx, by) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq <= 1e-12) return Math.hypot(px - ax, py - ay);
+        const u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+        return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
+      }
+
+      function pointToPolylineDist(px, py, line) {
+        if (!Array.isArray(line) || line.length === 0) return Infinity;
+        if (line.length === 1) return Math.hypot(px - line[0].x, py - line[0].y);
+        let best = Infinity;
+        for (let i = 0; i < line.length - 1; i++) {
+          const d = pointToSegmentDist(px, py, line[i].x, line[i].y, line[i + 1].x, line[i + 1].y);
+          if (d < best) best = d;
+        }
+        return best;
+      }
+
+      function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+        const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+          (p3y - p1y) * (p2x - p1x) - (p2y - p1y) * (p3x - p1x);
+        const d1 = ccw(ax, ay, bx, by, cx, cy);
+        const d2 = ccw(ax, ay, bx, by, dx, dy);
+        const d3 = ccw(cx, cy, dx, dy, ax, ay);
+        const d4 = ccw(cx, cy, dx, dy, bx, by);
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+            ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+          return true;
+        }
+        const onSeg = (p1x, p1y, p2x, p2y, qx, qy) =>
+          Math.abs(ccw(p1x, p1y, p2x, p2y, qx, qy)) < 1e-9 &&
+          qx >= Math.min(p1x, p2x) - 1e-9 && qx <= Math.max(p1x, p2x) + 1e-9 &&
+          qy >= Math.min(p1y, p2y) - 1e-9 && qy <= Math.max(p1y, p2y) + 1e-9;
+        return onSeg(ax, ay, bx, by, cx, cy) || onSeg(ax, ay, bx, by, dx, dy) ||
+               onSeg(cx, cy, dx, dy, ax, ay) || onSeg(cx, cy, dx, dy, bx, by);
+      }
+
+      function segmentIntersectsPolyline(ax, ay, bx, by, line) {
+        if (!Array.isArray(line) || line.length < 2) return false;
+        for (let i = 0; i < line.length - 1; i++) {
+          if (segmentsIntersect(ax, ay, bx, by, line[i].x, line[i].y, line[i + 1].x, line[i + 1].y)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function parseOverpassToLocalMap(data, origin) {
+        const nodes = Object.create(null);
+        const elements = (data && Array.isArray(data.elements)) ? data.elements : [];
+        for (const el of elements) {
+          if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+            nodes[el.id] = el;
+          }
+        }
+        const parks = [];
+        const paths = [];
+        const hazards = [];
+        const streetLines = [];
+        const barrierLines = [];
+        const stairPaths = [];
+
+        const streetTypes = new Set([
+          'motorway', 'trunk', 'primary', 'secondary', 'tertiary',
+          'unclassified', 'residential', 'service', 'road'
+        ]);
+        const footTypes = new Set(['footway', 'path', 'pedestrian', 'track', 'living_street']);
+        const parkLeisure = new Set(['park', 'playground', 'garden', 'pitch', 'recreation_ground', 'dog_park']);
+        const parkLanduse = new Set(['grass', 'meadow', 'recreation_ground', 'village_green', 'forest', 'orchard']);
+        const parkNatural = new Set(['grassland', 'wood', 'heath']);
+
+        for (const el of elements) {
+          if (el.type !== 'way' || !el.tags) continue;
+          let rawPts = null;
+          if (Array.isArray(el.geometry) && el.geometry.length >= 2) {
+            rawPts = el.geometry;
+          } else if (Array.isArray(el.nodes) && el.nodes.length >= 2) {
+            rawPts = el.nodes.map((id) => nodes[id]).filter(Boolean);
+          }
+          if (!rawPts || rawPts.length < 2) continue;
+
+          const pts = rawPts.map((pt) => {
+            const m = gpsToMeters(pt.lat, pt.lon, origin);
+            return { x: Math.round(m.x * 100) / 100, y: Math.round(m.y * 100) / 100 };
+          });
+          const tags = el.tags;
+          const isClosed = pts.length >= 4 &&
+            Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1.5;
+
+          const isHazardPoly = Boolean(
+            tags.building ||
+            tags.natural === 'water' ||
+            tags.natural === 'wetland' ||
+            tags.natural === 'cliff' ||
+            tags.waterway === 'riverbank' ||
+            tags.amenity === 'parking' ||
+            ['construction', 'industrial', 'railway', 'basin'].includes(tags.landuse)
+          );
+          if (isHazardPoly && pts.length >= 3) {
+            hazards.push(pts);
+            continue;
+          }
+
+          if (tags.highway === 'steps') {
+            stairPaths.push(pts);
+            continue;
+          }
+
+          if (tags.highway && streetTypes.has(tags.highway)) {
+            streetLines.push(pts);
+            continue;
+          }
+
+          if (tags.waterway || tags.railway || tags.barrier) {
+            if (isClosed && tags.waterway) hazards.push(pts);
+            else barrierLines.push(pts);
+            continue;
+          }
+
+          if (tags.highway && footTypes.has(tags.highway)) {
+            paths.push(pts);
+          }
+
+          const isParkPoly = Boolean(
+            (tags.leisure && parkLeisure.has(tags.leisure)) ||
+            (tags.landuse && parkLanduse.has(tags.landuse)) ||
+            (tags.natural && parkNatural.has(tags.natural))
+          );
+          if (isParkPoly && pts.length >= 3) {
+            parks.push(pts);
+          }
+        }
+
+        return {
+          parks,
+          paths,
+          hazards,
+          streetLines,
+          barrierLines,
+          stairPaths,
+          counts: {
+            parks: parks.length,
+            paths: paths.length,
+            hazards: hazards.length,
+            stairs: stairPaths.length
+          }
+        };
+      }
+
+      function applyOsmDataToState(parsed, origin) {
+        state.osm.parks = parsed.parks || [];
+        state.osm.paths = parsed.paths || [];
+        state.osm.hazards = parsed.hazards || [];
+        state.osm.streetLines = parsed.streetLines || [];
+        state.osm.barrierLines = parsed.barrierLines || [];
+        state.osm.stairPaths = parsed.stairPaths || [];
+        state.osm.counts = parsed.counts || { parks: 0, paths: 0, hazards: 0, stairs: 0 };
+        state.osm.origin = origin || null;
+        const total = state.osm.counts.parks + state.osm.counts.paths + state.osm.counts.hazards +
+          state.osm.streetLines.length + state.osm.barrierLines.length;
+        state.osm.active = total > 0;
+        if (state.osm.active) {
+          state.osm.statusKey = 'osmStatusReady';
+          state.osm.statusArgs = [
+            state.osm.counts.parks,
+            state.osm.counts.paths,
+            state.osm.counts.hazards,
+            state.osm.counts.stairs
+          ];
+        } else {
+          state.osm.statusKey = 'osmStatusNone';
+          state.osm.statusArgs = [];
+        }
+      }
+
+      function isPointSafe(x, y, forSpawn = true) {
+        const useOsm = state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off';
+        if (useOsm) {
+          for (const poly of state.osm.hazards) {
+            if (pointInPolygon(x, y, poly)) return false;
+          }
+          for (const road of state.osm.streetLines) {
+            if (pointToPolylineDist(x, y, road) <= 3.2) return false;
+          }
+          for (const bar of state.osm.barrierLines) {
+            if (pointToPolylineDist(x, y, bar) <= 2.2) return false;
+          }
+          if (state.osm.avoidStairs) {
+            for (const st of state.osm.stairPaths) {
+              if (pointToPolylineDist(x, y, st) <= 2.5) return false;
+            }
+          }
+          if (forSpawn && state.osm.streetLines.length > 0) {
+            const refPt = state.parkCenter || state.player;
+            for (const road of state.osm.streetLines) {
+              if (segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
+            }
+          }
+        }
+
+        if (state.safeSpots && state.safeSpots.length > 0) {
+          return state.safeSpots.some((sp) => Math.hypot(x - sp.x, y - sp.y) <= sp.radius);
+        }
+
+        if (useOsm) {
+          if (state.osm.mode === 'paths_only' && state.osm.paths.length > 0) {
+            return state.osm.paths.some((line) => pointToPolylineDist(x, y, line) <= 6.0);
+          }
+          if (state.osm.mode === 'parks_paths' && (state.osm.parks.length > 0 || state.osm.paths.length > 0)) {
+            const inPark = state.osm.parks.some((poly) => pointInPolygon(x, y, poly));
+            if (inPark) return true;
+            return state.osm.paths.some((line) => pointToPolylineDist(x, y, line) <= 12.0);
+          }
+        }
+
+        return true;
+      }
+
+      function updateOsmStatusUI() {
+        if (!osmStatusText) return;
+        const L = t();
+        if (state.osm.mode === 'off') {
+          osmStatusText.textContent = L.osmFallbackNotice;
+          return;
+        }
+        const entry = L[state.osm.statusKey || 'osmStatusIdle'];
+        osmStatusText.textContent = typeof entry === 'function' ? entry(...(state.osm.statusArgs || [])) : (entry || L.osmStatusIdle);
+      }
+
+      async function fetchOsmMapForOrigin(forceOrigin = null) {
+        const origin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
+        const cacheKey = `${origin.lat.toFixed(3)},${origin.lon.toFixed(3)}`;
+        const queryRadius = Math.max(70, Math.min(280, Math.round(state.playRadiusM + 40)));
+        const query = `[out:json][timeout:8];(` +
+          `way["leisure"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["landuse"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["natural"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["highway"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["building"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["waterway"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["barrier"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["amenity"="parking"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `);(._;>;);out body;`;
+
+        state.osm.statusKey = 'osmLoading';
+        state.osm.statusArgs = [];
+        updateOsmStatusUI();
+
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 8500) : null;
+          const res = await fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: `data=${encodeURIComponent(query)}`,
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (timer) clearTimeout(timer);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const parsed = parseOverpassToLocalMap(data, origin);
+          try {
+            const store = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
+            store[cacheKey] = parsed;
+            localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(store));
+          } catch (_) {}
+          applyOsmDataToState(parsed, origin);
+          updateOsmStatusUI();
+          addLog(osmStatusText ? osmStatusText.textContent : 'OSM ready');
+          if (state.running && state.targets.length > 0 && state.mode !== 'indoor') {
+            spawnParkTargets(false);
+          }
+          renderUI();
+          return parsed;
+        } catch (err) {
+          try {
+            const store = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
+            if (store[cacheKey]) {
+              applyOsmDataToState(store[cacheKey], origin);
+              updateOsmStatusUI();
+              renderUI();
+              return store[cacheKey];
+            }
+          } catch (_) {}
+          state.osm.active = false;
+          state.osm.statusKey = 'osmStatusOffline';
+          state.osm.statusArgs = [];
+          updateOsmStatusUI();
+          renderUI();
+          return null;
+        }
+      }
+
+      function renderSafeSpots() {
+        if (!safeSpotList) return;
+        const L = t();
+        safeSpotList.innerHTML = '';
+        if (!state.safeSpots.length) {
+          const empty = document.createElement('div');
+          empty.className = 'osm-status';
+          empty.textContent = L.safeSpotEmpty;
+          safeSpotList.appendChild(empty);
+          return;
+        }
+        state.safeSpots.forEach((sp, idx) => {
+          const item = document.createElement('div');
+          item.className = 'safe-spot-item';
+          const info = document.createElement('span');
+          info.textContent = `🛡️ ${sp.name} (${sp.radius.toFixed(1)} m)`;
+          const btnDel = document.createElement('button');
+          btnDel.className = 'small warn';
+          btnDel.textContent = L.safeSpotRemoveBtn;
+          btnDel.addEventListener('click', () => {
+            state.safeSpots.splice(idx, 1);
+            renderSafeSpots();
+            savePrefs();
+            renderUI();
+          });
+          item.appendChild(info);
+          item.appendChild(btnDel);
+          safeSpotList.appendChild(item);
+        });
+      }
+
+      function addSafeSpot(x, y, radiusM, customName) {
+        const L = t();
+        const r = Math.min(25, Math.max(0.5, Number(radiusM) || 2.5));
+        const rawName = (customName !== undefined ? customName : (safeSpotNameInput && safeSpotNameInput.value)) || '';
+        const name = String(rawName).trim() || L.safeSpotDefaultName(state.safeSpots.length + 1);
+        const spot = {
+          id: `spot-${Date.now()}-${state.safeSpots.length}`,
+          name,
+          x: Math.round(x * 100) / 100,
+          y: Math.round(y * 100) / 100,
+          radius: Math.round(r * 10) / 10
+        };
+        state.safeSpots.push(spot);
+        if (safeSpotNameInput) safeSpotNameInput.value = '';
+        renderSafeSpots();
+        savePrefs();
+        renderUI();
+        addLog(L.msgSafeSpotAdded(name, r));
+        return spot;
+      }
+
+      function toggleRadarEdit(forceVal) {
+        state.radarEditMode = typeof forceVal === 'boolean' ? forceVal : !state.radarEditMode;
+        if (radarCanvas) radarCanvas.classList.toggle('radar-edit-active', state.radarEditMode);
+        if (btnToggleRadarEdit) {
+          btnToggleRadarEdit.textContent = state.radarEditMode ? t().radarEditOnBtn : t().radarEditOffBtn;
+        }
+        if (state.radarEditMode) addLog(t().msgRadarEditHint);
+      }
+
       // Radius-Aware Spatial Spread Protocol: spreads creatures farther apart as playRadiusM grows
       function getSpreadProtocol(radiusM, count = CREATURES.length) {
         const capR = captureRadius();
@@ -3393,21 +4250,38 @@
         const { minFromCenter, maxFromCenter, minCreatureSep } = protocol;
         const sectors = Array.from({ length: count }, (_, i) => i).sort(() => Math.random() - 0.5);
         const baseRotation = Math.random() * (360 / Math.max(1, count));
+        const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
         const placed = [];
 
-        // Pass 1: Stratified best-candidate sampling maximizing minimum pairwise spacing
+        const sampleInSafeSpot = () => {
+          const sp = state.safeSpots[Math.floor(Math.random() * state.safeSpots.length)];
+          const ang = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * sp.radius;
+          return { x: sp.x + Math.sin(ang) * r, y: sp.y + Math.cos(ang) * r };
+        };
+
+        // Pass 1: Stratified best-candidate sampling maximizing minimum pairwise spacing while honoring safe spots / OSM
         for (let i = 0; i < count; i++) {
           const sectorIdx = sectors[i];
           const sectorSpan = 360 / count;
           let bestPt = null;
           let bestScore = -1;
+          let fallbackPt = null;
 
-          for (let s = 0; s < 24; s++) {
-            const jitter = (Math.random() - 0.5) * sectorSpan * 0.72;
-            const angRad = ((baseRotation + sectorIdx * sectorSpan + jitter) * Math.PI) / 180;
-            const rFrac = (i + 0.25 + Math.random() * 0.65) / count;
-            const dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
-            const cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
+          const attempts = hasSafeSpots ? 36 : 36;
+          for (let s = 0; s < attempts; s++) {
+            let cand;
+            if (hasSafeSpots) {
+              cand = sampleInSafeSpot();
+            } else {
+              const jitter = (Math.random() - 0.5) * sectorSpan * 0.72;
+              const angRad = ((baseRotation + sectorIdx * sectorSpan + jitter) * Math.PI) / 180;
+              const rFrac = (i + 0.25 + Math.random() * 0.65) / count;
+              const dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
+              cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
+            }
+            if (!fallbackPt) fallbackPt = cand;
+            if (!isPointSafe(cand.x, cand.y, true)) continue;
 
             if (placed.length === 0) {
               bestPt = cand;
@@ -3419,10 +4293,16 @@
               bestPt = cand;
             }
           }
-          placed.push(bestPt);
+
+          if (!bestPt && !hasSafeSpots && state.osm && state.osm.active && state.osm.paths.length > 0) {
+            const path = state.osm.paths[i % state.osm.paths.length];
+            const pt = path[Math.floor(Math.random() * path.length)];
+            if (pt && isPointSafe(pt.x, pt.y, true)) bestPt = { x: pt.x, y: pt.y };
+          }
+          placed.push(bestPt || fallbackPt || { x: center.x + minFromCenter, y: center.y });
         }
 
-        // Pass 2: Iterative pairwise repulsion inside [minFromCenter, maxFromCenter]
+        // Pass 2: Iterative pairwise repulsion (keeps points safe and respects Safe Spots if defined)
         for (let iter = 0; iter < 16; iter++) {
           for (let i = 0; i < placed.length; i++) {
             for (let j = i + 1; j < placed.length; j++) {
@@ -3433,15 +4313,20 @@
                 const push = (minCreatureSep - dist) * 0.5;
                 const nx = dist > 1e-6 ? dx / dist : Math.cos(i + j);
                 const ny = dist > 1e-6 ? dy / dist : Math.sin(i + j);
-                placed[i].x -= nx * push;
-                placed[i].y -= ny * push;
-                placed[j].x += nx * push;
-                placed[j].y += ny * push;
+                const p1x = placed[i].x - nx * push;
+                const p1y = placed[i].y - ny * push;
+                const p2x = placed[j].x + nx * push;
+                const p2y = placed[j].y + ny * push;
+                if (isPointSafe(p1x, p1y, true)) { placed[i].x = p1x; placed[i].y = p1y; }
+                if (isPointSafe(p2x, p2y, true)) { placed[j].x = p2x; placed[j].y = p2y; }
               }
             }
           }
-          for (let i = 0; i < placed.length; i++) {
-            placed[i] = clampToRing(placed[i], center, minFromCenter, maxFromCenter);
+          if (!hasSafeSpots) {
+            for (let i = 0; i < placed.length; i++) {
+              const clamped = clampToRing(placed[i], center, minFromCenter, maxFromCenter);
+              if (isPointSafe(clamped.x, clamped.y, true)) placed[i] = clamped;
+            }
           }
         }
         return placed;
@@ -3450,15 +4335,29 @@
       function pickScurryPosition(movingTarget, protocol) {
         const { minFromCenter, maxFromCenter, minCreatureSep } = protocol;
         const others = state.targets.filter((tg) => !tg.found && tg !== movingTarget);
-        const minPlayerSep = Math.max(captureRadius() + 4, state.playRadiusM * 0.42);
+        const minPlayerSep = Math.max(captureRadius() + (state.mode === 'indoor' ? 1.0 : 4.0), state.playRadiusM * 0.42);
+        const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
         let bestPos = null;
         let bestScore = -Infinity;
+        let fallbackPos = null;
 
-        for (let s = 0; s < 32; s++) {
-          const ang = Math.random() * Math.PI * 2;
-          const dist = minFromCenter + Math.random() * (maxFromCenter - minFromCenter);
-          const cx = state.parkCenter.x + Math.sin(ang) * dist;
-          const cy = state.parkCenter.y + Math.cos(ang) * dist;
+        for (let s = 0; s < 40; s++) {
+          let cx, cy;
+          if (hasSafeSpots) {
+            const sp = state.safeSpots[Math.floor(Math.random() * state.safeSpots.length)];
+            const ang = Math.random() * Math.PI * 2;
+            const r = Math.sqrt(Math.random()) * sp.radius;
+            cx = sp.x + Math.sin(ang) * r;
+            cy = sp.y + Math.cos(ang) * r;
+          } else {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = minFromCenter + Math.random() * (maxFromCenter - minFromCenter);
+            cx = state.parkCenter.x + Math.sin(ang) * dist;
+            cy = state.parkCenter.y + Math.cos(ang) * dist;
+          }
+          if (!fallbackPos) fallbackPos = { x: cx, y: cy };
+          if (!isPointSafe(cx, cy, true)) continue;
+
           const playerDist = Math.hypot(cx - state.player.x, cy - state.player.y);
           const minOtherDist = others.length
             ? others.reduce((m, o) => Math.min(m, Math.hypot(cx - o.x, cy - o.y)), Infinity)
@@ -3475,7 +4374,7 @@
             bestPos = { x: cx, y: cy };
           }
         }
-        return bestPos || { x: state.parkCenter.x + minFromCenter, y: state.parkCenter.y };
+        return bestPos || fallbackPos || { x: state.parkCenter.x + minFromCenter, y: state.parkCenter.y };
       }
 
       function spawnParkTargets(announce = true, opts = {}) {
@@ -3839,6 +4738,28 @@
         playPiperClip(target.arch.id, riddle.key, riddle.q, () => speakRiddleChoices(riddle), false);
       }
 
+      function pickNextRiddle(target) {
+        const diff = state.tutorialStep > 0 ? 'easy' : getActiveLevelRules().riddleTier;
+        const pool = getRiddlePool(target.arch);
+        if (!pool || !pool.length) return null;
+        if (state.tutorialStep > 0) return pool[0];
+
+        const bucket = `${target.arch.id}:${diff}`;
+        if (!Array.isArray(state.usedRiddleKeys[bucket])) {
+          state.usedRiddleKeys[bucket] = [];
+        }
+        let unseen = pool.filter((item) => !state.usedRiddleKeys[bucket].includes(item.key));
+        if (unseen.length === 0) {
+          state.usedRiddleKeys[bucket] = [];
+          unseen = pool.slice();
+        }
+        const picked = unseen[Math.floor(Math.random() * unseen.length)] || pool[0];
+        state.usedRiddleKeys[bucket].push(picked.key);
+        const idx = pool.indexOf(picked);
+        if (idx >= 0) target.riddleIndex = idx;
+        return picked;
+      }
+
       function startRiddle(target) {
         if (state.levelVoiceTimerId) {
           clearTimeout(state.levelVoiceTimerId);
@@ -3850,7 +4771,7 @@
         }
         const useSoundMatch = state.tutorialStep === 0 && state.catchesTotal >= 2 && Math.random() < 0.30;
         const pool = getRiddlePool(target.arch);
-        const riddle = useSoundMatch ? buildSoundMatchRiddle(target) : pool[target.riddleIndex % pool.length];
+        const riddle = useSoundMatch ? buildSoundMatchRiddle(target) : (pickNextRiddle(target) || pool[0]);
         state.activeRiddle = { target, riddle, selectedIdx: 0 };
         state.riddleOpenedAt = performance.now();
 
@@ -4250,8 +5171,14 @@
               const angleToCenter = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y);
               tg.moveAngle = angleToCenter + (Math.random() - 0.5) * 0.4;
             }
-            tg.x += Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
-            tg.y += Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
+            const nx = tg.x + Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
+            const ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
+            if (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false)) {
+              tg.x = nx;
+              tg.y = ny;
+            } else {
+              tg.moveAngle += Math.PI * 0.75 + (Math.random() - 0.5) * 0.6;
+            }
           }
         }
 
@@ -4423,7 +5350,29 @@
         btnResetScore.textContent = L.resetScoreBtn;
         $('uiSafety').innerHTML = L.safety;
         btnStart.textContent = state.running ? L.pause : (audioCtx ? L.resume : L.start);
-        btnMode.textContent = state.mode === 'sim' ? L.switchToGps : L.switchToSim;
+        btnMode.textContent = state.mode === 'gps' ? L.switchToSim : L.switchToGps;
+        if (btnIndoorMode) btnIndoorMode.textContent = state.mode === 'indoor' ? L.switchToSim : L.switchToIndoor;
+        if (btnRecenterHome) btnRecenterHome.textContent = L.recenterHomeBtn;
+        if ($('lblStride')) $('lblStride').textContent = L.strideLabel;
+        if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+        if ($('lblSafeSpots')) $('lblSafeSpots').textContent = L.safeSpotsTitle;
+        if (safeSpotNameInput) safeSpotNameInput.placeholder = L.safeSpotPlaceholder;
+        if (btnAddSafeSpot) btnAddSafeSpot.textContent = L.addSafeSpotBtn;
+        if ($('lblSafeSpotRadius')) $('lblSafeSpotRadius').textContent = L.safeSpotRadiusLabel;
+        if (safeSpotRadiusVal && safeSpotRadiusSlider) safeSpotRadiusVal.textContent = `${parseFloat(safeSpotRadiusSlider.value).toFixed(1)} m`;
+        if (btnToggleRadarEdit) btnToggleRadarEdit.textContent = state.radarEditMode ? L.radarEditOnBtn : L.radarEditOffBtn;
+        if (btnClearSafeSpots) btnClearSafeSpots.textContent = L.clearSafeSpotsBtn;
+        if ($('lblOsmGroup')) $('lblOsmGroup').textContent = L.osmTitle;
+        if ($('lblOsmMode')) $('lblOsmMode').textContent = L.osmModeLabel;
+        if ($('optOsmParksPaths')) $('optOsmParksPaths').textContent = L.osmParksPaths;
+        if ($('optOsmPathsOnly')) $('optOsmPathsOnly').textContent = L.osmPathsOnly;
+        if ($('optOsmOff')) $('optOsmOff').textContent = L.osmOff;
+        if ($('lblAvoidStairs')) $('lblAvoidStairs').textContent = L.avoidStairsOpt;
+        if ($('lblOsmPreset')) $('lblOsmPreset').textContent = L.osmPresetLabel;
+        if ($('optOsmPresetGps')) $('optOsmPresetGps').textContent = L.osmPresetGps;
+        if (btnFetchOsm) btnFetchOsm.textContent = L.fetchOsmBtn;
+        renderSafeSpots();
+        updateOsmStatusUI();
         btnRespawn.textContent = L.respawn;
         btnDropHere.textContent = L.dropHere;
         $('lblSrMode').textContent = L.srModeOpt;
@@ -4470,6 +5419,9 @@
       function formatModeLabel(L) {
         if (state.mode === 'gps') {
           return state.gpsAccuracy !== null ? `${L.modeGps} (±${state.gpsAccuracy}m)` : L.modeGps;
+        }
+        if (state.mode === 'indoor') {
+          return L.modeIndoor;
         }
         return L.modeSim;
       }
@@ -4587,6 +5539,64 @@
           radarCtx.arc(cx, cy, r * scale, 0, Math.PI * 2);
           radarCtx.stroke();
         });
+
+        // OpenStreetMap parks, paths & hazard outlines (outdoor)
+        if (state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off') {
+          const toRx = (wx) => cx + (wx - state.player.x) * scale;
+          const toRy = (wy) => cy - (wy - state.player.y) * scale;
+          const drawPoly = (poly, fill, stroke) => {
+            if (!poly || poly.length < 3) return;
+            radarCtx.beginPath();
+            radarCtx.moveTo(toRx(poly[0].x), toRy(poly[0].y));
+            for (let i = 1; i < poly.length; i++) radarCtx.lineTo(toRx(poly[i].x), toRy(poly[i].y));
+            radarCtx.closePath();
+            if (fill) { radarCtx.fillStyle = fill; radarCtx.fill(); }
+            if (stroke) { radarCtx.strokeStyle = stroke; radarCtx.lineWidth = 1; radarCtx.stroke(); }
+          };
+          const drawLine = (line, stroke, width = 1.5, dash = []) => {
+            if (!line || line.length < 2) return;
+            radarCtx.save();
+            radarCtx.setLineDash(dash);
+            radarCtx.strokeStyle = stroke;
+            radarCtx.lineWidth = width;
+            radarCtx.beginPath();
+            radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
+            for (let i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
+            radarCtx.stroke();
+            radarCtx.restore();
+          };
+          state.osm.parks.forEach((p) => drawPoly(p, 'rgba(34, 197, 94, 0.14)', 'rgba(34, 197, 94, 0.35)'));
+          state.osm.hazards.forEach((hz) => drawPoly(hz, 'rgba(239, 68, 68, 0.20)', 'rgba(239, 68, 68, 0.45)'));
+          state.osm.paths.forEach((ln) => drawLine(ln, 'rgba(203, 213, 225, 0.55)', 1.5, [3, 3]));
+          state.osm.streetLines.forEach((ln) => drawLine(ln, 'rgba(248, 113, 113, 0.72)', 2.0, []));
+          if (state.osm.avoidStairs) {
+            state.osm.stairPaths.forEach((ln) => drawLine(ln, 'rgba(245, 158, 11, 0.85)', 2.2, [2, 2]));
+          }
+        }
+
+        // User-defined Safe Spots with custom radii
+        if (state.safeSpots && state.safeSpots.length > 0) {
+          state.safeSpots.forEach((sp) => {
+            const sx = cx + (sp.x - state.player.x) * scale;
+            const sy = cy - (sp.y - state.player.y) * scale;
+            const sr = Math.max(4, sp.radius * scale);
+            radarCtx.save();
+            radarCtx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+            radarCtx.strokeStyle = '#38bdf8';
+            radarCtx.lineWidth = 1.5;
+            radarCtx.setLineDash([4, 4]);
+            radarCtx.beginPath();
+            radarCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+            radarCtx.fill();
+            radarCtx.stroke();
+            radarCtx.setLineDash([]);
+            radarCtx.fillStyle = '#bae6fd';
+            radarCtx.font = '10px system-ui';
+            radarCtx.textAlign = 'center';
+            radarCtx.fillText(sp.name, sx, sy - sr - 4);
+            radarCtx.restore();
+          });
+        }
 
         // True park boundary & Home-Base Anchor marker centered at parkCenter
         const homePx = cx + (state.parkCenter.x - state.player.x) * scale;
@@ -4749,6 +5759,9 @@
       function calibrateHeadingForward() {
         if (state.mode === 'gps') {
           state.headingOffsetDeg = state.lastRawCompassDeg || 0;
+          state.player.heading = 0;
+        } else if (state.mode === 'indoor') {
+          state.indoorOriginDeg = state.lastRawCompassDeg || 0;
           state.player.heading = 0;
         } else {
           state.player.heading = 0;
@@ -5062,8 +6075,17 @@
         return normalizeDeg(currentDeg + diff * alpha);
       }
 
+      async function requestMotionPermissions() {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+        }
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          try { await DeviceMotionEvent.requestPermission(); } catch (_) {}
+        }
+      }
+
       function handleOrientation(ev) {
-        if (state.mode !== 'gps') return;
+        if (state.mode !== 'gps' && state.mode !== 'indoor') return;
         let rawHeading = null;
         const isAbsEvent = ev.type === 'deviceorientationabsolute' || ev.absolute === true;
 
@@ -5077,17 +6099,68 @@
           const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
           rawHeading = 360 - ev.alpha + screenAngle;
         } else if (!state.hasAbsoluteCompass && typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
-          // Fallback only if device never emits absolute compass events
-          rawHeading = 360 - ev.alpha;
+          // Relative gyro fallback (also primary relative turn signal for Indoor Mode on both iPhone & Android)
+          const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
+          rawHeading = 360 - ev.alpha + screenAngle;
         }
 
         if (rawHeading !== null) {
           state.lastRawCompassDeg = normalizeDeg(rawHeading);
-          if (state.headingMode === 'compass') {
+          if (state.mode === 'indoor') {
+            if (state.indoorOriginDeg === null) {
+              state.indoorOriginDeg = state.lastRawCompassDeg;
+            }
+            const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
+            state.player.heading = smoothHeading(state.player.heading, relHeading, 0.35);
+          } else if (state.headingMode === 'compass') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
             state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
           }
         }
+      }
+
+      function recenterIndoorHome(silent = false) {
+        state.player.x = 0;
+        state.player.y = 0;
+        state.parkCenter = { x: 0, y: 0 };
+        state.indoorOriginDeg = state.lastRawCompassDeg || null;
+        state.player.heading = 0;
+        if (state.running && state.targets.length > 0) {
+          spawnParkTargets(false);
+        }
+        renderUI();
+        if (!silent) {
+          speakSystem(t().msgRecenteredHome);
+          addLog(t().msgRecenteredHome);
+        }
+      }
+
+      async function enableIndoorMode() {
+        initAudio();
+        if (state.gpsWatchId !== null) {
+          navigator.geolocation.clearWatch(state.gpsWatchId);
+          state.gpsWatchId = null;
+        }
+        await requestMotionPermissions();
+
+        state.hasAbsoluteCompass = false;
+        state.indoorOriginDeg = null;
+        state.motionState.shakePeaks = [];
+        state.motionState.armedForStep = false;
+        window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
+        window.removeEventListener('deviceorientation', handleOrientation, true);
+        window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+        window.addEventListener('deviceorientation', handleOrientation, true);
+
+        state.mode = 'indoor';
+        state.gpsAccuracy = null;
+        simControls.classList.add('hidden');
+        if (!tickTimer) tickTimer = setInterval(tick, 65);
+        recenterIndoorHome(true);
+        applyLanguage();
+        closeSettings();
+        speakSystem(t().msgIndoorStart);
+        addLog(t().msgIndoorStart);
       }
 
       async function enableGpsMode() {
@@ -5104,15 +6177,10 @@
             state.gpsWatchId = null;
           }
 
-          // Request BOTH iOS Compass & iOS Shake-to-Greet (DeviceMotion) permissions inside user gesture
-          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
-          }
-          if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-            try { await DeviceMotionEvent.requestPermission(); } catch (_) {}
-          }
+          await requestMotionPermissions();
 
           state.hasAbsoluteCompass = false;
+          state.indoorOriginDeg = null;
           window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
           window.removeEventListener('deviceorientation', handleOrientation, true);
           window.addEventListener('deviceorientationabsolute', handleOrientation, true);
@@ -5128,6 +6196,7 @@
           closeSettings();
           speakSystem(t().msgGpsWait);
 
+          let autoFetchedOsmForOrigin = false;
           state.gpsWatchId = navigator.geolocation.watchPosition(
             (pos) => {
               const { latitude, longitude, accuracy } = pos.coords;
@@ -5143,6 +6212,10 @@
                 state.player.y = 0;
                 spawnParkTargets(true);
                 addLog(`GPS lock (±${Math.round(acc)}m)`);
+                if (state.osm.mode !== 'off' && !state.osm.preset && !autoFetchedOsmForOrigin) {
+                  autoFetchedOsmForOrigin = true;
+                  fetchOsmMapForOrigin(state.gpsOrigin);
+                }
               } else if (!anyProgress && state.gpsOriginAccuracy > 25 && acc < 20) {
                 // Re-anchor cleanly once GPS warms up from cell-tower fix to true satellite fix
                 state.gpsOrigin = { lat: latitude, lon: longitude };
@@ -5151,6 +6224,9 @@
                 state.player.y = 0;
                 spawnParkTargets(false);
                 addLog(`GPS refined (±${Math.round(acc)}m)`);
+                if (state.osm.mode !== 'off' && !state.osm.preset) {
+                  fetchOsmMapForOrigin(state.gpsOrigin);
+                }
               } else if (acc <= 50) {
                 // Smoothed GPS filter (ignores noisy >50m spikes and <0.8m standing jitter)
                 const p = gpsToMeters(latitude, longitude, state.gpsOrigin);
@@ -5188,6 +6264,7 @@
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
         state.mode = 'sim';
+        state.indoorOriginDeg = null;
         state.gpsAccuracy = null;
         simControls.classList.remove('hidden');
         applyLanguage();
@@ -5352,16 +6429,68 @@
         }
       }, { passive: true });
 
-      // Pocket-friendly Shake-to-Greet on mobile phones
+      // 2-peak Shake-to-Catch + Valley-Armed Indoor Step Counter (cross-platform iPhone & Android)
+      function processMotionSample(accWithGrav, linAcc, now, modeOverride, shakeEnabled = true) {
+        const ms = state.motionState;
+        const activeMode = modeOverride || state.mode;
+        const rawMag = accWithGrav
+          ? Math.hypot(accWithGrav.x || 0, accWithGrav.y || 0, accWithGrav.z || 0)
+          : null;
+        const dynMag = linAcc
+          ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
+          : (rawMag !== null ? Math.abs(rawMag - 9.81) : 0);
+
+        if (shakeEnabled && dynMag > 12.2) {
+          ms.shakePeaks = ms.shakePeaks.filter((t0) => now - t0 <= 750);
+          const lastPeak = ms.shakePeaks.length ? ms.shakePeaks[ms.shakePeaks.length - 1] : 0;
+          if (!lastPeak || now - lastPeak >= 90) {
+            ms.shakePeaks.push(now);
+          }
+          if (ms.shakePeaks.length >= 2 && now - state.lastShakeAt > 1800) {
+            state.lastShakeAt = now;
+            ms.shakePeaks = [];
+            return { shake: true, step: false };
+          }
+          return { shake: false, step: false };
+        }
+
+        if (activeMode === 'indoor' && rawMag !== null && dynMag <= 12.2) {
+          if (rawMag < 9.3) {
+            ms.armedForStep = true;
+          } else if (ms.armedForStep && rawMag > 11.4 && now - ms.lastStepAt >= 320) {
+            ms.armedForStep = false;
+            ms.lastStepAt = now;
+            return { shake: false, step: true };
+          }
+        }
+        return { shake: false, step: false };
+      }
+
+      // Pocket-friendly 2-peak Shake-to-Greet & Indoor Step tracking
       window.addEventListener('devicemotion', (ev) => {
-        if (!state.running || state.activeRiddle || !chkShakeGreet.checked) return;
-        const acc = ev.accelerationIncludingGravity;
-        if (!acc) return;
-        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        if (!state.running || state.activeRiddle) return;
         const now = performance.now();
-        if (mag > 22 && now - state.lastShakeAt > 1800) {
-          state.lastShakeAt = now;
+        const res = processMotionSample(
+          ev.accelerationIncludingGravity,
+          ev.acceleration,
+          now,
+          state.mode,
+          chkShakeGreet.checked
+        );
+        if (res.shake) {
           interactWithNearest();
+          return;
+        }
+        if (res.step) {
+          const headRad = (state.player.heading * Math.PI) / 180;
+          const prevX = state.player.x;
+          const prevY = state.player.y;
+          const nx = prevX + Math.sin(headRad) * state.strideM;
+          const ny = prevY + Math.cos(headRad) * state.strideM;
+          recordPlayerMovement(prevX, prevY, nx, ny);
+          state.player.x = nx;
+          state.player.y = ny;
+          dismissLevelBanner();
         }
       });
 
@@ -5464,6 +6593,7 @@
       function setGameRunning(shouldRun, fromHeadset = false) {
         initAudio();
         if (shouldRun && !state.running) {
+          requestMotionPermissions();
           state.running = true;
           state.lastTickAt = performance.now();
           requestWakeLock();
@@ -5515,9 +6645,85 @@
         setGameRunning(!state.running, false);
       });
 
-      btnMode.addEventListener('click', () => (state.mode === 'sim' ? enableGpsMode() : enableSimMode()));
+      btnMode.addEventListener('click', () => (state.mode === 'gps' ? enableSimMode() : enableGpsMode()));
+      if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => (state.mode === 'indoor' ? enableSimMode() : enableIndoorMode()));
+      if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); closeSettings(); });
+      if (strideSlider) {
+        strideSlider.addEventListener('input', (e) => {
+          state.strideM = Math.min(0.85, Math.max(0.40, parseFloat(e.target.value) || 0.55));
+          if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+          savePrefs();
+        });
+      }
+      if (safeSpotRadiusSlider) {
+        safeSpotRadiusSlider.addEventListener('input', (e) => {
+          const r = parseFloat(e.target.value) || 2.5;
+          if (safeSpotRadiusVal) safeSpotRadiusVal.textContent = `${r.toFixed(1)} m`;
+        });
+      }
+      if (btnAddSafeSpot) {
+        btnAddSafeSpot.addEventListener('click', () => {
+          const r = safeSpotRadiusSlider ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
+          addSafeSpot(state.player.x, state.player.y, r);
+        });
+      }
+      if (btnToggleRadarEdit) {
+        btnToggleRadarEdit.addEventListener('click', () => toggleRadarEdit());
+      }
+      if (btnClearSafeSpots) {
+        btnClearSafeSpots.addEventListener('click', () => {
+          state.safeSpots = [];
+          renderSafeSpots();
+          savePrefs();
+          renderUI();
+          addLog(t().msgSafeSpotsCleared);
+        });
+      }
+      if (radarCanvas) {
+        radarCanvas.addEventListener('click', (ev) => {
+          if (!state.radarEditMode) return;
+          const rect = radarCanvas.getBoundingClientRect();
+          const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * radarCanvas.width;
+          const py = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * radarCanvas.height;
+          const cx = radarCanvas.width / 2;
+          const cy = radarCanvas.height / 2;
+          const scale = (radarCanvas.width * 0.44) / (state.playRadiusM * 1.1);
+          const wx = state.player.x + (px - cx) / scale;
+          const wy = state.player.y - (py - cy) / scale;
+          const r = safeSpotRadiusSlider ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
+          addSafeSpot(wx, wy, r);
+        });
+      }
+      if (osmModeSelect) {
+        osmModeSelect.addEventListener('change', (e) => {
+          state.osm.mode = e.target.value;
+          savePrefs();
+          updateOsmStatusUI();
+          renderUI();
+        });
+      }
+      if (chkAvoidStairs) {
+        chkAvoidStairs.addEventListener('change', (e) => {
+          state.osm.avoidStairs = !!e.target.checked;
+          savePrefs();
+          updateOsmStatusUI();
+          renderUI();
+        });
+      }
+      if (osmPresetSelect) {
+        osmPresetSelect.addEventListener('change', (e) => {
+          state.osm.preset = e.target.value;
+          savePrefs();
+          if (state.osm.preset && OSM_PRESETS[state.osm.preset]) {
+            fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset]);
+          }
+        });
+      }
+      if (btnFetchOsm) {
+        btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin());
+      }
       btnRespawn.addEventListener('click', () => {
-        if (state.mode === 'sim') { state.player.x = 0; state.player.y = 0; }
+        if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }
         spawnParkTargets(true);
         closeSettings();
       });
