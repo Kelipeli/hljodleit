@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 1,
+  "minor": 2,
   "patch": 0,
-  "last_content_hash": "f848e4087e27a95c41676ab209889c469fd68e6cc2bbcb90d90ac9a480ac685c",
-  "last_built_sha256": "adbe0662eed75f718fc3f2ca29f1b081a55e8d77f3d48bf147e0b217b8d902da",
+  "last_content_hash": "60423e1022d0541b5d234d51e3f17e2f5c3959676f9e7c316017c9c1e840cd60",
+  "last_built_sha256": "754ecec7db2cef06d3d4ae08c530af8dc23082e0e497af302c315f6532209325",
   "history": [
     {
       "version": "v1.0.0",
@@ -22,6 +22,15 @@
       "sha256": "adbe0662eed75f718fc3f2ca29f1b081a55e8d77f3d48bf147e0b217b8d902da",
       "content_hash": "f848e4087e27a95c41676ab209889c469fd68e6cc2bbcb90d90ac9a480ac685c",
       "note": "v1.1.0: Safe Spots + Indoor Step/Gyro Mode, OpenStreetMap safe-spawning, 2-peak Shake-to-Catch, non-repeating balanced riddles, and new whimsical Gemini 3.8 TTS riddles"
+    },
+    {
+      "version": "v1.2.0",
+      "timestamp": "2026-11-29 09:26 UTC",
+      "filename": "soundseekers-poc-v1.2.0.html",
+      "size_kb": 20790.7,
+      "sha256": "754ecec7db2cef06d3d4ae08c530af8dc23082e0e497af302c315f6532209325",
+      "content_hash": "b5a2b53af51c2a23acf27b5fcf47047b16d3fc3b25c12af8114f65fbf6e5a266",
+      "note": "v1.2.0: iOS MPEG-1 riddle audio fix, top-level VoiceOver-safe tabs, Blind/Low-Vision simple screen, Indoor PoC (2-20m & 1.0m catch), Phone Simulator swipes + 2-finger double-tap + shake, trailing symbols & full trilingual sync"
     }
   ]
 }

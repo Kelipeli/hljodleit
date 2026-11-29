@@ -421,7 +421,8 @@ def slice_master_to_clips(lang, cid, master_wav, line_specs):
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-ss", f"{t0:.3f}", "-to", f"{t1:.3f}",
             "-i", master_wav,
-            "-ac", "1", "-ar", "24000", "-af", af, "-b:a", "36k", out_mp3
+            "-ac", "1", "-ar", "44100", "-af", af, "-b:a", "40k",
+            "-id3v2_version", "3", "-write_xing", "0", out_mp3
         ], check=True)
         clip_dur = get_duration(out_mp3)
         gap_after = gap_durs[i1] if idx < n_segs - 1 else 0.0
