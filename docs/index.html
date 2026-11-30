@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.2.4" />
+  <meta name="app-version" content="v1.2.5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.4</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.5</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1264,6 +1264,11 @@
                 <label for="indoorCatchSlider" id="lblIndoorCatch">Grípiradíus inni:</label>
                 <input id="indoorCatchSlider" type="range" min="0.8" max="1.5" step="0.1" value="1.0" />
                 <span id="indoorCatchVal">1.0 m</span>
+              </div>
+              <div class="inline-range-row">
+                <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
+                <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
+                <span id="jumpLureVal">50 cm</span>
               </div>
               <div>
                 <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
@@ -1925,6 +1930,7 @@
           indoorStartCenterBtn: 'Stilla miðju hér og byrja innanhúss 🏠',
           indoorRadiusLabel: 'Innanhúss radíus (frá miðju):',
           indoorCatchLabel: 'Grípiradíus inni:',
+          jumpLureLabel: 'Lokkavegalengd við hopp:',
           stepSensLabel: 'Skrefnæmi:',
           stepSensLight: 'Létt (mælt með fyrir síma í hendi)',
           stepSensMed: 'Miðlungs',
@@ -2266,6 +2272,7 @@
           indoorStartCenterBtn: 'Set Center Here & Start Indoor 🏠',
           indoorRadiusLabel: 'Indoor radius (from center):',
           indoorCatchLabel: 'Indoor catch radius:',
+          jumpLureLabel: 'Jump-to-lure distance:',
           stepSensLabel: 'Step sensitivity:',
           stepSensLight: 'Light (recommended holding phone in hand)',
           stepSensMed: 'Medium',
@@ -2607,6 +2614,7 @@
           indoorStartCenterBtn: 'Indstil midte her og start indendørs 🏠',
           indoorRadiusLabel: 'Indendørs radius (fra midten):',
           indoorCatchLabel: 'Fangeradius indendørs:',
+          jumpLureLabel: 'Lokkeafstand ved hop:',
           stepSensLabel: 'Skridtfølsomhed:',
           stepSensLight: 'Let (anbefales med telefon i hånden)',
           stepSensMed: 'Mellem',
@@ -3672,6 +3680,7 @@
         simTurnStepDeg: 15,
         indoorRadiusM: 5.0,
         indoorCatchRadiusM: 1.0,
+        jumpLureM: 0.50,
         indoorStepSens: 'light', // 'light' | 'medium' | 'firm'
         indoorStepTick: true,
         indoorHeadingMode: 'gyro', // 'gyro' | 'compass'
@@ -3859,6 +3868,8 @@
       const indoorRadiusVal = $('indoorRadiusVal');
       const indoorCatchSlider = $('indoorCatchSlider');
       const indoorCatchVal = $('indoorCatchVal');
+      const jumpLureSlider = $('jumpLureSlider');
+      const jumpLureVal = $('jumpLureVal');
       const stepSensSelect = $('stepSensSelect');
       const indoorHeadingSelect = $('indoorHeadingSelect');
       const chkIndoorStepTick = $('chkIndoorStepTick');
@@ -4558,6 +4569,7 @@
             adaptiveStride: state.adaptiveStride,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
+            jumpLureM: state.jumpLureM,
             indoorStepSens: state.indoorStepSens,
             indoorStepTick: state.indoorStepTick,
             indoorHeadingMode: state.indoorHeadingMode,
@@ -4652,6 +4664,11 @@
             state.indoorCatchRadiusM = Math.min(1.5, Math.max(0.8, p.indoorCatchRadiusM));
             if (indoorCatchSlider) indoorCatchSlider.value = String(state.indoorCatchRadiusM);
             if (indoorCatchVal) indoorCatchVal.textContent = `${state.indoorCatchRadiusM.toFixed(1)} m`;
+          }
+          if (typeof p.jumpLureM === 'number' && Number.isFinite(p.jumpLureM)) {
+            state.jumpLureM = Math.min(1.5, Math.max(0.2, Math.round(p.jumpLureM * 20) / 20));
+            if (jumpLureSlider) jumpLureSlider.value = state.jumpLureM.toFixed(2);
+            if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
           }
           if (p.indoorStepSens && ['light', 'medium', 'firm'].includes(p.indoorStepSens)) {
             state.indoorStepSens = p.indoorStepSens;
@@ -6476,21 +6493,44 @@
         return L.qualAcross || 'across the room';
       }
 
-      function beckonNearestCreature() {
+      function formatLureDist(meters) {
+        const m = Math.min(1.5, Math.max(0.2, Number(meters) || 0.5));
+        if (m < 0.995) return `${Math.round(m * 100)} cm`;
+        return `${m.toFixed(2).replace(/0$/, '')} m`;
+      }
+
+      function beckonNearestCreature(opts = {}) {
         if (!state.running || state.activeRiddle) return false;
         const nearest = getNearestUnfound();
         if (!nearest) return false;
         const capR = captureRadius();
+        const fromJump = !!(opts && opts.fromJump);
         if (nearest.dist <= capR) {
+          if (fromJump) {
+            if (audioCtx && voiceBus) {
+              const t0 = audioCtx.currentTime;
+              playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.12, 0.13);
+              playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.10, 0.16, 0.14);
+            }
+            speakSystem(t().msgNearPrompt(nearest.target.arch.names[state.lang]), true, ['near']);
+            return true;
+          }
           interactWithNearest();
           return true;
         }
         const now = nowPerf();
-        if (now - state.lastBeckonAt < 1800) return false;
+        const cooldownMs = fromJump ? 700 : 1800;
+        if (now - state.lastBeckonAt < cooldownMs) return false;
         state.lastBeckonAt = now;
 
         const tg = nearest.target;
-        const stepCloser = Math.min(0.85, Math.max(0.35, nearest.dist - capR * 0.72));
+        const rawStep = (opts && typeof opts.stepM === 'number' && Number.isFinite(opts.stepM))
+          ? Math.min(1.5, Math.max(0.2, opts.stepM))
+          : Math.min(0.85, Math.max(0.35, nearest.dist - capR * 0.72));
+        const minStopDist = Math.max(0.35, capR * 0.5);
+        const stepCloser = fromJump
+          ? Math.min(rawStep, Math.max(0, nearest.dist - minStopDist))
+          : rawStep;
         const ux = nearest.dx / Math.max(0.01, nearest.dist);
         const uy = nearest.dy / Math.max(0.01, nearest.dist);
         tg.x -= ux * stepCloser;
@@ -6856,6 +6896,8 @@
         if (indoorRadiusVal) indoorRadiusVal.textContent = `${state.indoorRadiusM.toFixed(1)} m`;
         setTxt('lblIndoorCatch', L.indoorCatchLabel);
         if (indoorCatchVal) indoorCatchVal.textContent = `${state.indoorCatchRadiusM.toFixed(1)} m`;
+        setTxt('lblJumpLure', L.jumpLureLabel);
+        if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
         setTxt('lblStrideProfile', L.strideProfileLabel);
         setTxt('optStrideYoung', L.strideYoung);
         setTxt('optStrideOlder', L.strideOlder);
@@ -7015,6 +7057,9 @@
         }
         if (indoorCatchSlider) {
           indoorCatchSlider.setAttribute('aria-valuetext', `${state.indoorCatchRadiusM.toFixed(1)} m`);
+        }
+        if (jumpLureSlider) {
+          jumpLureSlider.setAttribute('aria-valuetext', formatLureDist(state.jumpLureM));
         }
         if (strideSlider) {
           strideSlider.setAttribute('aria-valuetext', `${state.strideM.toFixed(2)} m`);
@@ -8824,7 +8869,8 @@
         }
 
         if (state.mode === 'indoor' && res.jump) {
-          if (state.indoorStepTick && audioCtx && voiceBus) {
+          const lured = beckonNearestCreature({ fromJump: true, stepM: state.jumpLureM });
+          if (!lured && state.indoorStepTick && audioCtx && voiceBus) {
             const t0 = audioCtx.currentTime;
             playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.08, 0.09);
             playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.08, 0.11, 0.09);
@@ -9027,6 +9073,17 @@
         indoorCatchSlider.addEventListener('change', () => {
           savePrefs();
           renderUI(undefined, true);
+        });
+      }
+      if (jumpLureSlider) {
+        jumpLureSlider.addEventListener('input', (e) => {
+          const raw = parseFloat(e.target.value);
+          state.jumpLureM = Math.min(1.5, Math.max(0.2, Number.isFinite(raw) ? Math.round(raw * 20) / 20 : 0.5));
+          if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
+          syncSliderAria();
+        });
+        jumpLureSlider.addEventListener('change', () => {
+          savePrefs();
         });
       }
       const STRIDE_PRESETS = { child_young: 0.44, child_older: 0.52, adult: 0.66 };
@@ -9511,6 +9568,7 @@
             playRadiusM: state.playRadiusM,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
+            jumpLureM: state.jumpLureM,
             strideM: state.strideM,
             strideProfile: state.strideProfile,
             adaptiveStride: state.adaptiveStride,

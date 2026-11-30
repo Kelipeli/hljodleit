@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 2,
-  "patch": 4,
-  "last_content_hash": "28b3c8afd52027395e9c49b5c56821b911d5008b7bea060ee2378e5349882be6",
-  "last_built_sha256": "6dbf3f6c6640ef5cceb69c76d86aaf80d1029f6aee933635b9746f649cc6c763",
+  "patch": 5,
+  "last_content_hash": "85bbb7af6405db0ae03acf3cc8f8f4c714392467a5d9920337295d48f2942343",
+  "last_built_sha256": "3cf623a597c3b9ba9fc7ab560bf2cd8a3ebaa7c7f0b894cafcb557c4948910a8",
   "history": [
     {
       "version": "v1.0.0",
@@ -76,6 +76,15 @@
       "sha256": "6dbf3f6c6640ef5cceb69c76d86aaf80d1029f6aee933635b9746f649cc6c763",
       "content_hash": "28b3c8afd52027395e9c49b5c56821b911d5008b7bea060ee2378e5349882be6",
       "note": "v1.2.4: Remove Phone Mode from Home bar (Indoor & Outdoor only), reorganize Settings into Indoor, Outdoor, and General -> Advanced with clean grouped cards"
+    },
+    {
+      "version": "v1.2.5",
+      "timestamp": "2026-11-30 15:06 UTC",
+      "filename": "soundseekers-poc-v1.2.5.html",
+      "size_kb": 20920.0,
+      "sha256": "3cf623a597c3b9ba9fc7ab560bf2cd8a3ebaa7c7f0b894cafcb557c4948910a8",
+      "content_hash": "85bbb7af6405db0ae03acf3cc8f8f4c714392467a5d9920337295d48f2942343",
+      "note": "v1.2.5: Jumping up and down in Indoor Mode lures the nearest creature closer (default 50 cm, adjustable 20 cm to 1.5 m in Indoor Settings)"
     }
   ]
 }

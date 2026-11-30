@@ -986,6 +986,8 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
       ['volSlider', '0.4', '40%'],
       ['indoorRadiusSlider', '2', '2.0 m'],
       ['indoorCatchSlider', '1.4', '1.4 m'],
+      ['jumpLureSlider', '0.20', '20 cm'],
+      ['jumpLureSlider', '1.50', '1.5 m'],
       ['strideSlider', '0.7', '0.70 m'],
       ['safeSpotRadiusSlider', '3.5', '3.5 m'],
       ['radiusSlider', '120', '120 m']
@@ -1358,6 +1360,55 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     await new Promise((r2) => setTimeout(r2, 20));
     assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
     assert.ok(doc.getElementById('tutorialText').textContent.includes('Hægri'), 'Denied motion in Indoor Tutorial must switch text to tap/swipe instructions');
+    env.cleanup();
+  });
+
+  it('lures creatures closer on Indoor jumps using configurable jumpLureSlider (default 50 cm, range 20 cm to 1.5 m)', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    await env.dev.actions.enableIndoor(true);
+
+    // 1. Verify default 50 cm (0.50 m) and slider bounds (0.20 m .. 1.50 m)
+    const slider = doc.getElementById('jumpLureSlider');
+    assert.equal(env.dev.getState().jumpLureM, 0.5);
+    assert.equal(slider.min, '0.20');
+    assert.equal(slider.max, '1.50');
+    assert.equal(slider.getAttribute('aria-valuetext'), '50 cm');
+
+    // 2. Jump with default 50 cm lures creature from 3.0 m -> 2.5 m (0 false steps)
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 3.0, bearingRelDeg: 0 });
+    const j1 = env.dev.sensors.jump();
+    assert.equal(j1.jumps, 1);
+    assert.equal(j1.steps, 0);
+    assert.ok(Math.abs(env.dev.getState().targets[0].dist - 2.5) < 0.05, `Expected ~2.5m after 50cm jump lure, got ${env.dev.getState().targets[0].dist}`);
+
+    // 3. Lower slider to 20 cm (0.20 m) -> next jump lures 2.5 m -> 2.3 m
+    slider.value = '0.20';
+    slider.dispatchEvent({ type: 'input', target: slider });
+    slider.dispatchEvent({ type: 'change', target: slider });
+    assert.equal(env.dev.getState().jumpLureM, 0.2);
+    assert.equal(slider.getAttribute('aria-valuetext'), '20 cm');
+    env.dev.advanceTime(1200);
+    env.dev.sensors.jump();
+    assert.ok(Math.abs(env.dev.getState().targets[0].dist - 2.3) < 0.05, `Expected ~2.3m after 20cm jump lure, got ${env.dev.getState().targets[0].dist}`);
+
+    // 4. Raise slider to 1.5 m (1.50 m) -> lures 2.3 m -> 0.8 m (into catch range without overshooting behind player) and persists across reload
+    slider.value = '1.50';
+    slider.dispatchEvent({ type: 'input', target: slider });
+    slider.dispatchEvent({ type: 'change', target: slider });
+    assert.equal(env.dev.getState().jumpLureM, 1.5);
+    assert.equal(slider.getAttribute('aria-valuetext'), '1.5 m');
+    env.dev.advanceTime(1200);
+    env.dev.sensors.jump();
+    assert.ok(Math.abs(env.dev.getState().targets[0].dist - 0.8) < 0.05, `Expected ~0.8m after 1.5m jump lure, got ${env.dev.getState().targets[0].dist}`);
+    assert.equal(doc.getElementById('btnInteract').disabled, false);
+
+    // 5. Persistence across reload
+    const saved = Object.fromEntries(env.storage._map.entries());
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().jumpLureM, 1.5);
+    assert.equal(reloaded.document.getElementById('jumpLureSlider').getAttribute('aria-valuetext'), '1.5 m');
+    reloaded.cleanup();
     env.cleanup();
   });
 });
