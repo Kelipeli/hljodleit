@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 2,
-  "patch": 2,
-  "last_content_hash": "faf20cda605244f908d8bc9af7dfc66103535c281bfdcc7e2c7639f4d600e620",
-  "last_built_sha256": "545bd75e7acd27514b2c6fe59b1d830216cc086d62f756012c5fc05d255e1f94",
+  "patch": 3,
+  "last_content_hash": "6d01e0c96c776f39189e19455a7bcf7ec4d37a9fee0dabd484caed9bc24974df",
+  "last_built_sha256": "8df12aa2de08c947e88fdd467870ffb41aebe02295e11e2b29e764f6322bcf1b",
   "history": [
     {
       "version": "v1.0.0",
@@ -58,6 +58,15 @@
       "sha256": "545bd75e7acd27514b2c6fe59b1d830216cc086d62f756012c5fc05d255e1f94",
       "content_hash": "faf20cda605244f908d8bc9af7dfc66103535c281bfdcc7e2c7639f4d600e620",
       "note": "v1.2.2: Default Indoor Mode, top mode checkboxes, iPhone swipe and tutorial fixes, 3D gyro + walking-band indoor motion engine, non-destructive Home Check-In, and Beckon Closer"
+    },
+    {
+      "version": "v1.2.3",
+      "timestamp": "2026-11-30 14:15 UTC",
+      "filename": "soundseekers-poc-v1.2.3.html",
+      "size_kb": 20911.0,
+      "sha256": "8df12aa2de08c947e88fdd467870ffb41aebe02295e11e2b29e764f6322bcf1b",
+      "content_hash": "d94ebbc30b0d5bc6b6fd89ed6310fd441e28e19efafa3e9653a9b692744cdf8d",
+      "note": "v1.2.3: VoiceOver Phone Mode tap buttons, iOS parallel motion permissions, and VoiceOver Tutorial fixes"
     }
   ]
 }

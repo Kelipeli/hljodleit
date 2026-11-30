@@ -1302,6 +1302,60 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(doc.getElementById('btnInteract').disabled, false);
     env.cleanup();
   });
+
+  it('supports VoiceOver Phone Mode tap buttons and completes the Tutorial with Screen Reader Mode ON', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10); // activate deterministic devSim clock
+
+    // Enable Screen Reader / VoiceOver mode + switch to Phone Mode
+    doc.getElementById('chkSrMode').click();
+    doc.getElementById('chkModePhone').click();
+    assert.equal(env.dev.getState().mode, 'sim');
+    assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('simControls').classList.contains('hidden'), true);
+
+    // Tapping Phone Mode Right button auto-starts game and turns without requiring touch swipes
+    doc.getElementById('btnPhoneTurnRight').click();
+    assert.equal(env.dev.getState().running, true);
+    assert.equal(env.dev.getState().player.heading, 15);
+    doc.getElementById('btnPhoneWalkFwd').click();
+    assert.ok(Math.hypot(env.dev.getState().player.x, env.dev.getState().player.y) > 0.5);
+
+    // Start Tutorial in Phone Mode -> tutorialTitle has aria-describedby="tutorialText", Step 1 is active
+    doc.getElementById('btnTutorial').click();
+    assert.equal(doc.getElementById('tutorialTitle').getAttribute('aria-describedby'), 'tutorialText');
+    assert.equal(env.dev.getState().tutorialStep, 1);
+
+    // Complete Step 1 -> 2 using only VoiceOver-accessible btnPhoneTurnRight taps (6 x 15 deg = 90 deg)
+    for (let i = 0; i < 6; i++) doc.getElementById('btnPhoneTurnRight').click();
+    assert.equal(env.dev.getState().tutorialStep, 2, 'Tapping Phone Turn Right must advance Tutorial Step 1 -> 2');
+
+    // Complete Step 2 -> 3 -> 4 using only btnPhoneWalkFwd taps
+    for (let i = 0; i < 6 && env.dev.getState().tutorialStep < 4; i++) {
+      doc.getElementById('btnPhoneWalkFwd').click();
+    }
+    assert.equal(env.dev.getState().tutorialStep, 4, 'Tapping Phone Forward must advance Tutorial to Step 4');
+    assert.equal(doc.getElementById('btnInteract').disabled, false);
+
+    // Answer tutorial riddle -> completes cleanly
+    doc.getElementById('btnInteract').click();
+    const r = env.dev.getState().activeRiddle;
+    assert.ok(r, 'Tutorial rescue button must open riddle');
+    env.dev.actions.answerRiddle(r.correct);
+    env.dev.advanceTime(2800);
+    assert.equal(env.dev.getState().tutorialStep, 0);
+
+    // Verify Indoor Tutorial updates instructions to tap/swipe text if motion permission is denied
+    env.dev.permissions.set({ orientation: 'denied', motion: 'denied' });
+    doc.getElementById('chkModeIndoor').click();
+    await new Promise((r2) => setTimeout(r2, 20));
+    doc.getElementById('btnTutorial').click();
+    await new Promise((r2) => setTimeout(r2, 20));
+    assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
+    assert.ok(doc.getElementById('tutorialText').textContent.includes('Hægri'), 'Denied motion in Indoor Tutorial must switch text to tap/swipe instructions');
+    env.cleanup();
+  });
 });
 
 

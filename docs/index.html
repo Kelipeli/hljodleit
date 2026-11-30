@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.2.2" />
+  <meta name="app-version" content="v1.2.3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -896,6 +896,19 @@
       background: linear-gradient(145deg, rgba(20, 83, 45, 0.55), rgba(30, 58, 138, 0.45));
     }
 
+    .phone-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .phone-dpad button {
+      min-height: 54px;
+      font-size: 1.02rem;
+      font-weight: 700;
+      padding: 10px 8px;
+    }
+
     details.settings-section {
       background: rgba(15, 23, 42, 0.55);
       border: 1px solid rgba(148, 163, 184, 0.25);
@@ -984,7 +997,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.3</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1029,7 +1042,7 @@
           <div class="btn-row" style="justify-content: space-between;">
             <div class="btn-row">
               <span class="tutorial-step-badge" id="tutorialStepBadge">Skref 1 / 4</span>
-              <h2 id="tutorialTitle" style="color:#e0f2fe;" tabindex="-1">Kennsla</h2>
+              <h2 id="tutorialTitle" style="color:#e0f2fe;" tabindex="-1" aria-describedby="tutorialText">Kennsla</h2>
             </div>
             <div class="btn-row" style="gap:6px;">
               <button id="btnRepeatTutorial" class="small" type="button">Endurtaka leiðbeiningar <span aria-hidden="true">🔊</span></button>
@@ -1105,11 +1118,19 @@
             <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
           </div>
 
-          <!-- Phone Touch Pad (Shown right here in Phone Mode so swiping is immediately under thumb without scrolling!) -->
+          <!-- Phone Mode Controls: VoiceOver-friendly D-pad buttons + Touch Swipe Pad -->
           <div class="phone-sim-pad hidden" id="phoneSimPad">
+            <div class="phone-dpad" id="phoneDpadGrid" role="group" aria-label="Hreyfihnappar">
+              <button id="btnPhoneTurnLeft" type="button">Vinstri <span aria-hidden="true">↺</span></button>
+              <button id="btnPhoneWalkFwd" class="primary" type="button">Áfram <span aria-hidden="true">↑</span></button>
+              <button id="btnPhoneTurnRight" type="button">Hægri <span aria-hidden="true">↻</span></button>
+              <div></div>
+              <button id="btnPhoneWalkBack" type="button">Til baka <span aria-hidden="true">↓</span></button>
+              <div></div>
+            </div>
             <div class="phone-swipe-surface" id="phoneSwipeSurface" role="region" tabindex="0" aria-label="Símahamur snertiflötur">
               <strong id="phoneSimTitle" style="font-size:1.05rem;">Símahamur <span aria-hidden="true">📱</span></strong>
-              <p id="phoneSimHint" style="margin:0; font-size:0.88rem; color:#cbd5e1;">Strjúktu vinstri/hægri til að snúa, upp/niður til að ganga. Tveggja fingra tvísmellur eða hrista síma til að bjarga!</p>
+              <p id="phoneSimHint" style="margin:0; font-size:0.88rem; color:#cbd5e1;">Notaðu hnappana hér að ofan með VoiceOver, eða kveiktu á Beinni snertingu (Direct Touch) í snúðnum til að strjúka hér: vinstri/hægri til að snúa, upp/niður til að ganga. Slökktu á Beinni snertingu þegar þú ert búinn.</p>
             </div>
           </div>
 
@@ -1824,8 +1845,8 @@
           simControlButtons: 'Takkar og lyklaborð',
           simTurnStepLabel: 'Snúningsskref á hverri stroku:',
           phoneSimTitle: 'Símahamur 📱',
-          phoneSimHint: 'Strjúktu vinstri/hægri til að snúa, upp/niður til að ganga. Tveggja fingra tvísmellur eða hrista síma til að bjarga!',
-          phoneSimAria: 'Símahamur snertiflötur. Strjúktu vinstri eða hægri til að snúa, upp eða niður til að ganga, tveggja fingra tvísmellur eða hrista til að bjarga.',
+          phoneSimHint: 'Notaðu hnappana hér að ofan með VoiceOver, eða kveiktu á Beinni snertingu (Direct Touch) í snúðnum til að strjúka hér: vinstri/hægri til að snúa, upp/niður til að ganga. Slökktu á Beinni snertingu þegar þú ert búinn.',
+          phoneSimAria: 'Símahamur snertiflötur. Notaðu hnappana hér að ofan með VoiceOver, eða kveiktu á Beinni snertingu (Direct Touch) í snúðnum til að strjúka vinstri eða hægri til að snúa og upp eða niður til að ganga.',
           indoorGuide: 'Stattu í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og smelltu á að byrja innanhúss.',
           indoorStartCenterBtn: 'Stilla miðju hér og byrja innanhúss 🏠',
           indoorRadiusLabel: 'Innanhúss radíus (frá miðju):',
@@ -1887,9 +1908,9 @@
           qualAcross: 'hinum megin í rýminu',
           msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (um ${m} metrar).`,
           tutStep1Indoor: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin við þig (kl. 3). Snúðu þér rólega til hægri með símann þar til mjúkur tónn hljómar.',
-          tutStep1Phone: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Strjúktu til hægri á snertifletinum þar til mjúkur tónn hljómar.',
+          tutStep1Phone: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Ýttu á Hægri (eða strjúktu til hægri) þar til mjúkur tónn hljómar.',
           tutStep3Indoor: 'Vel gert! Skref 3 — Ganga nær: Gakktu nokkur skref beint áfram í átt að engisprettunni (eða ýttu á Lokkahljóð ef veggur er fyrir) þar til þú nærð til hennar.',
-          tutStep3Phone: 'Vel gert! Skref 3 — Fara nær: Strjúktu upp á snertifletinum nokkrum sinnum og hlustaðu á hljóðið verða hærra þar til þú nærð til engisprettunnar.',
+          tutStep3Phone: 'Vel gert! Skref 3 — Fara nær: Ýttu á Áfram (eða strjúktu upp) nokkrum sinnum og hlustaðu á hljóðið verða hærra þar til þú nærð til engisprettunnar.',
           tutDoneIndoor: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin innanhúss.',
           tutDonePhone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í símaham.'
         },
@@ -2154,8 +2175,8 @@
           simControlButtons: 'Buttons & Keyboard',
           simTurnStepLabel: 'Turn increment per swipe:',
           phoneSimTitle: 'Phone Mode 📱',
-          phoneSimHint: 'Swipe left/right to turn, up/down to walk forward/back. Two-finger double-tap or shake phone to rescue!',
-          phoneSimAria: 'Phone mode touch pad. Swipe left or right to turn, up or down to walk, two-finger double-tap or shake to rescue.',
+          phoneSimHint: 'Use the buttons above with VoiceOver, or turn on Direct Touch in the VoiceOver rotor to swipe here: left/right to turn, up/down to walk. Turn Direct Touch off when done.',
+          phoneSimAria: 'Phone mode touch pad. Use the movement buttons above with VoiceOver, or turn on Direct Touch in the VoiceOver rotor to swipe left or right to turn and up or down to walk.',
           indoorGuide: 'Stand in the middle of your room, apartment, or house, set your radius below, and tap Start Indoor from Center.',
           indoorStartCenterBtn: 'Set Center Here & Start Indoor 🏠',
           indoorRadiusLabel: 'Indoor radius (from center):',
@@ -2217,9 +2238,9 @@
           qualAcross: 'across the room',
           msgHintIndoor: (name, qual, phrase, m) => `${name} is ${qual}, ${phrase} (about ${m} meters).`,
           tutStep1Indoor: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn your body slowly right with your phone until you hear the chime.',
-          tutStep1Phone: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Swipe right on the touch pad until you hear the chime.',
+          tutStep1Phone: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Tap Right (or swipe right) until you hear the chime.',
           tutStep3Indoor: 'Nice! Step 3 — Walk Closer: Walk a few steps forward toward the cricket (or tap Beckon Closer if furniture is in the way) until you reach it.',
-          tutStep3Phone: 'Nice! Step 3 — Move Closer: Swipe up on the touch pad a few times, listening as the sound grows louder until you reach the cricket.',
+          tutStep3Phone: 'Nice! Step 3 — Move Closer: Tap Walk (or swipe up) a few times, listening as the sound grows louder until you reach the cricket.',
           tutDoneIndoor: 'Awesome! You finished the tutorial! Starting your indoor sound adventure now.',
           tutDonePhone: 'Awesome! You finished the tutorial! Starting your phone sound adventure now.'
         },
@@ -2484,8 +2505,8 @@
           simControlButtons: 'Knapper og tastatur',
           simTurnStepLabel: 'Drejetrin pr. strøg:',
           phoneSimTitle: 'Telefontilstand 📱',
-          phoneSimHint: 'Stryg venstre/højre for at dreje, op/ned for at gå. Dobbelttryk med to fingre eller ryst telefonen for at redde!',
-          phoneSimAria: 'Telefontilstand berøringsflade. Stryg venstre eller højre for at dreje, op eller ned for at gå, dobbelttryk med to fingre eller ryst for at redde.',
+          phoneSimHint: 'Brug knapperne ovenfor med VoiceOver, eller slå Direkte berøring (Direct Touch) til i VoiceOver-rotoren for at stryge her: venstre/højre for at dreje, op/ned for at gå. Slå Direkte berøring fra igen, når du er færdig.',
+          phoneSimAria: 'Telefontilstand berøringsflade. Brug bevægelsesknapperne ovenfor med VoiceOver, eller slå Direkte berøring til i VoiceOver-rotoren for at stryge venstre eller højre for at dreje og op eller ned for at gå.',
           indoorGuide: 'Stil dig i midten af dit rum eller din lejlighed, vælg radius nedenfor og tryk for at starte indendørs.',
           indoorStartCenterBtn: 'Indstil midte her og start indendørs 🏠',
           indoorRadiusLabel: 'Indendørs radius (fra midten):',
@@ -2547,9 +2568,9 @@
           qualAcross: 'på den anden side af rummet',
           msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (cirka ${m} meter).`,
           tutStep1Indoor: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej dig roligt mod højre med telefonen indtil tonen lyder.',
-          tutStep1Phone: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Stryg mod højre på berøringsfladen indtil tonen lyder.',
+          tutStep1Phone: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Tryk på Højre (eller stryg mod højre) indtil tonen lyder.',
           tutStep3Indoor: 'Godt gået! Trin 3 — Gå tættere på: Gå nogle få skridt frem mod græshoppen (eller tryk på Lok nærmere hvis et møbel er i vejen) indtil du når den.',
-          tutStep3Phone: 'Godt gået! Trin 3 — Gå tættere på: Stryg op på berøringsfladen nogle gange og lyt til lyden blive højere indtil du når græshoppen.',
+          tutStep3Phone: 'Godt gået! Trin 3 — Gå tættere på: Tryk på Frem (eller stryg op) nogle gange og lyt til lyden blive højere indtil du når græshoppen.',
           tutDoneIndoor: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige indendørs lydeventyr.',
           tutDonePhone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige lydeventyr på telefonen.'
         }
@@ -5788,7 +5809,7 @@
         return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
       }
 
-      function setTutorialStep(step) {
+      function setTutorialStep(step, opts = {}) {
         state.tutorialStep = step;
         if (step === 0) {
           tutorialCard.classList.add('hidden');
@@ -5800,6 +5821,10 @@
         tutorialTitle.textContent = L.tutorialTitle;
         const msg = getTutorialStepText(step);
         tutorialText.textContent = msg;
+        if (opts && opts.focusTitle) {
+          // Focus before speaking so iOS VoiceOver reads heading + aria-describedby text without cancelling srLive
+          focusSafely(tutorialTitle);
+        }
         speakSystem(msg, true);
       }
 
@@ -5817,6 +5842,8 @@
           state.tutorialTimerId = null;
         }
         state.tutorialPendingAction = null;
+        state.activeRiddle = null;
+        riddleCard.classList.add('hidden');
         // Preserve Indoor Mode or Phone Mode; only switch away from Outdoor GPS so indoor/seated tutorial is safe
         if (state.mode === 'gps') {
           enableSimMode({ silent: true });
@@ -5828,6 +5855,11 @@
             if (motionDenied && !state.indoorFallbackControls) {
               state.indoorFallbackControls = true;
               applyDisplayVisibility();
+              if (state.tutorialStep > 0) {
+                const updatedMsg = getTutorialStepText(state.tutorialStep);
+                tutorialText.textContent = updatedMsg;
+                speakSystem(updatedMsg, true);
+              }
             }
           });
         }
@@ -5849,10 +5881,11 @@
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
+        state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
         state.parkCenter = { x: 0, y: 0 };
         state.lastTickAt = nowPerf();
 
-        // Room-safe 3.0m East in Indoor Mode (3-4 real steps); quick 5.5m East in Phone Mode (3-4 swipes)
+        // Room-safe 3.0m East in Indoor Mode (3-4 real steps); quick 5.5m East in Phone Mode (3-4 taps/swipes)
         const tutDist = state.mode === 'indoor' ? 3.0 : 5.5;
         state.tutorialStartDist = tutDist;
         const arch = CREATURES[0];
@@ -5867,9 +5900,8 @@
         }));
 
         applyLanguage();
-        setTutorialStep(1);
+        setTutorialStep(1, { focusTitle: true });
         tick();
-        focusSafely(tutorialTitle);
       }
 
       function endTutorial(completed) {
@@ -6680,6 +6712,7 @@
         setAria('simControls', L.simCardAria);
         setAria('radarCard', L.radarCardAria);
         setAria('dpadGrid', L.dpadAria);
+        setAria('phoneDpadGrid', L.dpadAria);
         setAria('tutorialCard', L.tutorialCardAria);
         setAria('victoryCard', L.victoryCardAria);
         setAria('riddleCard', L.riddleCardAria);
@@ -6838,6 +6871,10 @@
         setRich('btnWalkFwd', L.walkFwd);
         setRich('btnTurnRight', L.turnRight);
         setRich('btnWalkBack', L.walkBack);
+        setRich('btnPhoneTurnLeft', L.turnLeft);
+        setRich('btnPhoneWalkFwd', L.walkFwd);
+        setRich('btnPhoneTurnRight', L.turnRight);
+        setRich('btnPhoneWalkBack', L.walkBack);
         if ($('uiKbdHint')) $('uiKbdHint').innerHTML = L.kbdHint;
         setLabelWithIcon(btnRepeatRiddle, L.repeatRiddle);
         setTxt('riddleHint', state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
@@ -7595,32 +7632,38 @@
       }
 
       async function requestMotionPermissions() {
-        let orientation = 'granted';
-        let motion = 'granted';
+        // Trigger both iOS Safari permission requests synchronously in the same user gesture turn before awaiting!
+        let orientPromise;
         if (DEV_SIM_ENABLED && devSim.permissions.orientation !== null) {
-          orientation = devSim.permissions.orientation;
+          orientPromise = Promise.resolve(devSim.permissions.orientation);
         } else if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
           try {
-            orientation = (await DeviceOrientationEvent.requestPermission()) || 'denied';
+            orientPromise = Promise.resolve(DeviceOrientationEvent.requestPermission()).then((r) => r || 'denied', () => 'denied');
           } catch (_) {
-            orientation = 'denied';
+            orientPromise = Promise.resolve('denied');
           }
         } else if (typeof DeviceOrientationEvent === 'undefined') {
-          orientation = 'unsupported';
+          orientPromise = Promise.resolve('unsupported');
+        } else {
+          orientPromise = Promise.resolve('granted');
         }
 
+        let motionPromise;
         if (DEV_SIM_ENABLED && devSim.permissions.motion !== null) {
-          motion = devSim.permissions.motion;
+          motionPromise = Promise.resolve(devSim.permissions.motion);
         } else if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
           try {
-            motion = (await DeviceMotionEvent.requestPermission()) || 'denied';
+            motionPromise = Promise.resolve(DeviceMotionEvent.requestPermission()).then((r) => r || 'denied', () => 'denied');
           } catch (_) {
-            motion = 'denied';
+            motionPromise = Promise.resolve('denied');
           }
         } else if (typeof DeviceMotionEvent === 'undefined') {
-          motion = 'unsupported';
+          motionPromise = Promise.resolve('unsupported');
+        } else {
+          motionPromise = Promise.resolve('granted');
         }
 
+        const [orientation, motion] = await Promise.all([orientPromise, motionPromise]);
         state.permissions.orientation = orientation;
         state.permissions.motion = motion;
         return { orientation, motion };
@@ -9177,6 +9220,20 @@
       $('btnWalkBack').addEventListener('click', () => { moveSim(-1); });
       $('btnTurnLeft').addEventListener('click', () => { turnSim(-(state.simTurnStepDeg || 15)); });
       $('btnTurnRight').addEventListener('click', () => { turnSim(state.simTurnStepDeg || 15); });
+      function handlePhoneDpadAction(action) {
+        if (state.activeRiddle) return;
+        if (!state.running) setGameRunning(true, false);
+        const stepDeg = state.simTurnStepDeg || 15;
+        if (action === 'left') turnSim(-stepDeg);
+        else if (action === 'right') turnSim(stepDeg);
+        else if (action === 'fwd') moveSim(1);
+        else if (action === 'back') moveSim(-1);
+        flashPhonePad();
+      }
+      if ($('btnPhoneWalkFwd')) $('btnPhoneWalkFwd').addEventListener('click', () => handlePhoneDpadAction('fwd'));
+      if ($('btnPhoneWalkBack')) $('btnPhoneWalkBack').addEventListener('click', () => handlePhoneDpadAction('back'));
+      if ($('btnPhoneTurnLeft')) $('btnPhoneTurnLeft').addEventListener('click', () => handlePhoneDpadAction('left'));
+      if ($('btnPhoneTurnRight')) $('btnPhoneTurnRight').addEventListener('click', () => handlePhoneDpadAction('right'));
 
       volSlider.addEventListener('input', (e) => {
         const v = parseFloat(e.target.value);
