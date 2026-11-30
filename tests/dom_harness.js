@@ -663,6 +663,11 @@ class MockAudioContext {
     n.stop = () => {};
     return n;
   }
+  createStereoPanner() {
+    const n = new MockAudioNode(this, 'stereopanner');
+    n.pan = new MockAudioParam(0);
+    return n;
+  }
   createBuffer(channels, length, sampleRate) {
     const chData = Array.from({ length: channels }, () => new Float32Array(length));
     return {
@@ -734,19 +739,26 @@ class MockStorage {
 const SYNTH_MP3_B64 = Buffer.from([0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00, 0x49, 0x6E, 0x66, 0x6F]).toString('base64');
 
 let cachedHtmlSource = null;
-function getGameParts() {
-  if (!cachedHtmlSource) {
-    const htmlPath = path.resolve(__dirname, '..', 'index.html');
-    cachedHtmlSource = fs.readFileSync(htmlPath, 'utf8');
+function getGameParts(customFile = null) {
+  let rawSource;
+  if (customFile) {
+    const customPath = path.isAbsolute(customFile) ? customFile : path.resolve(__dirname, '..', customFile);
+    rawSource = fs.readFileSync(customPath, 'utf8');
+  } else {
+    if (!cachedHtmlSource) {
+      const htmlPath = path.resolve(__dirname, '..', 'index.html');
+      cachedHtmlSource = fs.readFileSync(htmlPath, 'utf8');
+    }
+    rawSource = cachedHtmlSource;
   }
-  const bodyMatch = cachedHtmlSource.match(/<body>([\s\S]*?)<script>/i);
-  const scriptMatch = cachedHtmlSource.match(/<script>([\s\S]*?)<\/script>/i);
-  if (!bodyMatch || !scriptMatch) throw new Error('Could not extract body/script from index.html');
-  return { bodyHtml: bodyMatch[1], scriptCode: scriptMatch[1], fullHtml: cachedHtmlSource };
+  const bodyMatch = rawSource.match(/<body>([\s\S]*?)<script>/i);
+  const scriptMatch = rawSource.match(/<script>([\s\S]*?)<\/script>/i);
+  if (!bodyMatch || !scriptMatch) throw new Error(`Could not extract body/script from ${customFile || 'index.html'}`);
+  return { bodyHtml: bodyMatch[1], scriptCode: scriptMatch[1], fullHtml: rawSource };
 }
 
 function createGameEnv(options = {}) {
-  const { bodyHtml, scriptCode } = getGameParts();
+  const { bodyHtml, scriptCode } = getGameParts(options.htmlFile || null);
   const doc = new SimDocument(bodyHtml);
   const storage = new MockStorage({ initial: options.initialStorage, throwOnSet: options.storageQuotaError });
   const winListeners = new Map();
@@ -811,6 +823,9 @@ function createGameEnv(options = {}) {
   }
 
   const navigatorObj = {
+    userAgent: options.userAgent || 'Mozilla/5.0 (Linux; Android 14) Chrome/125.0',
+    platform: options.platform || 'Linux armv8l',
+    maxTouchPoints: options.maxTouchPoints !== undefined ? options.maxTouchPoints : 5,
     audioSession: { type: 'ambient' },
     vibrate: () => true,
     clipboard: { writeText: async (txt) => { navigatorObj._copied = txt; } },
@@ -856,10 +871,24 @@ function createGameEnv(options = {}) {
 
   const windowObj = {
     __ENABLE_SOUNDSEEKERS_DEV__: devSimEnabled ? true : undefined,
+    __ENABLE_MOTION_LAB_DEV__: devSimEnabled ? true : undefined,
+    isSecureContext: options.isSecureContext !== undefined ? Boolean(options.isSecureContext) : true,
     document: doc,
     navigator: navigatorObj,
     localStorage: storage,
-    location: { protocol: 'http:', search: searchStr, reload: () => { windowObj._reloaded = true; } },
+    location: {
+      protocol: options.isSecureContext === false ? 'http:' : 'https:',
+      pathname: '/' + (options.htmlFile || 'index.html'),
+      search: searchStr,
+      hash: options.hash || '',
+      reload: () => { windowObj._reloaded = true; }
+    },
+    history: {
+      replaceState: (_s, _t, url) => {
+        if (typeof url === 'string' && !url.includes('#')) windowObj.location.hash = '';
+      }
+    },
+    URLSearchParams,
     screen: { orientation: { angle: 0 } },
     orientation: 0,
     AudioContext: options.noWebAudio ? undefined : AudioCtxCtor,
@@ -969,14 +998,26 @@ function createGameEnv(options = {}) {
     );
   }
 
-  vm.runInNewContext(finalScript, windowObj, { filename: 'index.html' });
+  if (options.mockNfc) {
+    windowObj.NDEFReader = class MockNDEFReader {
+      constructor() {
+        this._listeners = {};
+        windowObj._lastNdefReader = this;
+      }
+      async scan() { this.scanning = true; }
+      addEventListener(type, fn) { this._listeners[type] = fn; }
+      emitTag() { if (this._listeners.reading) this._listeners.reading({}); }
+    };
+  }
+
+  vm.runInNewContext(finalScript, windowObj, { filename: options.htmlFile || 'index.html' });
 
   return {
     window: windowObj,
     document: doc,
     storage,
     navigator: navigatorObj,
-    dev: windowObj.__SOUNDSEEKERS_DEV__,
+    dev: windowObj.__SOUNDSEEKERS_DEV__ || windowObj.__MOTION_LAB_DEV__,
     audioContexts: createdAudioContexts,
     htmlAudios: createdHtmlAudios,
     utterances,

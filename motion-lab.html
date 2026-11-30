@@ -1,0 +1,2253 @@
+<!doctype html>
+<html lang="is">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Hljóðleit — Tilraunastofa innanhússhreyfingar</title>
+  <!--
+    Hljóðleit / SoundSeekers — Experimental Indoor Motion Lab (Separate Prototype)
+    ==============================================================================
+    Purpose:
+      Standalone, screen-reader-accessible prototype for testing camera-free indoor
+      pedestrian dead reckoning (steps, adaptive child/adult step length, tilt-compensated
+      3D gyroscope heading, jump/shake/tap separation, and Home-Base recalibration)
+      side-by-side against Hljóðleit's current indoor motion tracker without modifying
+      normal gameplay.
+
+    Open-Source Attribution & License Notice:
+      6-axis quaternion utility functions and Mahony PI gravity-fusion attitude logic
+      are adapted from Sensor Zoo (https://github.com/tszheichoi/sensor-zoo):
+        MIT License — Copyright (c) 2026 Kelvin Tsz Hei Choi
+        Permission is hereby granted, free of charge, to any person obtaining a copy
+        of this software and associated documentation files (the "Software"), to deal
+        in the Software without restriction, including without limitation the rights
+        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+        copies of the Software, subject to inclusion of the above copyright notice
+        and MIT disclaimer.
+  -->
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #172033;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --focus: #fde047;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 14px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      margin: 0;
+    }
+
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 8px 0;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .status-banner {
+      background: var(--card-alt);
+      border-left: 4px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+    }
+
+    .status-banner.warn {
+      border-left-color: var(--warn);
+    }
+
+    .status-banner.error {
+      border-left-color: var(--danger);
+    }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, select, input[type="range"] {
+      font: inherit;
+    }
+
+    button {
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid #475569;
+      background: #273549;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      touch-action: manipulation;
+    }
+
+    button.primary {
+      background: var(--accent-strong);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    button.success {
+      background: #15803d;
+      border-color: #4ade80;
+      color: #ffffff;
+    }
+
+    button.warn {
+      background: #b45309;
+      border-color: #fbbf24;
+      color: #ffffff;
+    }
+
+    button.small {
+      min-height: 44px;
+      padding: 8px 12px;
+      font-size: 0.94rem;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    summary:focus-visible,
+    a:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    select {
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: var(--text);
+      max-width: 100%;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .metric-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .compare-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #111827;
+      border: 1px solid var(--border);
+      font-size: 0.93rem;
+    }
+
+    .range-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .range-row input[type="range"] {
+      flex: 1 1 140px;
+      min-height: 44px;
+    }
+
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .toggle-list label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+
+    .toggle-list input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    details {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      overflow: hidden;
+    }
+
+    summary {
+      min-height: 48px;
+      padding: 12px 14px;
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-right: 2px solid var(--muted);
+      border-bottom: 2px solid var(--muted);
+      transform: rotate(45deg);
+      transition: transform 0.15s ease;
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+
+    details[open] > summary::after {
+      transform: rotate(225deg);
+    }
+
+    .details-body {
+      padding: 0 14px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .log-list {
+      max-height: 190px;
+      overflow-y: auto;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: 0;
+      top: 0;
+      left: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    a.back-link {
+      color: var(--accent);
+      text-decoration: underline;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      font-weight: 600;
+    }
+
+    @media (max-width: 360px) {
+      body { padding: 8px; }
+      .card { padding: 10px; }
+      h1 { font-size: 1.15rem; }
+      .metrics-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1 id="uiTitle">Tilraunastofa hreyfingar</h1>
+      <div class="btn-row">
+        <label for="langSelect" id="lblLang" class="sr-only">Tungumál</label>
+        <select id="langSelect" aria-label="Tungumál">
+          <option value="is">Íslenska</option>
+          <option value="en">English</option>
+          <option value="da">Dansk</option>
+        </select>
+        <a href="./index.html" class="back-link" id="lnkBackGame">Aftur í leik</a>
+      </div>
+    </header>
+
+    <!-- Polite Screen-Reader Live Region -->
+    <div id="srLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Sensor & Permission Diagnostic Banner -->
+    <section class="card" aria-labelledby="secStatusTitle">
+      <h2 id="secStatusTitle">Staða skynjara og heimilda</h2>
+      <div id="sensorBanner" class="status-banner">
+        Ýttu á Byrja á heimareit til að virkja hreyfi- og stefnuskynjara.
+      </div>
+      <p id="uiDisclaimer" style="margin:8px 0 0 0; font-size:0.88rem; color:var(--muted);">
+        Áætluð leikstaða í herbergi. Skynjarar sjá ekki veggi, húsgögn eða þrep.
+      </p>
+    </section>
+
+    <!-- Primary Controls -->
+    <section class="card" aria-labelledby="secControlsTitle">
+      <h2 id="secControlsTitle">Aðgerðir prófara</h2>
+      <div class="action-stack">
+        <button id="btnStartLab" type="button" class="primary">
+          Virkja skynjara og byrja á heimareit
+        </button>
+        <button id="btnSpeakStatus" type="button">
+          Lesa stöðu upphátt
+        </button>
+        <button id="btnHomeCheckIn" type="button" class="success" disabled>
+          Ég er komin(n) á heimareit (endurstilla stöðu)
+        </button>
+        <button id="btnHomeAndHeading" type="button" disabled>
+          Endurstilla heimareit og framstefnu (0 gráður)
+        </button>
+        <div class="btn-row">
+          <button id="btnPauseResume" type="button" class="small warn" disabled>
+            Gera hlé
+          </button>
+          <button id="btnNfcScan" type="button" class="small" disabled>
+            Virkja NFC heimamerki
+          </button>
+          <button id="btnExportLog" type="button" class="small">
+            Sækja gönguskrá (JSON)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Estimated Readout + Side-by-Side Comparison -->
+    <section class="card" aria-labelledby="secReadoutTitle">
+      <h2 id="secReadoutTitle">Áætluð hreyfing og stefna</h2>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-label" id="lblStepsExp">Skref (ný síun)</div>
+          <div class="metric-val" id="valStepsExp">0</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label" id="lblHeadingExp">Stefna (3D gyro)</div>
+          <div class="metric-val" id="valHeadingExp">0° N</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label" id="lblHomeDist">Fjarlægð frá heima</div>
+          <div class="metric-val" id="valHomeDist">Nálægt (0.0 m)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label" id="lblPosXY">Áætluð hnit (A, N)</div>
+          <div class="metric-val" id="valPosXY">0.0 m, 0.0 m</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label" id="lblLastStride">Síðasta skreflengd</div>
+          <div class="metric-val" id="valLastStride">—</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label" id="lblGestures">Hopp / Hristingur</div>
+          <div class="metric-val" id="valGestures">0 / 0</div>
+        </div>
+      </div>
+
+      <div class="compare-box" id="compareSummary">
+        Samanburður við núverandi leik: Ný síun 0 skref á móti núverandi 0 skrefum. Síðasta heimaskekkja: engin mæld enn.
+      </div>
+    </section>
+
+    <!-- Tuning & Accessibility Settings -->
+    <details id="secSettings">
+      <summary id="sumSettings">Stillingar skreflengdar og hljóðs</summary>
+      <div class="details-body">
+        <div>
+          <label for="profileSelect" id="lblProfile" style="display:block; font-weight:600; margin-bottom:4px;">Skrefasnið leikmanns</label>
+          <select id="profileSelect">
+            <option value="child_young" id="optChildYoung">Barn 6 til 9 ára (grunnskref 0.44 m)</option>
+            <option value="child_older" id="optChildOlder" selected>Barn 9 til 12 ára (grunnskref 0.52 m)</option>
+            <option value="adult" id="optAdult">Fullorðinn (grunnskref 0.66 m)</option>
+          </select>
+        </div>
+
+        <div class="range-row">
+          <label for="baseStrideSlider" id="lblBaseStride">Grunnskreflengd:</label>
+          <input id="baseStrideSlider" type="range" min="0.32" max="0.82" step="0.02" value="0.52" aria-valuetext="0.52 metrar" />
+          <span id="valBaseStride">0.52 m</span>
+        </div>
+
+        <div>
+          <label for="sensSelect" id="lblSens" style="display:block; font-weight:600; margin-bottom:4px;">Skrefnæmi og staðsetning síma</label>
+          <select id="sensSelect">
+            <option value="gentle" id="optSensGentle">Mjög næmt (stutt hæg skref)</option>
+            <option value="hand" id="optSensHand" selected>Sími í hendi (jafnvægi)</option>
+            <option value="pocket" id="optSensPocket">Sími í vasa (síar meira hristing)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="polaritySelect" id="lblPolarity" style="display:block; font-weight:600; margin-bottom:4px;"> Þyngdaraflsstefna vafra</label>
+          <select id="polaritySelect">
+            <option value="auto" id="optPolAuto" selected>Sjálfvirkt (greinir iPhone / Android)</option>
+            <option value="android" id="optPolAndroid">Android staðall (+Z upp)</option>
+            <option value="ios" id="optPolIos">iPhone Safari (-Z upp)</option>
+          </select>
+        </div>
+
+        <div class="toggle-list">
+          <label><input type="checkbox" id="chkAdaptiveStride" checked /> <span id="lblAdaptiveStride">Aðlaga skreflengd eftir göngukrafti (Weinberg)</span></label>
+          <label><input type="checkbox" id="chkStepAudio" checked /> <span id="lblStepAudio">Spila hljóðmerki við hvert skref, snúning og hopp</span></label>
+          <label><input type="checkbox" id="chkHomeBeacon" checked /> <span id="lblHomeBeacon">Spila mjúkt þrívíddar-heimahljóð á heimareit</span></label>
+          <label><input type="checkbox" id="chkVoiceFeedback" checked /> <span id="lblVoiceFeedback">Talaðar tilkynningar (talgervill vafra)</span></label>
+        </div>
+      </div>
+    </details>
+
+    <!-- Desktop & Automated Sensor Simulator (Separate Collapsible Section) -->
+    <details id="secSimulator">
+      <summary id="sumSimulator">Tölvu- og skynjarahermir (til prófana án göngu)</summary>
+      <div class="details-body">
+        <p id="lblSimHint" style="margin:0; font-size:0.9rem; color:var(--muted);">
+          Notaðu hnappana hér að neðan á tölvu til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.
+        </p>
+        <div class="btn-row">
+          <button id="btnSimSlowStep" type="button" class="small">1 hægt barnaskref</button>
+          <button id="btnSimWalk5" type="button" class="small">Ganga 5 skref áfram</button>
+          <button id="btnSimFast5" type="button" class="small">Hröð ganga (5 skref)</button>
+          <button id="btnSimTurnLeft" type="button" class="small">Snúa vinstri 45°</button>
+          <button id="btnSimTurnRight" type="button" class="small">Snúa hægri 45°</button>
+        </div>
+        <div class="btn-row">
+          <button id="btnSimPivotNoise" type="button" class="small">Snúa á staðnum með ruggi</button>
+          <button id="btnSimScreenTap" type="button" class="small">Smella á skjá (truflun)</button>
+          <button id="btnSimJump" type="button" class="small">Hoppa upp í loft</button>
+          <button id="btnSimShake" type="button" class="small">Hrista síma</button>
+          <button id="btnSimTiltUpright" type="button" class="small">Halda síma lóðréttum (80°)</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- Event Log & License Credit -->
+    <section class="card" aria-labelledby="secLogTitle">
+      <h2 id="secLogTitle">Atburðaskrá prófunar</h2>
+      <div id="logList" class="log-list" aria-live="off"></div>
+      <p id="uiLicenseNote" style="margin:10px 0 0 0; font-size:0.8rem; color:var(--muted);">
+        6-ása Mahony þyngdarafls- og fjórstæðusíun byggir á Sensor Zoo eftir Kelvin Tsz Hei Choi (MIT leyfi).
+      </p>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const DEV_ENABLED =
+        (typeof window !== 'undefined' && window.__ENABLE_MOTION_LAB_DEV__ === true) ||
+        (typeof location !== 'undefined' && new URLSearchParams(location.search).get('devsim') === '1');
+
+      // =======================================================================
+      // 1. Trilingual Strings (Plain, Screen-Reader-Friendly Language)
+      // =======================================================================
+      const I18N = {
+        is: {
+          pageTitle: 'Hljóðleit — Tilraunastofa innanhússhreyfingar',
+          uiTitle: 'Tilraunastofa hreyfingar',
+          lblLang: 'Tungumál',
+          lnkBackGame: 'Aftur í leik',
+          secStatusTitle: 'Staða skynjara og heimilda',
+          bannerIdle: 'Ýttu á Virkja skynjara og byrja á heimareit til að prófa göngu og snúning.',
+          bannerActive: (hz, gyroOk, pol, nfcTxt) =>
+            `Skynjarar virkir (${hz} Hz). Snúningsnemi: ${gyroOk ? 'tiltækur' : 'ekki tiltækur, notar áttavita'}. Þyngdarás: ${pol}. ${nfcTxt}`,
+          bannerSimOnly: 'Engin raunveruleg símaskynjaramerki hafa borist enn. Þú getur prófað tölvuherminn hér fyrir neðan.',
+          bannerDenied: 'Aðgangi að hreyfi- eða stefnuskynjurum var hafnað. Opnaðu stillingar vafra eða notaðu tölvuherminn.',
+          bannerInsecure: 'Skynjarar krefjast öruggrar HTTPS tengingar (eða localhost).',
+          nfcReady: 'NFC valkostur studdur í þessum vafra.',
+          nfcUnsupported: 'Vef-NFC er ekki stutt í þessum vafra (t.d. iPhone Safari); notaðu hnappinn á skjánum.',
+          nfcListening: 'Hlusta eftir NFC heimamerki...',
+          uiDisclaimer: 'Áætluð leikstaða í herbergi. Skynjarar nema ekki veggi, húsgögn, fólk eða þrep.',
+          secControlsTitle: 'Aðgerðir prófara',
+          btnStartLab: 'Virkja skynjara og byrja á heimareit',
+          btnRestartLab: 'Endurræsa prófun á heimareit',
+          btnSpeakStatus: 'Lesa stöðu upphátt',
+          btnHomeCheckIn: 'Ég er komin(n) á heimareit (endurstilla stöðu)',
+          btnHomeAndHeading: 'Endurstilla heimareit og framstefnu (0 gráður)',
+          btnPause: 'Gera hlé',
+          btnResume: 'Halda áfram',
+          btnNfcScan: 'Virkja NFC heimamerki',
+          btnExportLog: 'Sækja gönguskrá (JSON)',
+          secReadoutTitle: 'Áætluð hreyfing og stefna',
+          lblStepsExp: 'Skref (ný síun)',
+          lblHeadingExp: 'Stefna (3D gyro)',
+          lblHomeDist: 'Fjarlægð frá heima',
+          lblPosXY: 'Áætluð hnit (A, N)',
+          lblLastStride: 'Síðasta skreflengd',
+          lblGestures: 'Hopp / Hristingur',
+          sumSettings: 'Stillingar skreflengdar og hljóðs',
+          lblProfile: 'Skrefasnið leikmanns',
+          optChildYoung: 'Barn 6 til 9 ára (grunnskref 0.44 m)',
+          optChildOlder: 'Barn 9 til 12 ára (grunnskref 0.52 m)',
+          optAdult: 'Fullorðinn (grunnskref 0.66 m)',
+          lblBaseStride: 'Grunnskreflengd:',
+          lblSens: 'Skrefnæmi og staðsetning síma',
+          optSensGentle: 'Mjög næmt (stutt hæg skref)',
+          optSensHand: 'Sími í hendi (jafnvægi)',
+          optSensPocket: 'Sími í vasa (síar meira hristing)',
+          lblPolarity: 'Þyngdaraflsstefna vafra',
+          optPolAuto: 'Sjálfvirkt (greinir iPhone / Android)',
+          optPolAndroid: 'Android staðall (+Z upp)',
+          optPolIos: 'iPhone Safari (-Z upp)',
+          lblAdaptiveStride: 'Aðlaga skreflengd eftir göngukrafti (Weinberg)',
+          lblStepAudio: 'Spila hljóðmerki við hvert skref, snúning og hopp',
+          lblHomeBeacon: 'Spila mjúkt þrívíddar-heimahljóð á heimareit',
+          lblVoiceFeedback: 'Talaðar tilkynningar (talgervill vafra)',
+          sumSimulator: 'Tölvu- og skynjarahermir (til prófana án göngu)',
+          lblSimHint: 'Notaðu hnappana hér að neðan á tölvu til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.',
+          btnSimSlowStep: '1 hægt barnaskref',
+          btnSimWalk5: 'Ganga 5 skref áfram',
+          btnSimFast5: 'Hröð ganga (5 skref)',
+          btnSimTurnLeft: 'Snúa vinstri 45°',
+          btnSimTurnRight: 'Snúa hægri 45°',
+          btnSimPivotNoise: 'Snúa á staðnum með ruggi',
+          btnSimScreenTap: 'Smella á skjá (truflun)',
+          btnSimJump: 'Hoppa upp í loft',
+          btnSimShake: 'Hrista síma',
+          btnSimTiltUpright: 'Halda síma lóðréttum (80°)',
+          btnSimTiltFlat: 'Halda síma láréttum (15°)',
+          secLogTitle: 'Atburðaskrá prófunar',
+          uiLicenseNote: '6-ása Mahony þyngdarafls- og fjórstæðusíun byggir á Sensor Zoo eftir Kelvin Tsz Hei Choi (MIT leyfi).',
+          cardinals: ['N', 'NA', 'A', 'SA', 'S', 'SV', 'V', 'NV'],
+          qualHome: 'Á heimareit',
+          qualVeryClose: 'Mjög nálægt',
+          qualNear: 'Nálægt',
+          qualMid: 'Miðlungs langt',
+          qualFar: 'Langt frá',
+          clockDir: (h) => `klukkan ${h}`,
+          compareText: (expSteps, legSteps, lastDrift) =>
+            `Samanburður við núverandi leik: Ný síun ${expSteps} skref á móti núverandi ${legSteps} skrefum. Síðasta heimaskekkja: ${lastDrift !== null ? lastDrift.toFixed(2) + ' m' : 'engin mæld enn'}.`,
+          msgStarted: 'Prófun hafin á heimareit. Gakktu um, snúðu þér og komdu aftur á heimareit.',
+          msgPaused: 'Hreyfiprófun í bið.',
+          msgResumed: 'Hreyfiprófun heldur áfram.',
+          msgStatusSpoken: (steps, legSteps, headDeg, card, qual, distM, homeClock) =>
+            `${steps} skref greind (núverandi kerfi ${legSteps}). Stefna ${Math.round(headDeg)} gráður ${card}. Heimareitur er ${qual.toLowerCase()}, um ${distM.toFixed(1)} metrar í átt ${homeClock}.`,
+          msgHomeReset: (driftM) =>
+            `Staðsetning endurstillt á heimareit. Áætluð skekkja fyrir endurstillingu var ${driftM.toFixed(2)} metrar.`,
+          msgHomeAndHeadingReset: (driftM) =>
+            `Heimareitur og framstefna 0 gráður endurstillt. Áætluð skekkja var ${driftM.toFixed(2)} metrar.`,
+          msgJump: 'Hopp greint — ekki talið sem gönguskref.',
+          msgShake: 'Hristingur greindur — ekki talinn sem gönguskref.',
+          strideAria: (v) => `${v.toFixed(2)} metrar`,
+          locale: 'is-IS'
+        },
+        en: {
+          pageTitle: 'SoundSeekers — Experimental Indoor Motion Lab',
+          uiTitle: 'Indoor Motion Lab',
+          lblLang: 'Language',
+          lnkBackGame: 'Back to Game',
+          secStatusTitle: 'Sensor and Permission Status',
+          bannerIdle: 'Press Enable Sensors and Start at Home Base to test walking and turning.',
+          bannerActive: (hz, gyroOk, pol, nfcTxt) =>
+            `Sensors active (${hz} Hz). Gyroscope: ${gyroOk ? 'available' : 'unavailable, using orientation fallback'}. Gravity frame: ${pol}. ${nfcTxt}`,
+          bannerSimOnly: 'No live phone sensor events received yet. You can test using the computer simulator below.',
+          bannerDenied: 'Motion or orientation permission was denied. Check browser settings or use the simulator below.',
+          bannerInsecure: 'Motion sensors require a secure HTTPS connection (or localhost).',
+          nfcReady: 'Optional Web NFC supported in this browser.',
+          nfcUnsupported: 'Web NFC is not supported in this browser (including iPhone Safari); use the on-screen Home Base button.',
+          nfcListening: 'Listening for NFC Home Base tag...',
+          uiDisclaimer: 'Estimated game position only. Phone sensors cannot detect walls, furniture, people, or stairs.',
+          secControlsTitle: 'Tester Actions',
+          btnStartLab: 'Enable Sensors and Start at Home Base',
+          btnRestartLab: 'Restart Test at Home Base',
+          btnSpeakStatus: 'Speak Current Status',
+          btnHomeCheckIn: 'I Am at Home Base (Reset Position Only)',
+          btnHomeAndHeading: 'Reset Home Base and Forward Direction (0 degrees)',
+          btnPause: 'Pause Tracking',
+          btnResume: 'Resume Tracking',
+          btnNfcScan: 'Enable NFC Home Tag',
+          btnExportLog: 'Download Walk Log (JSON)',
+          secReadoutTitle: 'Estimated Motion and Direction',
+          lblStepsExp: 'Steps (Experimental)',
+          lblHeadingExp: 'Heading (3D Gyro)',
+          lblHomeDist: 'Distance from Home',
+          lblPosXY: 'Estimated Pos (E, N)',
+          lblLastStride: 'Last Step Length',
+          lblGestures: 'Jumps / Shakes',
+          sumSettings: 'Step Length and Audio Settings',
+          lblProfile: 'Player Step Profile',
+          optChildYoung: 'Child ages 6 to 9 (base step 0.44 m)',
+          optChildOlder: 'Child ages 9 to 12 (base step 0.52 m)',
+          optAdult: 'Adult (base step 0.66 m)',
+          lblBaseStride: 'Base step length:',
+          lblSens: 'Step Sensitivity and Carry Position',
+          optSensGentle: 'Extra gentle (short cautious steps)',
+          optSensHand: 'Phone in hand (balanced)',
+          optSensPocket: 'Phone in pocket (stronger filtering)',
+          lblPolarity: 'Browser Gravity Polarity',
+          optPolAuto: 'Auto-detect (iPhone / Android)',
+          optPolAndroid: 'Android standard (+Z up)',
+          optPolIos: 'iPhone Safari (-Z up)',
+          lblAdaptiveStride: 'Adjust step length with walking bounce (Weinberg)',
+          lblStepAudio: 'Play sound cues on steps, turns, and jumps',
+          lblHomeBeacon: 'Play soft 3D Home Base sound anchor',
+          lblVoiceFeedback: 'Spoken voice announcements (browser speech)',
+          sumSimulator: 'Computer and Sensor Simulator (Test Without Walking)',
+          lblSimHint: 'Use the buttons below on a computer to feed synthetic sensor waveforms into both algorithms side by side.',
+          btnSimSlowStep: '1 Slow Child Step',
+          btnSimWalk5: 'Walk 5 Steps Forward',
+          btnSimFast5: 'Fast Walk (5 Steps)',
+          btnSimTurnLeft: 'Turn Left 45°',
+          btnSimTurnRight: 'Turn Right 45°',
+          btnSimPivotNoise: 'Turn in Place with Wobble',
+          btnSimScreenTap: 'Tap Screen (Noise)',
+          btnSimJump: 'Jump in Place',
+          btnSimShake: 'Shake Phone',
+          btnSimTiltUpright: 'Hold Phone Upright (80°)',
+          btnSimTiltFlat: 'Hold Phone Flat (15°)',
+          secLogTitle: 'Test Event Log',
+          uiLicenseNote: '6-axis Mahony gravity and quaternion filtering adapted from Sensor Zoo by Kelvin Tsz Hei Choi (MIT License).',
+          cardinals: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+          qualHome: 'At Home Base',
+          qualVeryClose: 'Very close',
+          qualNear: 'Near',
+          qualMid: 'Medium distance',
+          qualFar: 'Far',
+          clockDir: (h) => `${h} o'clock`,
+          compareText: (expSteps, legSteps, lastDrift) =>
+            `Comparison with current game: Experimental ${expSteps} steps vs Current ${legSteps} steps. Last return-to-home drift: ${lastDrift !== null ? lastDrift.toFixed(2) + ' m' : 'not measured yet'}.`,
+          msgStarted: 'Tracking started at Home Base. Walk, turn, and return to Home Base to check drift.',
+          msgPaused: 'Motion tracking paused.',
+          msgResumed: 'Motion tracking resumed.',
+          msgStatusSpoken: (steps, legSteps, headDeg, card, qual, distM, homeClock) =>
+            `${steps} steps detected (current game ${legSteps}). Facing ${Math.round(headDeg)} degrees ${card}. Home Base is ${qual.toLowerCase()}, about ${distM.toFixed(1)} meters at ${homeClock}.`,
+          msgHomeReset: (driftM) =>
+            `Position reset at Home Base. Estimated drift before reset was ${driftM.toFixed(2)} meters.`,
+          msgHomeAndHeadingReset: (driftM) =>
+            `Home Base and forward direction zero degrees reset. Estimated drift was ${driftM.toFixed(2)} meters.`,
+          msgJump: 'Jump detected — not counted as a walking step.',
+          msgShake: 'Phone shake detected — not counted as a walking step.',
+          strideAria: (v) => `${v.toFixed(2)} meters`,
+          locale: 'en-US'
+        },
+        da: {
+          pageTitle: 'SoundSeekers — Eksperimentelt bevægelseslaboratorium',
+          uiTitle: 'Bevægelseslaboratorium',
+          lblLang: 'Sprog',
+          lnkBackGame: 'Tilbage til spillet',
+          secStatusTitle: 'Sensor- og tilladelsesstatus',
+          bannerIdle: 'Tryk på Aktivér sensorer og start ved hjemmebasen for at teste gang og drejning.',
+          bannerActive: (hz, gyroOk, pol, nfcTxt) =>
+            `Sensorer aktive (${hz} Hz). Gyroskop: ${gyroOk ? 'tilgængeligt' : 'ikke tilgængeligt, bruger kompas'}. Tyngdeakse: ${pol}. ${nfcTxt}`,
+          bannerSimOnly: 'Ingen fysiske telefonsensorer modtaget endnu. Du kan teste med computersimulatoren nedenfor.',
+          bannerDenied: 'Adgang til bevægelses- eller retningssensorer blev afvist. Tjek browserindstillinger eller brug simulatoren.',
+          bannerInsecure: 'Bevægelsessensorer kræver en sikker HTTPS-forbindelse (eller localhost).',
+          nfcReady: 'Valgfri Web NFC understøttes i denne browser.',
+          nfcUnsupported: 'Web NFC understøttes ikke i denne browser (inklusive iPhone Safari); brug hjemmebase-knappen på skærmen.',
+          nfcListening: 'Lytter efter NFC-hjemmebasemærke...',
+          uiDisclaimer: 'Kun anslået spilposition. Telefonsensorer kan ikke registrere vægge, møbler, mennesker eller trapper.',
+          secControlsTitle: ' Testhandlinger',
+          btnStartLab: 'Aktivér sensorer og start ved hjemmebasen',
+          btnRestartLab: 'Genstart test ved hjemmebasen',
+          btnSpeakStatus: 'Læs status højt',
+          btnHomeCheckIn: 'Jeg er ved hjemmebasen (nulstil kun position)',
+          btnHomeAndHeading: 'Nulstil hjemmebase og fremadretning (0 grader)',
+          btnPause: 'Sæt på pause',
+          btnResume: 'Fortsæt måling',
+          btnNfcScan: 'Aktivér NFC-hjemmemærke',
+          btnExportLog: 'Hent ganglog (JSON)',
+          secReadoutTitle: 'Anslået bevægelse og retning',
+          lblStepsExp: 'Skridt (ny filtrering)',
+          lblHeadingExp: 'Retning (3D gyro)',
+          lblHomeDist: 'Afstand fra hjem',
+          lblPosXY: 'Anslået pos (Ø, N)',
+          lblLastStride: 'Sidste skridtlængde',
+          lblGestures: 'Hop / Ryst',
+          sumSettings: 'Indstillinger for skridtlængde og lyd',
+          lblProfile: 'Spillerens skridtprofil',
+          optChildYoung: 'Barn 6 til 9 år (grundskridt 0.44 m)',
+          optChildOlder: 'Barn 9 til 12 år (grundskridt 0.52 m)',
+          optAdult: 'Voksen (grundskridt 0.66 m)',
+          lblBaseStride: 'Grundskridtlængde:',
+          lblSens: 'Skridtfølsomhed og telefonplacering',
+          optSensGentle: 'Ekstra følsom (korte forsigtige skridt)',
+          optSensHand: 'Telefon i hånden (balanceret)',
+          optSensPocket: 'Telefon i lommen (stærkere filtrering)',
+          lblPolarity: 'Browserens tyngdekraftsretning',
+          optPolAuto: 'Automatisk (genkender iPhone / Android)',
+          optPolAndroid: 'Android-standard (+Z op)',
+          optPolIos: 'iPhone Safari (-Z op)',
+          lblAdaptiveStride: 'Tilpas skridtlængde efter gangkraft (Weinberg)',
+          lblStepAudio: 'Afspil lydsignaler ved skridt, drej og hop',
+          lblHomeBeacon: 'Afspil blød 3D-hjemmelyd ved hjemmebasen',
+          lblVoiceFeedback: 'Talte meddelelser (browserens talesyntese)',
+          sumSimulator: 'Computer- og sensorsimulator (test uden at gå)',
+          lblSimHint: 'Brug knapperne nedenfor på en computer til at sende syntetiske sensorsignaler gennem begge algoritmer samtidigt.',
+          btnSimSlowStep: '1 langsomt børneskridt',
+          btnSimWalk5: 'Gå 5 skridt fremad',
+          btnSimFast5: 'Hurtig gang (5 skridt)',
+          btnSimTurnLeft: 'Drej til venstre 45°',
+          btnSimTurnRight: 'Drej til højre 45°',
+          btnSimPivotNoise: 'Drej på stedet med vuggen',
+          btnSimScreenTap: 'Tryk på skærm (støj)',
+          btnSimJump: 'Hop på stedet',
+          btnSimShake: 'Ryst telefonen',
+          btnSimTiltUpright: 'Hold telefonen lodret (80°)',
+          btnSimTiltFlat: 'Hold telefonen vandret (15°)',
+          secLogTitle: 'Hændelseslog for test',
+          uiLicenseNote: '6-akset Mahony tyngdekrafts- og kvaternionfiltrering tilpasset fra Sensor Zoo af Kelvin Tsz Hei Choi (MIT-licens).',
+          cardinals: ['N', 'NØ', 'Ø', 'SØ', 'S', 'SV', 'V', 'NV'],
+          qualHome: 'Ved hjemmebasen',
+          qualVeryClose: 'Meget tæt på',
+          qualNear: 'Tæt på',
+          qualMid: 'Mellemafstand',
+          qualFar: 'Langt væk',
+          clockDir: (h) => `klokken ${h}`,
+          compareText: (expSteps, legSteps, lastDrift) =>
+            `Sammenligning med nuværende spil: Ny filtrering ${expSteps} skridt mod nuværende ${legSteps} skridt. Sidste hjemmeafvigelse: ${lastDrift !== null ? lastDrift.toFixed(2) + ' m' : 'ikke målt endnu'}.`,
+          msgStarted: 'Måling startet ved hjemmebasen. Gå, drej og vend tilbage til hjemmebasen.',
+          msgPaused: 'Bevægelsesmåling sat på pause.',
+          msgResumed: 'Bevægelsesmåling genoptaget.',
+          msgStatusSpoken: (steps, legSteps, headDeg, card, qual, distM, homeClock) =>
+            `${steps} skridt registreret (nuværende spil ${legSteps}). Retning ${Math.round(headDeg)} grader ${card}. Hjemmebasen er ${qual.toLowerCase()}, cirka ${distM.toFixed(1)} meter ved ${homeClock}.`,
+          msgHomeReset: (driftM) =>
+            `Position nulstillet ved hjemmebasen. Anslået afvigelse før nulstilling var ${driftM.toFixed(2)} meter.`,
+          msgHomeAndHeadingReset: (driftM) =>
+            `Hjemmebase og fremadretning nul grader nulstillet. Anslået afvigelse var ${driftM.toFixed(2)} meter.`,
+          msgJump: 'Hop registreret — tælles ikke som et skridt.',
+          msgShake: 'Ryst registreret — tælles ikke som et skridt.',
+          strideAria: (v) => `${v.toFixed(2)} meter`,
+          locale: 'da-DK'
+        }
+      };
+
+      // =======================================================================
+      // 2. Sensor Zoo MIT 6-Axis Quaternion & Mahony Gravity Filter
+      //    Adapted from https://github.com/tszheichoi/sensor-zoo (MIT License)
+      // =======================================================================
+      function quatNormalize(q) {
+        const norm = Math.hypot(q[0], q[1], q[2], q[3]);
+        if (norm === 0) return [1, 0, 0, 0];
+        return [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
+      }
+
+      function quatRotateVec(q, v) {
+        const w = q[0], x = q[1], y = q[2], z = q[3];
+        const vx = v[0], vy = v[1], vz = v[2];
+        const cx1 = y * vz - z * vy;
+        const cy1 = z * vx - x * vz;
+        const cz1 = x * vy - y * vx;
+        const tx = cx1 + w * vx;
+        const ty = cy1 + w * vy;
+        const tz = cz1 + w * vz;
+        const cx2 = y * tz - z * ty;
+        const cy2 = z * tx - x * tz;
+        const cz2 = x * ty - y * tx;
+        return [vx + 2 * cx2, vy + 2 * cy2, vz + 2 * cz2];
+      }
+
+      function initQuatFromGravity(ax, ay, az) {
+        const norm = Math.hypot(ax, ay, az);
+        if (Math.abs(norm - 9.81) < 3.5 && norm > 0) {
+          const gx = ax / norm, gy = ay / norm, gz = az / norm;
+          const vx = -gy, vy = gx;
+          const vNorm = Math.hypot(vx, vy);
+          if (vNorm < 1e-6) {
+            return gz > 0 ? [1, 0, 0, 0] : [0, 1, 0, 0];
+          }
+          const angle = Math.acos(Math.max(-1, Math.min(1, gz)));
+          const half = angle / 2;
+          const s = Math.sin(half) / vNorm;
+          return quatNormalize([Math.cos(half), -vx * s, -vy * s, 0]);
+        }
+        return [1, 0, 0, 0];
+      }
+
+      class Mahony6AxisGravity {
+        constructor(kP = 0.85, kI = 0.015) {
+          this.kP = kP;
+          this.kI = kI;
+          this.q = [1, 0, 0, 0];
+          this.integralError = [0, 0, 0];
+          this.initialized = false;
+        }
+
+        reset() {
+          this.q = [1, 0, 0, 0];
+          this.integralError = [0, 0, 0];
+          this.initialized = false;
+        }
+
+        update(ax, ay, az, gxRad, gyRad, gzRad, dt) {
+          if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az) ||
+              !Number.isFinite(gxRad) || !Number.isFinite(gyRad) || !Number.isFinite(gzRad) ||
+              !Number.isFinite(dt) || dt <= 0) {
+            const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+            return quatRotateVec(qConj, [0, 0, 1]);
+          }
+          if (!this.initialized) {
+            this.q = initQuatFromGravity(ax, ay, az);
+            this.initialized = true;
+          }
+          const q = this.q;
+          const accelNorm = Math.hypot(ax, ay, az);
+          let eax = 0, eay = 0, eaz = 0;
+          // Gate accelerometer tilt trust when strong linear shock occurs so jumps/shakes do not tilt gravity
+          const trustWeight = (accelNorm > 6.5 && accelNorm < 13.5) ? 1.0 : 0.15;
+          if (accelNorm > 0.1) {
+            const anx = ax / accelNorm, any = ay / accelNorm, anz = az / accelNorm;
+            const qConj = [q[0], -q[1], -q[2], -q[3]];
+            const est = quatRotateVec(qConj, [0, 0, 1]);
+            eax = (any * est[2] - anz * est[1]) * trustWeight;
+            eay = (anz * est[0] - anx * est[2]) * trustWeight;
+            eaz = (anx * est[1] - any * est[0]) * trustWeight;
+          }
+          if (this.kI > 0 && trustWeight === 1.0) {
+            this.integralError[0] += this.kI * eax * dt;
+            this.integralError[1] += this.kI * eay * dt;
+            this.integralError[2] += this.kI * eaz * dt;
+          }
+          const cx = gxRad + this.kP * eax + this.integralError[0];
+          const cy = gyRad + this.kP * eay + this.integralError[1];
+          const cz = gzRad + this.kP * eaz + this.integralError[2];
+          const qDot = [
+            0.5 * (-q[1] * cx - q[2] * cy - q[3] * cz),
+            0.5 * (q[0] * cx + q[2] * cz - q[3] * cy),
+            0.5 * (q[0] * cy - q[1] * cz + q[3] * cx),
+            0.5 * (q[0] * cz + q[1] * cy - q[2] * cx)
+          ];
+          this.q = quatNormalize([
+            q[0] + qDot[0] * dt,
+            q[1] + qDot[1] * dt,
+            q[2] + qDot[2] * dt,
+            q[3] + qDot[3] * dt
+          ]);
+          const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+          return quatRotateVec(qConj, [0, 0, 1]); // Unit sky-up vector in phone frame
+        }
+      }
+
+      // =======================================================================
+      // 3. Legacy Hljóðleit Detector (Exact Replica of index.html for Comparison)
+      // =======================================================================
+      const LEGACY_SENS = {
+        gentle: { valley: 9.55, peak: 10.65, minGap: 290 },
+        hand: { valley: 9.55, peak: 10.65, minGap: 290 },
+        pocket: { valley: 9.00, peak: 11.80, minGap: 350 }
+      };
+
+      class LegacyIndoorTracker {
+        constructor() { this.reset(); }
+        reset() {
+          this.steps = 0;
+          this.x = 0;
+          this.y = 0;
+          this.headingDeg = 0;
+          this.originAlphaDeg = null;
+          this.armedForStep = false;
+          this.lastStepAt = -9999;
+          this.shakePeaks = [];
+          this.lastShakeAt = -9999;
+        }
+
+        onOrientation(alphaDeg, webkitCompass, screenAngle = 0) {
+          let raw = null;
+          if (typeof alphaDeg === 'number' && Number.isFinite(alphaDeg)) {
+            raw = 360 - alphaDeg + screenAngle;
+          } else if (typeof webkitCompass === 'number' && Number.isFinite(webkitCompass)) {
+            raw = webkitCompass;
+          }
+          if (raw !== null) {
+            const norm = ((raw % 360) + 360) % 360;
+            if (this.originAlphaDeg === null) this.originAlphaDeg = norm;
+            const rel = ((norm - this.originAlphaDeg) % 360 + 360) % 360;
+            let diff = ((rel - this.headingDeg + 540) % 360) - 180;
+            this.headingDeg = ((this.headingDeg + diff * 0.35) % 360 + 360) % 360;
+          }
+        }
+
+        onMotion(accWithGrav, linAcc, nowMs, sensMode = 'hand', fixedStrideM = 0.52) {
+          const sens = LEGACY_SENS[sensMode] || LEGACY_SENS.hand;
+          const rawMag = accWithGrav ? Math.hypot(accWithGrav.x || 0, accWithGrav.y || 0, accWithGrav.z || 0) : null;
+          const dynMag = linAcc
+            ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
+            : (rawMag !== null ? Math.abs(rawMag - 9.81) : 0);
+
+          if (dynMag > 12.2) {
+            this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
+            const lastPeak = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
+            if (nowMs - lastPeak >= 90) this.shakePeaks.push(nowMs);
+            if (this.shakePeaks.length >= 2 && nowMs - this.lastShakeAt > 1800) {
+              this.lastShakeAt = nowMs;
+              this.shakePeaks = [];
+              return { step: false, shake: true };
+            }
+            return { step: false, shake: false };
+          }
+
+          if (rawMag !== null && dynMag <= 12.2) {
+            if (rawMag < sens.valley) {
+              this.armedForStep = true;
+            } else if (this.armedForStep && rawMag > sens.peak && nowMs - this.lastStepAt >= sens.minGap) {
+              this.armedForStep = false;
+              this.lastStepAt = nowMs;
+              this.steps++;
+              const rad = (this.headingDeg * Math.PI) / 180;
+              this.x += Math.sin(rad) * fixedStrideM;
+              this.y += Math.cos(rad) * fixedStrideM;
+              return { step: true, shake: false };
+            }
+          }
+          return { step: false, shake: false };
+        }
+      }
+
+      // =======================================================================
+      // 4. Experimental Indoor PDR Engine
+      //    - Rate-aware (dt) vertical gravity-projected bandpass (0.70–3.2 Hz)
+      //    - Tilt-independent 3D gyro-onto-gravity yaw + stationary bias learner
+      //    - Dedicated 3-stage Jump gesture detector (unloading -> landing -> rebound lock)
+      //    - Lateral Shake & brief Screen-Tap impulse rejection + Turn-in-place gate
+      //    - Bounded Weinberg step-length model for child & adult gaits
+      // =======================================================================
+      const EXP_SENS_CONFIG = {
+        gentle: { minProm: 0.62, minPeak: 0.28, minLobeMs: 75, minGapMs: 265 },
+        hand:   { minProm: 0.90, minPeak: 0.42, minLobeMs: 85, minGapMs: 280 },
+        pocket: { minProm: 1.25, minPeak: 0.60, minLobeMs: 95, minGapMs: 300 }
+      };
+
+      class ExperimentalIndoorPDR {
+        constructor() {
+          this.mahony = new Mahony6AxisGravity(0.85, 0.015);
+          this.reset();
+        }
+
+        reset() {
+          this.mahony.reset();
+          this.steps = 0;
+          this.jumps = 0;
+          this.shakes = 0;
+          this.x = 0;
+          this.y = 0;
+          this.headingDeg = 0;
+          this.lastStrideM = 0;
+          this.lastSampleMs = null;
+          this.hasGyro = false;
+          this.orientOriginDeg = null;
+          this.lastOrientDeg = null;
+
+          // Gravity & bandpass filter states
+          this.gravEst = null;
+          this.lpFast = 0;
+          this.lpSlow = 0;
+          this.bpInitialized = false;
+
+          // Stationary gyro bias estimator (deg/s)
+          this.gyroBias = { x: 0, y: 0, z: 0 };
+          this.stillSinceMs = null;
+
+          // Step cycle tracking
+          this.inPositiveLobe = false;
+          this.lobeStartMs = 0;
+          this.lobePeakBp = 0;
+          this.recentValleyBp = 0;
+          this.recentValleyMs = -9999;
+          this.cycleRawMin = 0;
+          this.cycleRawMax = 0;
+          this.lastStepMs = -9999;
+          this.suppressStepsUntilMs = -9999;
+          this.pendingStep = null;
+
+          // Jump state machine (flight unloading -> landing impact)
+          this.unloadedStartMs = null;
+          this.unloadedEndMs = null;
+          this.minFlightMag = 9.81;
+          this.lastJumpMs = -9999;
+
+          // Shake state
+          this.shakePeaks = [];
+          this.lastShakeMs = -9999;
+        }
+
+        recenterPositionOnly() {
+          const drift = Math.hypot(this.x, this.y);
+          this.x = 0;
+          this.y = 0;
+          return drift;
+        }
+
+        recenterPositionAndHeading() {
+          const drift = Math.hypot(this.x, this.y);
+          this.x = 0;
+          this.y = 0;
+          this.headingDeg = 0;
+          this.orientOriginDeg = this.lastOrientDeg;
+          return drift;
+        }
+
+        onPause() {
+          this.lastSampleMs = null;
+        }
+
+        onResume() {
+          this.lastSampleMs = null;
+          // Re-anchor fallback orientation offset so moving the phone while paused does not jump heading
+          if (!this.hasGyro && this.lastOrientDeg !== null) {
+            this.orientOriginDeg = ((this.lastOrientDeg - this.headingDeg) % 360 + 360) % 360;
+          }
+        }
+
+        onOrientationFallback(alphaDeg, webkitCompass, screenAngle = 0) {
+          let raw = null;
+          if (typeof webkitCompass === 'number' && Number.isFinite(webkitCompass)) {
+            raw = webkitCompass;
+          } else if (typeof alphaDeg === 'number' && Number.isFinite(alphaDeg)) {
+            raw = 360 - alphaDeg + screenAngle;
+          }
+          if (raw === null) return;
+          const norm = ((raw % 360) + 360) % 360;
+          this.lastOrientDeg = norm;
+          if (this.hasGyro) return; // Prefer 3D tilt-independent gyro integration when available
+          if (this.orientOriginDeg === null) this.orientOriginDeg = norm;
+          const rel = ((norm - this.orientOriginDeg) % 360 + 360) % 360;
+          let diff = ((rel - this.headingDeg + 540) % 360) - 180;
+          this.headingDeg = ((this.headingDeg + diff * 0.30) % 360 + 360) % 360;
+        }
+
+        update(sample, opts = {}) {
+          const {
+            nowMs,
+            accWithGrav,
+            linAcc,
+            rotationRate,
+            polaritySign = 1, // +1 for Android/W3C (+Z sky-up when flat), -1 for iOS Safari (-Z when flat)
+            sensMode = 'hand',
+            baseStrideM = 0.52,
+            adaptiveStride = true
+          } = sample;
+
+          if (!accWithGrav) return { step: false, jump: false, shake: false };
+
+          const dt = this.lastSampleMs === null
+            ? 1 / 60
+            : Math.min(0.12, Math.max(0.004, (nowMs - this.lastSampleMs) / 1000));
+          this.lastSampleMs = nowMs;
+
+          // Standardize accelerometer so rest reaction force points toward the sky (+9.81 on +Z when flat screen-up)
+          const ax = (Number(accWithGrav.x) || 0) * polaritySign;
+          const ay = (Number(accWithGrav.y) || 0) * polaritySign;
+          const az = (Number(accWithGrav.z) || 0) * polaritySign;
+          const accelMag = Math.hypot(ax, ay, az);
+
+          // Gyroscope rates in DeviceMotionEvent: beta = X, gamma = Y, alpha = Z (degrees/second)
+          const hasRot = Boolean(
+            rotationRate &&
+            (typeof rotationRate.alpha === 'number' || typeof rotationRate.beta === 'number' || typeof rotationRate.gamma === 'number') &&
+            (Number.isFinite(rotationRate.alpha) || Number.isFinite(rotationRate.beta) || Number.isFinite(rotationRate.gamma))
+          );
+
+          let gxDeg = hasRot ? (Number(rotationRate.beta) || 0) : 0;
+          let gyDeg = hasRot ? (Number(rotationRate.gamma) || 0) : 0;
+          let gzDeg = hasRot ? (Number(rotationRate.alpha) || 0) : 0;
+          const rawGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
+
+          // Online stationary gyro-bias estimation when held still
+          if (hasRot) {
+            this.hasGyro = true;
+            if (Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 3.0) {
+              if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
+              if (nowMs - this.stillSinceMs >= 450) {
+                const bAlpha = Math.min(0.25, dt / 1.2);
+                this.gyroBias.x += bAlpha * (gxDeg - this.gyroBias.x);
+                this.gyroBias.y += bAlpha * (gyDeg - this.gyroBias.y);
+                this.gyroBias.z += bAlpha * (gzDeg - this.gyroBias.z);
+              }
+            } else {
+              this.stillSinceMs = null;
+            }
+            gxDeg -= this.gyroBias.x;
+            gyDeg -= this.gyroBias.y;
+            gzDeg -= this.gyroBias.z;
+          }
+
+          // Update 3D sky-up unit vector via Sensor Zoo Mahony 6-axis filter (or exponential gravity fallback)
+          let upVec;
+          if (hasRot) {
+            const deg2rad = Math.PI / 180;
+            upVec = this.mahony.update(ax, ay, az, gxDeg * deg2rad, gyDeg * deg2rad, gzDeg * deg2rad, dt);
+          } else {
+            if (!this.gravEst) {
+              this.gravEst = [ax, ay, az];
+            } else {
+              const gAlpha = 1 - Math.exp(-dt / 0.65);
+              this.gravEst[0] += gAlpha * (ax - this.gravEst[0]);
+              this.gravEst[1] += gAlpha * (ay - this.gravEst[1]);
+              this.gravEst[2] += gAlpha * (az - this.gravEst[2]);
+            }
+            const gNorm = Math.hypot(this.gravEst[0], this.gravEst[1], this.gravEst[2]) || 1;
+            upVec = [this.gravEst[0] / gNorm, this.gravEst[1] / gNorm, this.gravEst[2] / gNorm];
+          }
+
+          // Tilt-independent horizontal yaw rate (clockwise positive when viewed from above)
+          let yawRateDegPerSec = 0;
+          if (hasRot) {
+            yawRateDegPerSec = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
+            // Ignore tiny residual sub-threshold sensor whisper while completely still
+            if (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null) {
+              this.headingDeg = ((this.headingDeg + yawRateDegPerSec * dt) % 360 + 360) % 360;
+            }
+          }
+
+          // Project acceleration onto Earth-vertical sky axis & horizontal plane
+          const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
+          const vertDyn = projUp - 9.81;
+          const hx = ax - projUp * upVec[0];
+          const hy = ay - projUp * upVec[1];
+          const hz = az - projUp * upVec[2];
+          const horizMag = Math.hypot(hx, hy, hz);
+          const dynMag = linAcc
+            ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
+            : Math.hypot(vertDyn, horizMag);
+
+          // -------------------------------------------------------------------
+          // A. Dedicated 3-Stage Jump Gesture Detector (Unloading -> Landing)
+          //    True airborne flight drops total |a| below ~3.8 m/s² (< 0.39 g),
+          //    whereas brisk walking stays above ~4.5 m/s² because one foot stays grounded.
+          // -------------------------------------------------------------------
+          if (accelMag < 3.8) {
+            // Cancel any tentative push-off step immediately when feet leave the floor
+            this.pendingStep = null;
+            if (this.unloadedStartMs === null) {
+              this.unloadedStartMs = nowMs;
+              this.minFlightMag = accelMag;
+            } else {
+              this.minFlightMag = Math.min(this.minFlightMag, accelMag);
+            }
+            if (nowMs - this.unloadedStartMs >= 70) {
+              this.unloadedEndMs = nowMs;
+            }
+          } else {
+            this.unloadedStartMs = null;
+          }
+
+          if (
+            this.unloadedEndMs !== null &&
+            nowMs - this.unloadedEndMs <= 450 &&
+            accelMag >= 15.0 &&
+            this.minFlightMag < 3.5 &&
+            nowMs - this.lastJumpMs > 900
+          ) {
+            this.jumps++;
+            this.lastJumpMs = nowMs;
+            this.unloadedEndMs = null;
+            this.minFlightMag = 9.81;
+            this.pendingStep = null;
+            this.suppressStepsUntilMs = nowMs + 580;
+            this.inPositiveLobe = false;
+            this.lobePeakBp = 0;
+            return { step: false, jump: true, shake: false, headingDeg: this.headingDeg };
+          }
+
+          if (this.unloadedEndMs !== null && nowMs - this.unloadedEndMs > 450) {
+            this.unloadedEndMs = null;
+            this.minFlightMag = 9.81;
+          }
+
+          // -------------------------------------------------------------------
+          // B. 2-Peak Lateral Phone Shake Detector (Suppresses False Steps)
+          // -------------------------------------------------------------------
+          if (dynMag > 12.4 && horizMag >= Math.abs(vertDyn) * 0.85) {
+            this.pendingStep = null;
+            this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
+            const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
+            if (nowMs - lastPk >= 90) this.shakePeaks.push(nowMs);
+            this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + 420);
+            this.inPositiveLobe = false;
+            if (this.shakePeaks.length >= 2 && nowMs - this.lastShakeMs > 1600) {
+              this.shakes++;
+              this.lastShakeMs = nowMs;
+              this.shakePeaks = [];
+              return { step: false, jump: false, shake: true, headingDeg: this.headingDeg };
+            }
+            return { step: false, jump: false, shake: false, headingDeg: this.headingDeg };
+          }
+
+          // -------------------------------------------------------------------
+          // C. Rate-Aware Walking Bandpass (0.70 Hz – 3.2 Hz) on Vertical Axis
+          // -------------------------------------------------------------------
+          const alphaFast = 1 - Math.exp(-2 * Math.PI * 3.2 * dt);
+          const alphaSlow = 1 - Math.exp(-2 * Math.PI * 0.70 * dt);
+          if (!this.bpInitialized) {
+            this.lpFast = vertDyn;
+            this.lpSlow = vertDyn;
+            this.bpInitialized = true;
+          } else {
+            this.lpFast += alphaFast * (vertDyn - this.lpFast);
+            this.lpSlow += alphaSlow * (vertDyn - this.lpSlow);
+          }
+          const bp = this.lpFast - this.lpSlow;
+
+          if (nowMs < this.suppressStepsUntilMs) {
+            this.inPositiveLobe = false;
+            this.lobePeakBp = 0;
+            this.recentValleyBp = Math.min(0, bp);
+            return { step: false, jump: false, shake: false, headingDeg: this.headingDeg };
+          }
+
+          const cfg = EXP_SENS_CONFIG[sensMode] || EXP_SENS_CONFIG.hand;
+          // Turning-in-place gate: require stronger vertical footstep prominence while spinning rapidly
+          const turnScale = Math.abs(yawRateDegPerSec) > 75 ? 1.85 : (Math.abs(yawRateDegPerSec) > 45 ? 1.28 : 1.0);
+          const reqProm = cfg.minProm * turnScale;
+          const reqPeak = cfg.minPeak * turnScale;
+
+          if (bp <= 0) {
+            if (nowMs - this.recentValleyMs > 950 || bp < this.recentValleyBp) {
+              this.recentValleyBp = bp;
+              this.recentValleyMs = nowMs;
+            }
+            this.cycleRawMin = Math.min(this.cycleRawMin, vertDyn);
+          }
+
+          if (!this.inPositiveLobe) {
+            if (bp > 0.08) {
+              this.inPositiveLobe = true;
+              this.lobeStartMs = nowMs;
+              this.lobePeakBp = bp;
+              this.cycleRawMax = vertDyn;
+            }
+          } else {
+            if (bp > this.lobePeakBp) {
+              this.lobePeakBp = bp;
+            }
+            if (vertDyn > this.cycleRawMax) {
+              this.cycleRawMax = vertDyn;
+            }
+
+            const lobeDurMs = nowMs - this.lobeStartMs;
+            // Confirm footstep on the downslope past 50% of peak (low latency ~80–110ms)
+            if (bp <= Math.max(0.05, this.lobePeakBp * 0.50)) {
+              const prom = this.lobePeakBp - (nowMs - this.recentValleyMs <= 1100 ? this.recentValleyBp : 0);
+              const validTiming =
+                lobeDurMs >= cfg.minLobeMs &&
+                lobeDurMs <= 850 &&
+                nowMs - this.lastStepMs >= cfg.minGapMs;
+
+              this.inPositiveLobe = false;
+              const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
+              this.cycleRawMin = Math.min(0, vertDyn);
+              this.cycleRawMax = 0;
+              this.recentValleyBp = Math.min(0, bp);
+              this.recentValleyMs = nowMs;
+
+              if (validTiming && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
+                let stepLenM = baseStrideM;
+                if (adaptiveStride) {
+                  const kWeinberg = baseStrideM / Math.pow(3.2, 0.25);
+                  const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
+                  stepLenM = Math.min(baseStrideM * 1.35, Math.max(baseStrideM * 0.55, rawLen));
+                }
+                // Hold 85ms flight-unloading check so a jump push-off never commits as a walking step
+                this.pendingStep = {
+                  commitAtMs: nowMs + 85,
+                  strideM: stepLenM,
+                  headingDeg: this.headingDeg,
+                  detectedAtMs: nowMs
+                };
+              }
+            }
+          }
+
+          if (this.pendingStep && nowMs >= this.pendingStep.commitAtMs) {
+            const committed = this.pendingStep;
+            this.pendingStep = null;
+            this.steps++;
+            this.lastStepMs = committed.detectedAtMs;
+            this.lastStrideM = committed.strideM;
+            const rad = (committed.headingDeg * Math.PI) / 180;
+            this.x += Math.sin(rad) * committed.strideM;
+            this.y += Math.cos(rad) * committed.strideM;
+            return {
+              step: true,
+              strideM: committed.strideM,
+              jump: false,
+              shake: false,
+              headingDeg: this.headingDeg
+            };
+          }
+
+          return { step: false, jump: false, shake: false, headingDeg: this.headingDeg };
+        }
+      }
+
+      // =======================================================================
+      // 5. Web Audio Feedback (Footstep Tick, 45° Turn Chime, Jump Chime & 3D Home Beacon)
+      // =======================================================================
+      let audioCtx = null;
+      let homePanner = null;
+      let homeBeaconTimer = null;
+
+      function ensureAudio() {
+        if (!audioCtx && typeof window !== 'undefined') {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            try { audioCtx = new Ctx(); } catch (_) {}
+          }
+        }
+        if (audioCtx && audioCtx.state !== 'running') {
+          try { audioCtx.resume(); } catch (_) {}
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, durSec = 0.08, gainVal = 0.09, delaySec = 0) {
+        if (!chkStepAudio.checked) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        try {
+          const t0 = ctx.currentTime + delaySec;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(gainVal, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec);
+          osc.connect(g).connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + durSec + 0.01);
+        } catch (_) {}
+      }
+
+      function playStepCue() { playTone(540, 0.065, 0.08, 0); }
+      function playTurnSectorCue() { playTone(760, 0.05, 0.05, 0); }
+      function playJumpCue() {
+        playTone(587.33, 0.09, 0.11, 0);
+        playTone(880.0, 0.14, 0.11, 0.08);
+      }
+      function playResetCue() {
+        playTone(523.25, 0.10, 0.10, 0);
+        playTone(659.25, 0.13, 0.10, 0.09);
+      }
+
+      function pulseHomeBeacon() {
+        if (!state.running || state.paused || !chkHomeBeacon.checked) return;
+        const dist = Math.hypot(expTracker.x, expTracker.y);
+        if (dist < 0.45) return; // Quiet when already standing on Home Base
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        try {
+          const hdx = -expTracker.x;
+          const hdy = -expTracker.y;
+          const bearing = ((Math.atan2(hdx, hdy) * 180) / Math.PI + 360) % 360;
+          let rel = ((bearing - expTracker.headingDeg + 540) % 360) - 180;
+          const panVal = Math.max(-1, Math.min(1, Math.sin((rel * Math.PI) / 180)));
+          const gainVal = Math.min(0.08, Math.max(0.018, 0.075 / Math.sqrt(Math.max(1, dist))));
+
+          const t0 = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(rel > -90 && rel < 90 ? 440 : 330, t0);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(gainVal, t0 + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+
+          if (typeof ctx.createStereoPanner === 'function') {
+            if (!homePanner) {
+              homePanner = ctx.createStereoPanner();
+              homePanner.connect(ctx.destination);
+            }
+            homePanner.pan.setValueAtTime(panVal, t0);
+            osc.connect(g).connect(homePanner);
+          } else {
+            osc.connect(g).connect(ctx.destination);
+          }
+          osc.start(t0);
+          osc.stop(t0 + 0.26);
+        } catch (_) {}
+      }
+
+      // =======================================================================
+      // 6. UI State, Announcements, Permissions, NFC & Logging
+      // =======================================================================
+      const $ = (id) => document.getElementById(id);
+      const langSelect = $('langSelect');
+      const srLive = $('srLive');
+      const sensorBanner = $('sensorBanner');
+      const btnStartLab = $('btnStartLab');
+      const btnSpeakStatus = $('btnSpeakStatus');
+      const btnHomeCheckIn = $('btnHomeCheckIn');
+      const btnHomeAndHeading = $('btnHomeAndHeading');
+      const btnPauseResume = $('btnPauseResume');
+      const btnNfcScan = $('btnNfcScan');
+      const btnExportLog = $('btnExportLog');
+      const profileSelect = $('profileSelect');
+      const baseStrideSlider = $('baseStrideSlider');
+      const valBaseStride = $('valBaseStride');
+      const sensSelect = $('sensSelect');
+      const polaritySelect = $('polaritySelect');
+      const chkAdaptiveStride = $('chkAdaptiveStride');
+      const chkStepAudio = $('chkStepAudio');
+      const chkHomeBeacon = $('chkHomeBeacon');
+      const chkVoiceFeedback = $('chkVoiceFeedback');
+      const logList = $('logList');
+
+      const expTracker = new ExperimentalIndoorPDR();
+      const legTracker = new LegacyIndoorTracker();
+
+      const state = {
+        lang: 'is',
+        running: false,
+        paused: false,
+        baseStrideM: 0.52,
+        sensMode: 'hand',
+        polarityMode: 'auto',
+        simTiltUpright: false,
+        simClockMs: null,
+        permissions: { motion: 'unknown', orientation: 'unknown' },
+        devPermOverride: { motion: null, orientation: null },
+        sensorsUnavailable: false,
+        sampleCountWindow: 0,
+        measuredHz: 0,
+        lastHzStampMs: 0,
+        lastSectorIdx: 0,
+        lastDriftM: null,
+        nfcListening: false,
+        srFlip: false,
+        lastSpoken: '',
+        logEvents: []
+      };
+
+      // Detect saved Hljóðleit language or ?lang= parameter
+      try {
+        const qLang = new URLSearchParams(location.search).get('lang');
+        if (qLang && I18N[qLang]) {
+          state.lang = qLang;
+        } else {
+          const saved = JSON.parse(localStorage.getItem('soundseekers_prefs_v1') || 'null');
+          if (saved && saved.lang && I18N[saved.lang]) state.lang = saved.lang;
+        }
+      } catch (_) {}
+      langSelect.value = state.lang;
+
+      function t() { return I18N[state.lang] || I18N.is; }
+
+      function nowMs() {
+        if (state.simClockMs !== null) return state.simClockMs;
+        return typeof performance !== 'undefined' ? performance.now() : Date.now();
+      }
+
+      function detectAutoPolaritySign() {
+        if (state.polarityMode === 'android') return 1;
+        if (state.polarityMode === 'ios') return -1;
+        if (typeof navigator !== 'undefined') {
+          const ua = navigator.userAgent || '';
+          const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          if (isIOS) return -1;
+        }
+        return 1;
+      }
+
+      function polarityLabel() {
+        const sign = detectAutoPolaritySign();
+        return sign === -1 ? 'iOS (-Z)' : 'Android/W3C (+Z)';
+      }
+
+      function announce(msg, speakVoice = true) {
+        if (!msg) return;
+        state.srFlip = !state.srFlip;
+        state.lastSpoken = msg;
+        if (srLive) srLive.textContent = msg + (state.srFlip ? '\u00A0' : '');
+        addLog(msg);
+        if (speakVoice && chkVoiceFeedback && chkVoiceFeedback.checked && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const utt = new SpeechSynthesisUtterance(msg);
+            utt.lang = t().locale;
+            utt.rate = 1.02;
+            window.speechSynthesis.speak(utt);
+          } catch (_) {}
+        }
+      }
+
+      function addLog(text) {
+        const stamp = new Date().toISOString().slice(11, 19);
+        state.logEvents.push({ time: stamp, text, stepsExp: expTracker.steps, stepsLeg: legTracker.steps, x: Number(expTracker.x.toFixed(2)), y: Number(expTracker.y.toFixed(2)), heading: Math.round(expTracker.headingDeg) });
+        if (state.logEvents.length > 150) state.logEvents.shift();
+        if (!logList) return;
+        const row = document.createElement('div');
+        row.textContent = `[${stamp}] ${text}`;
+        logList.prepend(row);
+        while (logList.children.length > 30) logList.removeChild(logList.lastChild);
+      }
+
+      function cardinalFromDeg(deg) {
+        const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+        return t().cardinals[idx];
+      }
+
+      function qualitativeDistance(distM) {
+        const L = t();
+        if (distM < 0.45) return L.qualHome;
+        if (distM < 1.2) return L.qualVeryClose;
+        if (distM < 2.8) return L.qualNear;
+        if (distM < 5.5) return L.qualMid;
+        return L.qualFar;
+      }
+
+      function clockToHome() {
+        const dist = Math.hypot(expTracker.x, expTracker.y);
+        if (dist < 0.25) return t().clockDir(12);
+        const bearingToHome = ((Math.atan2(-expTracker.x, -expTracker.y) * 180) / Math.PI + 360) % 360;
+        const rel = ((bearingToHome - expTracker.headingDeg) % 360 + 360) % 360;
+        let hr = Math.round(rel / 30) % 12;
+        if (hr === 0) hr = 12;
+        return t().clockDir(hr);
+      }
+
+      function hasWebNfc() {
+        return typeof window !== 'undefined' && 'NDEFReader' in window;
+      }
+
+      function updateBanner() {
+        const L = t();
+        sensorBanner.classList.remove('warn', 'error');
+        if (typeof window !== 'undefined' && window.isSecureContext === false) {
+          sensorBanner.classList.add('error');
+          sensorBanner.textContent = L.bannerInsecure;
+          return;
+        }
+        if (state.permissions.motion === 'denied' || state.permissions.orientation === 'denied') {
+          sensorBanner.classList.add('error');
+          sensorBanner.textContent = L.bannerDenied;
+          return;
+        }
+        if (!state.running) {
+          sensorBanner.textContent = L.bannerIdle;
+          return;
+        }
+        if (state.measuredHz === 0 && expTracker.steps === 0 && expTracker.jumps === 0) {
+          sensorBanner.classList.add('warn');
+          sensorBanner.textContent = L.bannerSimOnly;
+          return;
+        }
+        const nfcTxt = state.nfcListening ? L.nfcListening : (hasWebNfc() ? L.nfcReady : L.nfcUnsupported);
+        sensorBanner.textContent = L.bannerActive(state.measuredHz || 60, expTracker.hasGyro, polarityLabel(), nfcTxt);
+      }
+
+      function renderReadout() {
+        const L = t();
+        const dist = Math.hypot(expTracker.x, expTracker.y);
+        const qual = qualitativeDistance(dist);
+        const headRound = Math.round(expTracker.headingDeg) % 360;
+        $('valStepsExp').textContent = String(expTracker.steps);
+        $('valHeadingExp').textContent = `${headRound}° ${cardinalFromDeg(expTracker.headingDeg)}`;
+        $('valHomeDist').textContent = `${qual} (${dist.toFixed(1)} m)`;
+        $('valPosXY').textContent = `${expTracker.x.toFixed(1)} m, ${expTracker.y.toFixed(1)} m`;
+        $('valLastStride').textContent = expTracker.lastStrideM > 0 ? `${expTracker.lastStrideM.toFixed(2)} m` : '—';
+        $('valGestures').textContent = `${expTracker.jumps} / ${expTracker.shakes}`;
+        $('compareSummary').textContent = L.compareText(expTracker.steps, legTracker.steps, state.lastDriftM);
+        updateBanner();
+      }
+
+      function applyLanguage() {
+        const L = t();
+        document.documentElement.lang = state.lang;
+        document.title = L.pageTitle;
+        $('uiTitle').textContent = L.uiTitle;
+        $('lblLang').textContent = L.lblLang;
+        langSelect.setAttribute('aria-label', L.lblLang);
+        $('lnkBackGame').textContent = L.lnkBackGame;
+        $('secStatusTitle').textContent = L.secStatusTitle;
+        $('uiDisclaimer').textContent = L.uiDisclaimer;
+        $('secControlsTitle').textContent = L.secControlsTitle;
+        btnStartLab.textContent = state.running ? L.btnRestartLab : L.btnStartLab;
+        btnSpeakStatus.textContent = L.btnSpeakStatus;
+        btnHomeCheckIn.textContent = L.btnHomeCheckIn;
+        btnHomeAndHeading.textContent = L.btnHomeAndHeading;
+        btnPauseResume.textContent = state.paused ? L.btnResume : L.btnPause;
+        btnNfcScan.textContent = L.btnNfcScan;
+        btnNfcScan.disabled = !hasWebNfc() || state.nfcListening;
+        btnExportLog.textContent = L.btnExportLog;
+        $('secReadoutTitle').textContent = L.secReadoutTitle;
+        $('lblStepsExp').textContent = L.lblStepsExp;
+        $('lblHeadingExp').textContent = L.lblHeadingExp;
+        $('lblHomeDist').textContent = L.lblHomeDist;
+        $('lblPosXY').textContent = L.lblPosXY;
+        $('lblLastStride').textContent = L.lblLastStride;
+        $('lblGestures').textContent = L.lblGestures;
+        $('sumSettings').textContent = L.sumSettings;
+        $('lblProfile').textContent = L.lblProfile;
+        $('optChildYoung').textContent = L.optChildYoung;
+        $('optChildOlder').textContent = L.optChildOlder;
+        $('optAdult').textContent = L.optAdult;
+        $('lblBaseStride').textContent = L.lblBaseStride;
+        baseStrideSlider.setAttribute('aria-valuetext', L.strideAria(state.baseStrideM));
+        valBaseStride.textContent = `${state.baseStrideM.toFixed(2)} m`;
+        $('lblSens').textContent = L.lblSens;
+        $('optSensGentle').textContent = L.optSensGentle;
+        $('optSensHand').textContent = L.optSensHand;
+        $('optSensPocket').textContent = L.optSensPocket;
+        $('lblPolarity').textContent = L.lblPolarity;
+        $('optPolAuto').textContent = L.optPolAuto;
+        $('optPolAndroid').textContent = L.optPolAndroid;
+        $('optPolIos').textContent = L.optPolIos;
+        $('lblAdaptiveStride').textContent = L.lblAdaptiveStride;
+        $('lblStepAudio').textContent = L.lblStepAudio;
+        $('lblHomeBeacon').textContent = L.lblHomeBeacon;
+        $('lblVoiceFeedback').textContent = L.lblVoiceFeedback;
+        $('sumSimulator').textContent = L.sumSimulator;
+        $('lblSimHint').textContent = L.lblSimHint;
+        $('btnSimSlowStep').textContent = L.btnSimSlowStep;
+        $('btnSimWalk5').textContent = L.btnSimWalk5;
+        $('btnSimFast5').textContent = L.btnSimFast5;
+        $('btnSimTurnLeft').textContent = L.btnSimTurnLeft;
+        $('btnSimTurnRight').textContent = L.btnSimTurnRight;
+        $('btnSimPivotNoise').textContent = L.btnSimPivotNoise;
+        $('btnSimScreenTap').textContent = L.btnSimScreenTap;
+        $('btnSimJump').textContent = L.btnSimJump;
+        $('btnSimShake').textContent = L.btnSimShake;
+        $('btnSimTiltUpright').textContent = state.simTiltUpright ? L.btnSimTiltFlat : L.btnSimTiltUpright;
+        $('secLogTitle').textContent = L.secLogTitle;
+        $('uiLicenseNote').textContent = L.uiLicenseNote;
+        renderReadout();
+      }
+
+      // =======================================================================
+      // 7. Live Browser Sensor Event Handlers & Permissions
+      // =======================================================================
+      async function requestSensorPermissions() {
+        let motion = 'granted';
+        let orientation = 'granted';
+
+        if (DEV_ENABLED && state.devPermOverride.motion !== null) {
+          motion = state.devPermOverride.motion;
+        } else if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          try {
+            motion = (await DeviceMotionEvent.requestPermission()) || 'denied';
+          } catch (_) {
+            motion = 'denied';
+          }
+        } else if (typeof DeviceMotionEvent === 'undefined') {
+          motion = 'unsupported';
+        }
+
+        if (DEV_ENABLED && state.devPermOverride.orientation !== null) {
+          orientation = state.devPermOverride.orientation;
+        } else if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try {
+            orientation = (await DeviceOrientationEvent.requestPermission()) || 'denied';
+          } catch (_) {
+            orientation = 'denied';
+          }
+        } else if (typeof DeviceOrientationEvent === 'undefined') {
+          orientation = 'unsupported';
+        }
+
+        state.permissions = { motion, orientation };
+        return state.permissions;
+      }
+
+      function processIncomingMotion(ev, customNowMs) {
+        if (state.sensorsUnavailable || !state.running || state.paused) return null;
+        const tNow = customNowMs !== undefined ? customNowMs : nowMs();
+
+        state.sampleCountWindow++;
+        if (state.lastHzStampMs === 0) {
+          state.lastHzStampMs = tNow;
+        } else if (tNow - state.lastHzStampMs >= 1000) {
+          state.measuredHz = Math.round((state.sampleCountWindow * 1000) / (tNow - state.lastHzStampMs));
+          state.sampleCountWindow = 0;
+          state.lastHzStampMs = tNow;
+        }
+
+        legTracker.onMotion(ev.accelerationIncludingGravity, ev.acceleration, tNow, state.sensMode, state.baseStrideM);
+
+        const res = expTracker.update({
+          nowMs: tNow,
+          accWithGrav: ev.accelerationIncludingGravity,
+          linAcc: ev.acceleration,
+          rotationRate: ev.rotationRate,
+          polaritySign: detectAutoPolaritySign(),
+          sensMode: state.sensMode,
+          baseStrideM: state.baseStrideM,
+          adaptiveStride: chkAdaptiveStride.checked
+        });
+
+        // Play 45° sector compass chime when turning
+        const sectorIdx = Math.floor(((expTracker.headingDeg + 22.5) % 360) / 45);
+        if (sectorIdx !== state.lastSectorIdx) {
+          state.lastSectorIdx = sectorIdx;
+          playTurnSectorCue();
+        }
+
+        if (res.step) {
+          playStepCue();
+          renderReadout();
+        } else if (res.jump) {
+          playJumpCue();
+          announce(t().msgJump, true);
+          renderReadout();
+        } else if (res.shake) {
+          announce(t().msgShake, false);
+          renderReadout();
+        }
+        return res;
+      }
+
+      function processIncomingOrientation(ev) {
+        if (state.sensorsUnavailable || !state.running || state.paused) return;
+        const screenAngle = (typeof window !== 'undefined' && window.screen && window.screen.orientation && window.screen.orientation.angle) || 0;
+        legTracker.onOrientation(ev.alpha, ev.webkitCompassHeading, screenAngle);
+        expTracker.onOrientationFallback(ev.alpha, ev.webkitCompassHeading, screenAngle);
+        renderReadout();
+      }
+
+      async function startAtHomeBase() {
+        ensureAudio();
+        const perms = await requestSensorPermissions();
+        ensureAudio();
+
+        if (perms.motion === 'denied' || perms.orientation === 'denied') {
+          state.running = false;
+          renderReadout();
+          announce(t().bannerDenied, true);
+          return false;
+        }
+
+        expTracker.reset();
+        legTracker.reset();
+        state.running = true;
+        state.paused = false;
+        state.lastSectorIdx = 0;
+        state.sampleCountWindow = 0;
+        state.lastHzStampMs = 0;
+
+        window.removeEventListener('devicemotion', processIncomingMotion);
+        window.removeEventListener('deviceorientationabsolute', processIncomingOrientation, true);
+        window.removeEventListener('deviceorientation', processIncomingOrientation, true);
+        window.addEventListener('devicemotion', processIncomingMotion);
+        window.addEventListener('deviceorientationabsolute', processIncomingOrientation, true);
+        window.addEventListener('deviceorientation', processIncomingOrientation, true);
+
+        if (homeBeaconTimer) clearInterval(homeBeaconTimer);
+        homeBeaconTimer = setInterval(pulseHomeBeacon, 1600);
+
+        btnHomeCheckIn.disabled = false;
+        btnHomeAndHeading.disabled = false;
+        btnPauseResume.disabled = false;
+        applyLanguage();
+        announce(t().msgStarted, true);
+        return true;
+      }
+
+      function checkInAtHomeBase(resetHeading = false) {
+        if (!state.running) return 0;
+        const drift = resetHeading
+          ? expTracker.recenterPositionAndHeading()
+          : expTracker.recenterPositionOnly();
+        legTracker.x = 0;
+        legTracker.y = 0;
+        if (resetHeading) {
+          legTracker.headingDeg = 0;
+          legTracker.originAlphaDeg = null;
+        }
+        state.lastDriftM = drift;
+        playResetCue();
+        renderReadout();
+        announce(resetHeading ? t().msgHomeAndHeadingReset(drift) : t().msgHomeReset(drift), true);
+        return drift;
+      }
+
+      function togglePause() {
+        if (!state.running) return;
+        state.paused = !state.paused;
+        if (state.paused) {
+          expTracker.onPause();
+          announce(t().msgPaused, true);
+        } else {
+          expTracker.onResume();
+          announce(t().msgResumed, true);
+        }
+        applyLanguage();
+      }
+
+      function speakStatusNow() {
+        const L = t();
+        const dist = Math.hypot(expTracker.x, expTracker.y);
+        const qual = qualitativeDistance(dist);
+        const msg = L.msgStatusSpoken(
+          expTracker.steps,
+          legTracker.steps,
+          expTracker.headingDeg,
+          cardinalFromDeg(expTracker.headingDeg),
+          qual,
+          dist,
+          clockToHome()
+        );
+        announce(msg, true);
+        return msg;
+      }
+
+      async function enableNfcHomeTag() {
+        if (!hasWebNfc()) {
+          announce(t().nfcUnsupported, true);
+          return false;
+        }
+        try {
+          const reader = new window.NDEFReader();
+          await reader.scan();
+          state.nfcListening = true;
+          reader.addEventListener('reading', () => {
+            if (!state.running) startAtHomeBase();
+            else checkInAtHomeBase(false);
+          });
+          applyLanguage();
+          announce(t().nfcListening, true);
+          return true;
+        } catch (_) {
+          announce(t().nfcUnsupported, true);
+          return false;
+        }
+      }
+
+      // Support optional URL hash #home-checkin (for external NFC URL tags)
+      window.addEventListener('hashchange', () => {
+        if (location.hash === '#home-checkin' && state.running) {
+          checkInAtHomeBase(false);
+          try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+        }
+      });
+
+      // =======================================================================
+      // 8. Synthetic 60 Hz Biomechanical Waveform Generator (Desktop & Test Suite)
+      // =======================================================================
+      function ensureSimRunning() {
+        if (!state.running) {
+          state.devPermOverride = { motion: 'granted', orientation: 'granted' };
+          expTracker.reset();
+          legTracker.reset();
+          state.running = true;
+          state.paused = false;
+          btnHomeCheckIn.disabled = false;
+          btnHomeAndHeading.disabled = false;
+          btnPauseResume.disabled = false;
+          applyLanguage();
+        }
+        if (state.simClockMs === null) {
+          state.simClockMs = 1000;
+        }
+      }
+
+      function gravityComponents(polaritySign) {
+        // Tilt angle: 15° flat in hand vs 80° upright in pocket/hand
+        const pitchRad = ((state.simTiltUpright ? 80 : 15) * Math.PI) / 180;
+        // Sky-up unit vector in phone frame: [0, sin(pitch), cos(pitch)]
+        const uy = Math.sin(pitchRad);
+        const uz = Math.cos(pitchRad);
+        return {
+          ux: 0,
+          uy,
+          uz,
+          gx: 0,
+          gy: 9.81 * uy * polaritySign,
+          gz: 9.81 * uz * polaritySign
+        };
+      }
+
+      function feedRestSamples(durationMs = 300, hz = 60) {
+        ensureSimRunning();
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const stepMs = 1000 / hz;
+        const n = Math.max(1, Math.round(durationMs / stepMs));
+        for (let i = 0; i < n; i++) {
+          state.simClockMs += stepMs;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: g.gx, y: g.gy, z: g.gz },
+            acceleration: { x: 0, y: 0, z: 0 },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        renderReadout();
+      }
+
+      function simulateWalkSteps(stepCount = 5, { stepPeriodMs = 540, vertAmp = 2.4, hz = 60, iosPolarity = false } = {}) {
+        ensureSimRunning();
+        const prevPol = state.polarityMode;
+        if (iosPolarity) state.polarityMode = 'ios';
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const dtMs = 1000 / hz;
+        // Brief settle if filters uninitialized
+        if (!expTracker.bpInitialized) feedRestSamples(220, hz);
+
+        for (let s = 0; s < stepCount; s++) {
+          const samplesPerStep = Math.max(8, Math.round(stepPeriodMs / dtMs));
+          for (let k = 0; k < samplesPerStep; k++) {
+            state.simClockMs += dtMs;
+            const phase = (k / samplesPerStep) * 2 * Math.PI;
+            // Realistic asymmetric vertical footstep: trough (-0.85 A) then heel-strike peak (+1.15 A)
+            const vertWave = -0.85 * vertAmp * Math.cos(phase) + 0.30 * vertAmp * Math.sin(2 * phase);
+            const swayX = 0.25 * vertAmp * Math.sin(phase * 0.5);
+            const ax = swayX * pol;
+            const ay = g.gy + vertWave * g.uy * pol;
+            const az = g.gz + vertWave * g.uz * pol;
+            processIncomingMotion({
+              accelerationIncludingGravity: { x: ax, y: ay, z: az },
+              acceleration: { x: swayX, y: vertWave * g.uy, z: vertWave * g.uz },
+              rotationRate: { alpha: 0, beta: 3 * Math.sin(phase), gamma: 2 * Math.cos(phase) }
+            }, state.simClockMs);
+          }
+        }
+        feedRestSamples(200, hz);
+        state.polarityMode = prevPol;
+        renderReadout();
+        return { stepsExp: expTracker.steps, stepsLeg: legTracker.steps, x: expTracker.x, y: expTracker.y, lastStrideM: expTracker.lastStrideM };
+      }
+
+      function simulateTurn(deltaDeg = 45, { durationMs = 500, wobbleAmp = 0, hz = 60 } = {}) {
+        ensureSimRunning();
+        if (!expTracker.bpInitialized) feedRestSamples(200, hz);
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const dtMs = 1000 / hz;
+        const samples = Math.max(6, Math.round(durationMs / dtMs));
+        const yawRateDegPerSec = (deltaDeg / (samples * dtMs)) * 1000;
+
+        for (let k = 0; k < samples; k++) {
+          state.simClockMs += dtMs;
+          // Project clockwise yaw around sky-up vector: omega = -yawRate * upVec
+          const rotBeta = 0;
+          const rotGamma = -yawRateDegPerSec * g.uy;
+          const rotAlpha = -yawRateDegPerSec * g.uz;
+          const wob = wobbleAmp * Math.sin((k / samples) * 4 * Math.PI);
+          // When upright at 80°, Euler DeviceOrientation alpha suffers gimbal noise on wrist roll!
+          const gimbalError = state.simTiltUpright ? 28 * Math.sin((k / samples) * Math.PI * 2) : 0;
+          const simAlpha = ((360 - (legTracker.headingDeg + (deltaDeg * (k + 1)) / samples + gimbalError)) % 360 + 360) % 360;
+          processIncomingOrientation({ alpha: simAlpha });
+          processIncomingMotion({
+            accelerationIncludingGravity: {
+              x: 0.4 * wob * pol,
+              y: g.gy + wob * g.uy * pol,
+              z: g.gz + wob * g.uz * pol
+            },
+            acceleration: { x: 0.4 * wob, y: wob * g.uy, z: wob * g.uz },
+            rotationRate: { alpha: rotAlpha, beta: rotBeta, gamma: rotGamma }
+          }, state.simClockMs);
+        }
+        feedRestSamples(180, hz);
+        renderReadout();
+        return { headingExp: expTracker.headingDeg, headingLeg: legTracker.headingDeg, stepsExp: expTracker.steps, stepsLeg: legTracker.steps };
+      }
+
+      function simulateScreenTap({ hz = 60 } = {}) {
+        ensureSimRunning();
+        if (!expTracker.bpInitialized) feedRestSamples(200, hz);
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const dtMs = 1000 / hz;
+        // Brief 2-sample (~33ms) finger double-tap transient that crosses legacy 9.55 / 10.65 thresholds
+        const spikes = [-0.55, +1.35, -0.35, 0, 0, 0];
+        for (const sp of spikes) {
+          state.simClockMs += dtMs;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: 0, y: g.gy + sp * g.uy * pol, z: g.gz + sp * g.uz * pol },
+            acceleration: { x: 0, y: sp * g.uy, z: sp * g.uz },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        feedRestSamples(200, hz);
+        renderReadout();
+        return { stepsExp: expTracker.steps, stepsLeg: legTracker.steps };
+      }
+
+      function simulateJump({ hz = 60 } = {}) {
+        ensureSimRunning();
+        if (!expTracker.bpInitialized) feedRestSamples(220, hz);
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const dtMs = 1000 / hz;
+
+        // 1. Push-off (100ms, ~13.5 m/s²)
+        for (let i = 0; i < 6; i++) {
+          state.simClockMs += dtMs;
+          const mag = 13.2;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: 0, y: mag * g.uy * pol, z: mag * g.uz * pol },
+            acceleration: { x: 0, y: (mag - 9.81) * g.uy, z: (mag - 9.81) * g.uz },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        // 2. Airborne flight phase (180ms, near-freefall ~1.4 m/s²)
+        for (let i = 0; i < 11; i++) {
+          state.simClockMs += dtMs;
+          const mag = 1.4;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: 0, y: mag * g.uy * pol, z: mag * g.uz * pol },
+            acceleration: { x: 0, y: (mag - 9.81) * g.uy, z: (mag - 9.81) * g.uz },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        // 3. Landing impact (80ms, ~18.5 m/s²) + knee-bend rebound (~11.1 m/s² which tricks naive step counters!)
+        const post = [18.5, 19.2, 14.0, 8.8, 11.1, 10.9, 9.81, 9.81];
+        for (const mag of post) {
+          state.simClockMs += dtMs;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: 0, y: mag * g.uy * pol, z: mag * g.uz * pol },
+            acceleration: { x: 0, y: (mag - 9.81) * g.uy, z: (mag - 9.81) * g.uz },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        feedRestSamples(450, hz);
+        renderReadout();
+        return { jumps: expTracker.jumps, stepsExp: expTracker.steps, stepsLeg: legTracker.steps };
+      }
+
+      function simulateShake({ hz = 60 } = {}) {
+        ensureSimRunning();
+        if (!expTracker.bpInitialized) feedRestSamples(200, hz);
+        const pol = detectAutoPolaritySign();
+        const g = gravityComponents(pol);
+        const dtMs = 1000 / hz;
+        state.simClockMs += 1900; // Clear shake cooldown
+        const lateral = [15.5, 16.0, 0, 0, 0, 0, 0, -15.8, -16.2, 0];
+        for (const lx of lateral) {
+          state.simClockMs += dtMs;
+          processIncomingMotion({
+            accelerationIncludingGravity: { x: lx * pol, y: g.gy, z: g.gz },
+            acceleration: { x: lx, y: 0, z: 0 },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          }, state.simClockMs);
+        }
+        feedRestSamples(350, hz);
+        renderReadout();
+        return { shakes: expTracker.shakes, stepsExp: expTracker.steps, stepsLeg: legTracker.steps };
+      }
+
+      // =======================================================================
+      // 9. Wire UI Controls & Keyboard Support
+      // =======================================================================
+      langSelect.addEventListener('change', (e) => {
+        state.lang = e.target.value;
+        applyLanguage();
+      });
+
+      btnStartLab.addEventListener('click', () => { startAtHomeBase(); });
+      btnSpeakStatus.addEventListener('click', () => { speakStatusNow(); });
+      btnHomeCheckIn.addEventListener('click', () => { checkInAtHomeBase(false); });
+      btnHomeAndHeading.addEventListener('click', () => { checkInAtHomeBase(true); });
+      btnPauseResume.addEventListener('click', () => { togglePause(); });
+      btnNfcScan.addEventListener('click', () => { enableNfcHomeTag(); });
+
+      btnExportLog.addEventListener('click', () => {
+        try {
+          const payload = JSON.stringify({
+            exportedAt: new Date().toISOString(),
+            summary: {
+              stepsExperimental: expTracker.steps,
+              stepsLegacy: legTracker.steps,
+              jumps: expTracker.jumps,
+              shakes: expTracker.shakes,
+              headingDeg: Number(expTracker.headingDeg.toFixed(1)),
+              x: Number(expTracker.x.toFixed(2)),
+              y: Number(expTracker.y.toFixed(2)),
+              lastReturnToHomeDriftM: state.lastDriftM
+            },
+            events: state.logEvents
+          }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'hljodleit-motion-lab-log.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        } catch (_) {}
+      });
+
+      const PROFILE_STRIDES = { child_young: 0.44, child_older: 0.52, adult: 0.66 };
+      profileSelect.addEventListener('change', (e) => {
+        const s = PROFILE_STRIDES[e.target.value] || 0.52;
+        state.baseStrideM = s;
+        baseStrideSlider.value = String(s);
+        applyLanguage();
+      });
+
+      baseStrideSlider.addEventListener('input', (e) => {
+        state.baseStrideM = Math.min(0.82, Math.max(0.32, parseFloat(e.target.value) || 0.52));
+        valBaseStride.textContent = `${state.baseStrideM.toFixed(2)} m`;
+        baseStrideSlider.setAttribute('aria-valuetext', t().strideAria(state.baseStrideM));
+      });
+
+      sensSelect.addEventListener('change', (e) => {
+        state.sensMode = ['gentle', 'hand', 'pocket'].includes(e.target.value) ? e.target.value : 'hand';
+      });
+
+      polaritySelect.addEventListener('change', (e) => {
+        state.polarityMode = ['auto', 'android', 'ios'].includes(e.target.value) ? e.target.value : 'auto';
+        renderReadout();
+      });
+
+      $('btnSimSlowStep').addEventListener('click', () => simulateWalkSteps(1, { stepPeriodMs: 740, vertAmp: 1.35 }));
+      $('btnSimWalk5').addEventListener('click', () => simulateWalkSteps(5, { stepPeriodMs: 540, vertAmp: 2.3 }));
+      $('btnSimFast5').addEventListener('click', () => simulateWalkSteps(5, { stepPeriodMs: 380, vertAmp: 4.1 }));
+      $('btnSimTurnLeft').addEventListener('click', () => simulateTurn(-45, { durationMs: 480 }));
+      $('btnSimTurnRight').addEventListener('click', () => simulateTurn(45, { durationMs: 480 }));
+      $('btnSimPivotNoise').addEventListener('click', () => simulateTurn(90, { durationMs: 700, wobbleAmp: 0.95 }));
+      $('btnSimScreenTap').addEventListener('click', () => simulateScreenTap());
+      $('btnSimJump').addEventListener('click', () => simulateJump());
+      $('btnSimShake').addEventListener('click', () => simulateShake());
+      $('btnSimTiltUpright').addEventListener('click', () => {
+        state.simTiltUpright = !state.simTiltUpright;
+        expTracker.mahony.reset();
+        feedRestSamples(250, 60);
+        applyLanguage();
+      });
+
+      // Expose deterministic testing API strictly when DEV_ENABLED
+      if (DEV_ENABLED && typeof window !== 'undefined') {
+        window.__MOTION_LAB_DEV__ = {
+          start: () => startAtHomeBase(),
+          pause: () => { if (!state.paused) togglePause(); },
+          resume: () => { if (state.paused) togglePause(); },
+          speakStatus: () => speakStatusNow(),
+          checkInHome: (resetHeading = false) => checkInAtHomeBase(resetHeading),
+          setPermissions: ({ motion = null, orientation = null } = {}) => {
+            state.devPermOverride = { motion, orientation };
+          },
+          setSensorsUnavailable: (flag = true) => {
+            state.sensorsUnavailable = Boolean(flag);
+          },
+          setTiltUpright: (upright = true) => {
+            state.simTiltUpright = Boolean(upright);
+            expTracker.mahony.reset();
+            feedRestSamples(250, 60);
+          },
+          setOptions: ({ sensMode, baseStrideM, adaptiveStride, polarityMode } = {}) => {
+            if (sensMode) { state.sensMode = sensMode; sensSelect.value = sensMode; }
+            if (typeof baseStrideM === 'number') { state.baseStrideM = baseStrideM; baseStrideSlider.value = String(baseStrideM); }
+            if (typeof adaptiveStride === 'boolean') chkAdaptiveStride.checked = adaptiveStride;
+            if (polarityMode) { state.polarityMode = polarityMode; polaritySelect.value = polarityMode; }
+            applyLanguage();
+          },
+          sim: {
+            rest: (ms = 300, hz = 60) => feedRestSamples(ms, hz),
+            walk: (steps = 5, opts = {}) => simulateWalkSteps(steps, opts),
+            turn: (deg = 45, opts = {}) => simulateTurn(deg, opts),
+            tap: (opts = {}) => simulateScreenTap(opts),
+            jump: (opts = {}) => simulateJump(opts),
+            shake: (opts = {}) => simulateShake(opts),
+            rawMotion: (ev, customMs) => processIncomingMotion(ev, customMs),
+            rawOrientation: (ev) => processIncomingOrientation(ev)
+          },
+          getState: () => ({
+            running: state.running,
+            paused: state.paused,
+            permissions: { ...state.permissions },
+            lastDriftM: state.lastDriftM,
+            lastSpoken: state.lastSpoken,
+            srLiveText: srLive ? srLive.textContent : '',
+            experimental: {
+              steps: expTracker.steps,
+              jumps: expTracker.jumps,
+              shakes: expTracker.shakes,
+              headingDeg: expTracker.headingDeg,
+              x: expTracker.x,
+              y: expTracker.y,
+              lastStrideM: expTracker.lastStrideM,
+              hasGyro: expTracker.hasGyro
+            },
+            legacy: {
+              steps: legTracker.steps,
+              headingDeg: legTracker.headingDeg,
+              x: legTracker.x,
+              y: legTracker.y
+            }
+          })
+        };
+      }
+
+      applyLanguage();
+      if (typeof location !== 'undefined' && location.hash === '#home-checkin') {
+        addLog('Home Base URL anchor detected.');
+      }
+    })();
+  </script>
+</body>
+</html>

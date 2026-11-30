@@ -81,6 +81,7 @@ describe('1. Production Isolation, Bundle Integrity & Localization Parity', () =
 describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
   it('decreases creature volume monotonically with distance and enforces indoor audibility floor', async () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
     env.dev.actions.start();
 
     const outdoorDistances = [2, 5, 10, 20, 40, 80];
@@ -162,10 +163,13 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
 
   it('ducks non-focused creatures when facing nearest AND ducks creature SFX while voice speech is active', async () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
     const langSelect = env.document.getElementById('langSelect');
     langSelect.value = 'en';
     langSelect.dispatchEvent({ type: 'change', target: langSelect });
 
+    // Turn off auto-announce for baseline non-speech focus-ducking check so distance milestone TTS doesn't auto-fire
+    env.document.getElementById('chkAutoAnnounce').click();
     env.dev.actions.start();
     await new Promise((r) => setTimeout(r, 10));
     env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
@@ -174,8 +178,6 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
       { id: 'frog', x: 12, y: 0, noTimeout: true, lastPlayedAt: -9999 }
     ]);
 
-    // Turn off auto-announce for baseline non-speech focus-ducking check so distance milestone TTS doesn't auto-fire
-    env.document.getElementById('chkAutoAnnounce').click();
     env.speechSynthesis.cancel();
     const ctx = env.audioContexts[0];
     ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
@@ -325,9 +327,9 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
     assert.equal(st.indoorFallbackControls, true);
     assert.equal(env.document.getElementById('simControls').classList.contains('hidden'), false, 'Fallback controls must be visible when indoor sensors are denied');
 
-    // Pressing Walk Forward moves by indoor stride (0.55m) rather than outdoor step
+    // Pressing Walk Forward moves by indoor stride (0.52m) rather than outdoor step
     env.document.getElementById('btnWalkFwd').click();
-    assert.ok(Math.abs(env.dev.getState().player.y - 0.55) < 0.01);
+    assert.ok(Math.abs(env.dev.getState().player.y - 0.52) < 0.01);
     env.cleanup();
   });
 
@@ -379,6 +381,7 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
 
   it('enforces OpenStreetMap buildings, roads, no-street-crossing, stairs, Safe Spots, and offline fallback', async () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
     const origin = { lat: 64.1381, lon: -21.9144 };
     const mToLat = (my) => origin.lat + my / 111320;
     const mToLon = (mx) => origin.lon + mx / (111320 * Math.cos((origin.lat * Math.PI) / 180));
@@ -436,6 +439,8 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
 describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', () => {
   it('walks through Steps 1 -> 2 -> 3 -> 4, survives pause/resume mid-timers, supports Repeat Instruction, and handles wrong answers kindly', () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
+    env.document.getElementById('chkComputerControls').click();
     const langSelect = env.document.getElementById('langSelect');
     langSelect.value = 'en';
     langSelect.dispatchEvent({ type: 'change', target: langSelect });
@@ -463,11 +468,11 @@ describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', 
     env.dev.setPlayer({ heading: 90 });
     assert.equal(env.dev.getState().tutorialStep, 2);
 
-    // Walking without pressing Hint must NOT advance Step 2
-    env.document.getElementById('btnWalkFwd').click();
+    // Stepping backward away from the creature must NOT advance Step 2
+    env.document.getElementById('btnWalkBack').click();
     assert.equal(env.dev.getState().tutorialStep, 2);
 
-    // Press Hint -> schedules 2200ms transition to Step 3; pause & resume mid-timer must NOT strand tutorial!
+    // Press Hint -> schedules transition to Step 3; pause & resume mid-timer must NOT strand tutorial!
     env.document.getElementById('btnAnnounce').click();
     env.dev.advanceTime(800);
     env.dev.actions.pause();
@@ -476,7 +481,7 @@ describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', 
     env.dev.actions.start();
     assert.equal(env.dev.getState().tutorialStep, 3, 'Resuming after pausing during Step 2->3 timer must advance to Step 3');
 
-    // Walk forward until within 4.5m capture radius -> advances to Step 4
+    // Walk forward until within 2.2m Phone tutorial capture radius -> advances to Step 4
     while (env.dev.getState().tutorialStep === 3) {
       env.document.getElementById('btnWalkFwd').click();
     }
@@ -709,6 +714,8 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
   it('handles Phone Simulator swipes, turn-step increments, 2-finger double-tap rescue, and disables riddle swipes in Screen Reader mode', () => {
     const env = createGameEnv();
     const doc = env.document;
+    doc.getElementById('chkModePhone').click();
+    assert.equal(env.dev.getState().mode, 'sim');
     const pad = doc.getElementById('phoneSwipeSurface');
 
     // Change turn increment to 30 deg
@@ -750,6 +757,7 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
 
   it('supports Hands-Free and Pause-Safe headset buttons including 1200ms post-riddle lockout', () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
     const doc = env.document;
     env.dev.actions.start();
     doc.getElementById('chkRiddlesEnabled').click();
@@ -790,6 +798,7 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
 describe('8. Level Progression, Escape Timers, Calm Mode, Call-Home, Boundary Alert & O&M Export', () => {
   it('auto-levels to Level 2 unlocking riddles, pauses timers in Call-Home/Calm Mode, alerts at indoor/outdoor boundaries, and exports O&M data', async () => {
     const env = createGameEnv();
+    env.dev.actions.enableSim();
     const doc = env.document;
     doc.getElementById('langSelect').value = 'en';
     doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
@@ -873,7 +882,7 @@ describe('9. Complete Creature Riddle & Embedded Audio Key Coverage Audit', () =
           assert.ok(bundle.tts[`${lang}|${cid}|fact`], `Missing fact clip for ${lang}|${cid}`);
           // Cycle through 5 riddles in this pool
           for (let i = 0; i < 5; i++) {
-            env.dev.spawnEncounter({ creatureId: cid, distM: 1.0, bearingRelDeg: 0 });
+            env.dev.spawnEncounter({ creatureId: cid, distM: 0.6, bearingRelDeg: 0 });
             // Keep catchesTotal < 2 so Sound-Match doesn't mask standard riddles
             env.dev.actions.interact();
             const r = env.dev.getState().activeRiddle;
@@ -962,7 +971,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     assert.equal(doc.getElementById('volSlider').getAttribute('aria-valuetext'), '85%');
     assert.equal(doc.getElementById('indoorRadiusSlider').getAttribute('aria-valuetext'), '5.0 m');
     assert.equal(doc.getElementById('indoorCatchSlider').getAttribute('aria-valuetext'), '1.0 m');
-    assert.equal(doc.getElementById('strideSlider').getAttribute('aria-valuetext'), '0.55 m');
+    assert.equal(doc.getElementById('strideSlider').getAttribute('aria-valuetext'), '0.52 m');
     assert.equal(doc.getElementById('safeSpotRadiusSlider').getAttribute('aria-valuetext'), '2.0 m');
     assert.equal(doc.getElementById('radiusSlider').getAttribute('aria-valuetext'), '35 m');
 
@@ -1108,5 +1117,192 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     assert.equal(missRes.status, 503);
   });
 });
+
+describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tutorial & 3D PDR Engine', () => {
+  it('starts in Indoor Mode by default, switches modes via top checkboxes, and hides computer controls unless enabled in Settings', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    // 1. Default boot state is Indoor Mode with computer controls & phone pad hidden
+    const bootState = env.dev.getState();
+    assert.equal(bootState.mode, 'indoor');
+    assert.equal(bootState.activeRadiusM, 5.0);
+    assert.equal(doc.getElementById('chkModeIndoor').checked, true);
+    assert.equal(doc.getElementById('chkModePhone').checked, false);
+    assert.equal(doc.getElementById('chkModeOutdoor').checked, false);
+    assert.equal(doc.getElementById('simControls').classList.contains('hidden'), true);
+    assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), true);
+    assert.equal(doc.getElementById('btnHomeCheckInPlay').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('btnBeckon').classList.contains('hidden'), false);
+
+    // Clicking already-active Indoor checkbox keeps Indoor checked
+    doc.getElementById('chkModeIndoor').click();
+    assert.equal(doc.getElementById('chkModeIndoor').checked, true);
+    assert.equal(env.dev.getState().mode, 'indoor');
+
+    // 2. Clicking Phone checkbox switches to Phone Simulation Mode, shows Phone Swipe Pad, keeps computer D-pad hidden
+    doc.getElementById('chkModePhone').click();
+    assert.equal(env.dev.getState().mode, 'sim');
+    assert.equal(doc.getElementById('chkModePhone').checked, true);
+    assert.equal(doc.getElementById('chkModeIndoor').checked, false);
+    assert.equal(doc.getElementById('chkModeOutdoor').checked, false);
+    assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('simControls').classList.contains('hidden'), true, 'Computer D-pad must stay hidden in Phone Mode unless enabled in Settings');
+
+    // 3. Toggling Show Computer Controls in Settings reveals computer D-pad and persists across reload
+    doc.getElementById('chkComputerControls').click();
+    assert.equal(doc.getElementById('simControls').classList.contains('hidden'), false);
+    const saved = Object.fromEntries(env.storage._map.entries());
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().showComputerControls, true);
+    assert.equal(reloaded.document.getElementById('simControls').classList.contains('hidden'), false);
+    reloaded.cleanup();
+
+    // 4. Clicking Outdoor checkbox switches to GPS Mode and syncs checkboxes
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+    assert.equal(doc.getElementById('chkModeOutdoor').checked, true);
+    assert.equal(doc.getElementById('chkModePhone').checked, false);
+    assert.equal(doc.getElementById('chkModeIndoor').checked, false);
+    env.cleanup();
+  });
+
+  it('prevents iOS scroll cancellation on Phone Mode swipes, supports continuous drag, and recovers swipes on touchcancel', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('chkModePhone').click();
+    const pad = doc.getElementById('phoneSwipeSurface');
+
+    // 1. Vertical swipe up calls preventDefault() on touchmove (stopping iOS Safari scroll) and walks forward
+    pad.dispatchEvent({ type: 'touchstart', cancelable: true, touches: [{ clientX: 150, clientY: 220 }] });
+    const moveEv = { type: 'touchmove', cancelable: true, touches: [{ clientX: 150, clientY: 185 }] };
+    pad.dispatchEvent(moveEv);
+    assert.equal(moveEv.defaultPrevented, true, 'touchmove on phoneSwipeSurface must preventDefault to stop iOS scroll cancellation');
+    pad.dispatchEvent({ type: 'touchend', cancelable: true, touches: [], changedTouches: [{ clientX: 150, clientY: 185 }] });
+    assert.equal(env.dev.getState().running, true);
+    const yAfterUp = env.dev.getState().player.y;
+    assert.ok(yAfterUp > 1.0, `Expected forward step on vertical swipe up, got y=${yAfterUp}`);
+
+    // 2. Short 26px horizontal flick left turns -15 deg (345 deg)
+    pad.dispatchEvent({ type: 'touchstart', cancelable: true, touches: [{ clientX: 150, clientY: 150 }] });
+    pad.dispatchEvent({ type: 'touchmove', cancelable: true, touches: [{ clientX: 122, clientY: 150 }] });
+    pad.dispatchEvent({ type: 'touchend', cancelable: true, touches: [], changedTouches: [{ clientX: 122, clientY: 150 }] });
+    assert.equal(env.dev.getState().player.heading, 345);
+
+    // 3. Continuous 1-finger drag right across 110px fires two +15 deg turns mid-drag without double-firing on touchend
+    pad.dispatchEvent({ type: 'touchstart', cancelable: true, touches: [{ clientX: 50, clientY: 150 }] });
+    pad.dispatchEvent({ type: 'touchmove', cancelable: true, touches: [{ clientX: 102, clientY: 150 }] }); // +52px -> 1st turn (0 deg)
+    pad.dispatchEvent({ type: 'touchmove', cancelable: true, touches: [{ clientX: 156, clientY: 150 }] }); // +54px -> 2nd turn (15 deg)
+    pad.dispatchEvent({ type: 'touchend', cancelable: true, touches: [], changedTouches: [{ clientX: 160, clientY: 150 }] });
+    assert.equal(env.dev.getState().player.heading, 15, 'Continuous drag must step twice and not double-fire on lift');
+
+    // 4. Simulated iOS touchcancel after a 34px downward swipe still recovers and steps backward
+    const yBeforeCancel = env.dev.getState().player.y;
+    pad.dispatchEvent({ type: 'touchstart', cancelable: true, touches: [{ clientX: 150, clientY: 120 }] });
+    pad.dispatchEvent({ type: 'touchmove', cancelable: true, touches: [{ clientX: 150, clientY: 154 }] });
+    pad.dispatchEvent({ type: 'touchcancel', touches: [] });
+    assert.ok(env.dev.getState().player.y < yBeforeCancel, 'Swipe interrupted by touchcancel must still execute from last tracked touch');
+    env.cleanup();
+  });
+
+  it('completes the Tutorial in Indoor Mode using 3D gyro + walking steps even when the player walks straight in without pressing Hint', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+    // Start Tutorial while in default Indoor Mode -> must STAY in Indoor Mode with a 3.0m Cricket!
+    doc.getElementById('btnTutorial').click();
+    let st = env.dev.getState();
+    assert.equal(st.mode, 'indoor', 'Starting Tutorial in Indoor Mode must preserve Indoor Mode');
+    assert.equal(st.tutorialStep, 1);
+    assert.ok(Math.abs(st.targets[0].dist - 3.0) < 0.05, `Expected 3.0m indoor tutorial Cricket, got ${st.targets[0].dist}`);
+    assert.equal(st.captureRadiusM, 1.25);
+
+    // Step 1: Turn 90 deg right with phone held upright at 80 deg using 3D gyroscope -> advances to Step 2
+    env.dev.sensors.turnGyro3D(90, { upright80: true });
+    st = env.dev.getState();
+    assert.ok(Math.abs(st.player.heading - 90) <= 5, `Expected ~90 deg upright 3D gyro heading, got ${st.player.heading}`);
+    assert.equal(st.tutorialStep, 2);
+
+    // Walk straight toward the Cricket WITHOUT pressing Hint -> must advance to Step 3 and then Step 4 (never stranded!)
+    env.dev.sensors.walkIndoorSteps(2, { vertAmp: 2.4 });
+    assert.equal(env.dev.getState().tutorialStep, 3, 'Walking >= 0.75m closer during Step 2 must auto-advance to Step 3');
+
+    env.dev.sensors.walkIndoorSteps(2, { vertAmp: 2.4 });
+    st = env.dev.getState();
+    assert.equal(st.tutorialStep, 4, 'Reaching indoor tutorial capture radius must auto-advance to Step 4');
+    assert.equal(st.riddlesActive, true, 'Riddles must always be active during Tutorial');
+
+    // Open tutorial riddle and answer correctly -> finishes Tutorial cleanly!
+    doc.getElementById('btnInteract').click();
+    const r = env.dev.getState().activeRiddle;
+    assert.ok(r, 'Tutorial catch must open the tutorial riddle');
+    env.dev.actions.answerRiddle(r.correct);
+    env.dev.advanceTime(2800);
+    assert.equal(env.dev.getState().tutorialStep, 0);
+    assert.equal(doc.getElementById('tutorialCard').classList.contains('hidden'), true);
+    env.cleanup();
+  });
+
+  it('rejects screen taps & jumps in Indoor 3D PDR, scales child/Weinberg stride, preserves creatures on Home Check-In, and beckons nearby creatures', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    await env.dev.actions.enableIndoor(true);
+
+    // 1. Screen taps and vertical jumps produce 0 false walking steps
+    for (let i = 0; i < 4; i++) env.dev.sensors.tapScreen();
+    assert.equal(env.dev.getState().indoorSteps, 0, 'VoiceOver screen taps must not count as steps');
+    const jumpRes = env.dev.sensors.jump();
+    assert.equal(jumpRes.jumps, 1, 'Airborne jump must be detected');
+    assert.equal(jumpRes.steps, 0, 'Jump push-off and landing rebound must produce 0 false steps');
+
+    // 2. Child 6-9 yr preset (0.44m) + gentle vs brisk Weinberg adaptive stride + iOS (-Z) polarity parity
+    const profSel = doc.getElementById('strideProfileSelect');
+    profSel.value = 'child_young';
+    profSel.dispatchEvent({ type: 'change', target: profSel });
+    assert.equal(env.dev.getState().strideM, 0.44);
+
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+    env.dev.sensors.walkIndoorSteps(3, { vertAmp: 1.4, intervalMs: 600 });
+    const gentleStride = env.dev.getState().lastStrideM;
+    env.dev.sensors.walkIndoorSteps(3, { vertAmp: 4.0, intervalMs: 420 });
+    const briskStride = env.dev.getState().lastStrideM;
+    assert.ok(briskStride > gentleStride, `Expected brisk Weinberg stride (${briskStride}) > gentle stride (${gentleStride})`);
+
+    const stepsBeforeIos = env.dev.getState().indoorSteps;
+    env.dev.sensors.walkIndoorSteps(5, { vertAmp: 2.4, iosPolarity: true });
+    assert.equal(env.dev.getState().indoorSteps - stepsBeforeIos, 5, 'iPhone -Z gravity polarity must count exact 5 steps');
+
+    // 3. Non-destructive Home Check-In resets player to (0,0) WITHOUT wiping active creatures!
+    env.dev.setCreatures([{ id: 'owl', uid: 'keep-owl-1', x: 2.6, y: 1.2, noTimeout: true }]);
+    env.dev.setPlayer({ x: 1.4, y: -0.9, heading: 65 });
+    doc.getElementById('btnHomeCheckInPlay').click();
+    const afterHome = env.dev.getState();
+    assert.equal(afterHome.player.x, 0);
+    assert.equal(afterHome.player.y, 0);
+    assert.equal(afterHome.player.heading, 65, 'Position-only Home Check-In must preserve current facing direction');
+    assert.equal(afterHome.targets[0].uid, 'keep-owl-1', 'Home Check-In must preserve active creatures');
+    assert.equal(afterHome.targets[0].x, 2.6);
+
+    // 4. Qualitative Indoor Hint + Storybook Beckon Closer brings blocked creature into catch range
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 1.8, bearingRelDeg: 0 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('very close'), 'Indoor hint must include qualitative distance phrase');
+    assert.equal(doc.getElementById('btnInteract').disabled, true);
+
+    doc.getElementById('btnBeckon').click();
+    const distAfterBeckon = env.dev.getState().targets[0].dist;
+    assert.ok(distAfterBeckon < 1.8, `Beckon Closer must coax creature closer (now ${distAfterBeckon.toFixed(2)}m)`);
+    assert.ok(distAfterBeckon <= env.dev.getState().captureRadiusM + 0.05, 'Creature at 1.8m must step into catch range on Beckon');
+    assert.equal(doc.getElementById('btnInteract').disabled, false);
+    env.cleanup();
+  });
+});
+
 
 

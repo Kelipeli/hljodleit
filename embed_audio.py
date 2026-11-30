@@ -50,12 +50,14 @@ def build_docs_site(version_str):
         with open("sw.js", "r", encoding="utf-8") as f:
             sw_src = f.read()
         sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
-        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./', './index.html', './manifest.json'];", sw_src, count=1)
+        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./', './index.html', './motion-lab.html', './manifest.json'];", sw_src, count=1)
         with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
             f.write(sw_src)
 
     with open(os.path.join(DOCS_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
+    if os.path.exists("motion-lab.html"):
+        shutil.copy2("motion-lab.html", os.path.join(DOCS_DIR, "motion-lab.html"))
     print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, manifest.json, sw.js, .nojekyll)")
 
 

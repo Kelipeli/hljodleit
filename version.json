@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 2,
-  "patch": 1,
-  "last_content_hash": "e2d2354ae3e8efc66f299046e2ab0fa8a66a91e1f61cc37d1a3c59a1e68b9a8c",
-  "last_built_sha256": "15427c333c0608f2a3a46446a95c356ada82970cf89c062ad8d392d870c94014",
+  "patch": 2,
+  "last_content_hash": "faf20cda605244f908d8bc9af7dfc66103535c281bfdcc7e2c7639f4d600e620",
+  "last_built_sha256": "545bd75e7acd27514b2c6fe59b1d830216cc086d62f756012c5fc05d255e1f94",
   "history": [
     {
       "version": "v1.0.0",
@@ -49,6 +49,15 @@
       "sha256": "15427c333c0608f2a3a46446a95c356ada82970cf89c062ad8d392d870c94014",
       "content_hash": "e2d2354ae3e8efc66f299046e2ab0fa8a66a91e1f61cc37d1a3c59a1e68b9a8c",
       "note": "v1.2.1: Deterministic dev simulation & 24-test suite, indoor room audibility curve, instant catch-range button activation, tutorial pause/repeat resilience, speech-active SFX ducking, focus restoration, slider aria-valuetext, offline service-worker hardening, Puffin riddle fix, and clean screen-reader accessible names"
+    },
+    {
+      "version": "v1.2.2",
+      "timestamp": "2026-11-30 11:25 UTC",
+      "filename": "soundseekers-poc-v1.2.2.html",
+      "size_kb": 20907.3,
+      "sha256": "545bd75e7acd27514b2c6fe59b1d830216cc086d62f756012c5fc05d255e1f94",
+      "content_hash": "faf20cda605244f908d8bc9af7dfc66103535c281bfdcc7e2c7639f4d600e620",
+      "note": "v1.2.2: Default Indoor Mode, top mode checkboxes, iPhone swipe and tutorial fixes, 3D gyro + walking-band indoor motion engine, non-destructive Home Check-In, and Beckon Closer"
     }
   ]
 }

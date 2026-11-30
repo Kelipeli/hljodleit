@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.2.1" />
+  <meta name="app-version" content="v1.2.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -769,7 +769,56 @@
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
-      margin: 10px 0 14px;
+      margin: 8px 0 14px;
+    }
+
+    .mode-switch-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 10px 0 4px;
+    }
+
+    .mode-chk-pill {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 46px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.72);
+      color: #e2e8f0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      text-align: center;
+      min-width: 0;
+    }
+
+    .mode-chk-pill input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: #38bdf8;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .mode-chk-pill.active {
+      background: rgba(34, 197, 94, 0.20);
+      border-color: #4ade80;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.28);
+    }
+
+    body.high-contrast .mode-chk-pill.active {
+      background: #000000;
+      border: 3px solid #fde047;
+      color: #ffffff;
     }
 
     .tab-btn {
@@ -811,7 +860,7 @@
 
     .quick-actions-row {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
       gap: 8px;
       margin-top: 8px;
     }
@@ -820,14 +869,15 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      margin-top: 10px;
     }
 
     .phone-swipe-surface {
-      min-height: 155px;
+      min-height: 148px;
       padding: 16px;
       border-radius: 16px;
-      border: 2px dashed rgba(56, 189, 248, 0.65);
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(30, 58, 138, 0.35));
+      border: 2px dashed rgba(56, 189, 248, 0.72);
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(30, 58, 138, 0.38));
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -835,6 +885,8 @@
       text-align: center;
       gap: 6px;
       touch-action: none;
+      -webkit-touch-callout: none;
+      overscroll-behavior: contain;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -889,8 +941,9 @@
       .app { padding: 10px; gap: 10px; }
       header { padding: 11px 12px; }
       .card { padding: 12px; }
-      .top-tabs { gap: 5px; }
-      .tab-btn { font-size: 0.79rem; padding: 9px 4px; }
+      .top-tabs, .mode-switch-bar { gap: 5px; }
+      .tab-btn, .mode-chk-pill { font-size: 0.78rem; padding: 8px 4px; }
+      .mode-chk-pill input[type="checkbox"] { width: 16px; height: 16px; }
       .settings-body { padding: 10px; }
       details.settings-section > summary { padding: 11px 10px; font-size: 0.94rem; }
       .route-save-row input[type="text"],
@@ -931,11 +984,30 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.2.2</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
     </header>
+
+    <!-- Top Mode Checkboxes: Indoor (Default), Phone, Outdoor -->
+    <div class="mode-switch-bar" id="modeSwitchBar" role="group" aria-label="Leikhamur">
+      <label class="mode-chk-pill active" id="pillModeIndoor">
+        <input type="checkbox" id="chkModeIndoor" checked />
+        <span id="lblModeChkIndoor">Innanhúss</span>
+        <span aria-hidden="true">🏠</span>
+      </label>
+      <label class="mode-chk-pill" id="pillModePhone">
+        <input type="checkbox" id="chkModePhone" />
+        <span id="lblModeChkPhone">Sími</span>
+        <span aria-hidden="true">📱</span>
+      </label>
+      <label class="mode-chk-pill" id="pillModeOutdoor">
+        <input type="checkbox" id="chkModeOutdoor" />
+        <span id="lblModeChkOutdoor">Utandyra</span>
+        <span aria-hidden="true">🌍</span>
+      </label>
+    </div>
 
     <!-- Accessible Top-Level Navigation Tabs -->
     <nav class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
@@ -992,7 +1064,7 @@
         <!-- Super-Simple Main Play Card -->
         <section class="card" id="mainPlayCard" aria-label="Leikstjórn" style="margin-bottom: 14px;">
           <div class="simple-status-bar">
-            <span class="mode-pill" id="modePill" aria-live="off">Hermir • 35 m</span>
+            <span class="mode-pill" id="modePill" aria-live="off">Innanhúss • 5.0 m</span>
           </div>
 
           <!-- Optional Visual HUD (hidden in Simple / Blind & Low-Vision mode) -->
@@ -1033,8 +1105,18 @@
             <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
           </div>
 
+          <!-- Phone Touch Pad (Shown right here in Phone Mode so swiping is immediately under thumb without scrolling!) -->
+          <div class="phone-sim-pad hidden" id="phoneSimPad">
+            <div class="phone-swipe-surface" id="phoneSwipeSurface" role="region" tabindex="0" aria-label="Símahamur snertiflötur">
+              <strong id="phoneSimTitle" style="font-size:1.05rem;">Símahamur <span aria-hidden="true">📱</span></strong>
+              <p id="phoneSimHint" style="margin:0; font-size:0.88rem; color:#cbd5e1;">Strjúktu vinstri/hægri til að snúa, upp/niður til að ganga. Tveggja fingra tvísmellur eða hrista síma til að bjarga!</p>
+            </div>
+          </div>
+
           <div class="quick-actions-row">
-            <button id="btnCallHome" class="small" type="button" title="Heimakall (B)">Heimakall 🏠</button>
+            <button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button>
+            <button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button>
+            <button id="btnCallHome" class="small" type="button">Heimakall 🏠</button>
             <button id="btnTutorial" class="small" type="button">Kennsla 🎓</button>
           </div>
 
@@ -1042,15 +1124,9 @@
           <div class="creature-strip hidden" id="creatureList" aria-label="Verur"></div>
         </section>
 
-        <!-- Simulator Controls Card (Phone Touch Mode + Accessible Buttons; hidden in GPS / Indoor mode) -->
-        <section class="card" id="simControls" aria-label="Hermistýring" style="margin-bottom: 14px;">
-          <div class="phone-sim-pad" id="phoneSimPad">
-            <div class="phone-swipe-surface" id="phoneSwipeSurface" role="region" tabindex="0" aria-label="Símahermir snertiflötur">
-              <strong id="phoneSimTitle" style="font-size:1.05rem;">Símahermir 📱</strong>
-              <p id="phoneSimHint" style="margin:0; font-size:0.88rem; color:#cbd5e1;">Strjúktu vinstri/hægri til að snúa, upp/niður til að ganga. Tveggja fingra tvísmellur eða hrista síma til að bjarga!</p>
-            </div>
-          </div>
-          <div id="simButtonsWrap" style="margin-top: 10px;">
+        <!-- Optional Computer / Fallback Buttons Card (Hidden by default; enabled via Settings or when indoor sensors are denied) -->
+        <section class="card hidden" id="simControls" aria-label="Tölvu- og hnappastýring" style="margin-bottom: 14px;">
+          <div id="simButtonsWrap">
             <div class="dpad" id="dpadGrid" aria-label="Hreyfihnappar">
               <button id="btnTurnLeft" type="button">Vinstri ↺</button>
               <button id="btnWalkFwd" class="primary" type="button">Áfram ↑</button>
@@ -1204,20 +1280,20 @@
           </div>
         </details>
 
-        <!-- 3. SIMULATOR (PHONE & KEYBOARD) -->
+        <!-- 3. PHONE MODE & COMPUTER CONTROLS -->
         <details class="settings-section" id="secSim">
-          <summary id="sumSim">Hermir (Sími og lyklaborð) 📱</summary>
+          <summary id="sumSim">Síma- og tölvustýring 📱</summary>
           <div class="settings-body">
             <div class="btn-row">
-              <button id="btnSimMode" class="small primary" type="button">Skipta í hermi 📱</button>
-              <button id="btnRespawn" class="small" type="button">Nýjar verur í garðinn ✨</button>
+              <button id="btnSimMode" class="small primary" type="button">Skipta í símaham 📱</button>
+              <button id="btnRespawn" class="small" type="button">Nýjar verur ✨</button>
               <button id="btnDropHere" class="small" type="button">Sleppa veru hér 📍</button>
             </div>
 
-            <div>
-              <label for="simControlModeSelect" id="lblSimControlMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stýring í hermi:</label>
+            <div class="hidden">
+              <label for="simControlModeSelect" id="lblSimControlMode">Stýring í hermi:</label>
               <select id="simControlModeSelect">
-                <option value="phone" selected id="optSimPhone">Símahamur (strjúka + tveggja fingra tvísmellur + hrista)</option>
+                <option value="phone" selected id="optSimPhone">Símahamur</option>
                 <option value="buttons" id="optSimButtons">Takkar og lyklaborð</option>
               </select>
             </div>
@@ -1232,7 +1308,8 @@
             </div>
 
             <div class="toggle-list">
-              <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk í hermi</span></label>
+              <label><input type="checkbox" id="chkComputerControls" /> <span id="lblComputerControls">Sýna tölvutakka og lyklaborðsstýringu á leikskjá</span></label>
+              <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk</span></label>
               <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að bjarga veru</span></label>
             </div>
           </div>
@@ -1243,12 +1320,12 @@
           <summary id="sumIndoor">Innanhúss hamur 🏠</summary>
           <div class="settings-body">
             <p class="hint-text" style="text-align:left; margin:0;" id="lblIndoorGuide">
-              Stattu í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og smelltu á að byrja innanhúss.
+              Stattu á heimareit í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og byrjaðu innanhúss.
             </p>
             <div class="btn-row">
               <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
               <button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button>
-              <button id="btnRecenterHome" class="small" type="button">Miðja hér 📍</button>
+              <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
               <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
             </div>
 
@@ -1262,10 +1339,19 @@
               <input id="indoorCatchSlider" type="range" min="0.8" max="1.5" step="0.1" value="1.0" />
               <span id="indoorCatchVal">1.0 m</span>
             </div>
+            <div>
+              <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
+              <select id="strideProfileSelect">
+                <option value="child_young" id="optStrideYoung">Barn 6 til 9 ára (0.44 m)</option>
+                <option value="child_older" selected id="optStrideOlder">Barn 9 til 12 ára (0.52 m)</option>
+                <option value="adult" id="optStrideAdult">Fullorðinn (0.66 m)</option>
+                <option value="custom" id="optStrideCustom">Sérsniðin skreflengd</option>
+              </select>
+            </div>
             <div class="inline-range-row">
               <label for="strideSlider" id="lblStride">Skreflengd:</label>
-              <input id="strideSlider" type="range" min="0.40" max="0.85" step="0.01" value="0.55" />
-              <span id="strideVal">0.55 m</span>
+              <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
+              <span id="strideVal">0.52 m</span>
             </div>
 
             <div>
@@ -1280,12 +1366,13 @@
             <div>
               <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
               <select id="indoorHeadingSelect">
-                <option value="gyro" selected id="optIndoorGyro">Snúningsnemi / Gyro (mælt með innanhúss)</option>
+                <option value="gyro" selected id="optIndoorGyro">3D snúningsnemi / Gyro (mælt með innanhúss)</option>
                 <option value="compass" id="optIndoorCompass">Seguláttaviti</option>
               </select>
             </div>
 
             <div class="toggle-list">
+              <label><input type="checkbox" id="chkAdaptiveStride" checked /> <span id="lblAdaptiveStride">Aðlaga skreflengd sjálfkrafa eftir göngukrafti</span></label>
               <label><input type="checkbox" id="chkIndoorStepTick" checked /> <span id="lblIndoorStepTick">Heyranlegt fótatak við hvert skref inni</span></label>
             </div>
 
@@ -1523,13 +1610,13 @@
           modeGroup: 'Leikhamur og garður',
           audioGroup: 'Hljóð og aðgengi',
           safety: '<strong>Öryggisráð:</strong> Notaðu opin heyrnartól (eða eitt eyrnatól) úti svo umhverfishljóð heyrist alltaf. Leiktu á öruggu opnu svæði.',
-          modeSim: 'Hermir',
-          modeGps: 'GPS',
+          modeSim: 'Sími',
+          modeGps: 'Utandyra (GPS)',
           start: 'Byrja hljóðævintýri',
           pause: 'Gera hlé á hljóði',
           resume: 'Halda áfram',
-          switchToGps: 'Skipta í GPS + áttavita',
-          switchToSim: 'Skipta í hermi',
+          switchToGps: 'Skipta í útiveru (GPS)',
+          switchToSim: 'Skipta í símaham',
           respawn: 'Nýjar verur í garðinn',
           dropHere: 'Sleppa veru hér',
           srModeOpt: 'Skjálesarahamur / NVDA (slekkur á vafratali svo NVDA tali eitt)',
@@ -1718,7 +1805,7 @@
           mainTabsAria: 'Aðalvalmynd',
           secGeneral: 'Almennt ⚙️',
           secAudio: 'Hljóð og aðgengi 🎧',
-          secSim: 'Hermir (Sími og lyklaborð) 📱',
+          secSim: 'Síma- og tölvustýring 📱',
           secIndoor: 'Innanhúss hamur 🏠',
           secGps: 'GPS og útivera 🌍',
           secTools: 'Árangur og verkfæri 📊',
@@ -1731,14 +1818,14 @@
           showCreaturesOpt: 'Sýna lista yfir verur',
           testAudioBtn: 'Prófa 3D hljóð og rödd 🔊',
           msgAudioTest: 'Prófa 3D hljóð: vinstri, miðja, hægri og rödd.',
-          switchToSimBtn: 'Skipta í hermi 📱',
-          simControlModeLabel: 'Stýring í hermi:',
+          switchToSimBtn: 'Skipta í símaham 📱',
+          simControlModeLabel: 'Stýring í símaham:',
           simControlPhone: 'Símahamur (strjúka + tveggja fingra tvísmellur + hrista)',
           simControlButtons: 'Takkar og lyklaborð',
           simTurnStepLabel: 'Snúningsskref á hverri stroku:',
-          phoneSimTitle: 'Símahermir 📱',
+          phoneSimTitle: 'Símahamur 📱',
           phoneSimHint: 'Strjúktu vinstri/hægri til að snúa, upp/niður til að ganga. Tveggja fingra tvísmellur eða hrista síma til að bjarga!',
-          phoneSimAria: 'Símahermir snertiflötur. Strjúktu vinstri eða hægri til að snúa, upp eða niður til að ganga, tveggja fingra tvísmellur eða hrista til að bjarga.',
+          phoneSimAria: 'Símahamur snertiflötur. Strjúktu vinstri eða hægri til að snúa, upp eða niður til að ganga, tveggja fingra tvísmellur eða hrista til að bjarga.',
           indoorGuide: 'Stattu í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og smelltu á að byrja innanhúss.',
           indoorStartCenterBtn: 'Stilla miðju hér og byrja innanhúss 🏠',
           indoorRadiusLabel: 'Innanhúss radíus (frá miðju):',
@@ -1777,7 +1864,34 @@
           msgMotionDenied: 'Hreyfiskynjurum var hafnað. Hreyfihnappar eru nú sýnilegir á skjánum svo þú getir samt gengið og snúið þér innanhúss.',
           msgPausedHint: 'Leikurinn er í bið. Ýttu á Halda áfram til að hlusta eftir verunum.',
           safeSpotInputAria: 'Heiti öruggs staðar',
-          routeInputAria: 'Heiti vistaðrar leiðar'
+          routeInputAria: 'Heiti vistaðrar leiðar',
+          modeBarAria: 'Leikhamur',
+          modeChkIndoor: 'Innanhúss',
+          modeChkPhone: 'Sími',
+          modeChkOutdoor: 'Utandyra',
+          computerControlsOpt: 'Sýna tölvutakka og lyklaborðsstýringu á leikskjá',
+          homeCheckInBtn: 'Á heimareit 📍',
+          beckonBtn: 'Lokkahljóð 🎵',
+          msgBeckoned: (name) => `Þú lokkaðir ${name} aðeins nær þér!`,
+          msgHomeCheckedIn: (driftM) => driftM >= 0.3
+            ? `Heimareitur staðfestur — staðsetning endurstillt (${driftM.toFixed(1)} m skekkja hreinsuð). Verurnar halda sínum stað!`
+            : 'Heimareitur staðfestur — verurnar halda sínum stað!',
+          strideProfileLabel: 'Skrefasnið leikmanns:',
+          strideYoung: 'Barn 6 til 9 ára (0.44 m)',
+          strideOlder: 'Barn 9 til 12 ára (0.52 m)',
+          strideAdult: 'Fullorðinn (0.66 m)',
+          strideCustom: 'Sérsniðin skreflengd',
+          adaptiveStrideOpt: 'Aðlaga skreflengd sjálfkrafa eftir göngukrafti',
+          qualVeryClose: 'mjög nálægt',
+          qualNear: 'nálægt',
+          qualAcross: 'hinum megin í rýminu',
+          msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (um ${m} metrar).`,
+          tutStep1Indoor: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin við þig (kl. 3). Snúðu þér rólega til hægri með símann þar til mjúkur tónn hljómar.',
+          tutStep1Phone: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Strjúktu til hægri á snertifletinum þar til mjúkur tónn hljómar.',
+          tutStep3Indoor: 'Vel gert! Skref 3 — Ganga nær: Gakktu nokkur skref beint áfram í átt að engisprettunni (eða ýttu á Lokkahljóð ef veggur er fyrir) þar til þú nærð til hennar.',
+          tutStep3Phone: 'Vel gert! Skref 3 — Fara nær: Strjúktu upp á snertifletinum nokkrum sinnum og hlustaðu á hljóðið verða hærra þar til þú nærð til engisprettunnar.',
+          tutDoneIndoor: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin innanhúss.',
+          tutDonePhone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í símaham.'
         },
         en: {
           locale: 'en-US',
@@ -1826,13 +1940,13 @@
           modeGroup: 'Mode & Park',
           audioGroup: 'Audio & Accessibility',
           safety: '<strong>Safety Tip:</strong> Use open-ear headphones (or one earbud) outdoors so real-world sounds stay audible. Play in a safe open space.',
-          modeSim: 'Simulator',
-          modeGps: 'GPS',
+          modeSim: 'Phone',
+          modeGps: 'Outdoor (GPS)',
           start: 'Start Audio Adventure',
           pause: 'Pause Audio',
           resume: 'Resume Adventure',
-          switchToGps: 'Switch to Live GPS + Compass',
-          switchToSim: 'Switch to Simulator',
+          switchToGps: 'Switch to Outdoor (GPS)',
+          switchToSim: 'Switch to Phone Mode',
           respawn: 'New Park Spawns',
           dropHere: 'Drop Creature Here',
           srModeOpt: 'Screen Reader / NVDA Mode (mutes browser TTS so NVDA speaks cleanly)',
@@ -2021,7 +2135,7 @@
           mainTabsAria: 'Main navigation',
           secGeneral: 'General ⚙️',
           secAudio: 'Audio & Accessibility 🎧',
-          secSim: 'Simulator (Phone & Keyboard) 📱',
+          secSim: 'Phone & Computer Controls 📱',
           secIndoor: 'Indoor Mode 🏠',
           secGps: 'GPS & Outdoor 🌍',
           secTools: 'Progress & Tools 📊',
@@ -2034,14 +2148,14 @@
           showCreaturesOpt: 'Show creature list',
           testAudioBtn: 'Test 3D Sound & Voice 🔊',
           msgAudioTest: 'Testing 3D audio: left, center, right, and voice.',
-          switchToSimBtn: 'Switch to Simulator 📱',
-          simControlModeLabel: 'Simulator control style:',
+          switchToSimBtn: 'Switch to Phone Mode 📱',
+          simControlModeLabel: 'Phone control style:',
           simControlPhone: 'Phone Mode (swipe + 2-finger double-tap + shake)',
           simControlButtons: 'Buttons & Keyboard',
           simTurnStepLabel: 'Turn increment per swipe:',
-          phoneSimTitle: 'Phone Simulator 📱',
+          phoneSimTitle: 'Phone Mode 📱',
           phoneSimHint: 'Swipe left/right to turn, up/down to walk forward/back. Two-finger double-tap or shake phone to rescue!',
-          phoneSimAria: 'Phone simulator touch pad. Swipe left or right to turn, up or down to walk, two-finger double-tap or shake to rescue.',
+          phoneSimAria: 'Phone mode touch pad. Swipe left or right to turn, up or down to walk, two-finger double-tap or shake to rescue.',
           indoorGuide: 'Stand in the middle of your room, apartment, or house, set your radius below, and tap Start Indoor from Center.',
           indoorStartCenterBtn: 'Set Center Here & Start Indoor 🏠',
           indoorRadiusLabel: 'Indoor radius (from center):',
@@ -2080,7 +2194,34 @@
           msgMotionDenied: 'Motion sensor access was denied. On-screen step and turn buttons are now enabled so you can still play indoors.',
           msgPausedHint: 'Game is paused. Tap Resume Adventure to listen for creatures.',
           safeSpotInputAria: 'Safe spot name',
-          routeInputAria: 'Saved route name'
+          routeInputAria: 'Saved route name',
+          modeBarAria: 'Game mode',
+          modeChkIndoor: 'Indoor',
+          modeChkPhone: 'Phone',
+          modeChkOutdoor: 'Outdoor',
+          computerControlsOpt: 'Show computer buttons & keyboard controls on Play screen',
+          homeCheckInBtn: 'At Home Base 📍',
+          beckonBtn: 'Beckon Closer 🎵',
+          msgBeckoned: (name) => `You beckoned ${name} a step closer!`,
+          msgHomeCheckedIn: (driftM) => driftM >= 0.3
+            ? `Home Base checked in — position reset (${driftM.toFixed(1)} m drift cleared). Creatures stayed in place!`
+            : 'Home Base checked in — creatures stayed in place!',
+          strideProfileLabel: 'Player step profile:',
+          strideYoung: 'Child ages 6 to 9 (0.44 m)',
+          strideOlder: 'Child ages 9 to 12 (0.52 m)',
+          strideAdult: 'Adult (0.66 m)',
+          strideCustom: 'Custom step length',
+          adaptiveStrideOpt: 'Adapt step length automatically to walking pace',
+          qualVeryClose: 'very close',
+          qualNear: 'near',
+          qualAcross: 'across the room',
+          msgHintIndoor: (name, qual, phrase, m) => `${name} is ${qual}, ${phrase} (about ${m} meters).`,
+          tutStep1Indoor: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn your body slowly right with your phone until you hear the chime.',
+          tutStep1Phone: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Swipe right on the touch pad until you hear the chime.',
+          tutStep3Indoor: 'Nice! Step 3 — Walk Closer: Walk a few steps forward toward the cricket (or tap Beckon Closer if furniture is in the way) until you reach it.',
+          tutStep3Phone: 'Nice! Step 3 — Move Closer: Swipe up on the touch pad a few times, listening as the sound grows louder until you reach the cricket.',
+          tutDoneIndoor: 'Awesome! You finished the tutorial! Starting your indoor sound adventure now.',
+          tutDonePhone: 'Awesome! You finished the tutorial! Starting your phone sound adventure now.'
         },
         da: {
           locale: 'da-DK',
@@ -2129,13 +2270,13 @@
           modeGroup: 'Tilstand og park',
           audioGroup: 'Lyd og tilgængelighed',
           safety: '<strong>Sikkerhedstip:</strong> Brug åbne hovedtelefoner (eller én øreprop) udendørs, så du stadig kan høre omgivelserne. Leg på et sikkert åbent område.',
-          modeSim: 'Simulator',
-          modeGps: 'GPS',
+          modeSim: 'Telefon',
+          modeGps: 'Udendørs (GPS)',
           start: 'Start lydeventyr',
           pause: 'Sæt lyd på pause',
           resume: 'Fortsæt eventyr',
-          switchToGps: 'Skift til GPS + kompas',
-          switchToSim: 'Skift til simulator',
+          switchToGps: 'Skift til udendørs (GPS)',
+          switchToSim: 'Skift til telefontilstand',
           respawn: 'Nye væsner i parken',
           dropHere: 'Placer væsen her',
           srModeOpt: 'Skærmlæsertilstand / NVDA (slår browser-tale fra så NVDA taler alene)',
@@ -2324,7 +2465,7 @@
           mainTabsAria: 'Hovedmenu',
           secGeneral: 'Generelt ⚙️',
           secAudio: 'Lyd og tilgængelighed 🎧',
-          secSim: 'Simulator (Telefon og tastatur) 📱',
+          secSim: 'Telefon- og computerstyring 📱',
           secIndoor: 'Indendørs tilstand 🏠',
           secGps: 'GPS og udendørs 🌍',
           secTools: 'Fremskridt og værktøjer 📊',
@@ -2337,14 +2478,14 @@
           showCreaturesOpt: 'Vis liste over væsner',
           testAudioBtn: 'Test 3D-lyd og stemme 🔊',
           msgAudioTest: 'Tester 3D-lyd: venstre, midt, højre og stemme.',
-          switchToSimBtn: 'Skift til simulator 📱',
-          simControlModeLabel: 'Styring i simulator:',
+          switchToSimBtn: 'Skift til telefontilstand 📱',
+          simControlModeLabel: 'Styring på telefon:',
           simControlPhone: 'Telefontilstand (stryg + dobbelttryk med to fingre + ryst)',
           simControlButtons: 'Knapper og tastatur',
           simTurnStepLabel: 'Drejetrin pr. strøg:',
-          phoneSimTitle: 'Telefonsimulator 📱',
+          phoneSimTitle: 'Telefontilstand 📱',
           phoneSimHint: 'Stryg venstre/højre for at dreje, op/ned for at gå. Dobbelttryk med to fingre eller ryst telefonen for at redde!',
-          phoneSimAria: 'Telefonsimulator berøringsflade. Stryg venstre eller højre for at dreje, op eller ned for at gå, dobbelttryk med to fingre eller ryst for at redde.',
+          phoneSimAria: 'Telefontilstand berøringsflade. Stryg venstre eller højre for at dreje, op eller ned for at gå, dobbelttryk med to fingre eller ryst for at redde.',
           indoorGuide: 'Stil dig i midten af dit rum eller din lejlighed, vælg radius nedenfor og tryk for at starte indendørs.',
           indoorStartCenterBtn: 'Indstil midte her og start indendørs 🏠',
           indoorRadiusLabel: 'Indendørs radius (fra midten):',
@@ -2383,7 +2524,34 @@
           msgMotionDenied: 'Adgang til bevægelsessensorer blev afvist. Knapper på skærmen er nu slået til, så du stadig kan spille indendørs.',
           msgPausedHint: 'Spillet er på pause. Tryk på Fortsæt eventyr for at lytte efter væsnerne.',
           safeSpotInputAria: 'Navn på sikkert sted',
-          routeInputAria: 'Navn på gemt rute'
+          routeInputAria: 'Navn på gemt rute',
+          modeBarAria: 'Spiltilstand',
+          modeChkIndoor: 'Indendørs',
+          modeChkPhone: 'Telefon',
+          modeChkOutdoor: 'Udendørs',
+          computerControlsOpt: 'Vis computerknapper og tastaturstyring på spilleskærmen',
+          homeCheckInBtn: 'Ved hjemmebase 📍',
+          beckonBtn: 'Lok nærmere 🎵',
+          msgBeckoned: (name) => `Du lokkede ${name} lidt tættere på!`,
+          msgHomeCheckedIn: (driftM) => driftM >= 0.3
+            ? `Hjemmebase bekræftet — position nulstillet (${driftM.toFixed(1)} m afvigelse ryddet). Væsnerne blev på deres plads!`
+            : 'Hjemmebase bekræftet — væsnerne blev på deres plads!',
+          strideProfileLabel: 'Spillerens skridtprofil:',
+          strideYoung: 'Barn 6 til 9 år (0.44 m)',
+          strideOlder: 'Barn 9 til 12 år (0.52 m)',
+          strideAdult: 'Voksen (0.66 m)',
+          strideCustom: 'Tilpasset skridtlængde',
+          adaptiveStrideOpt: 'Tilpas skridtlængde automatisk til gangtempo',
+          qualVeryClose: 'meget tæt på',
+          qualNear: 'tæt på',
+          qualAcross: 'på den anden side af rummet',
+          msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (cirka ${m} meter).`,
+          tutStep1Indoor: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej dig roligt mod højre med telefonen indtil tonen lyder.',
+          tutStep1Phone: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Stryg mod højre på berøringsfladen indtil tonen lyder.',
+          tutStep3Indoor: 'Godt gået! Trin 3 — Gå tættere på: Gå nogle få skridt frem mod græshoppen (eller tryk på Lok nærmere hvis et møbel er i vejen) indtil du når den.',
+          tutStep3Phone: 'Godt gået! Trin 3 — Gå tættere på: Stryg op på berøringsfladen nogle gange og lyt til lyden blive højere indtil du når græshoppen.',
+          tutDoneIndoor: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige indendørs lydeventyr.',
+          tutDonePhone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige lydeventyr på telefonen.'
         }
       };
 
@@ -3006,7 +3174,7 @@
       }
 
       function isRiddlesActive() {
-        if (state.tutorialStep === 4) return true;
+        if (state.tutorialStep > 0) return true;
         return !!chkRiddlesEnabled.checked;
       }
 
@@ -3375,25 +3543,30 @@
         playRadiusM: 35, // Configurable 12m–150m
         running: false,
         hasStartedOnce: false,
-        mode: 'sim', // 'sim' | 'gps' | 'indoor'
+        mode: 'indoor', // Default starting state: 'indoor' | 'sim' (Phone) | 'gps' (Outdoor)
         activeTab: 'play', // 'play' | 'collection' | 'settings'
         displayMode: 'simple', // 'simple' | 'visual'
         showRadar: false,
         showHud: false,
         showStats: false,
         showCreatures: false,
-        simControlMode: 'phone', // 'phone' | 'buttons'
+        simControlMode: 'phone', // Always Phone Mode by default; computer controls toggled separately
+        showComputerControls: false,
         simTurnStepDeg: 15,
         indoorRadiusM: 5.0,
         indoorCatchRadiusM: 1.0,
         indoorStepSens: 'light', // 'light' | 'medium' | 'firm'
         indoorStepTick: true,
         indoorHeadingMode: 'gyro', // 'gyro' | 'compass'
+        strideProfile: 'child_older', // 'child_young' | 'child_older' | 'adult' | 'custom'
+        adaptiveStride: true,
         lastUiRenderAt: 0,
         player: { x: 0, y: 0, heading: 0 },
         parkCenter: { x: 0, y: 0 },
-        strideM: 0.55,
+        strideM: 0.52,
         indoorOriginDeg: null,
+        lastBeckonAt: 0,
+        tutorialStartDist: 0,
         radarEditMode: false,
         safeSpots: [],
         osm: {
@@ -3521,6 +3694,18 @@
       const btnPlayAgain = $('btnPlayAgain');
       const btnVictoryCollection = $('btnVictoryCollection');
       const btnCallHome = $('btnCallHome');
+      const btnBeckon = $('btnBeckon');
+      const btnHomeCheckInPlay = $('btnHomeCheckInPlay');
+      const modeSwitchBar = $('modeSwitchBar');
+      const chkModeIndoor = $('chkModeIndoor');
+      const chkModePhone = $('chkModePhone');
+      const chkModeOutdoor = $('chkModeOutdoor');
+      const pillModeIndoor = $('pillModeIndoor');
+      const pillModePhone = $('pillModePhone');
+      const pillModeOutdoor = $('pillModeOutdoor');
+      const chkComputerControls = $('chkComputerControls');
+      const strideProfileSelect = $('strideProfileSelect');
+      const chkAdaptiveStride = $('chkAdaptiveStride');
       const collectionStats = $('collectionStats');
       const collectionGrid = $('collectionGrid');
       const eyesFreePad = $('eyesFreePad');
@@ -3637,12 +3822,11 @@
       }
 
       function captureRadius() {
-        // Gently scales from 4m (small yard) up to 7.5m (large park), scaled by level & GPS accuracy
-        if (state.tutorialStep > 0) return 4.5;
+        // Room-friendly tutorial catch radius in Indoor Mode (1.25m) and quick-reach Phone tutorial radius (2.2m)
+        if (state.tutorialStep > 0) return state.mode === 'indoor' ? 1.25 : 2.2;
         const rules = getActiveLevelRules();
         if (state.mode === 'indoor') {
-          const baseIn = state.indoorCatchRadiusM || 1.0;
-          return Math.max(0.7, Math.min(1.8, baseIn * rules.captureScale));
+          return Math.max(0.8, Math.min(1.8, state.indoorCatchRadiusM || 1.0));
         }
         const base = Math.min(7.5, Math.max(4.0, state.playRadiusM * 0.08));
         let r = Math.max(3.2, base * rules.captureScale);
@@ -3654,7 +3838,8 @@
 
       function creatureWanderSpeed() {
         if (state.tutorialStep > 0) return 0;
-        return getActiveLevelRules().wanderSpeed;
+        const base = getActiveLevelRules().wanderSpeed;
+        return state.mode === 'indoor' ? base * 0.25 : base;
       }
 
       function computeTargetTimeLimit(rules, distFromPlayerM) {
@@ -3703,8 +3888,8 @@
       }
 
       function simStepMeters() {
-        // Proportional walking step for computer simulation (~18 steps to cross radius)
-        return Math.max(1.5, Math.round((state.playRadiusM / 18) * 10) / 10);
+        if (state.tutorialStep > 0) return 1.3;
+        return Math.max(1.4, Math.min(3.5, Math.round((state.playRadiusM / 18) * 10) / 10));
       }
 
       function base64ToArrayBuffer(b64) {
@@ -4102,23 +4287,39 @@
         else if (btnStart) focusSafely(btnStart);
       }
 
+      function syncModeCheckboxes() {
+        const isIndoor = state.mode === 'indoor';
+        const isPhone = state.mode === 'sim';
+        const isOutdoor = state.mode === 'gps';
+        if (chkModeIndoor) chkModeIndoor.checked = isIndoor;
+        if (chkModePhone) chkModePhone.checked = isPhone;
+        if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
+        if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
+        if (pillModePhone) pillModePhone.classList.toggle('active', isPhone);
+        if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
+      }
+
       function applyDisplayVisibility() {
-        const isSimLike = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls);
-        const showPhonePad = isSimLike && state.simControlMode === 'phone';
+        const showPhonePad = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls && !state.showComputerControls);
+        const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls);
         if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
         if (levelHud) levelHud.classList.toggle('hidden', !state.showHud);
         if (statsGrid) statsGrid.classList.toggle('hidden', !state.showStats);
         if (creatureList) creatureList.classList.toggle('hidden', !state.showCreatures);
-        if (simControls) simControls.classList.toggle('hidden', !isSimLike);
         if (phoneSimPad) phoneSimPad.classList.toggle('hidden', !showPhonePad);
+        if (simControls) simControls.classList.toggle('hidden', !showCompCard);
+        if (btnHomeCheckInPlay) btnHomeCheckInPlay.classList.toggle('hidden', state.mode !== 'indoor');
+        if (btnBeckon) btnBeckon.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
         if (eyesFreePad) eyesFreePad.classList.add('hidden');
         if (displayModeSelect) displayModeSelect.value = state.displayMode;
+        if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
         if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
         if (chkShowHud) chkShowHud.checked = !!state.showHud;
         if (chkShowStats) chkShowStats.checked = !!state.showStats;
         if (chkShowCreatures) chkShowCreatures.checked = !!state.showCreatures;
         if (chkEyesFree) chkEyesFree.checked = !state.showRadar;
         state.eyesFree = !state.showRadar;
+        syncModeCheckboxes();
         if (typeof applyThemeFlags === 'function') applyThemeFlags();
       }
 
@@ -4236,6 +4437,8 @@
             focusSparkle: chkFocusSparkle.checked,
             speech: chkSpeech.checked,
             strideM: state.strideM,
+            strideProfile: state.strideProfile,
+            adaptiveStride: state.adaptiveStride,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
             indoorStepSens: state.indoorStepSens,
@@ -4247,6 +4450,7 @@
             showStats: state.showStats,
             showCreatures: state.showCreatures,
             simControlMode: state.simControlMode,
+            showComputerControls: state.showComputerControls,
             simTurnStepDeg: state.simTurnStepDeg,
             safeSpots: state.safeSpots,
             osmMode: state.osm.mode,
@@ -4351,8 +4555,20 @@
           if (typeof p.autoAnnounce === 'boolean') chkAutoAnnounce.checked = p.autoAnnounce;
           if (typeof p.focusSparkle === 'boolean') chkFocusSparkle.checked = p.focusSparkle;
           if (typeof p.speech === 'boolean') chkSpeech.checked = p.speech;
+          if (typeof p.showComputerControls === 'boolean') {
+            state.showComputerControls = p.showComputerControls;
+            if (chkComputerControls) chkComputerControls.checked = p.showComputerControls;
+          }
+          if (p.strideProfile && ['child_young', 'child_older', 'adult', 'custom'].includes(p.strideProfile)) {
+            state.strideProfile = p.strideProfile;
+            if (strideProfileSelect) strideProfileSelect.value = p.strideProfile;
+          }
+          if (typeof p.adaptiveStride === 'boolean') {
+            state.adaptiveStride = p.adaptiveStride;
+            if (chkAdaptiveStride) chkAdaptiveStride.checked = p.adaptiveStride;
+          }
           if (typeof p.strideM === 'number' && Number.isFinite(p.strideM)) {
-            state.strideM = Math.min(0.85, Math.max(0.40, p.strideM));
+            state.strideM = Math.min(0.85, Math.max(0.32, p.strideM));
             if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
             if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
           }
@@ -5555,8 +5771,23 @@
       }
 
       // =========================================================================
-      // 6b. Playable 4-Step Interactive Tutorial
+      // 6b. Playable 4-Step Interactive Tutorial (Works in Indoor Mode & Phone Mode!)
       // =========================================================================
+      function getTutorialStepText(step) {
+        const L = t();
+        const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
+        if (step === 1) return isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1);
+        if (step === 2) return L.tutStep2;
+        if (step === 3) return isIndoor ? (L.tutStep3Indoor || L.tutStep3) : (L.tutStep3Phone || L.tutStep3);
+        if (step === 4) return L.tutStep4;
+        return '';
+      }
+
+      function getTutorialDoneText() {
+        const L = t();
+        return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
+      }
+
       function setTutorialStep(step) {
         state.tutorialStep = step;
         if (step === 0) {
@@ -5567,16 +5798,14 @@
         tutorialCard.classList.remove('hidden');
         tutorialStepBadge.textContent = L.tutStepBadge(step);
         tutorialTitle.textContent = L.tutorialTitle;
-        const texts = [null, L.tutStep1, L.tutStep2, L.tutStep3, L.tutStep4];
-        tutorialText.textContent = texts[step];
-        speakSystem(texts[step], true);
+        const msg = getTutorialStepText(step);
+        tutorialText.textContent = msg;
+        speakSystem(msg, true);
       }
 
       function repeatTutorialInstruction() {
         if (state.tutorialStep <= 0) return;
-        const L = t();
-        const texts = [null, L.tutStep1, L.tutStep2, L.tutStep3, L.tutStep4];
-        const msg = texts[state.tutorialStep];
+        const msg = getTutorialStepText(state.tutorialStep);
         if (msg) speakSystem(msg, true);
       }
 
@@ -5588,7 +5817,22 @@
           state.tutorialTimerId = null;
         }
         state.tutorialPendingAction = null;
-        if (state.mode !== 'sim') enableSimMode({ silent: true });
+        // Preserve Indoor Mode or Phone Mode; only switch away from Outdoor GPS so indoor/seated tutorial is safe
+        if (state.mode === 'gps') {
+          enableSimMode({ silent: true });
+        } else if (state.mode === 'indoor') {
+          attachIndoorOrientationListeners();
+          requestMotionPermissions().then((perm) => {
+            ensureAudioRunning();
+            const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied';
+            if (motionDenied && !state.indoorFallbackControls) {
+              state.indoorFallbackControls = true;
+              applyDisplayVisibility();
+            }
+          });
+        }
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+
         state.running = true;
         state.hasStartedOnce = true;
         state.callHomeActive = false;
@@ -5604,12 +5848,15 @@
         clearTargets();
         state.player.x = 0;
         state.player.y = 0;
-        state.player.heading = 0; // Facing North; place Cricket directly East (3 o'clock, 12m)
+        state.player.heading = 0;
         state.parkCenter = { x: 0, y: 0 };
         state.lastTickAt = nowPerf();
 
+        // Room-safe 3.0m East in Indoor Mode (3-4 real steps); quick 5.5m East in Phone Mode (3-4 swipes)
+        const tutDist = state.mode === 'indoor' ? 3.0 : 5.5;
+        state.tutorialStartDist = tutDist;
         const arch = CREATURES[0];
-        state.targets.push(createTarget(arch, 12, 0, getActiveLevelRules(), {
+        state.targets.push(createTarget(arch, tutDist, 0, getActiveLevelRules(), {
           uid: `tutorial-cricket-${nowEpoch()}`,
           moveAngle: 0,
           lastPlayedAt: nowPerf() - 1600,
@@ -5637,8 +5884,9 @@
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
         if (completed) {
-          speakSystem(t().tutDone, true, null, true);
+          speakSystem(getTutorialDoneText(), true, null, true);
           spawnParkTargets(false);
         } else {
           spawnParkTargets(true);
@@ -5908,9 +6156,9 @@
         const isNewSpecies = !(colBefore.counts[target.arch.id] > 0);
         recordDiscovery(target.arch.id);
 
-        if (state.tutorialStep === 4) {
+        if (state.tutorialStep > 0) {
           playCelebrationFanfare();
-          playPiperClip(target.arch.id, 'win', L.tutDone);
+          playPiperClip(target.arch.id, 'win', getTutorialDoneText());
           if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
           state.tutorialPendingAction = 'finish';
           state.tutorialTimerId = schedTimeout(() => {
@@ -6058,7 +6306,7 @@
           playPiperClip(target.arch.id, wrongKey, scurryMsg);
 
           // In tutorial, keep cricket close so the kid can immediately try again
-          if (state.tutorialStep === 4) {
+          if (state.tutorialStep > 0) {
             setTutorialStep(4);
             focusGameStage();
             return;
@@ -6093,6 +6341,45 @@
         }
       }
 
+      function indoorQualPhrase(distM) {
+        const L = t();
+        if (distM <= 1.8) return L.qualVeryClose || 'very close';
+        if (distM <= 3.3) return L.qualNear || 'near';
+        return L.qualAcross || 'across the room';
+      }
+
+      function beckonNearestCreature() {
+        if (!state.running || state.activeRiddle) return false;
+        const nearest = getNearestUnfound();
+        if (!nearest) return false;
+        const capR = captureRadius();
+        if (nearest.dist <= capR) {
+          interactWithNearest();
+          return true;
+        }
+        const now = nowPerf();
+        if (now - state.lastBeckonAt < 1800) return false;
+        state.lastBeckonAt = now;
+
+        const tg = nearest.target;
+        const stepCloser = Math.min(0.85, Math.max(0.35, nearest.dist - capR * 0.72));
+        const ux = nearest.dx / Math.max(0.01, nearest.dist);
+        const uy = nearest.dy / Math.max(0.01, nearest.dist);
+        tg.x -= ux * stepCloser;
+        tg.y -= uy * stepCloser;
+
+        if (audioCtx && voiceBus) {
+          const t0 = audioCtx.currentTime;
+          playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.14, 0.14);
+          playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.11, 0.20, 0.15);
+        }
+        haptic(25);
+        speakSystem(t().msgBeckoned(tg.arch.names[state.lang]), true);
+        tick();
+        renderUI(undefined, true);
+        return true;
+      }
+
       function announceNearest() {
         if (!state.running) {
           speakSystem(t().msgPausedHint, true);
@@ -6121,6 +6408,8 @@
           if (state.tutorialStep === 0 && !nearest.target.noTimeout && !rules.calmMode && rules.level >= 2) {
             const rem = Math.max(1, Math.ceil((nearest.target.timeLimitSec || 0) - (nearest.target.elapsedSec || 0)));
             speakSystem(t().msgHintTimed(name, dirText, meters, rem), true, [`name_${nearest.target.arch.id}`, dirKey]);
+          } else if (state.mode === 'indoor' && t().msgHintIndoor) {
+            speakSystem(t().msgHintIndoor(name, indoorQualPhrase(nearest.dist), dirText, meters), true, [`name_${nearest.target.arch.id}`, dirKey]);
           } else {
             speakSystem(t().msgHint(name, dirText, meters), true, [`name_${nearest.target.arch.id}`, dirKey]);
           }
@@ -6133,7 +6422,7 @@
             state.tutorialTimerId = null;
             state.tutorialPendingAction = null;
             if (state.tutorialStep === 2) setTutorialStep(3);
-          }, 2200);
+          }, 2000);
         }
       }
 
@@ -6330,14 +6619,26 @@
           }
         }
 
-        // Tutorial automatic step progression
+        // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
         if (state.running && nearest && state.tutorialStep > 0) {
           const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
-          if (state.tutorialStep === 1 && absRel <= 20) {
+          if (nearest.dist <= capR && state.tutorialStep < 4) {
+            if (state.tutorialTimerId) {
+              clearSchedTimeout(state.tutorialTimerId);
+              state.tutorialTimerId = null;
+              state.tutorialPendingAction = null;
+            }
+            setTutorialStep(4);
+          } else if (state.tutorialStep === 1 && absRel <= 25) {
             playAlignmentChime();
             setTutorialStep(2);
-          } else if (state.tutorialStep === 3 && nearest.dist <= capR) {
-            setTutorialStep(4);
+          } else if (state.tutorialStep === 2 && state.tutorialStartDist > 0 && nearest.dist <= state.tutorialStartDist - 0.75) {
+            if (state.tutorialTimerId) {
+              clearSchedTimeout(state.tutorialTimerId);
+              state.tutorialTimerId = null;
+              state.tutorialPendingAction = null;
+            }
+            setTutorialStep(3);
           }
         }
 
@@ -6370,6 +6671,10 @@
         if (tabPlay) setLabelWithIcon(tabPlay, L.tabPlay);
         if (tabCollection) setLabelWithIcon(tabCollection, L.tabCollection);
         if (tabSettings) setLabelWithIcon(tabSettings, L.tabSettings);
+        setAria('modeSwitchBar', L.modeBarAria);
+        setTxt('lblModeChkIndoor', L.modeChkIndoor);
+        setTxt('lblModeChkPhone', L.modeChkPhone);
+        setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
         setAria('mainTabList', L.mainTabsAria);
         setAria('mainPlayCard', L.playSectionAria);
         setAria('simControls', L.simCardAria);
@@ -6402,15 +6707,24 @@
         setTxt('optSimPhone', L.simControlPhone);
         setTxt('optSimButtons', L.simControlButtons);
         setTxt('lblSimTurnStep', L.simTurnStepLabel);
+        setTxt('lblComputerControls', L.computerControlsOpt);
         setRich('phoneSimTitle', L.phoneSimTitle);
         setTxt('phoneSimHint', L.phoneSimHint);
         setAria('phoneSwipeSurface', L.phoneSimAria);
         setTxt('lblIndoorGuide', L.indoorGuide);
         if (btnIndoorStartCenter) setLabelWithIcon(btnIndoorStartCenter, L.indoorStartCenterBtn);
+        if (btnHomeCheckInPlay && L.homeCheckInBtn) setLabelWithIcon(btnHomeCheckInPlay, L.homeCheckInBtn);
+        if (btnBeckon && L.beckonBtn) setLabelWithIcon(btnBeckon, L.beckonBtn);
         setTxt('lblIndoorRadius', L.indoorRadiusLabel);
         if (indoorRadiusVal) indoorRadiusVal.textContent = `${state.indoorRadiusM.toFixed(1)} m`;
         setTxt('lblIndoorCatch', L.indoorCatchLabel);
         if (indoorCatchVal) indoorCatchVal.textContent = `${state.indoorCatchRadiusM.toFixed(1)} m`;
+        setTxt('lblStrideProfile', L.strideProfileLabel);
+        setTxt('optStrideYoung', L.strideYoung);
+        setTxt('optStrideOlder', L.strideOlder);
+        setTxt('optStrideAdult', L.strideAdult);
+        setTxt('optStrideCustom', L.strideCustom);
+        setTxt('lblAdaptiveStride', L.adaptiveStrideOpt);
         setTxt('lblStepSens', L.stepSensLabel);
         setTxt('optStepLight', L.stepSensLight);
         setTxt('optStepMed', L.stepSensMed);
@@ -6435,8 +6749,7 @@
         tutorialTitle.textContent = L.tutorialTitle;
         if (state.tutorialStep > 0) {
           tutorialStepBadge.textContent = L.tutStepBadge(state.tutorialStep);
-          const texts = [null, L.tutStep1, L.tutStep2, L.tutStep3, L.tutStep4];
-          tutorialText.textContent = texts[state.tutorialStep];
+          tutorialText.textContent = getTutorialStepText(state.tutorialStep);
         }
         setTxt('lblDiffGroup', L.diffGroup);
         setTxt('optDiffEasy', L.diffEasy);
@@ -6609,6 +6922,11 @@
         const interactStateChanged = Boolean(btnInteract && btnInteract.disabled !== nextInteractDisabled);
         if (interactStateChanged) {
           btnInteract.disabled = nextInteractDisabled;
+        }
+        const beckonMaxR = Math.max(3.5, activeR * 0.85);
+        const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle;
+        if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
+          btnBeckon.disabled = nextBeckonDisabled;
         }
         if (!force && !interactStateChanged && now - state.lastUiRenderAt < 280) return;
         state.lastUiRenderAt = now;
@@ -6960,6 +7278,7 @@
         } else if (state.mode === 'indoor') {
           state.indoorOriginDeg = state.lastRawCompassDeg || 0;
           state.player.heading = 0;
+          if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = 0;
         } else {
           state.player.heading = 0;
         }
@@ -7307,6 +7626,13 @@
         return { orientation, motion };
       }
 
+      function attachIndoorOrientationListeners() {
+        window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
+        window.removeEventListener('deviceorientation', handleOrientation, true);
+        window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+        window.addEventListener('deviceorientation', handleOrientation, true);
+      }
+
       function handleOrientation(ev) {
         if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
         if (state.mode !== 'gps' && state.mode !== 'indoor') return;
@@ -7315,7 +7641,13 @@
         const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
 
         if (state.mode === 'indoor' && state.indoorHeadingMode === 'gyro') {
-          // Prefer relative gyroscope indoors to avoid magnetometer jitter near radiators/appliances
+          // If 3D gyroscope rate is actively streaming from DeviceMotionEvent, it drives heading directly without Euler gimbal lock!
+          if (typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro && !ev._forceSimGyro) {
+            if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
+              state.lastRawCompassDeg = normalizeDeg(360 - ev.alpha + screenAngle);
+            }
+            return;
+          }
           if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
             rawHeading = 360 - ev.alpha + screenAngle;
           } else if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
@@ -7341,7 +7673,8 @@
               state.indoorOriginDeg = state.lastRawCompassDeg;
             }
             const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
-            state.player.heading = smoothHeading(state.player.heading, relHeading, 0.35);
+            state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.35);
+            if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
           } else if (state.headingMode === 'compass') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
             state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
@@ -7349,19 +7682,36 @@
         }
       }
 
-      function recenterIndoorHome(silent = false) {
+      // Non-destructive Home-Base Check-In: clears accumulated position drift at (0, 0) while keeping active creatures in place!
+      function recenterIndoorHome(silent = false, resetHeadingToo = false) {
+        const driftM = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
         state.player.x = 0;
         state.player.y = 0;
         state.parkCenter = { x: 0, y: 0 };
-        state.indoorOriginDeg = state.lastRawCompassDeg || null;
-        state.player.heading = 0;
-        if (state.running || state.targets.length > 0) {
+        if (resetHeadingToo) {
+          state.indoorOriginDeg = state.lastRawCompassDeg || null;
+          state.player.heading = 0;
+        }
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+          indoorPdr.clearPendingMotion();
+          if (resetHeadingToo) indoorPdr.headingDeg = 0;
+        }
+        const activeLeft = state.targets.filter((tg) => !tg.found).length;
+        if (activeLeft === 0 && state.pendingRespawns.length === 0) {
           spawnParkTargets(false);
         }
+        if (audioCtx && voiceBus) {
+          const t0 = audioCtx.currentTime;
+          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.10, 0.12);
+          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.09, 0.13, 0.12);
+        }
+        tick();
         renderUI(undefined, true);
         if (!silent) {
-          speakSystem(t().msgRecenteredHome);
+          const L = t();
+          speakSystem(L.msgHomeCheckedIn ? L.msgHomeCheckedIn(driftM) : L.msgRecenteredHome, true);
         }
+        return driftM;
       }
 
       function clearActiveGpsWatch() {
@@ -7375,7 +7725,7 @@
         }
       }
 
-      async function enableIndoorMode(autoStart = false) {
+      async function enableIndoorMode(autoStart = false, opts = {}) {
         initAudio();
         clearActiveGpsWatch();
         const perm = await requestMotionPermissions();
@@ -7386,13 +7736,10 @@
         state.indoorFallbackControls = motionDenied;
         state.hasAbsoluteCompass = false;
         state.indoorOriginDeg = null;
-        state.motionState.shakePeaks = [];
-        state.motionState.armedForStep = false;
-        window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
-        window.removeEventListener('deviceorientation', handleOrientation, true);
-        window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-        window.addEventListener('deviceorientation', handleOrientation, true);
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+        attachIndoorOrientationListeners();
 
+        const modeChanged = state.mode !== 'indoor';
         state.mode = 'indoor';
         state.gpsAccuracy = null;
         state.player.x = 0;
@@ -7410,9 +7757,12 @@
           btnAnnounce.disabled = false;
         }
         if (!tickTimer) tickTimer = setInterval(tick, 65);
-        spawnParkTargets(false);
+        if (modeChanged || autoStart || state.targets.length === 0) {
+          spawnParkTargets(false);
+        }
         switchTab('play');
         applyLanguage();
+        if (opts && opts.silent) return;
         if (motionDenied) {
           speakSystem(t().msgMotionDenied, true);
         } else {
@@ -7563,14 +7913,22 @@
       }
 
       function enableSimMode(opts = {}) {
+        const wasNonSim = state.mode !== 'sim';
         clearActiveGpsWatch();
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
         state.mode = 'sim';
+        state.simControlMode = 'phone';
         state.indoorFallbackControls = false;
         state.indoorOriginDeg = null;
         state.gpsAccuracy = null;
         state.gpsSignalLost = false;
+        if (wasNonSim && state.tutorialStep === 0) {
+          state.player.x = 0;
+          state.player.y = 0;
+          state.player.heading = 0;
+          spawnParkTargets(false);
+        }
         applyDisplayVisibility();
         applyLanguage();
         if (!opts || !opts.silent) {
@@ -7755,11 +8113,14 @@
         }
       }, { passive: true });
 
-      // Phone Simulator Touch Gestures:
+      // Phone Simulator Touch Gestures (iOS Safari + VoiceOver Pass-Through + Android + Trackpad):
       // - Swipe Left/Right -> turn by increment (simTurnStepDeg)
       // - Swipe Up/Down    -> walk forward/backward by increment
+      // - Continuous drag  -> steps repeatedly every 48px without lifting finger
       // - Two-Finger Double-Tap -> rescue/greet nearest creature (plus Magic Tap via MediaSession for VoiceOver!)
       let phoneTouchStart = null;
+      let phoneTouchLast = null;
+      let phoneDragStepsFired = 0;
       let lastTwoFingerTapAt = 0;
       let twoFingerMoved = false;
       function flashPhonePad() {
@@ -7770,7 +8131,7 @@
       function handlePhoneSwipeGesture(dx, dy) {
         const allowIndoorFallback = state.mode === 'indoor' && !!state.indoorFallbackControls;
         if ((state.mode !== 'sim' && !allowIndoorFallback) || state.activeRiddle) return false;
-        if (Math.hypot(dx, dy) < 32) return false;
+        if (Math.hypot(dx, dy) < 22) return false;
         if (!state.running) setGameRunning(true, false);
         const stepDeg = state.simTurnStepDeg || 15;
         if (Math.abs(dx) > Math.abs(dy)) {
@@ -7786,24 +8147,56 @@
           if (!ev.touches) return;
           if (ev.touches.length === 2) {
             phoneTouchStart = null;
+            phoneTouchLast = null;
+            phoneDragStepsFired = 0;
             twoFingerMoved = false;
+            if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
             return;
           }
           if (ev.touches.length === 1) {
-            phoneTouchStart = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+            const pt = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+            phoneTouchStart = pt;
+            phoneTouchLast = pt;
+            phoneDragStepsFired = 0;
           }
-        }, { passive: true });
+        }, { passive: false });
         phoneSwipeSurface.addEventListener('touchmove', (ev) => {
-          if (ev.touches && ev.touches.length >= 2) twoFingerMoved = true;
-        }, { passive: true });
+          if (!ev.touches) return;
+          if (ev.touches.length >= 2) {
+            twoFingerMoved = true;
+            if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+            return;
+          }
+          if (ev.touches.length === 1 && phoneTouchStart) {
+            // Critical on iPhone Safari: prevent vertical page scroll/rubber-banding from firing touchcancel!
+            if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+            const cx = ev.touches[0].clientX;
+            const cy = ev.touches[0].clientY;
+            phoneTouchLast = { x: cx, y: cy };
+            const dx = cx - phoneTouchStart.x;
+            const dy = cy - phoneTouchStart.y;
+            if (Math.hypot(dx, dy) >= 48) {
+              if (handlePhoneSwipeGesture(dx, dy)) {
+                phoneTouchStart = { x: cx, y: cy };
+                phoneDragStepsFired++;
+              }
+            }
+          }
+        }, { passive: false });
         phoneSwipeSurface.addEventListener('touchcancel', () => {
+          if (phoneTouchStart && phoneTouchLast && phoneDragStepsFired === 0) {
+            handlePhoneSwipeGesture(phoneTouchLast.x - phoneTouchStart.x, phoneTouchLast.y - phoneTouchStart.y);
+          }
           phoneTouchStart = null;
+          phoneTouchLast = null;
+          phoneDragStepsFired = 0;
           twoFingerMoved = false;
         }, { passive: true });
         phoneSwipeSurface.addEventListener('touchend', (ev) => {
           const now = nowPerf();
           if (ev.touches && ev.touches.length === 0 && !phoneTouchStart && !twoFingerMoved) {
-            if (now - lastTwoFingerTapAt <= 450) {
+            if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
+            if (now - lastTwoFingerTapAt <= 480) {
               lastTwoFingerTapAt = 0;
               if (!state.running) setGameRunning(true, false);
               flashPhonePad();
@@ -7813,12 +8206,19 @@
             lastTwoFingerTapAt = now;
             return;
           }
-          if (!phoneTouchStart || !ev.changedTouches || !ev.changedTouches.length) return;
-          const dx = ev.changedTouches[0].clientX - phoneTouchStart.x;
-          const dy = ev.changedTouches[0].clientY - phoneTouchStart.y;
+          if (!phoneTouchStart) return;
+          const endPt = (ev.changedTouches && ev.changedTouches.length)
+            ? { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY }
+            : phoneTouchLast;
+          const startPt = phoneTouchStart;
+          const firedDuringDrag = phoneDragStepsFired;
           phoneTouchStart = null;
-          handlePhoneSwipeGesture(dx, dy);
-        }, { passive: true });
+          phoneTouchLast = null;
+          phoneDragStepsFired = 0;
+          if (endPt && firedDuringDrag === 0) {
+            handlePhoneSwipeGesture(endPt.x - startPt.x, endPt.y - startPt.y);
+          }
+        }, { passive: false });
         // Pointer drag fallback for mouse/stylus/trackpad testing without double-firing on touch
         let phonePtrStart = null;
         phoneSwipeSurface.addEventListener('pointerdown', (ev) => {
@@ -7837,76 +8237,474 @@
         });
       }
 
-      // 2-peak Shake-to-Catch + Valley-Armed Indoor Step Counter with Tunable Sensitivity (iPhone & Android)
-      const STEP_SENS_MAP = {
-        light: { valley: 9.55, peak: 10.65, minGap: 290 },
-        medium: { valley: 9.30, peak: 11.20, minGap: 320 },
-        firm: { valley: 9.00, peak: 11.80, minGap: 350 }
-      };
-      function processMotionSample(accWithGrav, linAcc, now, modeOverride, shakeEnabled = true, sensOverride = null) {
-        const ms = state.motionState;
-        const activeMode = modeOverride || state.mode;
-        const sens = STEP_SENS_MAP[sensOverride || state.indoorStepSens] || STEP_SENS_MAP.light;
-        const rawMag = accWithGrav
-          ? Math.hypot(accWithGrav.x || 0, accWithGrav.y || 0, accWithGrav.z || 0)
-          : null;
-        const dynMag = linAcc
-          ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
-          : (rawMag !== null ? Math.abs(rawMag - 9.81) : 0);
-
-        if (shakeEnabled && dynMag > 12.2) {
-          ms.shakePeaks = ms.shakePeaks.filter((t0) => now - t0 <= 750);
-          const lastPeak = ms.shakePeaks.length ? ms.shakePeaks[ms.shakePeaks.length - 1] : 0;
-          if (!lastPeak || now - lastPeak >= 90) {
-            ms.shakePeaks.push(now);
-          }
-          if (ms.shakePeaks.length >= 2 && now - state.lastShakeAt > 1800) {
-            state.lastShakeAt = now;
-            ms.shakePeaks = [];
-            return { shake: true, step: false };
-          }
-          return { shake: false, step: false };
-        }
-
-        if (activeMode === 'indoor' && rawMag !== null && dynMag <= 12.2) {
-          if (rawMag < sens.valley) {
-            ms.armedForStep = true;
-          } else if (ms.armedForStep && rawMag > sens.peak && now - ms.lastStepAt >= sens.minGap) {
-            ms.armedForStep = false;
-            ms.lastStepAt = now;
-            return { shake: false, step: true };
-          }
-        }
-        return { shake: false, step: false };
+      // =========================================================================
+      // Indoor 3D Attitude, Heading & Walking-Band Step Engine
+      // 6-axis Mahony gravity quaternion adapted from Sensor Zoo (https://github.com/tszheichoi/sensor-zoo),
+      // Copyright (c) 2026 Kelvin Tsz Hei Choi, licensed under the MIT License.
+      // =========================================================================
+      function quatNormalize(q) {
+        const norm = Math.hypot(q[0], q[1], q[2], q[3]);
+        if (norm === 0) return [1, 0, 0, 0];
+        return [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
       }
+
+      function quatRotateVec(q, v) {
+        const w = q[0], x = q[1], y = q[2], z = q[3];
+        const vx = v[0], vy = v[1], vz = v[2];
+        const cx1 = y * vz - z * vy;
+        const cy1 = z * vx - x * vz;
+        const cz1 = x * vy - y * vx;
+        const tx = cx1 + w * vx;
+        const ty = cy1 + w * vy;
+        const tz = cz1 + w * vz;
+        const cx2 = y * tz - z * ty;
+        const cy2 = z * tx - x * tz;
+        const cz2 = x * ty - y * tx;
+        return [vx + 2 * cx2, vy + 2 * cy2, vz + 2 * cz2];
+      }
+
+      function initQuatFromGravity(ax, ay, az) {
+        const norm = Math.hypot(ax, ay, az);
+        if (Math.abs(norm - 9.81) < 3.5 && norm > 0) {
+          const gx = ax / norm, gy = ay / norm, gz = az / norm;
+          const vx = -gy, vy = gx;
+          const vNorm = Math.hypot(vx, vy);
+          if (vNorm < 1e-6) {
+            return gz > 0 ? [1, 0, 0, 0] : [0, 1, 0, 0];
+          }
+          const angle = Math.acos(Math.max(-1, Math.min(1, gz)));
+          const half = angle / 2;
+          const s = Math.sin(half) / vNorm;
+          return quatNormalize([Math.cos(half), -vx * s, -vy * s, 0]);
+        }
+        return [1, 0, 0, 0];
+      }
+
+      class Mahony6AxisGravity {
+        constructor(kP = 0.85, kI = 0.015) {
+          this.kP = kP;
+          this.kI = kI;
+          this.q = [1, 0, 0, 0];
+          this.integralError = [0, 0, 0];
+          this.initialized = false;
+        }
+        reset() {
+          this.q = [1, 0, 0, 0];
+          this.integralError = [0, 0, 0];
+          this.initialized = false;
+        }
+        update(ax, ay, az, gxRad, gyRad, gzRad, dt) {
+          if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az) ||
+              !Number.isFinite(gxRad) || !Number.isFinite(gyRad) || !Number.isFinite(gzRad) ||
+              !Number.isFinite(dt) || dt <= 0) {
+            const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+            return quatRotateVec(qConj, [0, 0, 1]);
+          }
+          if (!this.initialized) {
+            this.q = initQuatFromGravity(ax, ay, az);
+            this.initialized = true;
+          }
+          const q = this.q;
+          const accelNorm = Math.hypot(ax, ay, az);
+          let eax = 0, eay = 0, eaz = 0;
+          const trustWeight = (accelNorm > 6.5 && accelNorm < 13.5) ? 1.0 : 0.15;
+          if (accelNorm > 0.1) {
+            const anx = ax / accelNorm, any = ay / accelNorm, anz = az / accelNorm;
+            const qConj = [q[0], -q[1], -q[2], -q[3]];
+            const est = quatRotateVec(qConj, [0, 0, 1]);
+            eax = (any * est[2] - anz * est[1]) * trustWeight;
+            eay = (anz * est[0] - anx * est[2]) * trustWeight;
+            eaz = (anx * est[1] - any * est[0]) * trustWeight;
+          }
+          if (this.kI > 0 && trustWeight === 1.0) {
+            this.integralError[0] += this.kI * eax * dt;
+            this.integralError[1] += this.kI * eay * dt;
+            this.integralError[2] += this.kI * eaz * dt;
+          }
+          const cx = gxRad + this.kP * eax + this.integralError[0];
+          const cy = gyRad + this.kP * eay + this.integralError[1];
+          const cz = gzRad + this.kP * eaz + this.integralError[2];
+          const qDot = [
+            0.5 * (-q[1] * cx - q[2] * cy - q[3] * cz),
+            0.5 * (q[0] * cx + q[2] * cz - q[3] * cy),
+            0.5 * (q[0] * cy - q[1] * cz + q[3] * cx),
+            0.5 * (q[0] * cz + q[1] * cy - q[2] * cx)
+          ];
+          this.q = quatNormalize([
+            q[0] + qDot[0] * dt,
+            q[1] + qDot[1] * dt,
+            q[2] + qDot[2] * dt,
+            q[3] + qDot[3] * dt
+          ]);
+          const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+          return quatRotateVec(qConj, [0, 0, 1]);
+        }
+      }
+
+      function detectGravityPolaritySign() {
+        if (DEV_SIM_ENABLED && typeof devSim.polaritySign === 'number') return devSim.polaritySign;
+        if (typeof navigator === 'undefined') return 1;
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        return isIOS ? -1 : 1;
+      }
+
+      const INDOOR_STEP_SENS_CFG = {
+        light:  { minProm: 0.68, minPeak: 0.32, minLobeMs: 75, minGapMs: 265 },
+        medium: { minProm: 0.92, minPeak: 0.44, minLobeMs: 85, minGapMs: 280 },
+        firm:   { minProm: 1.25, minPeak: 0.60, minLobeMs: 95, minGapMs: 300 }
+      };
+
+      class IndoorPdrEngine {
+        constructor() {
+          this.mahony = new Mahony6AxisGravity(0.85, 0.015);
+          this.reset();
+        }
+        reset() {
+          this.mahony.reset();
+          this.steps = 0;
+          this.jumps = 0;
+          this.shakes = 0;
+          this.headingDeg = 0;
+          this.lastStrideM = 0;
+          this.lastSampleMs = null;
+          this.hasGyro = false;
+          this.gravEst = null;
+          this.lpFast = 0;
+          this.lpSlow = 0;
+          this.bpInitialized = false;
+          this.gyroBias = { x: 0, y: 0, z: 0 };
+          this.stillSinceMs = null;
+          this.inPositiveLobe = false;
+          this.lobeStartMs = 0;
+          this.lobePeakBp = 0;
+          this.recentValleyBp = 0;
+          this.recentValleyMs = -9999;
+          this.cycleRawMin = 0;
+          this.cycleRawMax = 0;
+          this.lastStepMs = -9999;
+          this.suppressStepsUntilMs = -9999;
+          this.pendingStep = null;
+          this.unloadedStartMs = null;
+          this.unloadedEndMs = null;
+          this.minFlightMag = 9.81;
+          this.lastJumpMs = -9999;
+          this.shakePeaks = [];
+        }
+        clearPendingMotion() {
+          this.pendingStep = null;
+          this.inPositiveLobe = false;
+          this.lobePeakBp = 0;
+          this.lastSampleMs = null;
+        }
+        onPause() {
+          this.pendingStep = null;
+          this.lastSampleMs = null;
+        }
+        update(sample) {
+          const {
+            nowMs,
+            accWithGrav,
+            linAcc,
+            rotationRate,
+            polaritySign = 1,
+            sensMode = 'light',
+            baseStrideM = 0.52,
+            adaptiveStride = true,
+            shakeEnabled = true,
+            allowGyroHeading = true
+          } = sample;
+
+          if (!accWithGrav) return { step: false, jump: false, shake: false, gyroUpdated: false, headingDeg: this.headingDeg };
+
+          const dt = (this.lastSampleMs === null || nowMs - this.lastSampleMs > 500 || nowMs < this.lastSampleMs)
+            ? 1 / 60
+            : Math.min(0.12, Math.max(0.004, (nowMs - this.lastSampleMs) / 1000));
+          this.lastSampleMs = nowMs;
+
+          const ax = (Number(accWithGrav.x) || 0) * polaritySign;
+          const ay = (Number(accWithGrav.y) || 0) * polaritySign;
+          const az = (Number(accWithGrav.z) || 0) * polaritySign;
+          const accelMag = Math.hypot(ax, ay, az);
+
+          const hasRot = Boolean(
+            rotationRate &&
+            (typeof rotationRate.alpha === 'number' || typeof rotationRate.beta === 'number' || typeof rotationRate.gamma === 'number') &&
+            (Number.isFinite(rotationRate.alpha) || Number.isFinite(rotationRate.beta) || Number.isFinite(rotationRate.gamma))
+          );
+
+          let gxDeg = hasRot ? (Number(rotationRate.beta) || 0) : 0;
+          let gyDeg = hasRot ? (Number(rotationRate.gamma) || 0) : 0;
+          let gzDeg = hasRot ? (Number(rotationRate.alpha) || 0) : 0;
+          const rawGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
+
+          if (hasRot) {
+            this.hasGyro = true;
+            if (Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 3.0) {
+              if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
+              if (nowMs - this.stillSinceMs >= 450) {
+                const bAlpha = Math.min(0.25, dt / 1.2);
+                this.gyroBias.x += bAlpha * (gxDeg - this.gyroBias.x);
+                this.gyroBias.y += bAlpha * (gyDeg - this.gyroBias.y);
+                this.gyroBias.z += bAlpha * (gzDeg - this.gyroBias.z);
+              }
+            } else {
+              this.stillSinceMs = null;
+            }
+            gxDeg -= this.gyroBias.x;
+            gyDeg -= this.gyroBias.y;
+            gzDeg -= this.gyroBias.z;
+          }
+
+          let upVec;
+          if (hasRot) {
+            const deg2rad = Math.PI / 180;
+            upVec = this.mahony.update(ax, ay, az, gxDeg * deg2rad, gyDeg * deg2rad, gzDeg * deg2rad, dt);
+          } else {
+            if (!this.gravEst) {
+              this.gravEst = [ax, ay, az];
+            } else {
+              const gAlpha = 1 - Math.exp(-dt / 0.65);
+              this.gravEst[0] += gAlpha * (ax - this.gravEst[0]);
+              this.gravEst[1] += gAlpha * (ay - this.gravEst[1]);
+              this.gravEst[2] += gAlpha * (az - this.gravEst[2]);
+            }
+            const gNorm = Math.hypot(this.gravEst[0], this.gravEst[1], this.gravEst[2]) || 1;
+            upVec = [this.gravEst[0] / gNorm, this.gravEst[1] / gNorm, this.gravEst[2] / gNorm];
+          }
+
+          let yawRateDegPerSec = 0;
+          let gyroUpdated = false;
+          if (hasRot) {
+            yawRateDegPerSec = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
+            if (allowGyroHeading && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
+              this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
+              gyroUpdated = true;
+            }
+          }
+
+          const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
+          const vertDyn = projUp - 9.81;
+          const hx = ax - projUp * upVec[0];
+          const hy = ay - projUp * upVec[1];
+          const hz = az - projUp * upVec[2];
+          const horizMag = Math.hypot(hx, hy, hz);
+          const dynMag = linAcc
+            ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
+            : Math.hypot(vertDyn, horizMag);
+
+          // 1. 3-Stage Jump Freefall & Landing Rebound Guard (never counts a jump as a step)
+          if (accelMag < 3.8) {
+            this.pendingStep = null;
+            if (this.unloadedStartMs === null) {
+              this.unloadedStartMs = nowMs;
+              this.minFlightMag = accelMag;
+            } else {
+              this.minFlightMag = Math.min(this.minFlightMag, accelMag);
+            }
+            if (nowMs - this.unloadedStartMs >= 70) {
+              this.unloadedEndMs = nowMs;
+            }
+          } else {
+            this.unloadedStartMs = null;
+          }
+
+          if (
+            this.unloadedEndMs !== null &&
+            nowMs - this.unloadedEndMs <= 450 &&
+            accelMag >= 15.0 &&
+            this.minFlightMag < 3.5 &&
+            nowMs - this.lastJumpMs > 900
+          ) {
+            this.jumps++;
+            this.lastJumpMs = nowMs;
+            this.unloadedEndMs = null;
+            this.minFlightMag = 9.81;
+            this.pendingStep = null;
+            this.suppressStepsUntilMs = nowMs + 580;
+            this.inPositiveLobe = false;
+            this.lobePeakBp = 0;
+            return { step: false, jump: true, shake: false, gyroUpdated, headingDeg: this.headingDeg };
+          }
+          if (this.unloadedEndMs !== null && nowMs - this.unloadedEndMs > 450) {
+            this.unloadedEndMs = null;
+            this.minFlightMag = 9.81;
+          }
+
+          // 2. 2-Peak Lateral Shake-to-Rescue Detector (suppresses false steps during shake)
+          if (shakeEnabled && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
+            this.pendingStep = null;
+            this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
+            const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
+            if (nowMs - lastPk >= 90) this.shakePeaks.push(nowMs);
+            this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + 420);
+            this.inPositiveLobe = false;
+            if (this.shakePeaks.length >= 2 && nowMs - state.lastShakeAt > 1600) {
+              this.shakes++;
+              state.lastShakeAt = nowMs;
+              this.shakePeaks = [];
+              return { step: false, jump: false, shake: true, gyroUpdated, headingDeg: this.headingDeg };
+            }
+            return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
+          }
+
+          // 3. Rate-Aware Walking Bandpass (0.70 Hz – 3.2 Hz) on Vertical Gravity Axis
+          const alphaFast = 1 - Math.exp(-2 * Math.PI * 3.2 * dt);
+          const alphaSlow = 1 - Math.exp(-2 * Math.PI * 0.70 * dt);
+          if (!this.bpInitialized) {
+            this.lpFast = vertDyn;
+            this.lpSlow = vertDyn;
+            this.bpInitialized = true;
+          } else {
+            this.lpFast += alphaFast * (vertDyn - this.lpFast);
+            this.lpSlow += alphaSlow * (vertDyn - this.lpSlow);
+          }
+          const bp = this.lpFast - this.lpSlow;
+
+          if (nowMs < this.suppressStepsUntilMs) {
+            this.inPositiveLobe = false;
+            this.lobePeakBp = 0;
+            this.recentValleyBp = Math.min(0, bp);
+            return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
+          }
+
+          const cfg = INDOOR_STEP_SENS_CFG[sensMode] || INDOOR_STEP_SENS_CFG.light;
+          const turnScale = Math.abs(yawRateDegPerSec) > 75 ? 1.85 : (Math.abs(yawRateDegPerSec) > 45 ? 1.28 : 1.0);
+          const reqProm = cfg.minProm * turnScale;
+          const reqPeak = cfg.minPeak * turnScale;
+
+          if (bp <= 0) {
+            if (nowMs - this.recentValleyMs > 950 || bp < this.recentValleyBp) {
+              this.recentValleyBp = bp;
+              this.recentValleyMs = nowMs;
+            }
+            this.cycleRawMin = Math.min(this.cycleRawMin, vertDyn);
+          }
+
+          if (!this.inPositiveLobe) {
+            if (bp > 0.08) {
+              this.inPositiveLobe = true;
+              this.lobeStartMs = nowMs;
+              this.lobePeakBp = bp;
+              this.cycleRawMax = vertDyn;
+            }
+          } else {
+            if (bp > this.lobePeakBp) this.lobePeakBp = bp;
+            if (vertDyn > this.cycleRawMax) this.cycleRawMax = vertDyn;
+
+            const lobeDurMs = nowMs - this.lobeStartMs;
+            if (bp <= Math.max(0.05, this.lobePeakBp * 0.50)) {
+              const prom = this.lobePeakBp - (nowMs - this.recentValleyMs <= 1100 ? this.recentValleyBp : 0);
+              const validTiming =
+                lobeDurMs >= cfg.minLobeMs &&
+                lobeDurMs <= 850 &&
+                nowMs - this.lastStepMs >= cfg.minGapMs;
+
+              this.inPositiveLobe = false;
+              const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
+              this.cycleRawMin = Math.min(0, vertDyn);
+              this.cycleRawMax = 0;
+              this.recentValleyBp = Math.min(0, bp);
+              this.recentValleyMs = nowMs;
+
+              if (validTiming && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
+                let stepLenM = baseStrideM;
+                if (adaptiveStride) {
+                  const kWeinberg = baseStrideM / Math.pow(3.2, 0.25);
+                  const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
+                  stepLenM = Math.min(baseStrideM * 1.35, Math.max(baseStrideM * 0.55, rawLen));
+                }
+                this.pendingStep = {
+                  commitAtMs: nowMs + 85,
+                  strideM: stepLenM,
+                  headingDeg: this.headingDeg,
+                  detectedAtMs: nowMs
+                };
+              }
+            }
+          }
+
+          if (this.pendingStep && nowMs >= this.pendingStep.commitAtMs) {
+            const committed = this.pendingStep;
+            this.pendingStep = null;
+            this.steps++;
+            this.lastStepMs = committed.detectedAtMs;
+            this.lastStrideM = committed.strideM;
+            return {
+              step: true,
+              strideM: committed.strideM,
+              stepHeadingDeg: committed.headingDeg,
+              jump: false,
+              shake: false,
+              gyroUpdated,
+              headingDeg: this.headingDeg
+            };
+          }
+
+          return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
+        }
+      }
+
+      const indoorPdr = new IndoorPdrEngine();
 
       function handleDeviceMotionEvent(ev) {
         if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
         if (!state.running || state.activeRiddle) return;
         const now = nowPerf();
-        const res = processMotionSample(
-          ev.accelerationIncludingGravity,
-          ev.acceleration,
-          now,
-          state.mode,
-          chkShakeGreet.checked
-        );
+        const prevHeading = state.player.heading;
+        indoorPdr.headingDeg = prevHeading;
+
+        const res = indoorPdr.update({
+          nowMs: now,
+          accWithGrav: ev.accelerationIncludingGravity,
+          linAcc: ev.acceleration,
+          rotationRate: ev.rotationRate,
+          polaritySign: detectGravityPolaritySign(),
+          sensMode: state.indoorStepSens || 'light',
+          baseStrideM: state.strideM || 0.52,
+          adaptiveStride: state.adaptiveStride !== false,
+          shakeEnabled: !!chkShakeGreet.checked,
+          allowGyroHeading: state.mode === 'indoor' && state.indoorHeadingMode === 'gyro'
+        });
+
+        if (state.mode === 'indoor' && state.indoorHeadingMode === 'gyro' && res.gyroUpdated) {
+          state.player.heading = res.headingDeg;
+        }
+
         if (res.shake) {
           interactWithNearest();
           return;
         }
-        if (res.step) {
-          const headRad = (state.player.heading * Math.PI) / 180;
+
+        if (state.mode === 'indoor' && res.jump) {
+          if (state.indoorStepTick && audioCtx && voiceBus) {
+            const t0 = audioCtx.currentTime;
+            playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.08, 0.09);
+            playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.08, 0.11, 0.09);
+          }
+          return;
+        }
+
+        if (state.mode === 'indoor' && res.step) {
+          const useHeading = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : state.player.heading;
+          const headRad = (useHeading * Math.PI) / 180;
+          const stepLen = res.strideM || state.strideM || 0.52;
           const prevX = state.player.x;
           const prevY = state.player.y;
-          const nx = prevX + Math.sin(headRad) * state.strideM;
-          const ny = prevY + Math.cos(headRad) * state.strideM;
+          const nx = prevX + Math.sin(headRad) * stepLen;
+          const ny = prevY + Math.cos(headRad) * stepLen;
           recordPlayerMovement(prevX, prevY, nx, ny);
           state.player.x = nx;
           state.player.y = ny;
           if (state.indoorStepTick) playFootstepSound();
           dismissLevelBanner();
           tick();
+          return;
+        }
+
+        if (state.mode === 'indoor' && res.gyroUpdated) {
+          const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
+          if (hDiff >= 0.4) tick();
         }
       }
       window.addEventListener('devicemotion', handleDeviceMotionEvent);
@@ -7914,6 +8712,50 @@
       btnTutorial.addEventListener('click', startTutorial);
       if (btnRepeatTutorial) btnRepeatTutorial.addEventListener('click', repeatTutorialInstruction);
       btnSkipTutorial.addEventListener('click', () => endTutorial(false));
+
+      // Top Mode Checkboxes (Indoor ON by default, Phone, Outdoor)
+      if (chkModeIndoor) {
+        chkModeIndoor.addEventListener('change', () => {
+          if (state.mode === 'indoor') {
+            chkModeIndoor.checked = true;
+            syncModeCheckboxes();
+            return;
+          }
+          enableIndoorMode(state.running);
+        });
+      }
+      if (chkModePhone) {
+        chkModePhone.addEventListener('change', () => {
+          if (state.mode === 'sim') {
+            chkModePhone.checked = true;
+            syncModeCheckboxes();
+            return;
+          }
+          enableSimMode();
+        });
+      }
+      if (chkModeOutdoor) {
+        chkModeOutdoor.addEventListener('change', () => {
+          if (state.mode === 'gps') {
+            chkModeOutdoor.checked = true;
+            syncModeCheckboxes();
+            return;
+          }
+          enableGpsMode();
+        });
+      }
+      if (btnHomeCheckInPlay) {
+        btnHomeCheckInPlay.addEventListener('click', () => {
+          recenterIndoorHome(false, false);
+          focusGameStage();
+        });
+      }
+      if (btnBeckon) {
+        btnBeckon.addEventListener('click', () => {
+          beckonNearestCreature();
+          focusGameStage();
+        });
+      }
 
       langSelect.addEventListener('change', (e) => {
         state.lang = e.target.value;
@@ -7997,7 +8839,15 @@
       if (btnSimMode) btnSimMode.addEventListener('click', () => { enableSimMode(); switchTab('play'); });
       if (simControlModeSelect) {
         simControlModeSelect.addEventListener('change', (e) => {
-          state.simControlMode = e.target.value === 'buttons' ? 'buttons' : 'phone';
+          state.simControlMode = 'phone';
+          state.showComputerControls = (e.target.value === 'buttons');
+          applyDisplayVisibility();
+          savePrefs();
+        });
+      }
+      if (chkComputerControls) {
+        chkComputerControls.addEventListener('change', (e) => {
+          state.showComputerControls = !!e.target.checked;
           applyDisplayVisibility();
           savePrefs();
         });
@@ -8030,6 +8880,26 @@
         indoorCatchSlider.addEventListener('change', () => {
           savePrefs();
           renderUI(undefined, true);
+        });
+      }
+      const STRIDE_PRESETS = { child_young: 0.44, child_older: 0.52, adult: 0.66 };
+      if (strideProfileSelect) {
+        strideProfileSelect.addEventListener('change', (e) => {
+          const prof = ['child_young', 'child_older', 'adult', 'custom'].includes(e.target.value) ? e.target.value : 'custom';
+          state.strideProfile = prof;
+          if (STRIDE_PRESETS[prof]) {
+            state.strideM = STRIDE_PRESETS[prof];
+            if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
+            if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+            syncSliderAria();
+          }
+          savePrefs();
+        });
+      }
+      if (chkAdaptiveStride) {
+        chkAdaptiveStride.addEventListener('change', (e) => {
+          state.adaptiveStride = !!e.target.checked;
+          savePrefs();
         });
       }
       if (stepSensSelect) {
@@ -8079,6 +8949,7 @@
       });
 
       chkCalmMode.addEventListener('change', () => {
+        applyDisplayVisibility();
         renderUI();
         savePrefs();
       });
@@ -8114,7 +8985,17 @@
       function setGameRunning(shouldRun, fromHeadset = false) {
         ensureAudioRunning();
         if (shouldRun && !state.running) {
-          requestMotionPermissions().then(() => ensureAudioRunning());
+          requestMotionPermissions().then((perm) => {
+            ensureAudioRunning();
+            if (state.mode === 'indoor' && perm) {
+              const denied = perm.orientation === 'denied' || perm.motion === 'denied';
+              if (denied !== state.indoorFallbackControls) {
+                state.indoorFallbackControls = denied;
+                applyDisplayVisibility();
+                if (denied) speakSystem(t().msgMotionDenied, true);
+              }
+            }
+          });
           state.running = true;
           state.lastTickAt = nowPerf();
           requestWakeLock();
@@ -8152,6 +9033,7 @@
           focusGameStage();
         } else if (!shouldRun && state.running) {
           state.running = false;
+          indoorPdr.onPause();
           btnAnnounce.disabled = true;
           if (state.levelVoiceTimerId) {
             clearSchedTimeout(state.levelVoiceTimerId);
@@ -8184,7 +9066,9 @@
       if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); closeSettings(); });
       if (strideSlider) {
         strideSlider.addEventListener('input', (e) => {
-          state.strideM = Math.min(0.85, Math.max(0.40, parseFloat(e.target.value) || 0.55));
+          state.strideM = Math.min(0.85, Math.max(0.32, parseFloat(e.target.value) || 0.52));
+          state.strideProfile = 'custom';
+          if (strideProfileSelect) strideProfileSelect.value = 'custom';
           if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
           syncSliderAria();
           savePrefs();
@@ -8454,6 +9338,7 @@
             running: state.running,
             activeTab: state.activeTab,
             displayMode: state.displayMode,
+            showComputerControls: state.showComputerControls,
             difficulty: state.difficulty,
             level: state.level,
             score: state.score,
@@ -8465,6 +9350,12 @@
             playRadiusM: state.playRadiusM,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
+            strideM: state.strideM,
+            strideProfile: state.strideProfile,
+            adaptiveStride: state.adaptiveStride,
+            indoorSteps: indoorPdr.steps,
+            indoorJumps: indoorPdr.jumps,
+            lastStrideM: indoorPdr.lastStrideM,
             activeRadiusM: activePlayRadiusM(),
             captureRadiusM: captureRadius(),
             riddlesActive: isRiddlesActive(),
@@ -8514,7 +9405,10 @@
             const prevY = state.player.y;
             if (typeof x === 'number' && Number.isFinite(x)) state.player.x = x;
             if (typeof y === 'number' && Number.isFinite(y)) state.player.y = y;
-            if (typeof heading === 'number' && Number.isFinite(heading)) state.player.heading = normalizeDeg(heading);
+            if (typeof heading === 'number' && Number.isFinite(heading)) {
+              state.player.heading = normalizeDeg(heading);
+              indoorPdr.headingDeg = state.player.heading;
+            }
             if (state.player.x !== prevX || state.player.y !== prevY) {
               recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
             }
@@ -8524,6 +9418,7 @@
           },
           turn: (deltaDeg) => {
             state.player.heading = normalizeDeg(state.player.heading + (Number(deltaDeg) || 0));
+            indoorPdr.headingDeg = state.player.heading;
             tick();
             renderUI(undefined, true);
             return state.player.heading;
@@ -8679,15 +9574,19 @@
             }
           },
           sensors: {
+            setPolarity: (sign = null) => {
+              devSim.polaritySign = (sign === -1 || sign === 1) ? sign : undefined;
+            },
             setCompass: (deg, { absolute = true, jitterDeg = 0, ios = false } = {}) => {
               const noisy = normalizeDeg((Number(deg) || 0) + (jitterDeg ? (rand() - 0.5) * 2 * jitterDeg : 0));
               if (ios) {
-                handleOrientation({ type: 'deviceorientation', webkitCompassHeading: noisy });
+                handleOrientation({ type: 'deviceorientation', webkitCompassHeading: noisy, _forceSimGyro: true });
               } else {
                 handleOrientation({
                   type: absolute ? 'deviceorientationabsolute' : 'deviceorientation',
                   absolute: !!absolute,
-                  alpha: normalizeDeg(360 - noisy)
+                  alpha: normalizeDeg(360 - noisy),
+                  _forceSimGyro: true
                 });
               }
               tick();
@@ -8695,27 +9594,185 @@
             },
             setGyro: (headingClockDeg, { jitterDeg = 0 } = {}) => {
               const noisy = normalizeDeg((Number(headingClockDeg) || 0) + (jitterDeg ? (rand() - 0.5) * 2 * jitterDeg : 0));
-              handleOrientation({ type: 'deviceorientation', absolute: false, alpha: normalizeDeg(360 - noisy) });
+              handleOrientation({ type: 'deviceorientation', absolute: false, alpha: normalizeDeg(360 - noisy), _forceSimGyro: true });
               tick();
               return state.player.heading;
             },
-            walkIndoorSteps: (count = 1, { intervalMs = 420 } = {}) => {
+            walkIndoorSteps: (count = 1, { intervalMs = 520, vertAmp = 2.4, hz = 60, iosPolarity = false } = {}) => {
               if (!devSim.clockOverride) {
                 devSim.clockOverride = true;
                 devSim.perfMs = state.lastTickAt || performance.now();
                 devSim.epochMs = Date.now();
               }
+              const prevPol = devSim.polaritySign;
+              if (iosPolarity) devSim.polaritySign = -1;
+              const pol = detectGravityPolaritySign();
+              const dtMs = 1000 / hz;
+              const feedRest = (durMs) => {
+                const nRest = Math.max(1, Math.round(durMs / dtMs));
+                for (let r = 0; r < nRest; r++) {
+                  devSim.perfMs += dtMs;
+                  devSim.epochMs += dtMs;
+                  handleDeviceMotionEvent({
+                    accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
+                    acceleration: { x: 0, y: 0, z: 0 }
+                  });
+                }
+              };
+              if (!indoorPdr.bpInitialized) feedRest(220);
               const n = Math.max(0, Math.floor(Number(count) || 0));
-              for (let i = 0; i < n; i++) {
-                devSim.perfMs += Math.floor(intervalMs * 0.45);
-                devSim.epochMs += Math.floor(intervalMs * 0.45);
-                handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 0, y: 0, z: 8.5 }, acceleration: { x: 0, y: 0, z: -1.3 } });
-                devSim.perfMs += Math.ceil(intervalMs * 0.55);
-                devSim.epochMs += Math.ceil(intervalMs * 0.55);
-                handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 0, y: 0, z: 12.1 }, acceleration: { x: 0, y: 0, z: 2.3 } });
+              for (let s = 0; s < n; s++) {
+                const samplesPerStep = Math.max(8, Math.round(intervalMs / dtMs));
+                for (let k = 0; k < samplesPerStep; k++) {
+                  devSim.perfMs += dtMs;
+                  devSim.epochMs += dtMs;
+                  const phase = (k / samplesPerStep) * 2 * Math.PI;
+                  const vertWave = -0.85 * vertAmp * Math.cos(phase) + 0.30 * vertAmp * Math.sin(2 * phase);
+                  const swayX = 0.25 * vertAmp * Math.sin(phase * 0.5);
+                  handleDeviceMotionEvent({
+                    accelerationIncludingGravity: { x: swayX * pol, y: 0, z: (9.81 + vertWave) * pol },
+                    acceleration: { x: swayX, y: 0, z: vertWave }
+                  });
+                }
               }
+              feedRest(200);
+              devSim.polaritySign = prevPol;
               renderUI(undefined, true);
               return { ...state.player };
+            },
+            turnGyro3D: (deltaDeg = 45, { durationMs = 500, upright80 = false, wobbleAmp = 0, hz = 60 } = {}) => {
+              if (!devSim.clockOverride) {
+                devSim.clockOverride = true;
+                devSim.perfMs = state.lastTickAt || performance.now();
+                devSim.epochMs = Date.now();
+              }
+              const pol = detectGravityPolaritySign();
+              const pitchRad = ((upright80 ? 80 : 15) * Math.PI) / 180;
+              const uy = Math.sin(pitchRad);
+              const uz = Math.cos(pitchRad);
+              const dtMs = 1000 / hz;
+              const samples = Math.max(6, Math.round(durationMs / dtMs));
+              const settleN = Math.round(220 / dtMs);
+              indoorPdr.mahony.reset();
+              for (let r = 0; r < settleN; r++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 9.81 * uy * pol, z: 9.81 * uz * pol },
+                  acceleration: { x: 0, y: 0, z: 0 },
+                  rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+                });
+              }
+              const yawRateDegPerSec = (deltaDeg / (samples * dtMs)) * 1000;
+              for (let k = 0; k < samples; k++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                const wob = wobbleAmp * Math.sin((k / samples) * 4 * Math.PI);
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: {
+                    x: 0.4 * wob * pol,
+                    y: (9.81 + wob) * uy * pol,
+                    z: (9.81 + wob) * uz * pol
+                  },
+                  acceleration: { x: 0.4 * wob, y: wob * uy, z: wob * uz },
+                  rotationRate: {
+                    alpha: -yawRateDegPerSec * uz,
+                    beta: 0,
+                    gamma: -yawRateDegPerSec * uy
+                  }
+                });
+              }
+              for (let r = 0; r < 10; r++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 9.81 * uy * pol, z: 9.81 * uz * pol },
+                  acceleration: { x: 0, y: 0, z: 0 },
+                  rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+                });
+              }
+              renderUI(undefined, true);
+              return state.player.heading;
+            },
+            tapScreen: ({ hz = 60 } = {}) => {
+              if (!devSim.clockOverride) {
+                devSim.clockOverride = true;
+                devSim.perfMs = state.lastTickAt || performance.now();
+                devSim.epochMs = Date.now();
+              }
+              const pol = detectGravityPolaritySign();
+              const dtMs = 1000 / hz;
+              const spikes = [0, 0, -0.55, +1.35, -0.35, 0, 0, 0];
+              for (const sp of spikes) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: (9.81 + sp) * pol },
+                  acceleration: { x: 0, y: 0, z: sp }
+                });
+              }
+              for (let r = 0; r < 12; r++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
+                  acceleration: { x: 0, y: 0, z: 0 }
+                });
+              }
+              renderUI(undefined, true);
+              return indoorPdr.steps;
+            },
+            jump: ({ hz = 60 } = {}) => {
+              if (!devSim.clockOverride) {
+                devSim.clockOverride = true;
+                devSim.perfMs = state.lastTickAt || performance.now();
+                devSim.epochMs = Date.now();
+              }
+              const pol = detectGravityPolaritySign();
+              const dtMs = 1000 / hz;
+              for (let r = 0; r < 12; r++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
+                  acceleration: { x: 0, y: 0, z: 0 }
+                });
+              }
+              for (let i = 0; i < 6; i++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: 13.2 * pol },
+                  acceleration: { x: 0, y: 0, z: 13.2 - 9.81 }
+                });
+              }
+              for (let i = 0; i < 11; i++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: 1.4 * pol },
+                  acceleration: { x: 0, y: 0, z: 1.4 - 9.81 }
+                });
+              }
+              const post = [18.5, 19.2, 14.0, 8.8, 11.1, 10.9, 9.81, 9.81];
+              for (const mag of post) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: mag * pol },
+                  acceleration: { x: 0, y: 0, z: mag - 9.81 }
+                });
+              }
+              for (let r = 0; r < 24; r++) {
+                devSim.perfMs += dtMs;
+                devSim.epochMs += dtMs;
+                handleDeviceMotionEvent({
+                  accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
+                  acceleration: { x: 0, y: 0, z: 0 }
+                });
+              }
+              renderUI(undefined, true);
+              return { jumps: indoorPdr.jumps, steps: indoorPdr.steps };
             },
             shakePhone: () => {
               if (!devSim.clockOverride) {
@@ -8725,10 +9782,11 @@
               } else if (devSim.perfMs - state.lastShakeAt <= 1850) {
                 devSim.perfMs = state.lastShakeAt + 1900;
               }
-              handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 16, y: 0, z: 9.8 }, acceleration: { x: 15.5, y: 0, z: 0 } });
+              const pol = detectGravityPolaritySign();
+              handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: 15.5, y: 0, z: 0 } });
               devSim.perfMs += 160;
               devSim.epochMs += 160;
-              handleDeviceMotionEvent({ accelerationIncludingGravity: { x: -16, y: 0, z: 9.8 }, acceleration: { x: -15.5, y: 0, z: 0 } });
+              handleDeviceMotionEvent({ accelerationIncludingGravity: { x: -16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: -15.5, y: 0, z: 0 } });
               renderUI(undefined, true);
             },
             setUnavailable: (flag = true) => {
@@ -8821,6 +9879,8 @@
             start: () => setGameRunning(true, false),
             pause: () => setGameRunning(false, false),
             hint: () => announceNearest(),
+            beckon: () => beckonNearestCreature(),
+            checkInHome: (resetHeading = false) => recenterIndoorHome(false, resetHeading),
             interact: () => interactWithNearest(),
             answerRiddle: (idx) => submitRiddleAnswer(idx),
             startTutorial: () => startTutorial(),
@@ -8836,11 +9896,12 @@
         };
       }
 
-      // Boot cleanly in Icelandic (restoring saved preferences)
+      // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
       loadPrefs();
+      if (state.mode === 'indoor') attachIndoorOrientationListeners();
       spawnParkTargets(false);
       renderRoutes();
       applyLanguage();
