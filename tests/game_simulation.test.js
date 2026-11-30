@@ -540,9 +540,15 @@ describe('5. Controls, Tabs, Settings Persistence & Corrupt Storage Resilience',
     doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
     assert.equal(env.dev.getState().activeTab, 'play');
 
-    // Open all 6 Settings accordion sections and exercise sliders/selects/checkboxes
+    // Verify Settings hierarchy (Indoor -> Outdoor -> General -> nested Advanced) and open all sections
     env.dev.actions.switchTab('settings');
-    for (const sumId of ['sumGeneral', 'sumAudio', 'sumSim', 'sumIndoor', 'sumGps', 'sumTools']) {
+    const secIndoor = doc.getElementById('secIndoor');
+    const secGps = doc.getElementById('secGps');
+    const secGeneral = doc.getElementById('secGeneral');
+    const secAdvanced = doc.getElementById('secAdvanced');
+    assert.equal(secIndoor.open, true, 'Indoor Settings must be open by default');
+    assert.ok(secGeneral.contains(secAdvanced), 'Advanced Settings must be nested inside General Settings');
+    for (const sumId of ['sumIndoor', 'sumGps', 'sumGeneral', 'sumAdvanced']) {
       const sum = doc.getElementById(sumId);
       if (!sum.parentElement.open) sum.click();
       assert.equal(sum.parentElement.open, true);
@@ -714,7 +720,7 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
   it('handles Phone Simulator swipes, turn-step increments, 2-finger double-tap rescue, and disables riddle swipes in Screen Reader mode', () => {
     const env = createGameEnv();
     const doc = env.document;
-    doc.getElementById('chkModePhone').click();
+    doc.getElementById('btnSimMode').click();
     assert.equal(env.dev.getState().mode, 'sim');
     const pad = doc.getElementById('phoneSwipeSurface');
 
@@ -1123,12 +1129,12 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const env = createGameEnv();
     const doc = env.document;
 
-    // 1. Default boot state is Indoor Mode with computer controls & phone pad hidden
+    // 1. Default boot state is Indoor Mode with only Indoor & Outdoor checkboxes on the Home screen
     const bootState = env.dev.getState();
     assert.equal(bootState.mode, 'indoor');
     assert.equal(bootState.activeRadiusM, 5.0);
     assert.equal(doc.getElementById('chkModeIndoor').checked, true);
-    assert.equal(doc.getElementById('chkModePhone').checked, false);
+    assert.equal(doc.getElementById('chkModePhone'), null, 'Phone checkbox must be removed from the Home screen');
     assert.equal(doc.getElementById('chkModeOutdoor').checked, false);
     assert.equal(doc.getElementById('simControls').classList.contains('hidden'), true);
     assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), true);
@@ -1140,10 +1146,9 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(doc.getElementById('chkModeIndoor').checked, true);
     assert.equal(env.dev.getState().mode, 'indoor');
 
-    // 2. Clicking Phone checkbox switches to Phone Simulation Mode, shows Phone Swipe Pad, keeps computer D-pad hidden
-    doc.getElementById('chkModePhone').click();
+    // 2. Switching to Phone Mode via Advanced Settings button shows Phone Pad, unchecks Indoor/Outdoor, keeps computer D-pad hidden
+    doc.getElementById('btnSimMode').click();
     assert.equal(env.dev.getState().mode, 'sim');
-    assert.equal(doc.getElementById('chkModePhone').checked, true);
     assert.equal(doc.getElementById('chkModeIndoor').checked, false);
     assert.equal(doc.getElementById('chkModeOutdoor').checked, false);
     assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
@@ -1164,7 +1169,6 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(env.dev.getState().mode, 'gps');
     assert.equal(doc.getElementById('chkModeOutdoor').checked, true);
-    assert.equal(doc.getElementById('chkModePhone').checked, false);
     assert.equal(doc.getElementById('chkModeIndoor').checked, false);
     env.cleanup();
   });
@@ -1172,7 +1176,7 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
   it('prevents iOS scroll cancellation on Phone Mode swipes, supports continuous drag, and recovers swipes on touchcancel', () => {
     const env = createGameEnv();
     const doc = env.document;
-    doc.getElementById('chkModePhone').click();
+    doc.getElementById('btnSimMode').click();
     const pad = doc.getElementById('phoneSwipeSurface');
 
     // 1. Vertical swipe up calls preventDefault() on touchmove (stopping iOS Safari scroll) and walks forward
@@ -1310,7 +1314,7 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
 
     // Enable Screen Reader / VoiceOver mode + switch to Phone Mode
     doc.getElementById('chkSrMode').click();
-    doc.getElementById('chkModePhone').click();
+    doc.getElementById('btnSimMode').click();
     assert.equal(env.dev.getState().mode, 'sim');
     assert.equal(doc.getElementById('phoneSimPad').classList.contains('hidden'), false);
     assert.equal(doc.getElementById('simControls').classList.contains('hidden'), true);

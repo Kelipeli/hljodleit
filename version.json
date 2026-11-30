@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 2,
-  "patch": 3,
-  "last_content_hash": "6d01e0c96c776f39189e19455a7bcf7ec4d37a9fee0dabd484caed9bc24974df",
-  "last_built_sha256": "8df12aa2de08c947e88fdd467870ffb41aebe02295e11e2b29e764f6322bcf1b",
+  "patch": 4,
+  "last_content_hash": "28b3c8afd52027395e9c49b5c56821b911d5008b7bea060ee2378e5349882be6",
+  "last_built_sha256": "6dbf3f6c6640ef5cceb69c76d86aaf80d1029f6aee933635b9746f649cc6c763",
   "history": [
     {
       "version": "v1.0.0",
@@ -67,6 +67,15 @@
       "sha256": "8df12aa2de08c947e88fdd467870ffb41aebe02295e11e2b29e764f6322bcf1b",
       "content_hash": "d94ebbc30b0d5bc6b6fd89ed6310fd441e28e19efafa3e9653a9b692744cdf8d",
       "note": "v1.2.3: VoiceOver Phone Mode tap buttons, iOS parallel motion permissions, and VoiceOver Tutorial fixes"
+    },
+    {
+      "version": "v1.2.4",
+      "timestamp": "2026-11-30 14:49 UTC",
+      "filename": "soundseekers-poc-v1.2.4.html",
+      "size_kb": 20917.0,
+      "sha256": "6dbf3f6c6640ef5cceb69c76d86aaf80d1029f6aee933635b9746f649cc6c763",
+      "content_hash": "28b3c8afd52027395e9c49b5c56821b911d5008b7bea060ee2378e5349882be6",
+      "note": "v1.2.4: Remove Phone Mode from Home bar (Indoor & Outdoor only), reorganize Settings into Indoor, Outdoor, and General -> Advanced with clean grouped cards"
     }
   ]
 }
