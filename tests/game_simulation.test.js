@@ -765,6 +765,10 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
     const env = createGameEnv();
     env.dev.actions.enableSim();
     const doc = env.document;
+    const hs = doc.getElementById('headsetModeSelect');
+    assert.equal(hs.value, 'off', 'Headset media anchor must default to off for clean iOS Web Audio');
+    hs.value = 'handsfree';
+    hs.dispatchEvent({ type: 'change', target: hs });
     env.dev.actions.start();
     doc.getElementById('chkRiddlesEnabled').click();
     env.dev.spawnEncounter({ creatureId: 'puffin', distM: 1.5, bearingRelDeg: 0 });
@@ -791,7 +795,6 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
     assert.equal(env.dev.getState().catchesTotal, 1);
 
     // Pause-safe mode: single click pauses game
-    const hs = doc.getElementById('headsetModeSelect');
     hs.value = 'pausesafe';
     hs.dispatchEvent({ type: 'change', target: hs });
     env.dev.advanceTime(600);
@@ -1409,6 +1412,52 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(reloaded.dev.getState().jumpLureM, 1.5);
     assert.equal(reloaded.document.getElementById('jumpLureSlider').getAttribute('aria-valuetext'), '1.5 m');
     reloaded.cleanup();
+    env.cleanup();
+  });
+
+  it('uses CoreMotion compass heading cleanly on iPhone, registers 0 false steps while turning in place, and recovers from stuck speechSynthesis', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    await env.dev.actions.enableIndoor(true);
+
+    // 1. Turning 180 deg via iPhone webkitCompassHeading rotates heading cleanly to 180 deg with 0 false steps
+    const emitIosCompass = (deg) => env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: deg });
+    emitIosCompass(0);
+    for (let deg = 15; deg <= 180; deg += 15) {
+      env.dev.advanceTime(120);
+      emitIosCompass(deg);
+      // Inject hand-turn accelerometer wobble (±0.65 m/s^2) during turn -> must count 0 false steps!
+      env.window.dispatchEvent({
+        type: 'devicemotion',
+        accelerationIncludingGravity: { x: 0.4, y: 0.3, z: -(9.81 + (deg % 30 === 0 ? 0.65 : -0.65)) },
+        rotationRate: { alpha: -90, beta: 5, gamma: -10 }
+      });
+    }
+    // Settle heading at 180 deg
+    for (let i = 0; i < 6; i++) {
+      env.dev.advanceTime(60);
+      emitIosCompass(180);
+    }
+    const st = env.dev.getState();
+    assert.ok(Math.abs(st.player.heading - 180) <= 5, `Expected iPhone CoreMotion heading ~180 deg, got ${st.player.heading}`);
+    assert.equal(st.indoorSteps, 0, 'Turning 180 deg in place with hand wobble must produce 0 false steps');
+    assert.equal(st.player.x, 0);
+    assert.equal(st.player.y, 0);
+
+    // 2. Live sensor readout in Indoor Settings updates cleanly
+    env.dev.actions.switchTab('settings');
+    env.dev.advanceTime(500);
+    const sensorTxt = doc.getElementById('indoorSensorStatus').textContent;
+    assert.ok(/17\d°|180°/.test(sensorTxt) && sensorTxt.includes('Compass'), `Expected live ~180° Compass status, got: ${sensorTxt}`);
+
+    // 3. Stuck iOS speechSynthesis.speaking=true expires automatically via synthSpeakUntil instead of permanently ducking creatures
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.actions.switchTab('play');
+    env.dev.actions.hint();
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
+    env.dev.advanceTime(10000); // Simulate iOS forgetting to fire onend while speaking stays true
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Stuck speechSynthesis must not keep creature audio permanently ducked');
     env.cleanup();
   });
 });

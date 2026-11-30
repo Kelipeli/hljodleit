@@ -1251,6 +1251,7 @@
                 <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
                 <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
               </div>
+              <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
             </div>
 
             <div class="settings-group">
@@ -1287,16 +1288,16 @@
               <div>
                 <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
                 <select id="stepSensSelect">
-                  <option value="light" selected id="optStepLight">Létt (mælt með fyrir síma í hendi)</option>
-                  <option value="medium" id="optStepMed">Miðlungs</option>
-                  <option value="firm" id="optStepFirm">Fast (sími í vasa)</option>
+                  <option value="light" id="optStepLight">Létt (róleg barnaskref)</option>
+                  <option value="medium" selected id="optStepMed">Miðlungs (mælt með fyrir síma í hendi)</option>
+                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
                 </select>
               </div>
               <div>
                 <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
                 <select id="indoorHeadingSelect">
-                  <option value="gyro" selected id="optIndoorGyro">3D snúningsnemi / Gyro (mælt með innanhúss)</option>
-                  <option value="compass" id="optIndoorCompass">Seguláttaviti</option>
+                  <option value="compass" selected id="optIndoorCompass">Sjálfvirkur áttaviti / CoreMotion (mælt með)</option>
+                  <option value="gyro" id="optIndoorGyro">3D snúningsnemi / Gyro</option>
                 </select>
               </div>
               <div class="toggle-list">
@@ -1483,9 +1484,9 @@
                   <div>
                     <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar (handfrjálst):</label>
                     <select id="headsetModeSelect">
-                      <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (1 smellur = Bjarga/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)</option>
+                      <option value="off" selected id="optHeadsetOff">Slökkt (mælt með á iPhone — venjuleg hljóðstýring)</option>
+                      <option value="handsfree" id="optHeadsetHandsFree">Handfrjálst (1 smellur = Bjarga/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)</option>
                       <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Bjarga/Staðfesta, 3 = Vísbending/Næsti)</option>
-                      <option value="off" id="optHeadsetOff">Slökkt (venjuleg heyrnartólastjórnun)</option>
                     </select>
                     <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
                   </div>
@@ -1932,13 +1933,14 @@
           indoorCatchLabel: 'Grípiradíus inni:',
           jumpLureLabel: 'Lokkavegalengd við hopp:',
           stepSensLabel: 'Skrefnæmi:',
-          stepSensLight: 'Létt (mælt með fyrir síma í hendi)',
-          stepSensMed: 'Miðlungs',
-          stepSensFirm: 'Fast (sími í vasa)',
+          stepSensLight: 'Létt (róleg barnaskref)',
+          stepSensMed: 'Miðlungs (mælt með fyrir síma í hendi)',
+          stepSensFirm: 'Fast (sími í vasa / minni skekkja)',
           indoorStepTickOpt: 'Heyranlegt fótatak við hvert skref inni',
           indoorHeadingLabel: 'Snúningsmæling inni:',
-          indoorHeadingGyro: 'Snúningsnemi / Gyro (mælt með innanhúss)',
-          indoorHeadingCompass: 'Seguláttaviti',
+          indoorHeadingGyro: '3D snúningsnemi / Gyro',
+          indoorHeadingCompass: 'Sjálfvirkur áttaviti / CoreMotion (mælt með)',
+          sensorStatusLine: (h, c, steps, src, aud) => `Stefna: ${h}° ${c} • Skref: ${steps} • Skynjari: ${src} • Hljóð: ${aud}`,
           checkUpdateBtn: 'Athuga uppfærslu 🔄',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -2274,13 +2276,14 @@
           indoorCatchLabel: 'Indoor catch radius:',
           jumpLureLabel: 'Jump-to-lure distance:',
           stepSensLabel: 'Step sensitivity:',
-          stepSensLight: 'Light (recommended holding phone in hand)',
-          stepSensMed: 'Medium',
-          stepSensFirm: 'Firm (phone in pocket)',
+          stepSensLight: 'Light (gentle child steps)',
+          stepSensMed: 'Medium (recommended holding phone in hand)',
+          stepSensFirm: 'Firm (phone in pocket / fewer false steps)',
           indoorStepTickOpt: 'Audible footstep tick on each indoor step',
           indoorHeadingLabel: 'Indoor turning sensor:',
-          indoorHeadingGyro: 'Relative Gyroscope (recommended indoors)',
-          indoorHeadingCompass: 'Magnetic Compass',
+          indoorHeadingGyro: '3D Gyroscope',
+          indoorHeadingCompass: 'Auto Compass / CoreMotion (recommended)',
+          sensorStatusLine: (h, c, steps, src, aud) => `Heading: ${h}° ${c} • Steps: ${steps} • Sensor: ${src} • Audio: ${aud}`,
           checkUpdateBtn: 'Check for Update 🔄',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -2616,13 +2619,14 @@
           indoorCatchLabel: 'Fangeradius indendørs:',
           jumpLureLabel: 'Lokkeafstand ved hop:',
           stepSensLabel: 'Skridtfølsomhed:',
-          stepSensLight: 'Let (anbefales med telefon i hånden)',
-          stepSensMed: 'Mellem',
-          stepSensFirm: 'Fast (telefon i lommen)',
+          stepSensLight: 'Let (rolige børneskridt)',
+          stepSensMed: 'Mellem (anbefales med telefon i hånden)',
+          stepSensFirm: 'Fast (telefon i lommen / færre fejlskridt)',
           indoorStepTickOpt: 'Hørbart fodtrin ved hvert skridt indendørs',
           indoorHeadingLabel: 'Indendørs drejesensor:',
-          indoorHeadingGyro: 'Relativt gyroskop (anbefales indendørs)',
-          indoorHeadingCompass: 'Magnetisk kompas',
+          indoorHeadingGyro: '3D-gyroskop',
+          indoorHeadingCompass: 'Automatisk kompas / CoreMotion (anbefales)',
+          sensorStatusLine: (h, c, steps, src, aud) => `Retning: ${h}° ${c} • Skridt: ${steps} • Sensor: ${src} • Lyd: ${aud}`,
           checkUpdateBtn: 'Søg efter opdatering 🔄',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -3681,9 +3685,11 @@
         indoorRadiusM: 5.0,
         indoorCatchRadiusM: 1.0,
         jumpLureM: 0.50,
-        indoorStepSens: 'light', // 'light' | 'medium' | 'firm'
+        indoorStepSens: 'medium', // 'light' | 'medium' | 'firm'
         indoorStepTick: true,
-        indoorHeadingMode: 'gyro', // 'gyro' | 'compass'
+        indoorHeadingMode: 'compass', // 'compass' (CoreMotion/Auto) | 'gyro'
+        hasOrientationHeading: false,
+        lastOrientationAt: 0,
         strideProfile: 'child_older', // 'child_young' | 'child_older' | 'adult' | 'custom'
         adaptiveStride: true,
         lastUiRenderAt: 0,
@@ -3760,7 +3766,7 @@
         activeCountPref: 'auto', // 'auto' | '1'..'5'
         dirStyle: 'clock',       // 'clock' | 'simple'
         headingMode: 'compass',  // 'compass' | 'course'
-        headsetMode: 'handsfree', // 'handsfree' | 'pausesafe' | 'off'
+        headsetMode: 'off', // 'off' | 'handsfree' | 'pausesafe'
         riddleOpenedAt: 0,
         lastHeadsetActionAt: 0,
         lastMediaMetaAt: 0,
@@ -3824,10 +3830,8 @@
       const btnHomeCheckInPlay = $('btnHomeCheckInPlay');
       const modeSwitchBar = $('modeSwitchBar');
       const chkModeIndoor = $('chkModeIndoor');
-      const chkModePhone = $('chkModePhone');
       const chkModeOutdoor = $('chkModeOutdoor');
       const pillModeIndoor = $('pillModeIndoor');
-      const pillModePhone = $('pillModePhone');
       const pillModeOutdoor = $('pillModeOutdoor');
       const chkComputerControls = $('chkComputerControls');
       const strideProfileSelect = $('strideProfileSelect');
@@ -4130,9 +4134,12 @@
       }
 
       let voiceSafetyUntil = 0;
+      let synthSpeakUntil = 0;
       function isVoiceSpeaking() {
-        const synthSpeaking = typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis && Boolean(window.speechSynthesis.speaking);
-        const clipSpeaking = Boolean(currentVoiceSource || currentHtmlAudio || currentVoiceCancel) && nowPerf() < voiceSafetyUntil;
+        const now = nowPerf();
+        const synthSpeaking = typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis
+          && Boolean(window.speechSynthesis.speaking) && now < synthSpeakUntil;
+        const clipSpeaking = Boolean(currentVoiceSource || currentHtmlAudio || currentVoiceCancel) && now < voiceSafetyUntil;
         return Boolean(synthSpeaking || clipSpeaking);
       }
 
@@ -4190,6 +4197,7 @@
       function stopAllVoice() {
         state.voiceSeqId++;
         voiceSafetyUntil = 0;
+        synthSpeakUntil = 0;
         state.collectionPreviewPlaying = false;
         clearTestAudioTimers();
         if (state.riddleAudioTimerId) {
@@ -4417,13 +4425,10 @@
 
       function syncModeCheckboxes() {
         const isIndoor = state.mode === 'indoor';
-        const isPhone = state.mode === 'sim';
         const isOutdoor = state.mode === 'gps';
         if (chkModeIndoor) chkModeIndoor.checked = isIndoor;
-        if (chkModePhone) chkModePhone.checked = isPhone;
         if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
         if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
-        if (pillModePhone) pillModePhone.classList.toggle('active', isPhone);
         if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
       }
 
@@ -4495,6 +4500,7 @@
           if (typeof renderRoutes === 'function') renderRoutes();
           if (typeof renderSafeSpots === 'function') renderSafeSpots();
           if (typeof updateOsmStatusUI === 'function') updateOsmStatusUI();
+          if (typeof updateIndoorSensorStatus === 'function') updateIndoorSensorStatus(true);
         } else {
           if (typeof renderUI === 'function') renderUI(undefined, true);
         }
@@ -5055,6 +5061,9 @@
           utt.lang = t().locale;
           utt.rate = 1.0;
           utt.pitch = 1.04;
+          synthSpeakUntil = nowPerf() + Math.min(9000, Math.max(4000, String(text || '').length * 80));
+          utt.onend = () => { synthSpeakUntil = 0; };
+          utt.onerror = () => { synthSpeakUntil = 0; };
           window.speechSynthesis.speak(utt);
         } catch (_) {}
       }
@@ -5963,6 +5972,7 @@
         } else if (state.mode === 'indoor') {
           attachIndoorOrientationListeners();
           requestMotionPermissions().then((perm) => {
+            attachIndoorOrientationListeners();
             ensureAudioRunning();
             const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied';
             if (motionDenied && !state.indoorFallbackControls) {
@@ -6728,14 +6738,20 @@
           }
 
           const speedFactor = Math.max(0.58, Math.min(1.0, dist / Math.max(2, activeR * 0.7)));
-          const dynamicInterval = Math.max(2000, tg.arch.intervalMs * 1.2 * speedFactor);
+          const baseMult = state.mode === 'indoor' ? 0.82 : 1.2;
+          const minInt = state.mode === 'indoor' ? 1450 : 2000;
+          const dynamicInterval = Math.max(minInt, tg.arch.intervalMs * baseMult * speedFactor);
 
           if (state.running && !state.activeRiddle && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
-            tg.lastPlayedAt = now;
-            const duckFactor = state.mode === 'indoor' ? 0.72 : 0.48;
-            let duckGain = (chkFocusDuck.checked && facingNearest && nearest.target !== tg) ? duckFactor : 1.0;
-            if (isVoiceSpeaking()) duckGain *= 0.25;
-            playCreatureSfx(tg, duckGain);
+            if (audioCtx.state === 'suspended') {
+              try { audioCtx.resume(); } catch (_) {}
+            } else if (audioCtx.state === 'running') {
+              tg.lastPlayedAt = now;
+              const duckFactor = state.mode === 'indoor' ? 0.72 : 0.48;
+              let duckGain = (chkFocusDuck.checked && facingNearest && nearest.target !== tg) ? duckFactor : 1.0;
+              if (isVoiceSpeaking()) duckGain *= 0.25;
+              playCreatureSfx(tg, duckGain);
+            }
           }
 
           if (state.running && state.activeTab === 'play' && !state.activeRiddle && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
@@ -6820,8 +6836,30 @@
 
         if (state.activeTab === 'play') {
           renderUI(nearest, false);
+        } else if (state.activeTab === 'settings') {
+          updateIndoorSensorStatus(false);
         }
         if (state.running && state.headsetMode !== 'off') updateMediaMetadata(false);
+      }
+
+      let lastSensorStatusAt = 0;
+      function updateIndoorSensorStatus(force = false) {
+        const el = $('indoorSensorStatus');
+        if (!el) return;
+        const now = nowPerf();
+        if (!force && now - lastSensorStatusAt < 400) return;
+        lastSensorStatusAt = now;
+        const L = t();
+        const h = Math.round(normalizeDeg(state.player.heading));
+        const c = cardinalFromDeg(h);
+        const steps = (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0;
+        const src = state.indoorFallbackControls
+          ? 'Fallback'
+          : (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading ? '3D Gyro' : 'Compass');
+        const aud = audioCtx ? audioCtx.state : 'idle';
+        if (typeof L.sensorStatusLine === 'function') {
+          el.textContent = L.sensorStatusLine(h, c, steps, src, aud);
+        }
       }
 
       // =========================================================================
@@ -7044,6 +7082,7 @@
         if (opts && opts.langChanged && state.activeRiddle) refreshActiveRiddleLocale();
         renderCollection();
         renderUI(undefined, true);
+        updateIndoorSensorStatus(true);
         if (state.running) updateMediaMetadata(true);
       }
 
@@ -7781,48 +7820,55 @@
       }
 
       async function requestMotionPermissions() {
-        // Trigger both iOS Safari permission requests synchronously in the same user gesture turn before awaiting!
-        let orientPromise;
-        if (DEV_SIM_ENABLED && devSim.permissions.orientation !== null) {
-          orientPromise = Promise.resolve(devSim.permissions.orientation);
-        } else if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          try {
-            orientPromise = Promise.resolve(DeviceOrientationEvent.requestPermission()).then((r) => r || 'denied', () => 'denied');
-          } catch (_) {
-            orientPromise = Promise.resolve('denied');
-          }
-        } else if (typeof DeviceOrientationEvent === 'undefined') {
-          orientPromise = Promise.resolve('unsupported');
-        } else {
-          orientPromise = Promise.resolve('granted');
-        }
+        // Sequential iOS-safe permission flow: Motion & Orientation share a single iOS system dialog;
+        // calling both concurrently in Promise.all can cause Safari to reject the second request.
+        let motion = 'granted';
+        let orientation = 'granted';
 
-        let motionPromise;
         if (DEV_SIM_ENABLED && devSim.permissions.motion !== null) {
-          motionPromise = Promise.resolve(devSim.permissions.motion);
+          motion = devSim.permissions.motion;
         } else if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
           try {
-            motionPromise = Promise.resolve(DeviceMotionEvent.requestPermission()).then((r) => r || 'denied', () => 'denied');
+            motion = (await DeviceMotionEvent.requestPermission()) || 'denied';
           } catch (_) {
-            motionPromise = Promise.resolve('denied');
+            motion = 'denied';
           }
         } else if (typeof DeviceMotionEvent === 'undefined') {
-          motionPromise = Promise.resolve('unsupported');
-        } else {
-          motionPromise = Promise.resolve('granted');
+          motion = 'unsupported';
         }
 
-        const [orientation, motion] = await Promise.all([orientPromise, motionPromise]);
+        if (DEV_SIM_ENABLED && devSim.permissions.orientation !== null) {
+          orientation = devSim.permissions.orientation;
+        } else if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          if (motion === 'denied') {
+            orientation = 'denied';
+          } else {
+            try {
+              orientation = (await DeviceOrientationEvent.requestPermission()) || 'denied';
+            } catch (_) {
+              // If DeviceMotionEvent already succeeded, iOS has already granted the shared Motion & Orientation permission.
+              orientation = motion === 'granted' ? 'granted' : 'denied';
+            }
+          }
+        } else if (typeof DeviceOrientationEvent === 'undefined') {
+          orientation = 'unsupported';
+        }
+
         state.permissions.orientation = orientation;
         state.permissions.motion = motion;
         return { orientation, motion };
       }
 
       function attachIndoorOrientationListeners() {
+        // Always re-attach BOTH orientation and motion listeners after iOS permission grants so Safari starts streaming events.
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
         window.addEventListener('deviceorientationabsolute', handleOrientation, true);
         window.addEventListener('deviceorientation', handleOrientation, true);
+        if (typeof handleDeviceMotionEvent === 'function') {
+          window.removeEventListener('devicemotion', handleDeviceMotionEvent);
+          window.addEventListener('devicemotion', handleDeviceMotionEvent);
+        }
       }
 
       function handleOrientation(ev) {
@@ -7833,20 +7879,22 @@
         const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
 
         if (state.mode === 'indoor' && state.indoorHeadingMode === 'gyro') {
-          // If 3D gyroscope rate is actively streaming from DeviceMotionEvent, it drives heading directly without Euler gimbal lock!
+          // Explicit 3D Gyro mode: if DeviceMotionEvent rotationRate is actively streaming, let it drive heading.
           if (typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro && !ev._forceSimGyro) {
-            if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
+            if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
+              state.lastRawCompassDeg = normalizeDeg(ev.webkitCompassHeading);
+            } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
               state.lastRawCompassDeg = normalizeDeg(360 - ev.alpha + screenAngle);
             }
             return;
           }
-          if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-            rawHeading = 360 - ev.alpha + screenAngle;
-          } else if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
+          if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
             rawHeading = ev.webkitCompassHeading;
+          } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
+            rawHeading = 360 - ev.alpha + screenAngle;
           }
         } else if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-          // iOS Safari true magnetic heading
+          // iOS Safari hardware-fused CoreMotion compass heading (tilt-compensated, zero drift, clockwise positive)
           state.hasAbsoluteCompass = true;
           rawHeading = ev.webkitCompassHeading;
         } else if (isAbsEvent && typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
@@ -7854,19 +7902,36 @@
           state.hasAbsoluteCompass = true;
           rawHeading = 360 - ev.alpha + screenAngle;
         } else if (!state.hasAbsoluteCompass && typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-          // Relative gyro fallback
+          // Relative orientation fallback
           rawHeading = 360 - ev.alpha + screenAngle;
         }
 
         if (rawHeading !== null) {
+          const now = nowPerf();
+          const prevRaw = state.lastRawCompassDeg;
+          const prevAt = state.lastOrientationAt || 0;
           state.lastRawCompassDeg = normalizeDeg(rawHeading);
+          state.hasOrientationHeading = true;
+          state.lastOrientationAt = now;
+
+          if (prevRaw !== null && prevAt > 0 && now > prevAt && now - prevAt < 600) {
+            const dHeading = Math.abs(((state.lastRawCompassDeg - prevRaw + 540) % 360) - 180);
+            const turnRate = dHeading / Math.max(0.016, (now - prevAt) / 1000);
+            if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.noteExternalTurnRate === 'function') {
+              indoorPdr.noteExternalTurnRate(turnRate, now);
+            }
+          }
+
           if (state.mode === 'indoor') {
             if (state.indoorOriginDeg === null) {
               state.indoorOriginDeg = state.lastRawCompassDeg;
             }
+            const prevHeading = state.player.heading;
             const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
-            state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.35);
+            state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
+            const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
+            if (state.running && hDiff >= 0.8) tick();
           } else if (state.headingMode === 'compass') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
             state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
@@ -8542,9 +8607,9 @@
       }
 
       const INDOOR_STEP_SENS_CFG = {
-        light:  { minProm: 0.68, minPeak: 0.32, minLobeMs: 75, minGapMs: 265 },
-        medium: { minProm: 0.92, minPeak: 0.44, minLobeMs: 85, minGapMs: 280 },
-        firm:   { minProm: 1.25, minPeak: 0.60, minLobeMs: 95, minGapMs: 300 }
+        light:  { minProm: 0.90, minPeak: 0.45, minLobeMs: 90,  minGapMs: 310 },
+        medium: { minProm: 1.15, minPeak: 0.56, minLobeMs: 100, minGapMs: 330 },
+        firm:   { minProm: 1.55, minPeak: 0.76, minLobeMs: 110, minGapMs: 360 }
       };
 
       class IndoorPdrEngine {
@@ -8582,6 +8647,13 @@
           this.minFlightMag = 9.81;
           this.lastJumpMs = -9999;
           this.shakePeaks = [];
+          this.externalTurnRateDegPerSec = 0;
+          this.externalTurnRateAtMs = -9999;
+        }
+        noteExternalTurnRate(degPerSec, nowMs) {
+          if (!Number.isFinite(degPerSec)) return;
+          this.externalTurnRateDegPerSec = Math.max(this.externalTurnRateDegPerSec * 0.5, Math.abs(degPerSec));
+          this.externalTurnRateAtMs = nowMs;
         }
         clearPendingMotion() {
           this.pendingStep = null;
@@ -8676,7 +8748,8 @@
           }
 
           const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
-          const vertDyn = projUp - 9.81;
+          // Use orientation- & polarity-independent acceleration magnitude for step detection so turning/tilting never injects fake steps!
+          const vertDyn = accelMag - 9.81;
           const hx = ax - projUp * upVec[0];
           const hy = ay - projUp * upVec[1];
           const hz = az - projUp * upVec[2];
@@ -8760,8 +8833,11 @@
             return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
           }
 
-          const cfg = INDOOR_STEP_SENS_CFG[sensMode] || INDOOR_STEP_SENS_CFG.light;
-          const turnScale = Math.abs(yawRateDegPerSec) > 75 ? 1.85 : (Math.abs(yawRateDegPerSec) > 45 ? 1.28 : 1.0);
+          const cfg = INDOOR_STEP_SENS_CFG[sensMode] || INDOOR_STEP_SENS_CFG.medium;
+          const extTurn = (nowMs - this.externalTurnRateAtMs <= 350) ? this.externalTurnRateDegPerSec : 0;
+          const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), extTurn);
+          // Strongly reject hand wobble / fake steps while turning in place!
+          const turnScale = effectiveTurnRate > 65 ? 2.5 : (effectiveTurnRate > 35 ? 1.75 : 1.0);
           const reqProm = cfg.minProm * turnScale;
           const reqPeak = cfg.minPeak * turnScale;
 
@@ -8804,7 +8880,7 @@
                 if (adaptiveStride) {
                   const kWeinberg = baseStrideM / Math.pow(3.2, 0.25);
                   const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
-                  stepLenM = Math.min(baseStrideM * 1.35, Math.max(baseStrideM * 0.55, rawLen));
+                  stepLenM = Math.min(baseStrideM * 1.25, Math.max(baseStrideM * 0.65, rawLen));
                 }
                 this.pendingStep = {
                   commitAtMs: nowMs + 85,
@@ -8846,20 +8922,21 @@
         const prevHeading = state.player.heading;
         indoorPdr.headingDeg = prevHeading;
 
+        const useGyroHeading = state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading);
         const res = indoorPdr.update({
           nowMs: now,
           accWithGrav: ev.accelerationIncludingGravity,
           linAcc: ev.acceleration,
           rotationRate: ev.rotationRate,
           polaritySign: detectGravityPolaritySign(),
-          sensMode: state.indoorStepSens || 'light',
+          sensMode: state.indoorStepSens || 'medium',
           baseStrideM: state.strideM || 0.52,
           adaptiveStride: state.adaptiveStride !== false,
           shakeEnabled: !!chkShakeGreet.checked,
-          allowGyroHeading: state.mode === 'indoor' && state.indoorHeadingMode === 'gyro'
+          allowGyroHeading: useGyroHeading
         });
 
-        if (state.mode === 'indoor' && state.indoorHeadingMode === 'gyro' && res.gyroUpdated) {
+        if (useGyroHeading && res.gyroUpdated) {
           state.player.heading = res.headingDeg;
         }
 
@@ -8906,7 +8983,7 @@
       if (btnRepeatTutorial) btnRepeatTutorial.addEventListener('click', repeatTutorialInstruction);
       btnSkipTutorial.addEventListener('click', () => endTutorial(false));
 
-      // Top Mode Checkboxes (Indoor ON by default, Phone, Outdoor)
+      // Top Mode Checkboxes (Indoor ON by default, Outdoor)
       if (chkModeIndoor) {
         chkModeIndoor.addEventListener('change', () => {
           if (state.mode === 'indoor') {
@@ -8915,16 +8992,6 @@
             return;
           }
           enableIndoorMode(state.running);
-        });
-      }
-      if (chkModePhone) {
-        chkModePhone.addEventListener('change', () => {
-          if (state.mode === 'sim') {
-            chkModePhone.checked = true;
-            syncModeCheckboxes();
-            return;
-          }
-          enableSimMode();
         });
       }
       if (chkModeOutdoor) {
@@ -9190,6 +9257,9 @@
         ensureAudioRunning();
         if (shouldRun && !state.running) {
           requestMotionPermissions().then((perm) => {
+            if (state.mode === 'indoor' || state.mode === 'gps') {
+              attachIndoorOrientationListeners();
+            }
             ensureAudioRunning();
             if (state.mode === 'indoor' && perm) {
               const denied = perm.orientation === 'denied' || perm.motion === 'denied';
@@ -9260,6 +9330,16 @@
           applyLanguage();
         }
       }
+
+      // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext,
+      // any user touch/click while running immediately revives Web Audio inside a fresh gesture.
+      function resumeAudioOnGesture() {
+        if (state.running && audioCtx && audioCtx.state !== 'running') {
+          try { audioCtx.resume(); } catch (_) {}
+        }
+      }
+      document.addEventListener('touchstart', resumeAudioOnGesture, { passive: true });
+      document.addEventListener('click', resumeAudioOnGesture, { passive: true });
 
       btnStart.addEventListener('click', () => {
         setGameRunning(!state.running, false);
