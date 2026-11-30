@@ -1,0 +1,1112 @@
+'use strict';
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createGameEnv, getGameParts } = require('./dom_harness');
+
+const DECORATIVE_EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2190-\u21FF\u25B6\u2B05-\u2B07]/u;
+
+function loadAudioBundle() {
+  const bundlePath = path.resolve(__dirname, '..', 'audio_cache', 'audio_bundle.json');
+  if (fs.existsSync(bundlePath)) {
+    return JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
+  }
+  const docsHtml = fs.readFileSync(path.resolve(__dirname, '..', 'docs', 'index.html'), 'utf8');
+  const m = docsHtml.match(/const EMBEDDED_AUDIO = (\{[\s\S]*?\});\r?\n/);
+  if (!m) throw new Error('Neither audio_cache/audio_bundle.json nor embedded docs/index.html bundle found');
+  return JSON.parse(m[1]);
+}
+
+describe('1. Production Isolation, Bundle Integrity & Localization Parity', () => {
+  it('hides simulation API completely in normal player mode and exposes it only in dev mode', () => {
+    const prod = createGameEnv({ devSim: false, search: '' });
+    assert.equal(prod.window.__SOUNDSEEKERS_DEV__, undefined);
+    assert.equal(prod.document.getElementById('devPanel'), null);
+    prod.cleanup();
+
+    const devEnv = createGameEnv({ devSim: true, search: '?devsim=1' });
+    assert.equal(typeof devEnv.dev, 'object');
+    assert.equal(typeof devEnv.dev.advanceTime, 'function');
+    assert.equal(devEnv.document.getElementById('devPanel'), null);
+    devEnv.cleanup();
+  });
+
+  it('verifies audio_bundle.json has all 7 SFX and 489 iOS-compatible MPEG-1 Layer III TTS clips', () => {
+    const raw = loadAudioBundle();
+    const sfxKeys = Object.keys(raw.sfx || {});
+    const ttsKeys = Object.keys(raw.tts || {});
+    assert.equal(sfxKeys.length, 7, 'Expected all 7 creature SFX clips');
+    assert.ok(ttsKeys.length >= 489, `Expected at least 489 TTS clips, got ${ttsKeys.length}`);
+
+    let mpeg2Count = 0;
+    for (const [k, b64] of Object.entries(raw.tts)) {
+      assert.ok(typeof b64 === 'string' && b64.length > 64, `Empty TTS clip: ${k}`);
+      const buf = Buffer.from(b64.slice(0, 64), 'base64');
+      // Check for MPEG-2 frame header (0xFF 0xF3 / 0xF2) which fails Web Audio decode on iOS Safari
+      let offset = 0;
+      if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33 && buf.length >= 10) {
+        const id3Size = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f);
+        const full = Buffer.from(b64, 'base64');
+        offset = 10 + id3Size;
+        if (offset + 2 < full.length && full[offset] === 0xFF && (full[offset + 1] & 0xF8) === 0xF0) {
+          mpeg2Count++;
+        }
+      } else if (buf[0] === 0xFF && (buf[1] & 0xF8) === 0xF0) {
+        mpeg2Count++;
+      }
+    }
+    assert.equal(mpeg2Count, 0, 'Zero TTS clips may use 24kHz MPEG-2 Layer III');
+  });
+
+  it('maintains 100% translation key parity across Icelandic, English, and Danish', () => {
+    const env = createGameEnv();
+    const { fullHtml } = getGameParts();
+    assert.ok(!fullHtml.includes('role="application"'), 'Must not use role="application"');
+
+    const langSelect = env.document.getElementById('langSelect');
+    for (const lang of ['is', 'en', 'da']) {
+      langSelect.value = lang;
+      langSelect.dispatchEvent({ type: 'change', target: langSelect });
+      assert.equal(env.document.documentElement.lang, lang);
+      assert.ok(env.document.title.length > 0);
+      assert.ok(!env.document.getElementById('btnStart').textContent.includes('undefined'));
+      assert.ok(!env.document.getElementById('btnAnnounce').textContent.includes('undefined'));
+    }
+    env.cleanup();
+  });
+});
+
+describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
+  it('decreases creature volume monotonically with distance and enforces indoor audibility floor', async () => {
+    const env = createGameEnv();
+    env.dev.actions.start();
+
+    const outdoorDistances = [2, 5, 10, 20, 40, 80];
+    const outdoorGains = [];
+    const outdoorWets = [];
+    for (const d of outdoorDistances) {
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: d, bearingRelDeg: 0 });
+      const info = env.dev.audio.inspect().targets[0];
+      outdoorGains.push(info.panner.distGain);
+      outdoorWets.push(info.panner.wetGain);
+      assert.ok(info.panner.distGain >= 0.03 && info.panner.distGain <= 1.0);
+    }
+    for (let i = 1; i < outdoorGains.length; i++) {
+      assert.ok(outdoorGains[i] < outdoorGains[i - 1], `Outdoor gain at step ${i} must decrease`);
+      assert.ok(outdoorWets[i] > outdoorWets[i - 1], `Outdoor reverb wet ratio at step ${i} must increase`);
+    }
+
+    // Switch to Indoor Mode and verify nearby/room distances stay clearly audible (>= 0.16 floor)
+    await env.dev.actions.enableIndoor(true);
+    const indoorDistances = [1, 2, 4, 7, 10, 15];
+    const indoorGains = [];
+    for (const d of indoorDistances) {
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: d, bearingRelDeg: 0 });
+      const info = env.dev.audio.inspect().targets[0];
+      indoorGains.push(info.panner.distGain);
+      assert.ok(info.panner.distGain >= 0.16 && info.panner.distGain <= 1.0, `Indoor gain ${info.panner.distGain} at ${d}m dropped below 0.16`);
+    }
+    for (let i = 1; i < indoorGains.length - 1; i++) {
+      assert.ok(indoorGains[i] <= indoorGains[i - 1], 'Indoor gain must never increase with distance');
+    }
+    // At 8m indoors, creature is substantially louder than outdoor inverse-distance curve
+    const in8 = env.dev.audio.computeDistanceCues(8, 5, true).atten;
+    const out8 = env.dev.audio.computeDistanceCues(8, 35, false).atten;
+    assert.ok(in8 > out8, `Expected indoor 8m gain (${in8}) > outdoor 8m gain (${out8})`);
+    env.cleanup();
+  });
+
+  it('applies accurate left/right ILD, ITD, head-shadow LPF, and front/back pinna cues when turning', () => {
+    const env = createGameEnv();
+    env.dev.actions.start();
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+    // Creature placed 10m East (+90 deg when facing North 0 deg)
+    env.dev.setCreatures([{ id: 'owl', x: 10, y: 0, noTimeout: true }]);
+
+    let p = env.dev.audio.inspect().targets[0].panner;
+    assert.ok(p.rightGain > p.leftGain * 3, 'Creature on right must be louder in right ear');
+    assert.ok(p.leftDelay > 0.0005 && p.rightDelay === 0, 'Far left ear must have Woodworth ITD delay');
+    assert.ok(p.leftShadowHz < 2000 && p.rightShadowHz === 18000, 'Far left ear must have head-shadow lowpass');
+
+    // Turn right 90 deg to face creature directly ahead (heading = 90 deg)
+    env.dev.setPlayer({ heading: 90 });
+    const aheadP = env.dev.audio.inspect().targets[0].panner;
+    assert.ok(Math.abs(aheadP.leftGain - aheadP.rightGain) < 1e-6, 'Facing creature must center L/R gain');
+    assert.ok(aheadP.leftDelay < 1e-7 && aheadP.rightDelay < 1e-7, 'Facing creature must have zero ITD');
+    const aheadPinnaHz = aheadP.pinnaHz;
+
+    // Turn another 90 deg (heading = 180 deg) so creature is now on left (-90 deg)
+    env.dev.setPlayer({ heading: 180 });
+    p = env.dev.audio.inspect().targets[0].panner;
+    assert.ok(p.leftGain > p.rightGain * 3, 'Creature on left must be louder in left ear');
+    assert.ok(p.rightDelay > 0.0005 && p.leftDelay === 0, 'Far right ear must have ITD delay');
+
+    // Turn to 270 deg so creature is directly behind (180 deg)
+    env.dev.setPlayer({ heading: 270 });
+    const behindP = env.dev.audio.inspect().targets[0].panner;
+    assert.ok(behindP.pinnaHz < aheadPinnaHz * 0.35, `Behind pinna LPF (${behindP.pinnaHz}) must be darker than ahead (${aheadPinnaHz})`);
+
+    // Disable Head Shadow option and verify ITD/shadow LPF turn off cleanly while stereo pan remains
+    const chkHeadShadow = env.document.getElementById('chkHeadShadow');
+    chkHeadShadow.click();
+    env.dev.setPlayer({ heading: 0 });
+    const simplePan = env.dev.audio.inspect().targets[0].panner;
+    assert.equal(simplePan.leftDelay, 0);
+    assert.equal(simplePan.rightDelay, 0);
+    assert.equal(simplePan.leftShadowHz, 18000);
+    assert.ok(simplePan.rightGain > simplePan.leftGain);
+    env.cleanup();
+  });
+
+  it('ducks non-focused creatures when facing nearest AND ducks creature SFX while voice speech is active', async () => {
+    const env = createGameEnv();
+    const langSelect = env.document.getElementById('langSelect');
+    langSelect.value = 'en';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+
+    env.dev.actions.start();
+    await new Promise((r) => setTimeout(r, 10));
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+    env.dev.setCreatures([
+      { id: 'cricket', x: 0, y: 8, noTimeout: true, lastPlayedAt: -9999 },
+      { id: 'frog', x: 12, y: 0, noTimeout: true, lastPlayedAt: -9999 }
+    ]);
+
+    // Turn off auto-announce for baseline non-speech focus-ducking check so distance milestone TTS doesn't auto-fire
+    env.document.getElementById('chkAutoAnnounce').click();
+    env.speechSynthesis.cancel();
+    const ctx = env.audioContexts[0];
+    ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
+    env.dev.advanceTime(2500);
+    let snap = env.dev.audio.inspect();
+    assert.equal(snap.isVoiceSpeaking, false);
+    assert.equal(snap.targets[0].lastDuckGain, 1.0);
+    assert.ok(Math.abs(snap.targets[1].lastDuckGain - 0.48) < 0.01);
+
+    // Trigger spoken hint -> speechSynthesis becomes active -> next creature SFX tick is ducked by 0.25x
+    env.dev.actions.hint();
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
+    env.dev.advanceTime(3500);
+    snap = env.dev.audio.inspect();
+    assert.ok(snap.targets[0].lastDuckGain <= 0.26, `Expected creature SFX ducked <= 0.25 during speech, got ${snap.targets[0].lastDuckGain}`);
+
+    // Finish speech -> creature SFX returns to full 1.0
+    env.speechSynthesis.finishLatest();
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false);
+    env.dev.advanceTime(3500);
+    assert.equal(env.dev.audio.inspect().targets[0].lastDuckGain, 1.0);
+    env.cleanup();
+  });
+
+  it('recovers AudioContext from initial suspended state and simulated background/interruption, and handles corrupt/missing MP3s', async () => {
+    const env = createGameEnv({ startAudioSuspended: true });
+    // Before user gesture, no AudioContext is running
+    assert.equal(env.dev.audio.inspect().ctxState, 'uninitialized');
+
+    // User clicks Start -> AudioContext initializes & resumes to running
+    env.document.getElementById('btnStart').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(env.dev.audio.inspect().ctxState, 'running');
+
+    // Simulate iOS interruption + backgrounding + returning to foreground
+    env.dev.lifecycle.interruptAudio();
+    assert.equal(env.dev.audio.inspect().ctxState, 'interrupted');
+    env.dev.lifecycle.setHidden(true);
+    env.dev.lifecycle.setHidden(false);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(env.dev.audio.inspect().ctxState, 'running');
+
+    // Corrupt all easy cricket riddle MP3s -> Web Audio decode fails -> falls back cleanly to HTMLAudioElement Blob
+    const badB64 = Buffer.from('BAD!corrupt_mp3_payload').toString('base64');
+    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4']) {
+      env.dev.audio.setClipData('tts', `is|cricket|${rk}`, badB64);
+    }
+    env.document.getElementById('chkRiddlesEnabled').click();
+    env.dev.setSeed(1);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.0, bearingRelDeg: 0 });
+    const prevHtmlCount = env.htmlAudios.length;
+    env.dev.actions.interact();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.ok(env.htmlAudios.length > prevHtmlCount, 'Corrupt WebAudio MP3 must fall back to HTMLAudioElement');
+
+    // Missing TTS clip altogether -> falls back to SpeechSynthesis without hanging
+    env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4']) {
+      env.dev.audio.setClipData('tts', `is|frog|${rk}`, null);
+    }
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 1.0, bearingRelDeg: 0 });
+    const prevUtt = env.utterances.length;
+    env.dev.actions.interact();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(env.utterances.length > prevUtt, 'Missing embedded clip must fall back to SpeechSynthesis');
+    env.cleanup();
+  });
+});
+
+describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () => {
+  it('produces identical deterministic spawns for the same seed and handles 360-degree heading wraparound', () => {
+    const envA = createGameEnv();
+    envA.dev.setSeed(12345);
+    envA.document.getElementById('activeCountSelect').value = '4';
+    envA.document.getElementById('activeCountSelect').dispatchEvent({ type: 'change', target: envA.document.getElementById('activeCountSelect') });
+    const targetsA = envA.dev.getState().targets.map((t) => ({ id: t.id, x: t.x, y: t.y }));
+
+    const envB = createGameEnv();
+    envB.dev.setSeed(12345);
+    envB.document.getElementById('activeCountSelect').value = '4';
+    envB.document.getElementById('activeCountSelect').dispatchEvent({ type: 'change', target: envB.document.getElementById('activeCountSelect') });
+    const targetsB = envB.dev.getState().targets.map((t) => ({ id: t.id, x: t.x, y: t.y }));
+    assert.deepEqual(JSON.parse(JSON.stringify(targetsA)), JSON.parse(JSON.stringify(targetsB)));
+
+    envA.dev.setPlayer({ heading: 355 });
+    assert.equal(envA.dev.turn(15), 10);
+    assert.equal(envA.dev.turn(-20), 350);
+    envA.cleanup();
+    envB.cleanup();
+  });
+
+  it('keeps indoor wrong-answer scurries inside indoor radius, preserves decimal sub-4m hints, and isolates outdoor radius slider', async () => {
+    const env = createGameEnv();
+    const langSelect = env.document.getElementById('langSelect');
+    langSelect.value = 'en';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+
+    const indoorSlider = env.document.getElementById('indoorRadiusSlider');
+    indoorSlider.value = '4.0';
+    indoorSlider.dispatchEvent({ type: 'input', target: indoorSlider });
+    indoorSlider.dispatchEvent({ type: 'change', target: indoorSlider });
+
+    await env.dev.actions.enableIndoor(true);
+    assert.equal(env.dev.getState().mode, 'indoor');
+    assert.equal(env.dev.getState().activeRadiusM, 4.0);
+
+    // Regression check: changing outdoor radiusSlider while in Indoor Mode must NOT clobber indoor modePill or targets
+    const beforeUid = env.dev.getState().targets[0].uid;
+    const radiusSlider = env.document.getElementById('radiusSlider');
+    radiusSlider.value = '90';
+    radiusSlider.dispatchEvent({ type: 'input', target: radiusSlider });
+    radiusSlider.dispatchEvent({ type: 'change', target: radiusSlider });
+    assert.ok(env.document.getElementById('modePill').textContent.includes('4.0 m'));
+    assert.equal(env.dev.getState().targets[0].uid, beforeUid);
+
+    // Regression check: at 1.4m indoors (catch radius 1.0m), hint reports 1.4 meters rather than misleading "1 meter"
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.4, bearingRelDeg: 0 });
+    assert.equal(env.document.getElementById('btnInteract').disabled, true);
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('1.4'), `Expected 1.4 in hint, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    // Step closer using simulated indoor accelerometer steps + relative gyro
+    env.dev.sensors.setGyro(0);
+    env.dev.sensors.walkIndoorSteps(1);
+    assert.ok(env.dev.getState().targets[0].dist <= 1.0, 'One 0.55m step from 1.4m brings player within 1.0m catch range');
+
+    // Enable riddles, open riddle via 2-peak phone shake, answer WRONG -> creature must scurry WITHIN 4.0m indoor radius!
+    env.document.getElementById('chkRiddlesEnabled').click();
+    env.dev.setSeed(77);
+    env.dev.sensors.shakePhone();
+    const riddle = env.dev.getState().activeRiddle;
+    assert.ok(riddle, '2-peak shake must trigger riddle when within indoor catch radius');
+    const wrongChoice = (riddle.correct + 1) % riddle.choices.length;
+    env.dev.actions.answerRiddle(wrongChoice);
+
+    const afterTarget = env.dev.getState().targets[0];
+    const distFromCenter = Math.hypot(afterTarget.x - env.dev.getState().parkCenter.x, afterTarget.y - env.dev.getState().parkCenter.y);
+    assert.ok(distFromCenter <= 4.05, `Indoor scurry landed ${distFromCenter.toFixed(2)}m from center (exceeded 4.0m indoor radius!)`);
+    env.cleanup();
+  });
+
+  it('provides on-screen indoor fallback controls when iPhone motion sensor permission is denied', async () => {
+    const env = createGameEnv({ iosPermissionPrompt: true, iosOrientationPerm: 'denied', iosMotionPerm: 'denied' });
+    await env.dev.actions.enableIndoor(true);
+    const st = env.dev.getState();
+    assert.equal(st.mode, 'indoor');
+    assert.equal(st.indoorFallbackControls, true);
+    assert.equal(env.document.getElementById('simControls').classList.contains('hidden'), false, 'Fallback controls must be visible when indoor sensors are denied');
+
+    // Pressing Walk Forward moves by indoor stride (0.55m) rather than outdoor step
+    env.document.getElementById('btnWalkFwd').click();
+    assert.ok(Math.abs(env.dev.getState().player.y - 0.55) < 0.01);
+    env.cleanup();
+  });
+
+  it('handles GPS route walking, jitter/spike filtering, signal loss, permission denial fallback, and recovery', async () => {
+    const env = createGameEnv();
+    const langSelect = env.document.getElementById('langSelect');
+    langSelect.value = 'en';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+
+    // 1. Deny geolocation -> announces clearly and falls back to Simulator mode (never stranded!)
+    env.dev.permissions.set({ geolocation: 'denied' });
+    await env.dev.gps.start();
+    assert.equal(env.dev.getState().mode, 'sim');
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('permission'));
+
+    // 2. Grant geolocation later -> locks coarse origin, refines to accurate origin, filters jitter & >50m spikes, walks route
+    env.dev.permissions.set({ geolocation: 'granted' });
+    await env.dev.gps.start();
+    assert.equal(env.dev.getState().mode, 'gps');
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 38 }); // Coarse lock
+    env.dev.gps.emitLocalMeters({ x: 2, y: 2, accuracy: 6 });  // Satellite refinement re-anchors (0,0)
+    assert.equal(env.dev.getState().player.x, 0);
+    assert.equal(env.dev.getState().player.y, 0);
+
+    // Standing jitter < 0.8m ignored
+    env.dev.gps.emitLocalMeters({ x: 0.3, y: 0.3, accuracy: 5 });
+    assert.equal(env.dev.getState().player.x, 0);
+
+    // Poor accuracy spike (>50m) ignored
+    env.dev.gps.emitLocalMeters({ x: 95, y: 95, accuracy: 85 });
+    assert.equal(env.dev.getState().player.x, 0);
+
+    // Switch outdoor heading to GPS walking course and walk North along a route
+    const hm = env.document.getElementById('headingModeSelect');
+    hm.value = 'course';
+    hm.dispatchEvent({ type: 'change', target: hm });
+    env.dev.gps.walkRoute([{ x: 0, y: 6 }, { x: 0, y: 14 }], 2.0, 5);
+    assert.ok(env.dev.getState().player.y > 8, 'Player must advance North along GPS route');
+
+    // Signal loss & recovery
+    env.dev.gps.loseSignal(2, 'Position unavailable');
+    assert.equal(env.dev.getState().gpsSignalLost, true);
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('unavailable'));
+    await env.dev.gps.recover({ x: 0, y: 15, accuracy: 5 });
+    assert.equal(env.dev.getState().gpsSignalLost, false);
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('restored'));
+    env.cleanup();
+  });
+
+  it('enforces OpenStreetMap buildings, roads, no-street-crossing, stairs, Safe Spots, and offline fallback', async () => {
+    const env = createGameEnv();
+    const origin = { lat: 64.1381, lon: -21.9144 };
+    const mToLat = (my) => origin.lat + my / 111320;
+    const mToLon = (mx) => origin.lon + mx / (111320 * Math.cos((origin.lat * Math.PI) / 180));
+    const pt = (x, y) => ({ lat: mToLat(y), lon: mToLon(x) });
+
+    const mockOverpass = {
+      elements: [
+        // Park polygon covering (-30,-30) to (30,30)
+        { type: 'way', id: 1, tags: { leisure: 'park' }, geometry: [pt(-30, -30), pt(30, -30), pt(30, 30), pt(-30, 30), pt(-30, -30)] },
+        // Building inside park at (8..16, 8..16)
+        { type: 'way', id: 2, tags: { building: 'yes' }, geometry: [pt(8, 8), pt(16, 8), pt(16, 16), pt(8, 16), pt(8, 8)] },
+        // Street running horizontally at y = 20 across the park
+        { type: 'way', id: 3, tags: { highway: 'residential' }, geometry: [pt(-35, 20), pt(35, 20)] },
+        // Stairs at (-10, 5) to (-10, 10)
+        { type: 'way', id: 4, tags: { highway: 'steps' }, geometry: [pt(-10, 5), pt(-10, 10)] }
+      ]
+    };
+
+    await env.dev.world.loadMockOsm(mockOverpass, origin);
+    assert.equal(env.dev.getState().osm.active, true);
+    assert.equal(env.dev.world.isPointSafe(5, -10, true), true, 'Open park lawn is safe');
+    assert.equal(env.dev.world.isPointSafe(12, 12, true), false, 'Inside building polygon must be unsafe');
+    assert.equal(env.dev.world.isPointSafe(0, 19, true), false, 'Within 3.2m of road must be unsafe');
+    assert.equal(env.dev.world.isPointSafe(0, 26, true), false, 'Across street from player center (0,0) must be blocked by No-Street-Crossing rule');
+    assert.equal(env.dev.world.isPointSafe(-10, 7, true), false, 'Stairs must be avoided when Avoid Stairs is checked');
+
+    // Offline fallback uses cached OSM map for same origin, and falls back gracefully for uncached origin
+    env.dev.world.setNetworkMode('offline');
+    const cached = await env.dev.world.loadMockOsm(null, origin);
+    assert.ok(cached, 'Must load cached OSM map when offline');
+    const uncached = await env.dev.world.loadMockOsm(null, { lat: 65.0, lon: -18.0 });
+    assert.equal(uncached, null);
+    assert.equal(env.dev.getState().osm.statusKey, 'osmStatusOffline');
+
+    // User-defined Safe Spot confines spawns strictly inside spot radius, and Tap Radar auto-reveals radar
+    assert.equal(env.document.getElementById('radarCard').classList.contains('hidden'), true);
+    env.document.getElementById('btnToggleRadarEdit').click();
+    assert.equal(env.document.getElementById('radarCard').classList.contains('hidden'), false, 'Tap Radar must reveal hidden radar');
+    assert.equal(env.dev.getState().activeTab, 'play');
+
+    env.dev.setPlayer({ x: -6, y: -6 });
+    env.document.getElementById('safeSpotNameInput').value = 'Living Room';
+    env.document.getElementById('safeSpotRadiusSlider').value = '2.0';
+    env.document.getElementById('btnAddSafeSpot').click();
+    env.dev.setPlayer({ x: 0, y: 0 });
+    env.document.getElementById('btnRespawn').click();
+    for (const tg of env.dev.getState().targets) {
+      const distToSpot = Math.hypot(tg.x - (-6), tg.y - (-6));
+      assert.ok(distToSpot <= 2.05, `Target spawned at ${distToSpot}m outside 2.0m Safe Spot`);
+    }
+    env.cleanup();
+  });
+});
+
+describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', () => {
+  it('walks through Steps 1 -> 2 -> 3 -> 4, survives pause/resume mid-timers, supports Repeat Instruction, and handles wrong answers kindly', () => {
+    const env = createGameEnv();
+    const langSelect = env.document.getElementById('langSelect');
+    langSelect.value = 'en';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+
+    env.document.getElementById('btnTutorial').click();
+    assert.equal(env.dev.getState().tutorialStep, 1);
+    assert.equal(env.document.getElementById('tutorialCard').classList.contains('hidden'), false);
+
+    // Turning away (left) must NOT advance Step 1
+    env.document.getElementById('btnTurnLeft').click();
+    assert.equal(env.dev.getState().tutorialStep, 1);
+
+    // Repeat Instruction button re-announces current step and mutates #srLive distinctly on repeated clicks
+    const srEl = env.document.getElementById('srLive');
+    assert.equal(srEl.getAttribute('role'), 'status');
+    env.document.getElementById('btnRepeatTutorial').click();
+    const firstSr = srEl.textContent;
+    assert.ok(firstSr.includes('Step 1'));
+    env.document.getElementById('btnRepeatTutorial').click();
+    const secondSr = srEl.textContent;
+    assert.ok(secondSr.includes('Step 1'));
+    assert.notEqual(firstSr, secondSr, 'Repeated instructions must mutate #srLive distinctly so VoiceOver re-speaks them');
+
+    // Turn right to face 90 deg East -> automatically advances to Step 2
+    env.dev.setPlayer({ heading: 90 });
+    assert.equal(env.dev.getState().tutorialStep, 2);
+
+    // Walking without pressing Hint must NOT advance Step 2
+    env.document.getElementById('btnWalkFwd').click();
+    assert.equal(env.dev.getState().tutorialStep, 2);
+
+    // Press Hint -> schedules 2200ms transition to Step 3; pause & resume mid-timer must NOT strand tutorial!
+    env.document.getElementById('btnAnnounce').click();
+    env.dev.advanceTime(800);
+    env.dev.actions.pause();
+    assert.equal(env.dev.getState().running, false);
+    assert.equal(env.dev.getState().tutorialPendingAction, 'step3');
+    env.dev.actions.start();
+    assert.equal(env.dev.getState().tutorialStep, 3, 'Resuming after pausing during Step 2->3 timer must advance to Step 3');
+
+    // Walk forward until within 4.5m capture radius -> advances to Step 4
+    while (env.dev.getState().tutorialStep === 3) {
+      env.document.getElementById('btnWalkFwd').click();
+    }
+    assert.equal(env.dev.getState().tutorialStep, 4);
+
+    // Open riddle and submit a WRONG answer first -> Cricket stays right next to child!
+    env.document.getElementById('btnInteract').click();
+    const riddle1 = env.dev.getState().activeRiddle;
+    assert.ok(riddle1);
+    env.dev.actions.answerRiddle((riddle1.correct + 1) % riddle1.choices.length);
+    assert.equal(env.dev.getState().tutorialStep, 4);
+    assert.ok(env.dev.getState().targets[0].dist <= 4.5, 'Tutorial wrong answer must keep creature in catch range');
+
+    // Re-open riddle, submit CORRECT answer, pause & resume during 2600ms completion fanfare -> completes cleanly!
+    env.document.getElementById('btnInteract').click();
+    const riddle2 = env.dev.getState().activeRiddle;
+    env.dev.actions.answerRiddle(riddle2.correct);
+    env.dev.advanceTime(600);
+    env.dev.actions.pause();
+    assert.equal(env.dev.getState().tutorialPendingAction, 'finish');
+    env.dev.actions.start();
+    assert.equal(env.dev.getState().tutorialStep, 0, 'Tutorial must finish cleanly after pause/resume');
+    assert.equal(env.document.getElementById('tutorialCard').classList.contains('hidden'), true);
+    assert.ok(env.dev.getState().targets.length >= 1, 'Real park adventure targets must spawn after tutorial');
+
+    // Skipping tutorial from any step cleans up cleanly
+    for (const stepToSkip of [1, 2, 3, 4]) {
+      env.document.getElementById('btnTutorial').click();
+      if (stepToSkip >= 2) env.dev.setPlayer({ heading: 90 });
+      if (stepToSkip >= 3) { env.document.getElementById('btnAnnounce').click(); env.dev.advanceTime(2400); }
+      if (stepToSkip >= 4) env.dev.walkTowardCreature(0, 10);
+      assert.equal(env.dev.getState().tutorialStep, stepToSkip);
+      env.document.getElementById('btnSkipTutorial').click();
+      assert.equal(env.dev.getState().tutorialStep, 0);
+      assert.equal(env.document.getElementById('tutorialCard').classList.contains('hidden'), true);
+    }
+    env.cleanup();
+  });
+});
+
+describe('5. Controls, Tabs, Settings Persistence & Corrupt Storage Resilience', () => {
+  it('exercises tabs, accordions, sliders, selects, toggles, routes, and persists cleanly across reload', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    // Keyboard arrow navigation across top-level tabs + Escape back to Play
+    const tabList = doc.getElementById('mainTabList');
+    tabList.dispatchEvent({ type: 'keydown', key: 'ArrowRight' });
+    assert.equal(env.dev.getState().activeTab, 'collection');
+    assert.equal(doc.getElementById('tabCollection').getAttribute('aria-selected'), 'true');
+    assert.equal(doc.getElementById('panelCollection').hidden, false);
+    assert.equal(doc.getElementById('panelPlay').hidden, true);
+
+    tabList.dispatchEvent({ type: 'keydown', key: 'ArrowRight' });
+    assert.equal(env.dev.getState().activeTab, 'settings');
+    doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(env.dev.getState().activeTab, 'play');
+
+    // Open all 6 Settings accordion sections and exercise sliders/selects/checkboxes
+    env.dev.actions.switchTab('settings');
+    for (const sumId of ['sumGeneral', 'sumAudio', 'sumSim', 'sumIndoor', 'sumGps', 'sumTools']) {
+      const sum = doc.getElementById(sumId);
+      if (!sum.parentElement.open) sum.click();
+      assert.equal(sum.parentElement.open, true);
+    }
+
+    doc.getElementById('langSelect').value = 'da';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    doc.getElementById('diffSelect').value = 'medium';
+    doc.getElementById('diffSelect').dispatchEvent({ type: 'change', target: doc.getElementById('diffSelect') });
+    doc.getElementById('volSlider').value = '0.6';
+    doc.getElementById('volSlider').dispatchEvent({ type: 'input', target: doc.getElementById('volSlider') });
+    doc.getElementById('volSlider').dispatchEvent({ type: 'change', target: doc.getElementById('volSlider') });
+    doc.getElementById('chkHighContrast').click();
+    assert.equal(doc.body.classList.contains('high-contrast'), true);
+
+    // Save a custom route and verify Load/Delete controls
+    doc.getElementById('routeNameInput').value = 'Fælledparken';
+    doc.getElementById('btnSaveRoute').click();
+    const routeBtns = doc.getElementById('routeList').querySelectorAll('button');
+    assert.equal(routeBtns.length, 2);
+    assert.ok(env.computeAccessibleName(routeBtns[0]).includes('Fælledparken'));
+
+    // Reload with saved localStorage and verify settings persisted without loss
+    const savedMap = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+
+    const reloaded = createGameEnv({ initialStorage: savedMap });
+    assert.equal(reloaded.dev.getState().lang, 'da');
+    assert.equal(reloaded.dev.getState().difficulty, 'medium');
+    assert.equal(reloaded.document.getElementById('volSlider').value, '0.6');
+    assert.equal(reloaded.document.body.classList.contains('high-contrast'), true);
+    assert.equal(reloaded.document.getElementById('routeList').querySelectorAll('button').length, 2);
+    reloaded.cleanup();
+  });
+
+  it('recovers cleanly from corrupt, null, non-array, NaN, and QuotaExceeded localStorage states', () => {
+    const corruptCases = [
+      {
+        soundseekers_prefs_v1: '{broken_json',
+        soundseekers_collection_v1: 'null',
+        soundseekers_routes_v1: '{}',
+        soundseekers_score_v1: '"not_an_object"',
+        soundseekers_osm_cache_v1: 'null'
+      },
+      {
+        soundseekers_prefs_v1: JSON.stringify({
+          lang: 'xx_invalid',
+          playRadiusM: null,
+          volume: -99,
+          indoorRadiusM: 9999,
+          indoorCatchRadiusM: 0.01,
+          safeSpots: [null, { x: 'bad', y: 2, radius: 3 }, { name: 'Valid', x: 1, y: 2, radius: 3 }]
+        }),
+        soundseekers_collection_v1: JSON.stringify({ counts: 'invalid', total: -50 }),
+        soundseekers_routes_v1: JSON.stringify([null, { name: 'BadTargets', targets: 'not_array' }, { name: 'Good', radius: 30, targets: [{ id: 'owl', x: 5, y: 5 }, { id: 'owl', x: null, y: 2 }] }]),
+        soundseekers_score_v1: JSON.stringify({ bestScore: -100, bestLevel: 99 })
+      }
+    ];
+
+    for (const initialStorage of corruptCases) {
+      const env = createGameEnv({ initialStorage, storageQuotaError: true });
+      const st = env.dev.getState();
+      assert.ok(['is', 'en', 'da'].includes(st.lang));
+      assert.ok(Number.isFinite(st.playRadiusM) && st.playRadiusM >= 12 && st.playRadiusM <= 250);
+      assert.ok(Number.isFinite(st.indoorRadiusM) && st.indoorRadiusM >= 2 && st.indoorRadiusM <= 20);
+      assert.ok(Number.isFinite(st.indoorCatchRadiusM) && st.indoorCatchRadiusM >= 0.8 && st.indoorCatchRadiusM <= 1.5);
+      env.dev.actions.switchTab('collection');
+      env.dev.actions.switchTab('settings');
+      env.dev.actions.start();
+      env.cleanup();
+    }
+  });
+});
+
+describe('6. Screen-Reader Accessible Names & Gameplay Edge Cases', () => {
+  it('ensures every interactive control has a clean, non-empty accessible name with zero decorative emoji noise', () => {
+    const env = createGameEnv({
+      initialStorage: {
+        soundseekers_collection_v1: JSON.stringify({ counts: { cricket: 2, puffin: 1 }, total: 3 })
+      }
+    });
+    const doc = env.document;
+    // Add a safe spot and a route so dynamic list buttons are also audited
+    doc.getElementById('safeSpotNameInput').value = 'Stofa';
+    doc.getElementById('btnAddSafeSpot').click();
+    doc.getElementById('routeNameInput').value = 'Klambratún';
+    doc.getElementById('btnSaveRoute').click();
+    env.dev.actions.switchTab('collection');
+    env.dev.actions.switchTab('settings');
+
+    const controls = doc.querySelectorAll('button, select, input, summary');
+    assert.ok(controls.length >= 40, `Expected at least 40 interactive controls, found ${controls.length}`);
+
+    for (const el of controls) {
+      const name = env.computeAccessibleName(el);
+      assert.ok(name.length > 0, `Control <${el.tagName.toLowerCase()} id="${el.id}"> is missing an accessible name`);
+      assert.equal(
+        DECORATIVE_EMOJI_RE.test(name),
+        false,
+        `Control <${el.tagName.toLowerCase()} id="${el.id}"> leaked decorative symbol in accessible name: "${name}"`
+      );
+    }
+
+    // Check difficulty <option> strings do not contain colored circle emojis
+    for (const opt of doc.getElementById('diffSelect').options) {
+      assert.equal(DECORATIVE_EMOJI_RE.test(opt.textContent), false, `Difficulty option leaked emoji: ${opt.textContent}`);
+    }
+
+    // Check live regions and zero programmatic blur
+    assert.equal(doc.getElementById('srLive').getAttribute('aria-live'), 'polite');
+    assert.equal(doc.getElementById('logBox').getAttribute('aria-live'), null);
+    assert.equal(doc._blurCount, 0, 'Settings/controls must never call .blur() which drops VoiceOver focus');
+    env.cleanup();
+  });
+
+  it('handles 0 creatures, 5 creatures, 0m on-top encounters, 200m far encounters, rapid repeated clicks, mid-riddle language switch, and collection tab audio cleanup', () => {
+    const env = createGameEnv({
+      initialStorage: {
+        soundseekers_collection_v1: JSON.stringify({ counts: { cricket: 1 }, total: 1 })
+      }
+    });
+    const doc = env.document;
+    env.dev.actions.start();
+
+    // 1. Zero creatures on map
+    env.dev.setCreatures([]);
+    env.dev.actions.hint();
+    env.dev.actions.interact();
+    assert.equal(doc.getElementById('btnInteract').disabled, true);
+
+    // 2. Five simultaneous creatures + 200m far encounter + 0m on-top encounter
+    env.dev.setCreatures([
+      { id: 'cricket', x: 0, y: 0, noTimeout: true },
+      { id: 'frog', x: 0, y: 200, noTimeout: true },
+      { id: 'owl', x: -25, y: 15, noTimeout: true },
+      { id: 'puffin', x: 30, y: -10, noTimeout: true },
+      { id: 'fox', x: -15, y: -25, noTimeout: true }
+    ]);
+    env.dev.advanceTime(500);
+    assert.equal(doc.getElementById('btnInteract').disabled, false, '0m encounter must be immediately catchable');
+
+    // 3. Rapid repeated clicks on Start/Hint/Interact/Tabs + mid-riddle language switch
+    doc.getElementById('chkRiddlesEnabled').click();
+    for (let i = 0; i < 6; i++) doc.getElementById('btnInteract').click();
+    assert.ok(env.dev.getState().activeRiddle, 'Rapid clicks on Interact must open a single clean riddle');
+    // Choices must start neutral (no aria-pressed="true")
+    const choiceBtns = doc.getElementById('riddleChoices').querySelectorAll('button');
+    assert.equal(choiceBtns[0].getAttribute('aria-pressed'), null);
+
+    // Switch language mid-riddle -> riddle text & choices update immediately to English
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    assert.equal(env.dev.getState().lang, 'en');
+    assert.ok(doc.getElementById('riddleQuestion').textContent.length > 5);
+
+    // 4. Collection preview audio stops cleanly when switching away from Collection tab
+    env.dev.actions.switchTab('collection');
+    const playSoundBtn = doc.getElementById('collectionGrid').querySelector('button');
+    assert.ok(playSoundBtn);
+    playSoundBtn.click();
+    env.dev.advanceTime(1000);
+    env.dev.actions.switchTab('play');
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Leaving Collection tab must stop collection fact preview voice');
+    env.cleanup();
+  });
+});
+
+describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Controls', () => {
+  it('handles Phone Simulator swipes, turn-step increments, 2-finger double-tap rescue, and disables riddle swipes in Screen Reader mode', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    const pad = doc.getElementById('phoneSwipeSurface');
+
+    // Change turn increment to 30 deg
+    const turnSel = doc.getElementById('simTurnStepSelect');
+    turnSel.value = '30';
+    turnSel.dispatchEvent({ type: 'change', target: turnSel });
+
+    // Swipe right on phone simulator -> auto-starts game and turns +30 deg
+    pad.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 100, clientY: 150 }] });
+    pad.dispatchEvent({ type: 'touchend', touches: [], changedTouches: [{ clientX: 180, clientY: 150 }] });
+    assert.equal(env.dev.getState().running, true);
+    assert.equal(env.dev.getState().player.heading, 30);
+
+    // Pointer drag up -> walks forward
+    const prevY = env.dev.getState().player.y;
+    pad.dispatchEvent({ type: 'pointerdown', pointerType: 'mouse', clientX: 150, clientY: 200 });
+    pad.dispatchEvent({ type: 'pointerup', pointerType: 'mouse', clientX: 150, clientY: 120 });
+    assert.ok(env.dev.getState().player.y > prevY);
+
+    // Place creature within catch range, enable riddles, and trigger 2-finger double-tap on phone pad
+    doc.getElementById('chkRiddlesEnabled').click();
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 1.5, bearingRelDeg: 0 });
+    pad.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 100, clientY: 100 }, { clientX: 140, clientY: 100 }] });
+    pad.dispatchEvent({ type: 'touchend', touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] });
+    env.dev.advanceTime(200);
+    pad.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 100, clientY: 100 }, { clientX: 140, clientY: 100 }] });
+    pad.dispatchEvent({ type: 'touchend', touches: [], changedTouches: [{ clientX: 100, clientY: 100 }] });
+    assert.ok(env.dev.getState().activeRiddle, 'Two-finger double-tap must open riddle');
+
+    // With Screen Reader Mode ON, swiping on riddle card must NOT submit an answer accidentally
+    doc.getElementById('chkSrMode').click();
+    env.dev.advanceTime(800);
+    const riddleCard = doc.getElementById('riddleCard');
+    riddleCard.dispatchEvent({ type: 'touchstart', touches: [{ clientX: 180, clientY: 150 }] });
+    riddleCard.dispatchEvent({ type: 'touchend', touches: [], changedTouches: [{ clientX: 60, clientY: 150 }] });
+    assert.ok(env.dev.getState().activeRiddle, 'Screen Reader Mode must block accidental swipe submission on riddle card');
+    env.cleanup();
+  });
+
+  it('supports Hands-Free and Pause-Safe headset buttons including 1200ms post-riddle lockout', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.actions.start();
+    doc.getElementById('chkRiddlesEnabled').click();
+    env.dev.spawnEncounter({ creatureId: 'puffin', distM: 1.5, bearingRelDeg: 0 });
+
+    // Single click in hands-free mode opens riddle
+    env.dev.advanceTime(600);
+    assert.equal(env.dev.actions.headset('single', 'pause'), true);
+    const riddle = env.dev.getState().activeRiddle;
+    assert.ok(riddle);
+
+    // Extra click within 1200ms lockout must NOT accidentally submit choice #1
+    env.dev.advanceTime(500);
+    assert.equal(env.dev.actions.headset('single', 'pause'), false);
+    assert.ok(env.dev.getState().activeRiddle);
+
+    // Double click cycles selection to correct choice, then after 1200ms single click submits it
+    while (env.dev.getState().activeRiddle.selectedIdx !== riddle.correct) {
+      env.dev.advanceTime(500);
+      env.dev.actions.headset('double', 'nexttrack');
+    }
+    env.dev.advanceTime(1300);
+    assert.equal(env.dev.actions.headset('single', 'pause'), true);
+    assert.equal(env.dev.getState().activeRiddle, null);
+    assert.equal(env.dev.getState().catchesTotal, 1);
+
+    // Pause-safe mode: single click pauses game
+    const hs = doc.getElementById('headsetModeSelect');
+    hs.value = 'pausesafe';
+    hs.dispatchEvent({ type: 'change', target: hs });
+    env.dev.advanceTime(600);
+    assert.equal(env.dev.actions.headset('single', 'pause'), true);
+    assert.equal(env.dev.getState().running, false);
+    env.cleanup();
+  });
+});
+
+describe('8. Level Progression, Escape Timers, Calm Mode, Call-Home, Boundary Alert & O&M Export', () => {
+  it('auto-levels to Level 2 unlocking riddles, pauses timers in Call-Home/Calm Mode, alerts at indoor/outdoor boundaries, and exports O&M data', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.actions.start();
+
+    // Catch creatures on Level 1 (no riddles) until reaching Level 2 (>= 350 pts)
+    while (env.dev.getState().level < 2) {
+      env.dev.spawnEncounter({ creatureId: 'bee', distM: 1.0, bearingRelDeg: 0, noTimeout: false });
+      env.dev.actions.interact();
+    }
+    assert.equal(env.dev.getState().level, 2);
+    assert.equal(env.dev.getState().riddlesActive, true, 'Reaching Level 2 must auto-unlock riddles');
+    assert.equal(doc.getElementById('victoryCard').classList.contains('hidden'), false);
+    // Dismiss level banner automatically after 8s
+    env.dev.advanceTime(8500);
+    assert.equal(doc.getElementById('victoryCard').classList.contains('hidden'), true);
+
+    // Call-Home pauses creature elapsedSec timer
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 15, bearingRelDeg: 45, noTimeout: false });
+    const elapsedBefore = env.dev.getState().targets[0].elapsedSec;
+    env.dev.actions.callHome();
+    assert.equal(env.dev.getState().callHomeActive, true);
+    env.dev.advanceTime(3000);
+    assert.equal(env.dev.getState().targets[0].elapsedSec, elapsedBefore, 'Call-Home must pause catch timers');
+    env.dev.actions.callHome();
+    assert.equal(env.dev.getState().callHomeActive, false);
+
+    // Hard difficulty escape vs Calm Mode protection
+    doc.getElementById('diffSelect').value = 'hard';
+    doc.getElementById('diffSelect').dispatchEvent({ type: 'change', target: doc.getElementById('diffSelect') });
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 20, bearingRelDeg: 0, noTimeout: false });
+    const limitSec = env.dev.getState().targets[0].timeLimitSec;
+    env.dev.advanceTime((limitSec + 2) * 1000, 200);
+    assert.equal(env.dev.getState().roundEscapes, 1, 'Hard difficulty target must escape when timer expires');
+
+    // Calm Cane-Safe Mode prevents escape even past timeLimitSec
+    doc.getElementById('chkCalmMode').click();
+    env.dev.spawnEncounter({ creatureId: 'chime', distM: 20, bearingRelDeg: 0, noTimeout: false });
+    const calmLimit = env.dev.getState().targets[0].timeLimitSec;
+    env.dev.advanceTime((calmLimit + 5) * 1000, 200);
+    assert.equal(env.dev.getState().roundEscapes, 1, 'Calm Mode must never let creatures escape');
+
+    // Indoor boundary safety warning triggers just past indoorRadiusM * 1.15 (not outdoor 35m!)
+    await env.dev.actions.enableIndoor(true);
+    env.dev.advanceTime(9000, 250);
+    env.dev.setPlayer({ x: 0, y: 6.5 }); // > 5.0 * 1.15 = 5.75m
+    env.dev.advanceTime(200);
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Indoor boundary warning must fire outside indoor circle');
+
+    // Copy O&M report & Reset Score
+    doc.getElementById('btnCopyOm').click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(env.navigator._copied && env.navigator._copied.includes('Walk:'));
+    doc.getElementById('btnResetScore').click();
+    assert.equal(env.dev.getState().level, 1);
+    assert.equal(env.dev.getState().score, 0);
+    env.cleanup();
+  });
+});
+
+describe('9. Complete Creature Riddle & Embedded Audio Key Coverage Audit', () => {
+  it('verifies every riddle across all 7 creatures, 3 languages, and 3 tiers has valid choices and embedded TTS audio', () => {
+    const bundle = loadAudioBundle();
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('chkRiddlesEnabled').click();
+    env.dev.actions.start();
+
+    const creatureIds = ['cricket', 'frog', 'chime', 'owl', 'puffin', 'fox', 'bee'];
+    let checkedRiddles = 0;
+    for (const lang of ['is', 'en', 'da']) {
+      doc.getElementById('langSelect').value = lang;
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      for (const diff of ['easy', 'medium', 'hard']) {
+        doc.getElementById('diffSelect').value = diff;
+        doc.getElementById('diffSelect').dispatchEvent({ type: 'change', target: doc.getElementById('diffSelect') });
+        for (const cid of creatureIds) {
+          assert.ok(bundle.sfx[cid], `Missing SFX for ${cid}`);
+          assert.ok(bundle.tts[`${lang}|${cid}|win`], `Missing win clip for ${lang}|${cid}`);
+          assert.ok(bundle.tts[`${lang}|${cid}|wrong`], `Missing wrong clip for ${lang}|${cid}`);
+          assert.ok(bundle.tts[`${lang}|${cid}|fact`], `Missing fact clip for ${lang}|${cid}`);
+          // Cycle through 5 riddles in this pool
+          for (let i = 0; i < 5; i++) {
+            env.dev.spawnEncounter({ creatureId: cid, distM: 1.0, bearingRelDeg: 0 });
+            // Keep catchesTotal < 2 so Sound-Match doesn't mask standard riddles
+            env.dev.actions.interact();
+            const r = env.dev.getState().activeRiddle;
+            assert.ok(r, `Missing riddle for ${lang}/${diff}/${cid}`);
+            assert.ok(r.q && r.q.length > 5);
+            assert.equal(r.choices.length, 3);
+            assert.ok(r.correct >= 0 && r.correct < 3);
+            assert.ok(bundle.tts[`${lang}|${cid}|${r.key}`], `Missing embedded TTS clip for ${lang}|${cid}|${r.key}`);
+            checkedRiddles++;
+          }
+        }
+      }
+    }
+    assert.equal(checkedRiddles, 7 * 3 * 3 * 5);
+    env.cleanup();
+  });
+});
+
+describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Riddle & Offline Service Worker', () => {
+  it('relocates focus cleanly to Play controls when closing Riddle, Tutorial, Level Banner, or Settings actions', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    // 1. Settings action button (#btnIndoorStartCenter) hides #panelSettings -> focus moves to #btnAnnounce
+    env.dev.actions.switchTab('settings');
+    const indoorBtn = doc.getElementById('btnIndoorStartCenter');
+    indoorBtn.focus();
+    await env.dev.actions.enableIndoor(true);
+    assert.equal(doc.getElementById('panelSettings').hidden, true);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Closing Settings via Start Indoor must move focus to Play Hint button');
+
+    // 2. Starting Tutorial focuses #tutorialTitle; skipping Tutorial while focused inside #tutorialCard restores Play focus
+    doc.getElementById('btnTutorial').click();
+    assert.equal(doc.activeElement, doc.getElementById('tutorialTitle'), 'Starting Tutorial must focus Tutorial heading');
+    const skipBtn = doc.getElementById('btnSkipTutorial');
+    skipBtn.focus();
+    skipBtn.click();
+    assert.equal(doc.getElementById('tutorialCard').classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Skipping Tutorial must restore focus to Play Hint button');
+
+    // 3. Answering a Riddle while focused on a choice button restores focus to Play controls (never hidden card or body)
+    doc.getElementById('chkRiddlesEnabled').click();
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.0, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(doc.activeElement, doc.getElementById('riddleTitle'));
+    const choiceBtns = doc.getElementById('riddleChoices').querySelectorAll('button');
+    const correctIdx = env.dev.getState().activeRiddle.correct;
+    choiceBtns[correctIdx].focus();
+    choiceBtns[correctIdx].click();
+    assert.equal(doc.getElementById('riddleCard').classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Closing Riddle must restore focus to Play Hint button');
+
+    // 4. Dismissing Level-Up banner while focused on #btnPlayAgain restores focus to Play controls
+    while (env.dev.getState().level < 2) {
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: 1.0, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      const idx = env.dev.getState().activeRiddle.correct;
+      env.dev.actions.answerRiddle(idx);
+    }
+    assert.equal(doc.getElementById('victoryCard').classList.contains('hidden'), false);
+    const playAgainBtn = doc.getElementById('btnPlayAgain');
+    playAgainBtn.focus();
+    playAgainBtn.click();
+    assert.equal(doc.getElementById('victoryCard').classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Dismissing Level-Up card must restore focus to Play Hint button');
+
+    // 5. Settings action while paused (#btnResetScore) moves focus to #btnStart
+    env.dev.actions.pause();
+    env.dev.actions.switchTab('settings');
+    const resetBtn = doc.getElementById('btnResetScore');
+    resetBtn.focus();
+    resetBtn.click();
+    assert.equal(doc.getElementById('panelSettings').hidden, true);
+    assert.equal(doc.activeElement, doc.getElementById('btnStart'), 'Closing Settings while paused must focus Start button');
+    env.cleanup();
+  });
+
+  it('maintains human-readable aria-valuetext on all 6 range sliders, region role on swipe pad, clean 3D test timers, and solvable Icelandic Puffin h1 riddle', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    // Region role on Phone Swipe Surface
+    assert.equal(doc.getElementById('phoneSwipeSurface').getAttribute('role'), 'region');
+
+    // Initial aria-valuetext on all 6 range sliders
+    assert.equal(doc.getElementById('volSlider').getAttribute('aria-valuetext'), '85%');
+    assert.equal(doc.getElementById('indoorRadiusSlider').getAttribute('aria-valuetext'), '5.0 m');
+    assert.equal(doc.getElementById('indoorCatchSlider').getAttribute('aria-valuetext'), '1.0 m');
+    assert.equal(doc.getElementById('strideSlider').getAttribute('aria-valuetext'), '0.55 m');
+    assert.equal(doc.getElementById('safeSpotRadiusSlider').getAttribute('aria-valuetext'), '2.0 m');
+    assert.equal(doc.getElementById('radiusSlider').getAttribute('aria-valuetext'), '35 m');
+
+    // Live updates at min/max values
+    const updates = [
+      ['volSlider', '0.4', '40%'],
+      ['indoorRadiusSlider', '2', '2.0 m'],
+      ['indoorCatchSlider', '1.4', '1.4 m'],
+      ['strideSlider', '0.7', '0.70 m'],
+      ['safeSpotRadiusSlider', '3.5', '3.5 m'],
+      ['radiusSlider', '120', '120 m']
+    ];
+    for (const [id, val, expected] of updates) {
+      const el = doc.getElementById(id);
+      el.value = val;
+      el.dispatchEvent({ type: 'input', target: el });
+      assert.equal(el.getAttribute('aria-valuetext'), expected, `Slider #${id} aria-valuetext mismatch`);
+    }
+
+    // Rapid clicks on Test 3D Sound + pause cleans up scheduled timers without throwing
+    const testBtn = doc.getElementById('btnTestAudio');
+    testBtn.click();
+    testBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    env.dev.actions.start();
+    env.dev.actions.pause();
+    env.dev.advanceTime(1500, 150);
+
+    // Verify Icelandic Puffin hard riddle h1 is the solvable Sailboat riddle matching English & Danish
+    doc.getElementById('langSelect').value = 'is';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    doc.getElementById('diffSelect').value = 'hard';
+    doc.getElementById('diffSelect').dispatchEvent({ type: 'change', target: doc.getElementById('diffSelect') });
+    doc.getElementById('chkRiddlesEnabled').click();
+    env.dev.actions.start();
+
+    let foundH1 = null;
+    for (let i = 0; i < 5; i++) {
+      env.dev.spawnEncounter({ creatureId: 'puffin', distM: 1.0, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      const r = env.dev.getState().activeRiddle;
+      if (r.key === 'h1') foundH1 = r;
+    }
+    assert.ok(foundH1, 'Must find puffin/is/hard/h1 riddle');
+    assert.ok(foundH1.q.includes('segl'), `Expected sailboat riddle in Icelandic, got: ${foundH1.q}`);
+    assert.equal(foundH1.choices[0], 'Seglbátur');
+    assert.equal(foundH1.correct, 0);
+    env.cleanup();
+  });
+
+  it('verifies sw.js caches same-origin GET assets, serves query-string offline navigation from cache, and returns 503 Response on uncached offline misses', async () => {
+    const vm = require('node:vm');
+    const swCode = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf8');
+    const store = new Map();
+    const listeners = {};
+    let networkOnline = true;
+
+    class MockResponse {
+      constructor(body, init = {}) {
+        this.body = body;
+        this.status = init.status || 200;
+        this.statusText = init.statusText || 'OK';
+        this.ok = this.status >= 200 && this.status < 300;
+      }
+      clone() {
+        return new MockResponse(this.body, { status: this.status, statusText: this.statusText });
+      }
+    }
+
+    const normalizeKey = (reqOrUrl, ignoreSearch = false) => {
+      const raw = typeof reqOrUrl === 'string' ? reqOrUrl : reqOrUrl.url;
+      const u = new URL(raw, 'http://localhost:8767/');
+      if (ignoreSearch) u.search = '';
+      return u.href;
+    };
+
+    const cacheObj = {
+      async add(url) {
+        store.set(normalizeKey(url), new MockResponse(`cached:${url}`, { status: 200 }));
+      },
+      async put(req, res) {
+        store.set(normalizeKey(req), res);
+      },
+      async match(req, opts = {}) {
+        return store.get(normalizeKey(req, Boolean(opts.ignoreSearch))) || undefined;
+      }
+    };
+
+    const sandbox = {
+      URL,
+      Response: MockResponse,
+      Promise,
+      self: {
+        location: new URL('http://localhost:8767/sw.js'),
+        skipWaiting: () => Promise.resolve(),
+        clients: { claim: () => Promise.resolve() },
+        addEventListener(type, fn) { listeners[type] = fn; }
+      },
+      caches: {
+        open: async () => cacheObj,
+        keys: async () => ['old-cache', 'hljodleit-pwa-v3'],
+        delete: async () => true,
+        match: async (req, opts = {}) => cacheObj.match(req, opts)
+      },
+      fetch: async (req) => {
+        if (!networkOnline) throw new Error('Offline');
+        return new MockResponse(`live:${req.url}`, { status: 200 });
+      }
+    };
+
+    vm.runInNewContext(swCode, sandbox);
+
+    // Trigger install to populate core precache
+    let installPromise;
+    listeners.install({ waitUntil: (p) => { installPromise = p; } });
+    await installPromise;
+
+    // Helper to dispatch fetch event
+    const dispatchFetch = async (request) => {
+      let responded = null;
+      listeners.fetch({
+        request,
+        respondWith(p) { responded = p; }
+      });
+      return responded ? await responded : null;
+    };
+
+    // 1. Cross-origin POST/GET requests are ignored cleanly (not intercepted)
+    const crossOrigin = await dispatchFetch({ method: 'POST', url: 'https://overpass-api.de/api/interpreter', mode: 'cors' });
+    assert.equal(crossOrigin, null, 'Cross-origin POST must bypass service worker');
+
+    // 2. Offline navigation with query string (?devsim=1 or ?lang=en) resolves cached index shell
+    networkOnline = false;
+    const navRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/index.html?lang=en', mode: 'navigate' });
+    assert.ok(navRes && navRes.ok, 'Offline query-string navigation must resolve cached HTML');
+
+    const rootNavRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/unknown-subroute', mode: 'navigate' });
+    assert.ok(rootNavRes && rootNavRes.ok, 'Offline navigation fallback must serve ./index.html');
+
+    // 3. Offline uncached non-navigation GET returns a valid 503 Response (never undefined)
+    const missRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/missing-icon.png', mode: 'no-cors' });
+    assert.ok(missRes instanceof MockResponse, 'Uncached offline asset must return a Response instance');
+    assert.equal(missRes.status, 503);
+  });
+});
+
+

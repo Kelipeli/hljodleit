@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.2.0';
+const CACHE_NAME = 'hljodleit-pwa-v1.2.1';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -21,15 +21,33 @@ self.addEventListener('message', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  let reqUrl;
+  try {
+    reqUrl = new URL(e.request.url);
+  } catch (_) {
+    return;
+  }
+  if (reqUrl.origin !== self.location.origin) return;
+
   e.respondWith(
     fetch(e.request)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(async () => {
+        const direct = await caches.match(e.request);
+        if (direct) return direct;
+        const ignoreQuery = await caches.match(e.request, { ignoreSearch: true });
+        if (ignoreQuery) return ignoreQuery;
+        if (e.request.mode === 'navigate') {
+          const fallbackDoc = (await caches.match('./index.html')) || (await caches.match('./'));
+          if (fallbackDoc) return fallbackDoc;
+        }
+        return new Response('Offline', { status: 503, statusText: 'Offline' });
+      })
   );
 });

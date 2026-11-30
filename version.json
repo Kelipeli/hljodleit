@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 2,
-  "patch": 0,
-  "last_content_hash": "60423e1022d0541b5d234d51e3f17e2f5c3959676f9e7c316017c9c1e840cd60",
-  "last_built_sha256": "754ecec7db2cef06d3d4ae08c530af8dc23082e0e497af302c315f6532209325",
+  "patch": 1,
+  "last_content_hash": "e2d2354ae3e8efc66f299046e2ab0fa8a66a91e1f61cc37d1a3c59a1e68b9a8c",
+  "last_built_sha256": "15427c333c0608f2a3a46446a95c356ada82970cf89c062ad8d392d870c94014",
   "history": [
     {
       "version": "v1.0.0",
@@ -40,6 +40,15 @@
       "sha256": "754ecec7db2cef06d3d4ae08c530af8dc23082e0e497af302c315f6532209325",
       "content_hash": "b5a2b53af51c2a23acf27b5fcf47047b16d3fc3b25c12af8114f65fbf6e5a266",
       "note": "v1.2.0: iOS MPEG-1 riddle audio fix, top-level VoiceOver-safe tabs, Blind/Low-Vision simple screen, Indoor PoC (2-20m & 1.0m catch), Phone Simulator swipes + 2-finger double-tap + shake, trailing symbols & full trilingual sync"
+    },
+    {
+      "version": "v1.2.1",
+      "timestamp": "2026-11-29 14:45 UTC",
+      "filename": "soundseekers-poc-v1.2.1.html",
+      "size_kb": 20858.2,
+      "sha256": "15427c333c0608f2a3a46446a95c356ada82970cf89c062ad8d392d870c94014",
+      "content_hash": "e2d2354ae3e8efc66f299046e2ab0fa8a66a91e1f61cc37d1a3c59a1e68b9a8c",
+      "note": "v1.2.1: Deterministic dev simulation & 24-test suite, indoor room audibility curve, instant catch-range button activation, tutorial pause/repeat resilience, speech-active SFX ducking, focus restoration, slider aria-valuetext, offline service-worker hardening, Puffin riddle fix, and clean screen-reader accessible names"
     }
   ]
 }
