@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.3.4" />
+  <meta name="app-version" content="v1.3.5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.4</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.5</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -4041,7 +4041,10 @@
         externalAudioLoadPromise = fetch('./audio_bundle.json')
           .then((res) => (res && res.ok ? res.json() : null))
           .then((data) => {
-            if (!data || typeof data !== 'object') return false;
+            if (!data || typeof data !== 'object') {
+              externalAudioLoadPromise = null;
+              return false;
+            }
             if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
             if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
             if (audioCtx) {
@@ -4050,7 +4053,10 @@
             }
             return true;
           })
-          .catch(() => false);
+          .catch(() => {
+            externalAudioLoadPromise = null;
+            return false;
+          });
         return externalAudioLoadPromise;
       }
 

@@ -4041,7 +4041,10 @@
         externalAudioLoadPromise = fetch('./audio_bundle.json')
           .then((res) => (res && res.ok ? res.json() : null))
           .then((data) => {
-            if (!data || typeof data !== 'object') return false;
+            if (!data || typeof data !== 'object') {
+              externalAudioLoadPromise = null;
+              return false;
+            }
             if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
             if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
             if (audioCtx) {
@@ -4050,7 +4053,10 @@
             }
             return true;
           })
-          .catch(() => false);
+          .catch(() => {
+            externalAudioLoadPromise = null;
+            return false;
+          });
         return externalAudioLoadPromise;
       }
 

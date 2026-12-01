@@ -1567,6 +1567,35 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(doc.getElementById('simControlModeSelect'), null);
     env.cleanup();
   });
+
+  it('retries external ./audio_bundle.json fetch after a transient failure and decodes SFX cleanly', async () => {
+    let fetchCalls = 0;
+    const validMp3B64 = Buffer.from([0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00]).toString('base64');
+    const env = createGameEnv({
+      withSyntheticAudio: false,
+      fetch: async (url) => {
+        if (String(url).includes('audio_bundle.json')) {
+          fetchCalls++;
+          if (fetchCalls === 1) throw new Error('Transient cellular drop');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ sfx: { cricket: validMp3B64 }, tts: { 'is|sys|near': validMp3B64 } })
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+    });
+
+    // Boot attempt failed -> promise cleared so tapping Start retries and loads SFX
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(fetchCalls, 1);
+    env.document.getElementById('btnStart').click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(fetchCalls, 2, 'Start must retry fetching audio_bundle.json after initial transient failure');
+    assert.ok(env.dev.audio.inspect().sfxLoadedIds.includes('cricket'), 'Fetched SFX bundle must decode into sfxBuffers');
+    env.cleanup();
+  });
 });
 
 
