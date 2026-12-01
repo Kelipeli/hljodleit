@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.4.0" />
+  <meta name="app-version" content="v1.5.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -774,9 +774,100 @@
 
     .mode-switch-bar {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
       margin: 10px 0 6px;
+    }
+
+    .quick-settings-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 46px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.14);
+      color: #e0f2fe;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .quick-settings-btn[aria-expanded="true"] {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #7dd3fc;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.30);
+    }
+
+    body.high-contrast .quick-settings-btn {
+      background: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+    }
+
+    body.high-contrast .quick-settings-btn[aria-expanded="true"] {
+      border: 3px solid #fde047;
+      color: #fde047;
+    }
+
+    .quick-drawer {
+      background: var(--panel);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin: 0 0 10px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .quick-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .quick-drawer-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      color: #bae6fd;
+    }
+
+    .guide-list {
+      margin: 6px 0 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 6px;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      line-height: 1.45;
+    }
+
+    .manual-sub details {
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.65);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+
+    .manual-sub summary {
+      padding: 10px 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      color: #e0f2fe;
+    }
+
+    .manual-sub p {
+      margin: 0;
+      padding: 0 12px 12px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      line-height: 1.5;
     }
 
     .mode-chk-pill {
@@ -1043,13 +1134,13 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.4.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.5.0</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
     </header>
 
-    <!-- Top Mode Checkboxes: Indoor (Default) & Outdoor -->
+    <!-- Top Mode Bar: Indoor (Default), Outdoor & Mode-Aware Quick Settings -->
     <div class="mode-switch-bar" id="modeSwitchBar" role="group" aria-label="Leikhamur">
       <label class="mode-chk-pill active" id="pillModeIndoor">
         <input type="checkbox" id="chkModeIndoor" checked />
@@ -1061,7 +1152,100 @@
         <span id="lblModeChkOutdoor">Utandyra</span>
         <span aria-hidden="true">🌍</span>
       </label>
+      <button id="btnQuickSettings" class="quick-settings-btn" type="button" aria-expanded="false" aria-controls="quickSettingsDrawer">
+        <span id="lblQuickSettingsBtn">Stilla</span>
+        <span aria-hidden="true">⚙️</span>
+      </button>
     </div>
+
+    <!-- Mode-Aware Inline Quick Settings Drawer (auto-collapses on Start) -->
+    <section id="quickSettingsDrawer" class="quick-drawer hidden" aria-label="Flýtistillingar">
+      <div class="quick-drawer-header">
+        <h2 id="quickDrawerTitle">Stillingar innanhúss 🏠</h2>
+        <button id="btnCloseQuickSettings" class="small" type="button">Loka ✕</button>
+      </div>
+
+      <!-- Indoor Quick Pane (shown when Indoor mode is checked) -->
+      <div id="quickIndoorPane" class="settings-group">
+        <div class="inline-range-row">
+          <label for="indoorRadiusSlider" id="lblIndoorRadius">Innanhúss radíus (frá miðju):</label>
+          <input id="indoorRadiusSlider" type="range" min="2" max="20" step="0.5" value="5" />
+          <span id="indoorRadiusVal">5.0 m</span>
+        </div>
+        <div>
+          <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
+          <select id="stepSensSelect">
+            <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
+            <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
+            <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
+            <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
+          </select>
+        </div>
+        <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
+        <div class="inline-range-row">
+          <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
+          <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
+          <span id="jumpLureVal">50 cm</span>
+        </div>
+        <div class="btn-row">
+          <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
+          <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
+          <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
+        </div>
+      </div>
+
+      <!-- Outdoor Quick Pane (shown when Outdoor mode is checked) -->
+      <div id="quickOutdoorPane" class="settings-group hidden">
+        <div>
+          <label for="radiusSlider" id="lblRadiusGroup" style="display:block; font-weight:600; margin-bottom:4px;">Stærð útisvæðis (radíus)</label>
+          <div class="slider-row">
+            <input id="radiusSlider" type="range" min="12" max="250" step="1" value="35" />
+            <span class="slider-val" id="radiusVal">35 m</span>
+          </div>
+          <p class="hint-text" style="text-align:left;" id="lblRadiusHint"></p>
+          <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpreadInfo"></p>
+        </div>
+        <div class="osm-row">
+          <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
+          <select id="osmPresetSelect">
+            <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
+            <option value="klambratun">Klambratún (Reykjavík)</option>
+            <option value="laugardalur">Laugardalur (Reykjavík)</option>
+            <option value="tjornin">Hljómskálagarður / Tjörnin</option>
+            <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
+          </select>
+          <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
+        </div>
+        <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
+        <div class="btn-row">
+          <button id="btnMode" class="small primary" type="button">Skipta í GPS + áttavita 🌍</button>
+          <button id="btnCalibrateHeading" class="small" type="button">Stilla fram 🧭</button>
+        </div>
+      </div>
+
+      <!-- Shared Everyday Cues (available in both Indoor & Outdoor) -->
+      <div class="settings-group">
+        <h3 class="group-heading" id="grpQuickShared">Vísbendingar og rödd</h3>
+        <div>
+          <label for="distStyleSelect" id="lblDistStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Vegalengdarvísbendingar:</label>
+          <select id="distStyleSelect">
+            <option value="meters" selected id="optDistMeters">Metrar (t.d. 3 metrar)</option>
+            <option value="words" id="optDistWords">Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)</option>
+          </select>
+        </div>
+        <div>
+          <label for="dirStyleSelect" id="lblDirStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Áttavísbendingar:</label>
+          <select id="dirStyleSelect">
+            <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)</option>
+            <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri / Beint áfram)</option>
+          </select>
+        </div>
+        <div class="toggle-list">
+          <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
+          <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
+        </div>
+      </div>
+    </section>
 
     <!-- Accessible Top-Level Navigation Tabs -->
     <nav class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
@@ -1224,13 +1408,64 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- TAB 3: SETTINGS (Indoor, Outdoor, General -> Advanced)              -->
+    <!-- TAB 3: SETTINGS (Age Profile, Guide/Manual, Indoor, Outdoor, Gen)   -->
     <!-- =================================================================== -->
     <div id="panelSettings" class="tab-panel" role="tabpanel" aria-labelledby="tabSettings" hidden>
       <section class="card">
         <h2 id="settingsHeading" style="margin-top:0;">Stillingar ⚙️</h2>
 
-        <!-- 1. INDOOR MODE (Default mode — right at the top) -->
+        <!-- 0. PLAYER AGE PROFILE (Top of Settings — 1-tap preset for <6, 6-12, Adult) -->
+        <div class="settings-group" style="margin-bottom:14px;">
+          <h3 class="group-heading" id="grpAgeProfile">Leikmannasnið eftir aldri</h3>
+          <div>
+            <label for="ageProfileSelect" id="lblAgeProfile" style="display:block; font-weight:600; margin-bottom:4px;">Aldurshópur leikmanns:</label>
+            <select id="ageProfileSelect">
+              <option value="under6" id="optAgeUnder6">Yngri en 6 ára — engar gátur, einföld orð, rólegur hamur</option>
+              <option value="age6to12" selected id="optAge6to12">6 til 12 ára — klukkustefna, metrar, gátur á stigi 2+</option>
+              <option value="adult" id="optAgeAdult">Fullorðinn — klukkustefna, metrar, gátur strax virkar</option>
+            </select>
+          </div>
+          <div class="summary-box" id="ageProfileSummary" style="font-size:0.84rem;">6 til 12 ára: Klukkustefna, metrar, skreflengd 0.50 m, gátur á stigi 2+.</div>
+        </div>
+
+        <!-- 0b. QUICK START GUIDE & USER MANUAL (All 3 languages) -->
+        <details class="settings-section" id="secGuide">
+          <summary id="sumGuide">Leiðarvísir og notendahandbók 📖</summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h3 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h3>
+              <ol class="guide-list" id="quickStartList">
+                <li id="qsItem1"></li>
+                <li id="qsItem2"></li>
+                <li id="qsItem3"></li>
+                <li id="qsItem4"></li>
+                <li id="qsItem5"></li>
+              </ol>
+            </div>
+
+            <div class="settings-group manual-sub">
+              <h3 class="group-heading" id="grpUserManual">Notendahandbók</h3>
+              <details id="manSecIndoor">
+                <summary id="manSumIndoor">Innanhúss hamur 🏠</summary>
+                <p id="manBodyIndoor"></p>
+              </details>
+              <details id="manSecOutdoor">
+                <summary id="manSumOutdoor">Utandyra og öryggi 🌍</summary>
+                <p id="manBodyOutdoor"></p>
+              </details>
+              <details id="manSecVoice">
+                <summary id="manSumVoice">Skjálesari (VoiceOver) og leikrödd 🗣️</summary>
+                <p id="manBodyVoice"></p>
+              </details>
+              <details id="manSecGame">
+                <summary id="manSumGame">Gátur, stig, borð og kennaratól 🏆</summary>
+                <p id="manBodyGame"></p>
+              </details>
+            </div>
+          </div>
+        </details>
+
+        <!-- 1. INDOOR MODE (Fine-tuning & Safe Spots; everyday controls live in Home Quick Drawer) -->
         <details class="settings-section" id="secIndoor" open>
           <summary id="sumIndoor">Innanhúss hamur 🏠</summary>
           <div class="settings-body">
@@ -1240,39 +1475,16 @@
                 Stattu á heimareit í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og byrjaðu innanhúss.
               </p>
               <div class="btn-row">
-                <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
                 <button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button>
-                <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
-                <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
               </div>
-              <div>
-                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
-                <select id="stepSensSelect">
-                  <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
-                  <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
-                  <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
-                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
-                </select>
-              </div>
-              <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
             </div>
 
             <div class="settings-group">
               <h3 class="group-heading" id="grpIndoorSpace">Rými og skref</h3>
               <div class="inline-range-row">
-                <label for="indoorRadiusSlider" id="lblIndoorRadius">Innanhúss radíus (frá miðju):</label>
-                <input id="indoorRadiusSlider" type="range" min="2" max="20" step="0.5" value="5" />
-                <span id="indoorRadiusVal">5.0 m</span>
-              </div>
-              <div class="inline-range-row">
                 <label for="indoorCatchSlider" id="lblIndoorCatch">Grípiradíus inni:</label>
                 <input id="indoorCatchSlider" type="range" min="0.8" max="1.5" step="0.1" value="1.0" />
                 <span id="indoorCatchVal">1.0 m</span>
-              </div>
-              <div class="inline-range-row">
-                <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
-                <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
-                <span id="jumpLureVal">50 cm</span>
               </div>
               <div>
                 <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
@@ -1319,27 +1531,12 @@
           </div>
         </details>
 
-        <!-- 2. OUTDOOR / GPS MODE -->
+        <!-- 2. OUTDOOR / GPS MODE (OSM Rules, Saved Routes & Safety) -->
         <details class="settings-section" id="secGps">
           <summary id="sumGps">GPS og útivera 🌍</summary>
           <div class="settings-body">
             <div class="settings-group">
               <h3 class="group-heading" id="grpOutdoorGps">GPS og svæði</h3>
-              <div class="btn-row">
-                <button id="btnMode" class="small primary" type="button">Skipta í GPS + áttavita 🌍</button>
-                <button id="btnCalibrateHeading" class="small" type="button">Stilla fram 🧭</button>
-              </div>
-
-              <div>
-                <label for="radiusSlider" id="lblRadiusGroup" style="display:block; font-weight:600; margin-bottom:4px;">Stærð útisvæðis (radíus)</label>
-                <div class="slider-row">
-                  <input id="radiusSlider" type="range" min="12" max="250" step="1" value="35" />
-                  <span class="slider-val" id="radiusVal">35 m</span>
-                </div>
-                <p class="hint-text" style="text-align:left;" id="lblRadiusHint"></p>
-                <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpreadInfo"></p>
-              </div>
-
               <div>
                 <label for="headingModeSelect" id="lblHeadingMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stefnumæling úti:</label>
                 <select id="headingModeSelect">
@@ -1360,18 +1557,6 @@
                 </select>
                 <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
               </div>
-              <div class="osm-row">
-                <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
-                <select id="osmPresetSelect">
-                  <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
-                  <option value="klambratun">Klambratún (Reykjavík)</option>
-                  <option value="laugardalur">Laugardalur (Reykjavík)</option>
-                  <option value="tjornin">Hljómskálagarður / Tjörnin</option>
-                  <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
-                </select>
-                <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
-              </div>
-              <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
 
               <div class="route-save-row">
                 <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar leiðar" placeholder="Heiti leiðar (t.d. Skólalóð)..." />
@@ -1409,29 +1594,12 @@
               <div class="btn-row">
                 <button id="btnTestAudio" class="small primary" type="button">Prófa 3D hljóð og rödd 🔊</button>
               </div>
-
-              <div>
-                <label for="dirStyleSelect" id="lblDirStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Áttavísbendingar:</label>
-                <select id="dirStyleSelect">
-                  <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)</option>
-                  <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri / Beint áfram)</option>
-                </select>
-              </div>
-
-              <div>
-                <label for="distStyleSelect" id="lblDistStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Vegalengdarvísbendingar:</label>
-                <select id="distStyleSelect">
-                  <option value="meters" selected id="optDistMeters">Metrar (t.d. 3 metrar)</option>
-                  <option value="words" id="optDistWords">Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)</option>
-                </select>
-              </div>
             </div>
 
             <div class="settings-group">
               <h3 class="group-heading" id="grpGeneralA11y">Aðgengi og skjár</h3>
               <div class="toggle-list">
                 <label><input type="checkbox" id="chkSpeech" checked /> <span id="lblSpeech">Tal-tilkynningar</span></label>
-                <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
                 <label><input type="checkbox" id="chkHighContrast" /> <span id="lblHighContrast">Skýr birtuskil og stærra letur</span></label>
               </div>
 
@@ -1475,7 +1643,6 @@
 
               <div class="toggle-list">
                 <label><input type="checkbox" id="chkRiddlesEnabled" /> <span id="lblRiddlesEnabled">Kveikja á gátum við veiði (af á stigi 1 nema hakað sé við)</span></label>
-                <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
               </div>
             </div>
 
@@ -1969,10 +2136,59 @@
           adaptiveStrideOpt: 'Aðlaga skreflengd sjálfkrafa eftir göngukrafti',
           tutStep1Indoor: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin við þig (kl. 3). Snúðu þér rólega til hægri með símann þar til mjúkur tónn hljómar.',
           tutStep1Phone: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Ýttu á Hægri (eða strjúktu til hægri) þar til mjúkur tónn hljómar.',
-          tutStep3Indoor: 'Vel gert! Skref 3 — Ganga nær: Gakktu nokkur skref beint áfram í átt að engisprettunni (eða ýttu á Lokkahljóð ef veggur er fyrir) þar til þú nærð til hennar.',
+          tutStep3Indoor: 'Vel gert! Skref 3 — Ganga eða hoppa nær: Gakktu nokkur skref beint áfram í átt að engisprettunni — eða gerðu lítið hopp til að lokka hana nær — þar til þú nærð til hennar.',
           tutStep3Phone: 'Vel gert! Skref 3 — Fara nær: Ýttu á Áfram (eða strjúktu upp) nokkrum sinnum og hlustaðu á hljóðið verða hærra þar til þú nærð til engisprettunnar.',
-          tutDoneIndoor: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin innanhúss.',
-          tutDonePhone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í símaham.'
+          tutDoneIndoor: 'Til hamingju! Þú kannt núna innanhúss leikinn! Nú byrjar alvöru hljóðleitin innanhúss.',
+          tutDonePhone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í símaham.',
+          tutorialBtnIndoor: 'Innanhúss kennsla 🎓',
+          tutorialBtnOutdoor: 'Utandyra kennsla 🎓',
+          tutorialBtnPhone: 'Símahams-kennsla 🎓',
+          tutStep1Outdoor: 'Skref 1 — Öryggi og snúningur úti: Stattu á opnu, öruggu svæði með opin heyrnartól. Engispretta syngur um 10 metra hægra megin við þig (kl. 3). Snúðu þér hægt til hægri þar til mjúkur tónn hljómar.',
+          tutStep2Outdoor: 'Frábært, þú snýrð beint að henni! Skref 2 — Vísbending og Heimakall: Ýttu á "Hvar er hún?" til að heyra stefnu og metra úti. Mundu að Heimakall leiðir þig alltaf aftur að upphafsreit.',
+          tutStep3Outdoor: 'Vel gert! Skref 3 — Ganga úti: Gakktu rólega áfram í átt að engisprettunni og hlustaðu á hljóðið verða skýrara og hærra þar til þú nærð í grípiradíus (um 4 metrar).',
+          tutStep4Outdoor: 'Þú ert komin! Skref 4 — Bjarga verunni úti: Ýttu á Bjarga takkann (eða hristu símann) til að heilsa engisprettunni!',
+          tutDoneOutdoor: 'Frábært! Þú kannt núna útileikinn! Hlustaðu vel eftir umhverfinu og njóttu leitarinnar úti.',
+          quickSettingsBtn: 'Stilla',
+          quickSettingsAriaIndoor: 'Stilla innanhúss',
+          quickSettingsAriaOutdoor: 'Stilla utandyra',
+          quickDrawerAria: 'Flýtistillingar',
+          quickDrawerTitleIndoor: 'Flýtistillingar — Innanhúss 🏠',
+          quickDrawerTitleOutdoor: 'Flýtistillingar — Utandyra 🌍',
+          quickCloseBtn: 'Loka ✕',
+          grpQuickShared: 'Vísbendingar og rödd',
+          grpAgeProfile: 'Leikmannasnið eftir aldri',
+          lblAgeProfile: 'Aldurshópur leikmanns:',
+          optAgeUnder6: 'Yngri en 6 ára — engar gátur, einföld orð, rólegur hamur',
+          optAge6to12: '6 til 12 ára — klukkustefna, metrar, gátur á stigi 2+',
+          optAgeAdult: 'Fullorðinn — klukkustefna, metrar, gátur strax virkar',
+          ageSummaryUnder6: 'Yngri en 6 ára: Einfaldar áttir (Vinstri/Hægri), einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt), rólegur hamur án tímamarka, létt skrefnæmi (0.38 m) og gátur af (má kveikja hvenær sem er).',
+          ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.50 m) og gátur opnast á stigi 2.',
+          ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
+          secGuide: 'Leiðarvísir og notendahandbók 📖',
+          grpQuickStart: 'Flýtileiðarvísir (30 sekúndur)',
+          quickStartItems: [
+            'Settu á þig opin heyrnartól (eða beinaleiðsluheyrnartól) svo þú heyrir bæði 3D hljóð leiksins og raunverulegt umhverfi.',
+            'Veldu Innanhúss 🏠 (í herbergi) eða Utandyra 🌍 (á opnu svæði eða í garði) efst á skjánum.',
+            'Ýttu á Stilla ⚙️ við hliðina á leikhamnum til að stilla stærð svæðis, skrefnæmi, vegalengdarorð eða VoiceOver.',
+            'Veldu aldurshóp hér í Stillingum (< 6 ára, 6–12 ára eða Fullorðinn) til að fá tilbúið snið með einum smelli.',
+            'Ýttu á Byrja hljóðævintýri, snúðu þér í átt að hljóðinu, gakktu (eða hoppaðu inni til að lokka nær!) og ýttu á Bjarga.'
+          ],
+          grpUserManual: 'Notendahandbók',
+          manSumIndoor: 'Innanhúss hamur 🏠',
+          manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu lækka skrefnæmi í Létt eða Mjög létt og fylgjast með Skref-teljaranum. Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Ýttu á Á heimareit 📍 ef þú gengur til baka í miðjuna til að hreinsa skekkju.',
+          manSumOutdoor: 'Utandyra og öryggi 🌍',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍, opnaðu Stilla ⚙️ og sæktu OpenStreetMap garðkort (eða veldu prófunargarð eins og Veðurstofuhæð). Leikurinn forðast byggingar, vatn og tröppur, heldur 5 m öryggisbili frá umferðargötum og 3.2 m frá hliðargötum. Ýttu hvenær sem er á Heimakall 🏠 til að heyra bjöllu sem vísar aftur að upphafsreit.',
+          manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
+          manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
+          manSumGame: 'Gátur, stig, borð og kennaratól 🏆',
+          manBodyGame: 'Sjö töfraverur fela sig með samtals 189 mismunandi gátum sem vistast í minni svo þær endurtaki sig ekki. Fyrir yngri en 6 ára eru gátur sjálfkrafa af en auðvelt að kveikja á þeim í Almennum stillingum. Rólegur gönguhamur (O&M) fjarlægir tímamörk svo börn geti farið rólega með hvítan staf. Kennarar geta bætt við Öruggum svæðum, vistað leiðir og sótt O&M CSV-skýrslu (gengnir metrar, beinlínunýting og viðbragðstími vinstri/hægri) í Ítarlegum stillingum.',
+          sensorSrcFallback: 'Hnappar',
+          sensorSrcGyro: '3D Snúningsnemi',
+          sensorSrcCompass: 'Áttaviti',
+          audioStateRunning: 'virkt',
+          audioStateSuspended: 'í bið',
+          audioStateInterrupted: 'rofið',
+          audioStateIdle: 'bíður'
         },
         en: {
           locale: 'en-US',
@@ -2295,10 +2511,59 @@
           adaptiveStrideOpt: 'Adapt step length automatically to walking pace',
           tutStep1Indoor: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn your body slowly right with your phone until you hear the chime.',
           tutStep1Phone: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Tap Right (or swipe right) until you hear the chime.',
-          tutStep3Indoor: 'Nice! Step 3 — Walk Closer: Walk a few steps forward toward the cricket (or tap Beckon Closer if furniture is in the way) until you reach it.',
+          tutStep3Indoor: 'Nice! Step 3 — Walk or Hop Closer: Walk a few steps forward toward the cricket — or do a little hop in place to lure it closer — until you reach it.',
           tutStep3Phone: 'Nice! Step 3 — Move Closer: Tap Walk (or swipe up) a few times, listening as the sound grows louder until you reach the cricket.',
-          tutDoneIndoor: 'Awesome! You finished the tutorial! Starting your indoor sound adventure now.',
-          tutDonePhone: 'Awesome! You finished the tutorial! Starting your phone sound adventure now.'
+          tutDoneIndoor: 'Awesome! You finished the indoor tutorial! Starting your indoor sound adventure now.',
+          tutDonePhone: 'Awesome! You finished the tutorial! Starting your phone sound adventure now.',
+          tutorialBtnIndoor: 'Indoor Tutorial 🎓',
+          tutorialBtnOutdoor: 'Outdoor Tutorial 🎓',
+          tutorialBtnPhone: 'Phone Tutorial 🎓',
+          tutStep1Outdoor: 'Step 1 — Outdoor Safety & Turn: Stand in an open, safe space with open-ear headphones. A cricket is chirping about 10 meters to your right (3 o\'clock). Turn slowly right until you hear the chime.',
+          tutStep2Outdoor: 'Great, you are facing it! Step 2 — Hint & Call Home: Tap "Where is it?" to hear direction and meters outdoors. Remember Call Home always guides you back to your starting spot.',
+          tutStep3Outdoor: 'Nice! Step 3 — Walk Outdoors: Walk calmly toward the cricket, listening as the sound grows louder and clearer until you enter catch range (about 4 meters).',
+          tutStep4Outdoor: 'You made it! Step 4 — Rescue Outdoors: Tap Rescue (or shake your phone) to greet the cricket!',
+          tutDoneOutdoor: 'Awesome! You finished the outdoor tutorial! Stay aware of your surroundings and enjoy the outdoor sound hunt.',
+          quickSettingsBtn: 'Setup',
+          quickSettingsAriaIndoor: 'Indoor quick setup',
+          quickSettingsAriaOutdoor: 'Outdoor quick setup',
+          quickDrawerAria: 'Quick settings',
+          quickDrawerTitleIndoor: 'Quick Setup — Indoor 🏠',
+          quickDrawerTitleOutdoor: 'Quick Setup — Outdoor 🌍',
+          quickCloseBtn: 'Close ✕',
+          grpQuickShared: 'Cues & voice',
+          grpAgeProfile: 'Player age profile',
+          lblAgeProfile: 'Player age group:',
+          optAgeUnder6: 'Under 6 years — no riddles, simple words, calm mode',
+          optAge6to12: 'Ages 6 to 12 — clock-face, meters, riddles from Level 2',
+          optAgeAdult: 'Adult — clock-face, meters, riddles enabled immediately',
+          ageSummaryUnder6: 'Under 6: Simple directions (Left/Right), simple distance words (far / pretty close / very close), Calm Mode without timers, Light step sensitivity (0.38 m), and riddles OFF (toggle ON anytime).',
+          ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.50 m), and riddles unlock at Level 2.',
+          ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
+          secGuide: 'Quick Start & User Manual 📖',
+          grpQuickStart: 'Quick Start Guide (30 seconds)',
+          quickStartItems: [
+            'Put on open-ear or bone-conduction headphones so you hear both the 3D game sounds and real-world surroundings.',
+            'Choose Indoor 🏠 (room/hallway) or Outdoor 🌍 (open park/yard) at the top of the screen.',
+            'Tap Setup ⚙️ next to Indoor/Outdoor to adjust room or park size, step sensitivity, distance words, or Screen Reader mode.',
+            'Pick a Player Age Profile here in Settings (Under 6, 6–12, or Adult) for instant one-tap defaults.',
+            'Tap Start Sound Adventure, turn toward the sound, walk (or hop indoors to lure creatures closer!), and tap Rescue.'
+          ],
+          grpUserManual: 'User Manual',
+          manSumIndoor: 'Indoor Mode 🏠',
+          manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, switch Step Sensitivity to Light or Very Light while watching the live step counter. If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Tap At Home Base 📍 when back at center to clear drift.',
+          manSumOutdoor: 'Outdoor Mode & Safety 🌍',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍, open Setup ⚙️, and load OpenStreetMap park data (or pick a preset park like Veðurstofuhæð). The game keeps creatures away from buildings, water, and stairs, enforcing a 5 m buffer from major roads and 3.2 m from side streets. Tap Call Home 🏠 anytime to hear a bell guiding you back to your start point.',
+          manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
+          manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
+          manSumGame: 'Riddles, Levels & Teacher Tools 🏆',
+          manBodyGame: 'Seven magical creatures share 189 unique riddles saved in memory so solved riddles do not repeat. For Under 6, riddles default OFF for pure joyful sound-hunting, and can be toggled ON anytime in General Settings. Calm Cane-Safe Mode removes escape timers for relaxed white-cane practice. O&M teachers can mark Safe Spots, save reusable park routes, and export CSV efficiency reports (distance walked, straight-path %, left/right response time) under Advanced Settings.',
+          sensorSrcFallback: 'Buttons',
+          sensorSrcGyro: '3D Gyro',
+          sensorSrcCompass: 'Compass',
+          audioStateRunning: 'running',
+          audioStateSuspended: 'paused',
+          audioStateInterrupted: 'interrupted',
+          audioStateIdle: 'idle'
         },
         da: {
           locale: 'da-DK',
@@ -2588,10 +2853,10 @@
           statsAria: 'Status',
           creaturesAria: 'Væsner',
           hudAria: 'Niveau og point',
-          presetKlambratun: 'Klambratún Park (Reykjavik)',
-          presetLaugardalur: 'Laugardalur Park (Reykjavik)',
-          presetTjornin: 'Tjörnin / Hljómskálagarður (Reykjavik)',
-          presetVedurstofuhaed: 'Veðurstofuhæð (Reykjavik)',
+          presetKlambratun: 'Klambratún-parken (Reykjavík)',
+          presetLaugardalur: 'Laugardalur-parken (Reykjavík)',
+          presetTjornin: 'Tjörnin / Hljómskálagarður (Reykjavík)',
+          presetVedurstofuhaed: 'Veðurstofuhæð (Reykjavík)',
           logRespawn: (name, reason) => `${name} (${reason === 'escape' ? 'genopstod' : 'ny'}) ✨`,
           repeatTutorialBtn: 'Gentag instruktion 🔊',
           msgGpsUnsupported: 'GPS understøttes ikke i denne browser. Skifter til simulator.',
@@ -2621,10 +2886,59 @@
           adaptiveStrideOpt: 'Tilpas skridtlængde automatisk til gangtempo',
           tutStep1Indoor: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej dig roligt mod højre med telefonen indtil tonen lyder.',
           tutStep1Phone: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Tryk på Højre (eller stryg mod højre) indtil tonen lyder.',
-          tutStep3Indoor: 'Godt gået! Trin 3 — Gå tættere på: Gå nogle få skridt frem mod græshoppen (eller tryk på Lok nærmere hvis et møbel er i vejen) indtil du når den.',
+          tutStep3Indoor: 'Godt gået! Trin 3 — Gå eller hop tættere på: Gå nogle få skridt frem mod græshoppen — eller lav et lille hop for at lokke den tættere på — indtil du når den.',
           tutStep3Phone: 'Godt gået! Trin 3 — Gå tættere på: Tryk på Frem (eller stryg op) nogle gange og lyt til lyden blive højere indtil du når græshoppen.',
-          tutDoneIndoor: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige indendørs lydeventyr.',
-          tutDonePhone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige lydeventyr på telefonen.'
+          tutDoneIndoor: 'Tillykke! Du har gennemført den indendørs vejledning! Nu starter det rigtige indendørs lydeventyr.',
+          tutDonePhone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige lydeventyr på telefonen.',
+          tutorialBtnIndoor: 'Indendørs vejledning 🎓',
+          tutorialBtnOutdoor: 'Udendørs vejledning 🎓',
+          tutorialBtnPhone: 'Telefon-vejledning 🎓',
+          tutStep1Outdoor: 'Trin 1 — Sikkerhed og drej udendørs: Stå på et åbent, sikkert område med åbne hovedtelefoner. En græshoppe synger cirka 10 meter til højre (kl. 3). Drej dig langsomt mod højre indtil tonen lyder.',
+          tutStep2Outdoor: 'Super, du peger lige mod den! Trin 2 — Hint og Kald hjem: Tryk på "Hvor er det?" for at høre retning og meter udendørs. Husk at Kald hjem altid guider dig tilbage til startpunktet.',
+          tutStep3Outdoor: 'Godt gået! Trin 3 — Gå udendørs: Gå roligt frem mod græshoppen og lyt til lyden blive højere og klarere indtil du når fangstafstand (cirka 4 meter).',
+          tutStep4Outdoor: 'Du nåede frem! Trin 4 — Red væsnet udendørs: Tryk på Red-knappen (eller ryst telefonen) for at hilse på græshoppen!',
+          tutDoneOutdoor: 'Tillykke! Du har gennemført den udendørs vejledning! Hold øje med omgivelserne og god jagt udendørs.',
+          quickSettingsBtn: 'Tilpas',
+          quickSettingsAriaIndoor: 'Hurtig opsætning indendørs',
+          quickSettingsAriaOutdoor: 'Hurtig opsætning udendørs',
+          quickDrawerAria: 'Hurtige indstillinger',
+          quickDrawerTitleIndoor: 'Hurtig opsætning — Indendørs 🏠',
+          quickDrawerTitleOutdoor: 'Hurtig opsætning — Udendørs 🌍',
+          quickCloseBtn: 'Luk ✕',
+          grpQuickShared: 'Beskeder og stemme',
+          grpAgeProfile: 'Spillerprofil efter alder',
+          lblAgeProfile: 'Spillerens aldersgruppe:',
+          optAgeUnder6: 'Under 6 år — uden gåder, enkle ord, rolig tilstand',
+          optAge6to12: '6 til 12 år — ur-retning, meter, gåder fra niveau 2',
+          optAgeAdult: 'Voksen — ur-retning, meter, gåder aktive med det samme',
+          ageSummaryUnder6: 'Under 6 år: Enkle retninger (Venstre/Højre), enkle afstandsord (langt væk / ret tæt på / meget tæt på), rolig tilstand uden tidsgrænse, let skridtfølsomhed (0.38 m) og gåder slået fra (kan slås til når som helst).',
+          ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.50 m) og gåder låses op på niveau 2.',
+          ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
+          secGuide: 'Hurtig guide og brugervejledning 📖',
+          grpQuickStart: 'Hurtig guide (30 sekunder)',
+          quickStartItems: [
+            'Tag åbne hovedtelefoner på (eller knogleledning), så du både hører 3D-lydene og dine omgivelser.',
+            'Vælg Indendørs 🏠 (i et rum) eller Udendørs 🌍 (åben park/gård) øverst på skærmen.',
+            'Tryk på Tilpas ⚙️ ved siden af Indendørs/Udendørs for at ændre områdestørrelse, skridtfølsomhed, afstandsord eller Skærmlæser.',
+            'Vælg aldersprofil her i Indstillinger (Under 6 år, 6–12 år eller Voksen) for færdige indstillinger med ét tryk.',
+            'Tryk på Start lydeventyr, drej mod lyden, gå (eller hop indendørs for at lokke tættere på!) og tryk på Red.'
+          ],
+          grpUserManual: 'Brugervejledning',
+          manSumIndoor: 'Indendørs tilstand 🏠',
+          manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let mens du følger skridttælleren. Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere) for at kalde væsnet nærmere. Tryk Ved hjemmebase 📍 i midten for at nulstille afvigelse.',
+          manSumOutdoor: 'Udendørs og sikkerhed 🌍',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍, åbn Tilpas ⚙️ og hent OpenStreetMap-parkkort (eller vælg en testpark som Veðurstofuhæð). Spillet undgår bygninger, vand og trapper og holder 5 m sikkerhedsafstand til større veje og 3.2 m til sideveje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
+          manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
+          manSumGame: 'Gåder, niveauer og lærerværktøjer 🏆',
+          manBodyGame: 'Syv magiske væsner deler 189 unikke gåder som huskes automatisk, så løste gåder ikke gentages. For Under 6 år er gåder slået fra som standard, men kan slås til under Generelle indstillinger. Rolig stokke-tilstand fjerner tidsgrænser, så børn kan gå roligt med hvid stok. Undervisere kan oprette Sikre steder, gemme ruter og eksportere O&M CSV-rapporter (gåede meter, lige-rute-procent og venstre/højre responstid) under Avancerede indstillinger.',
+          sensorSrcFallback: 'Knapper',
+          sensorSrcGyro: '3D-gyroskop',
+          sensorSrcCompass: 'Kompas',
+          audioStateRunning: 'aktiv',
+          audioStateSuspended: 'på pause',
+          audioStateInterrupted: 'afbrudt',
+          audioStateIdle: 'klar'
         }
       };
 
@@ -3927,6 +4241,8 @@
         indoorCatchRadiusM: 1.0,
         jumpLureM: 0.50,
         indoorStepSens: 'medium', // 'very_light' | 'light' | 'medium' | 'firm'
+        ageProfile: 'age6to12',   // 'under6' | 'age6to12' | 'adult'
+        quickDrawerOpen: false,
         indoorStepTick: true,
         indoorHeadingMode: 'compass', // 'compass' (CoreMotion/Auto) | 'gyro'
         hasOrientationHeading: false,
@@ -4109,6 +4425,13 @@
       const jumpLureSlider = $('jumpLureSlider');
       const jumpLureVal = $('jumpLureVal');
       const stepSensSelect = $('stepSensSelect');
+      const ageProfileSelect = $('ageProfileSelect');
+      const ageProfileSummary = $('ageProfileSummary');
+      const btnQuickSettings = $('btnQuickSettings');
+      const btnCloseQuickSettings = $('btnCloseQuickSettings');
+      const quickSettingsDrawer = $('quickSettingsDrawer');
+      const quickIndoorPane = $('quickIndoorPane');
+      const quickOutdoorPane = $('quickOutdoorPane');
       const indoorHeadingSelect = $('indoorHeadingSelect');
       const chkIndoorStepTick = $('chkIndoorStepTick');
       const btnCheckUpdate = $('btnCheckUpdate');
@@ -4188,8 +4511,8 @@
       }
 
       function captureRadius() {
-        // Room-friendly tutorial catch radius in Indoor Mode (1.25m) and quick-reach Phone tutorial radius (2.2m)
-        if (state.tutorialStep > 0) return state.mode === 'indoor' ? 1.25 : 2.2;
+        // Room-friendly tutorial catch radius in Indoor Mode (1.25m), Outdoor (4.2m), Phone (2.2m)
+        if (state.tutorialStep > 0) return state.mode === 'indoor' ? 1.25 : (state.mode === 'gps' ? 4.2 : 2.2);
         const rules = getActiveLevelRules();
         if (state.mode === 'indoor') {
           return Math.max(0.8, Math.min(1.8, state.indoorCatchRadiusM || 1.0));
@@ -4705,6 +5028,99 @@
         else if (btnStart) focusSafely(btnStart);
       }
 
+      function syncQuickDrawerMode() {
+        const L = t();
+        const isIndoor = state.mode === 'indoor';
+        if (quickIndoorPane) quickIndoorPane.classList.toggle('hidden', !isIndoor);
+        if (quickOutdoorPane) quickOutdoorPane.classList.toggle('hidden', isIndoor);
+        if ($('quickDrawerTitle')) {
+          setLabelWithIcon($('quickDrawerTitle'), isIndoor ? L.quickDrawerTitleIndoor : L.quickDrawerTitleOutdoor);
+        }
+        if (btnQuickSettings) {
+          btnQuickSettings.setAttribute('aria-label', isIndoor ? L.quickSettingsAriaIndoor : L.quickSettingsAriaOutdoor);
+          btnQuickSettings.setAttribute('aria-expanded', state.quickDrawerOpen ? 'true' : 'false');
+        }
+        if (quickSettingsDrawer) {
+          quickSettingsDrawer.classList.toggle('hidden', !state.quickDrawerOpen);
+        }
+        if (btnTutorial) {
+          const tutLbl = isIndoor ? L.tutorialBtnIndoor : (state.mode === 'gps' ? L.tutorialBtnOutdoor : L.tutorialBtnPhone);
+          setLabelWithIcon(btnTutorial, tutLbl || L.tutorialBtn);
+        }
+        if (state.quickDrawerOpen && isIndoor && typeof updateIndoorSensorStatus === 'function') {
+          updateIndoorSensorStatus(true);
+        }
+      }
+
+      function setQuickDrawerOpen(open, restoreTarget = 'play') {
+        const wasFocusedInside = !open && isFocusInside(quickSettingsDrawer);
+        state.quickDrawerOpen = Boolean(open);
+        syncQuickDrawerMode();
+        if (wasFocusedInside) {
+          if (restoreTarget === 'button' && btnQuickSettings) focusSafely(btnQuickSettings);
+          else restorePlayFocus();
+        }
+      }
+
+      function updateAgeProfileSummary() {
+        const L = t();
+        if (!ageProfileSummary) return;
+        const map = { under6: L.ageSummaryUnder6, age6to12: L.ageSummary6to12, adult: L.ageSummaryAdult };
+        ageProfileSummary.textContent = map[state.ageProfile] || L.ageSummary6to12;
+      }
+
+      function applyAgeProfile(profile, opts = { save: true }) {
+        const valid = ['under6', 'age6to12', 'adult'].includes(profile) ? profile : 'age6to12';
+        state.ageProfile = valid;
+        if (ageProfileSelect) ageProfileSelect.value = valid;
+
+        if (valid === 'under6') {
+          state.dirStyle = 'simple';
+          state.distStyle = 'words';
+          state.difficulty = 'easy';
+          state.riddlesUserOverride = 'off';
+          if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+          if (chkCalmMode) chkCalmMode.checked = true;
+          state.strideProfile = 'custom';
+          state.strideM = 0.38;
+          state.indoorStepSens = 'light';
+        } else if (valid === 'adult') {
+          state.dirStyle = 'clock';
+          state.distStyle = 'meters';
+          state.difficulty = 'medium';
+          state.riddlesUserOverride = 'on';
+          if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
+          if (chkCalmMode) chkCalmMode.checked = false;
+          state.strideProfile = 'adult';
+          state.strideM = 0.66;
+          state.indoorStepSens = 'medium';
+        } else {
+          state.dirStyle = 'clock';
+          state.distStyle = 'meters';
+          state.difficulty = 'easy';
+          state.riddlesUserOverride = null;
+          if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+          if (chkCalmMode) chkCalmMode.checked = false;
+          state.strideProfile = 'child_older';
+          state.strideM = 0.50;
+          state.indoorStepSens = 'medium';
+        }
+
+        if (dirStyleSelect) dirStyleSelect.value = state.dirStyle;
+        if (distStyleSelect) distStyleSelect.value = state.distStyle;
+        if (diffSelect) diffSelect.value = state.difficulty;
+        if (strideProfileSelect) strideProfileSelect.value = state.strideProfile;
+        if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
+        if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+        if (stepSensSelect) stepSensSelect.value = state.indoorStepSens;
+
+        updateAgeProfileSummary();
+        if (typeof syncSliderAria === 'function') syncSliderAria();
+        if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
+        if (typeof renderUI === 'function') renderUI(undefined, true);
+        if (opts && opts.save && typeof savePrefs === 'function') savePrefs();
+      }
+
       function syncModeCheckboxes() {
         const isIndoor = state.mode === 'indoor';
         const isOutdoor = state.mode === 'gps';
@@ -4712,6 +5128,7 @@
         if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
         if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
         if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
+        syncQuickDrawerMode();
       }
 
       function applyDisplayVisibility() {
@@ -4742,6 +5159,7 @@
         state.activeTab = target;
         state.settingsOpen = (target === 'settings');
         state.collectionOpen = (target === 'collection');
+        if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false);
 
         if (leavingCollection || target !== 'collection') {
           if (state.collectionPreviewTimerId) {
@@ -4878,6 +5296,7 @@
             indoorCatchRadiusM: state.indoorCatchRadiusM,
             jumpLureM: state.jumpLureM,
             indoorStepSens: state.indoorStepSens,
+            ageProfile: state.ageProfile,
             indoorStepTick: state.indoorStepTick,
             indoorHeadingMode: state.indoorHeadingMode,
             displayMode: state.displayMode,
@@ -4981,6 +5400,10 @@
           } else {
             state.indoorStepSens = 'medium';
             if (stepSensSelect) stepSensSelect.value = 'medium';
+          }
+          if (p.ageProfile && ['under6', 'age6to12', 'adult'].includes(p.ageProfile)) {
+            state.ageProfile = p.ageProfile;
+            if (ageProfileSelect) ageProfileSelect.value = p.ageProfile;
           }
           if (typeof p.indoorStepTick === 'boolean') {
             state.indoorStepTick = p.indoorStepTick;
@@ -6300,6 +6723,13 @@
       // =========================================================================
       function getTutorialStepText(step) {
         const L = t();
+        if (state.mode === 'gps') {
+          if (step === 1) return L.tutStep1Outdoor || L.tutStep1;
+          if (step === 2) return L.tutStep2Outdoor || L.tutStep2;
+          if (step === 3) return L.tutStep3Outdoor || L.tutStep3;
+          if (step === 4) return L.tutStep4Outdoor || L.tutStep4;
+          return '';
+        }
         const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
         if (step === 1) return isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1);
         if (step === 2) return L.tutStep2;
@@ -6310,6 +6740,7 @@
 
       function getTutorialDoneText() {
         const L = t();
+        if (state.mode === 'gps') return L.tutDoneOutdoor || L.tutDone;
         return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
       }
 
@@ -6340,6 +6771,7 @@
 
       function startTutorial() {
         ensureAudioRunning();
+        setQuickDrawerOpen(false);
         switchTab('play');
         if (state.tutorialTimerId) {
           clearSchedTimeout(state.tutorialTimerId);
@@ -6348,9 +6780,13 @@
         state.tutorialPendingAction = null;
         state.activeRiddle = null;
         riddleCard.classList.add('hidden');
-        // Preserve Indoor Mode or Phone Mode; only switch away from Outdoor GPS so indoor/seated tutorial is safe
+        // Separate tutorials for Indoor, Outdoor GPS, and Phone Mode!
         if (state.mode === 'gps') {
-          enableSimMode({ silent: true });
+          attachIndoorOrientationListeners();
+          requestMotionPermissions().then(() => {
+            attachIndoorOrientationListeners();
+            ensureAudioRunning();
+          });
         } else if (state.mode === 'indoor') {
           attachIndoorOrientationListeners();
           requestMotionPermissions().then((perm) => {
@@ -6390,8 +6826,8 @@
         state.parkCenter = { x: 0, y: 0 };
         state.lastTickAt = nowPerf();
 
-        // Room-safe 3.0m East in Indoor Mode (3-4 real steps); quick 5.5m East in Phone Mode (3-4 taps/swipes)
-        const tutDist = state.mode === 'indoor' ? 3.0 : 5.5;
+        // 3.0m East in Indoor Mode (3-4 steps), 10.0m East in Outdoor GPS Mode, 5.5m in Phone Mode
+        const tutDist = state.mode === 'indoor' ? 3.0 : (state.mode === 'gps' ? 10.0 : 5.5);
         state.tutorialStartDist = tutDist;
         const arch = CREATURES[0];
         state.targets.push(createTarget(arch, tutDist, 0, getActiveLevelRules(), {
@@ -7246,6 +7682,7 @@
 
         if (state.activeTab === 'play') {
           renderUI(nearest, false);
+          if (state.quickDrawerOpen) updateIndoorSensorStatus(false);
         } else if (state.activeTab === 'settings') {
           updateIndoorSensorStatus(false);
         }
@@ -7264,9 +7701,18 @@
         const c = cardinalFromDeg(h);
         const steps = (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0;
         const src = state.indoorFallbackControls
-          ? 'Fallback'
-          : (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading ? '3D Gyro' : 'Compass');
-        const aud = audioCtx ? audioCtx.state : 'idle';
+          ? (L.sensorSrcFallback || 'Fallback')
+          : (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading
+            ? (L.sensorSrcGyro || '3D Gyro')
+            : (L.sensorSrcCompass || 'Compass'));
+        const rawAud = audioCtx ? audioCtx.state : 'idle';
+        const audMap = {
+          running: L.audioStateRunning || 'running',
+          suspended: L.audioStateSuspended || 'suspended',
+          interrupted: L.audioStateInterrupted || 'interrupted',
+          idle: L.audioStateIdle || 'idle'
+        };
+        const aud = audMap[rawAud] || rawAud;
         if (typeof L.sensorStatusLine === 'function') {
           el.textContent = L.sensorStatusLine(h, c, steps, src, aud);
         }
@@ -7291,6 +7737,32 @@
         setTxt('lblModeChkIndoor', L.modeChkIndoor);
         setTxt('lblModeChkPhone', L.modeChkPhone);
         setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
+        setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
+        setAria('quickSettingsDrawer', L.quickDrawerAria);
+        setLabelWithIcon(btnCloseQuickSettings, L.quickCloseBtn);
+        setTxt('grpQuickShared', L.grpQuickShared);
+        setTxt('grpAgeProfile', L.grpAgeProfile);
+        setTxt('lblAgeProfile', L.lblAgeProfile);
+        setTxt('optAgeUnder6', L.optAgeUnder6);
+        setTxt('optAge6to12', L.optAge6to12);
+        setTxt('optAgeAdult', L.optAgeAdult);
+        updateAgeProfileSummary();
+        setRich('sumGuide', L.secGuide);
+        setTxt('grpQuickStart', L.grpQuickStart);
+        if (Array.isArray(L.quickStartItems)) {
+          L.quickStartItems.forEach((txt, idx) => setTxt(`qsItem${idx + 1}`, txt));
+        }
+        setTxt('grpUserManual', L.grpUserManual);
+        setRich('manSumIndoor', L.manSumIndoor);
+        setTxt('manBodyIndoor', L.manBodyIndoor);
+        setRich('manSumOutdoor', L.manSumOutdoor);
+        setTxt('manBodyOutdoor', L.manBodyOutdoor);
+        setRich('manSumVoice', L.manSumVoice);
+        setTxt('manBodyVoice', L.manBodyVoice);
+        setRich('manSumGame', L.manSumGame);
+        setTxt('manBodyGame', L.manBodyGame);
+        syncQuickDrawerMode();
+        updateIndoorSensorStatus(true);
         setAria('mainTabList', L.mainTabsAria);
         setAria('mainPlayCard', L.playSectionAria);
         setAria('simControls', L.simCardAria);
@@ -7366,13 +7838,15 @@
         setTxt('lblStepSounds', L.stepSoundsOpt);
         setTxt('lblShakeGreet', L.shakeGreetOpt);
         setTxt('lblSummaryGroup', L.summaryGroup);
-        setLabelWithIcon(btnTutorial, L.tutorialBtn);
         if (btnRepeatTutorial) setLabelWithIcon(btnRepeatTutorial, L.repeatTutorialBtn);
         btnSkipTutorial.textContent = L.skipTutorial;
         tutorialTitle.textContent = L.tutorialTitle;
+        tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, state.tutorialStep));
         if (state.tutorialStep > 0) {
-          tutorialStepBadge.textContent = L.tutStepBadge(state.tutorialStep);
           tutorialText.textContent = getTutorialStepText(state.tutorialStep);
+        }
+        if (!state.activeRiddle && riddleTitle) {
+          riddleTitle.textContent = `${L.riddleCardAria}!`;
         }
         setTxt('lblDiffGroup', L.diffGroup);
         setTxt('optDiffEasy', L.diffEasy);
@@ -8427,6 +8901,7 @@
           spawnParkTargets(false);
         }
         switchTab('play');
+        setQuickDrawerOpen(false, 'play');
         applyLanguage();
         if (opts && opts.silent) return;
         if (motionDenied) {
@@ -9575,6 +10050,21 @@
           savePrefs();
         });
       }
+      if (btnQuickSettings) {
+        btnQuickSettings.addEventListener('click', () => {
+          setQuickDrawerOpen(!state.quickDrawerOpen);
+        });
+      }
+      if (btnCloseQuickSettings) {
+        btnCloseQuickSettings.addEventListener('click', () => {
+          setQuickDrawerOpen(false, 'button');
+        });
+      }
+      if (ageProfileSelect) {
+        ageProfileSelect.addEventListener('change', (e) => {
+          applyAgeProfile(e.target.value, { save: true });
+        });
+      }
       if (stepSensSelect) {
         stepSensSelect.addEventListener('change', (e) => {
           state.indoorStepSens = ['very_light', 'light', 'medium', 'firm'].includes(e.target.value) ? e.target.value : 'medium';
@@ -9658,6 +10148,7 @@
       function setGameRunning(shouldRun, fromHeadset = false) {
         ensureAudioRunning();
         if (shouldRun && !state.running) {
+          setQuickDrawerOpen(false);
           requestMotionPermissions().then((perm) => {
             if (state.mode === 'indoor' || state.mode === 'gps') {
               attachIndoorOrientationListeners();

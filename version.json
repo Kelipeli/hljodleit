@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 4,
+  "minor": 5,
   "patch": 0,
-  "last_content_hash": "5f87f0faacb511e77b7b2163278f26584bc718c07f5162f32ed27b859057dcae",
-  "last_built_sha256": "67d11cca0684f75cca5055920447d42d219375417c2f580523fbe26229efab54",
+  "last_content_hash": "261ec982823cb092f02eb4d78d1e3a295d857e19fbaf924167b63fa62efaadda",
+  "last_built_sha256": "2d74bdbe6d9e081b645db0d090384d99ed6567301a1a791a33a5ef93ea0b8a4c",
   "history": [
     {
       "version": "v1.0.0",
@@ -175,6 +175,15 @@
       "sha256": "67d11cca0684f75cca5055920447d42d219375417c2f580523fbe26229efab54",
       "content_hash": "5f87f0faacb511e77b7b2163278f26584bc718c07f5162f32ed27b859057dcae",
       "note": "v1.4.0: Persistent anti-repeat riddle history across reloads/tiers + 99 new unique trilingual riddles (297 Gemini 3.8 TTS clips -> 189 unique riddles total)"
+    },
+    {
+      "version": "v1.5.0",
+      "timestamp": "2026-12-01 13:50 UTC",
+      "filename": "soundseekers-poc-v1.5.0.html",
+      "size_kb": 36688.0,
+      "sha256": "2d74bdbe6d9e081b645db0d090384d99ed6567301a1a791a33a5ef93ea0b8a4c",
+      "content_hash": "261ec982823cb092f02eb4d78d1e3a295d857e19fbaf924167b63fa62efaadda",
+      "note": "v1.5.0: Mode-aware Quick-Settings drawer, Age Profiles (<6/6-12/Adult), separate Indoor/Outdoor Tutorials, trilingual Quick Start & User Manual + full i18n sweep"
     }
   ]
 }

@@ -1478,15 +1478,16 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(st.player.x, 0);
     assert.equal(st.player.y, 0);
 
-    // 2. Live sensor readout in Indoor Settings updates cleanly
+    // 2. Live sensor readout in Indoor Settings updates cleanly and translates per language
     env.dev.actions.switchTab('settings');
     env.dev.advanceTime(500);
     const sensorTxt = doc.getElementById('indoorSensorStatus').textContent;
-    assert.ok(/17\d°|180°/.test(sensorTxt) && sensorTxt.includes('Compass'), `Expected live ~180° Compass status, got: ${sensorTxt}`);
+    assert.ok(/17\d°|180°/.test(sensorTxt) && sensorTxt.includes('Áttaviti'), `Expected live ~180° Icelandic Áttaviti status, got: ${sensorTxt}`);
 
     // 3. Stuck iOS speechSynthesis.speaking=true (e.g. tutorial voice) expires automatically via synthSpeakUntil instead of permanently ducking creatures
     doc.getElementById('langSelect').value = 'en';
     doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    assert.ok(doc.getElementById('indoorSensorStatus').textContent.includes('Compass'), 'English sensor readout must show Compass');
     env.dev.actions.switchTab('play');
     doc.getElementById('btnTutorial').click();
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
@@ -1822,6 +1823,169 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     env2.cleanup();
   });
 });
+
+describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Outdoor Tutorial & Multilingual Manual', () => {
+  it('swaps Home Quick-Settings drawer between Indoor and Outdoor panes, updates tutorial button label, and auto-collapses on Start/Tutorial/Tab switch', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    const btnQuick = doc.getElementById('btnQuickSettings');
+    const drawer = doc.getElementById('quickSettingsDrawer');
+    const indoorPane = doc.getElementById('quickIndoorPane');
+    const outdoorPane = doc.getElementById('quickOutdoorPane');
+    const btnTut = doc.getElementById('btnTutorial');
+
+    // Closed by default in Indoor mode
+    assert.equal(drawer.classList.contains('hidden'), true);
+    assert.equal(btnQuick.getAttribute('aria-expanded'), 'false');
+    assert.ok(btnTut.textContent.includes('Innanhúss'), `Expected Indoor tutorial label, got: ${btnTut.textContent}`);
+
+    // Open drawer -> Indoor pane visible, Outdoor pane hidden
+    btnQuick.click();
+    assert.equal(drawer.classList.contains('hidden'), false);
+    assert.equal(btnQuick.getAttribute('aria-expanded'), 'true');
+    assert.equal(indoorPane.classList.contains('hidden'), false);
+    assert.equal(outdoorPane.classList.contains('hidden'), true);
+
+    // Switch to Outdoor mode -> drawer swaps to Outdoor pane & tutorial button becomes Outdoor tutorial
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+    assert.equal(indoorPane.classList.contains('hidden'), true);
+    assert.equal(outdoorPane.classList.contains('hidden'), false);
+    assert.ok(btnTut.textContent.includes('Utandyra'), `Expected Outdoor tutorial label, got: ${btnTut.textContent}`);
+
+    // Clicking Close button inside drawer closes drawer and returns focus to #btnQuickSettings
+    const closeBtn = doc.getElementById('btnCloseQuickSettings');
+    closeBtn.focus();
+    closeBtn.click();
+    assert.equal(drawer.classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, btnQuick, 'Closing Quick Settings manually must restore focus to toggle button');
+
+    // Auto-collapses when starting game or switching to Settings tab
+    btnQuick.click();
+    assert.equal(drawer.classList.contains('hidden'), false);
+    env.dev.actions.start();
+    assert.equal(drawer.classList.contains('hidden'), true, 'Starting game must auto-collapse Quick Settings drawer');
+
+    env.dev.actions.pause();
+    btnQuick.click();
+    assert.equal(drawer.classList.contains('hidden'), false);
+    env.dev.actions.switchTab('settings');
+    assert.equal(drawer.classList.contains('hidden'), true, 'Switching tabs must auto-collapse Quick Settings drawer');
+    env.cleanup();
+  });
+
+  it('applies Age Profiles (<6 keeps riddles OFF by default but toggleable ON, 6-12 default, Adult riddles ON) and persists across reload', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    const ageSel = doc.getElementById('ageProfileSelect');
+
+    // Default profile is 6-12
+    assert.equal(ageSel.value, 'age6to12');
+
+    // Switch to Under 6: Riddles OFF, Calm Mode ON, simple dirs, words distance, 0.38m stride, light step sens
+    ageSel.value = 'under6';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    assert.equal(doc.getElementById('chkRiddlesEnabled').checked, false, 'Under-6 profile must keep Riddles OFF by default');
+    assert.equal(doc.getElementById('chkCalmMode').checked, true, 'Under-6 profile must enable Calm Mode');
+    assert.equal(doc.getElementById('dirStyleSelect').value, 'simple');
+    assert.equal(doc.getElementById('distStyleSelect').value, 'words');
+    assert.equal(doc.getElementById('stepSensSelect').value, 'light');
+    assert.ok(Math.abs(env.dev.getState().strideM - 0.38) < 0.01);
+
+    // Verify riddles stay OFF on catch under Under-6
+    await env.dev.actions.enableIndoor(true);
+    env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.5, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().activeRiddle, null, 'Under-6 must catch without a riddle while Riddles are OFF');
+
+    // Parent/teacher can still toggle Riddles back ON manually while staying on Under-6!
+    doc.getElementById('chkRiddlesEnabled').click();
+    assert.equal(doc.getElementById('chkRiddlesEnabled').checked, true);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.5, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.ok(env.dev.getState().activeRiddle, 'Toggling Riddles ON manually must work even in Under-6 profile');
+    env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+
+    // Switch to Adult profile -> Riddles ON, Calm OFF, clock dirs, meters, 0.66m stride
+    ageSel.value = 'adult';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    assert.equal(doc.getElementById('chkRiddlesEnabled').checked, true);
+    assert.equal(doc.getElementById('chkCalmMode').checked, false);
+    assert.equal(doc.getElementById('dirStyleSelect').value, 'clock');
+    assert.equal(doc.getElementById('distStyleSelect').value, 'meters');
+    assert.ok(Math.abs(env.dev.getState().strideM - 0.66) < 0.01);
+
+    // Persists across reload
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.document.getElementById('ageProfileSelect').value, 'adult');
+    assert.equal(reloaded.document.getElementById('chkRiddlesEnabled').checked, true);
+    reloaded.cleanup();
+  });
+
+  it('runs a dedicated Outdoor Tutorial in GPS mode (10m target & outdoor safety instructions) without forcing Indoor mode', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+
+    doc.getElementById('btnTutorial').click();
+    const st = env.dev.getState();
+    assert.equal(st.mode, 'gps', 'Outdoor tutorial must stay in Outdoor (GPS) mode');
+    assert.equal(st.tutorialStep, 1);
+    assert.equal(st.targets.length, 1);
+    assert.ok(st.targets[0].dist >= 8.5 && st.targets[0].dist <= 11.5, `Expected ~10m Outdoor tutorial target, got ${st.targets[0].dist}`);
+    const step1Txt = doc.getElementById('tutorialText').textContent;
+    assert.ok(step1Txt.toLowerCase().includes('outdoor') || step1Txt.toLowerCase().includes('open space'), `Expected Outdoor tutorial copy, got: ${step1Txt}`);
+
+    // Skip cleans up cleanly
+    doc.getElementById('btnSkipTutorial').click();
+    assert.equal(env.dev.getState().tutorialStep, 0);
+    assert.equal(env.dev.getState().mode, 'gps');
+    env.cleanup();
+  });
+
+  it('provides complete, distinct Quick Start Guide and 4-part User Manual in IS, EN, and DA with zero duplicate HTML IDs', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
+    const bodyHtml = html.split('<script>')[0];
+    const idMatches = [...bodyHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(idMatches.length, new Set(idMatches).size, 'index.html must contain zero duplicate element IDs');
+
+    const env = createGameEnv();
+    const doc = env.document;
+    const guideIds = ['sumGuide', 'qsItem1', 'qsItem2', 'qsItem3', 'qsItem4', 'qsItem5', 'manBodyIndoor', 'manBodyOutdoor', 'manBodyVoice', 'manBodyGame'];
+    const byLang = {};
+    for (const lang of ['is', 'en', 'da']) {
+      doc.getElementById('langSelect').value = lang;
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      byLang[lang] = {};
+      for (const id of guideIds) {
+        const txt = (doc.getElementById(id).textContent || '').trim();
+        assert.ok(txt.length > 15, `Expected non-empty translated text for #${id} in ${lang}`);
+        byLang[lang][id] = txt;
+      }
+      // Verify localized sensor status has zero English leaks in IS & DA
+      const sensorTxt = doc.getElementById('indoorSensorStatus').textContent;
+      if (lang === 'is') assert.ok(!/\b(Compass|Fallback|running|idle|suspended)\b/i.test(sensorTxt), `Untranslated sensor token in IS: ${sensorTxt}`);
+      if (lang === 'da') assert.ok(!/\b(Compass|Fallback|running|idle|suspended)\b/i.test(sensorTxt), `Untranslated sensor token in DA: ${sensorTxt}`);
+    }
+    for (const id of guideIds) {
+      assert.notEqual(byLang.is[id], byLang.en[id], `#${id} must differ between IS and EN`);
+      assert.notEqual(byLang.da[id], byLang.en[id], `#${id} must differ between DA and EN`);
+      assert.notEqual(byLang.is[id], byLang.da[id], `#${id} must differ between IS and DA`);
+    }
+    env.cleanup();
+  });
+});
+
 
 
 
