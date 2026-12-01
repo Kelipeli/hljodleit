@@ -10,7 +10,7 @@ TEMPLATE = "index.html"
 BUNDLE = os.path.join("audio_cache", "audio_bundle.json")
 VERSION_FILE = "version.json"
 OUT_LOCAL = "soundseekers-poc.html"
-OUT_DOWNLOADS = os.path.join(os.environ["USERPROFILE"], "Downloads", "soundseekers-poc.html")
+OUT_DOWNLOADS = os.path.join(os.path.expanduser("~"), "Downloads", "soundseekers-poc.html")
 DOCS_DIR = "docs"
 GDRIVE_ROOT = r"G:\My Drive"
 GDRIVE_PROJECT_DIR = os.path.join(GDRIVE_ROOT, "Hljodleit-SoundSeekers")
@@ -33,7 +33,7 @@ def load_version_state():
     }, True
 
 
-def build_docs_site(version_str, web_html):
+def build_docs_site(version_str, audio_sha, web_html):
     """Populate docs/ for GitHub Pages (lightweight docs/index.html + separate audio_bundle.json for fast mobile load)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
@@ -52,7 +52,7 @@ def build_docs_site(version_str, web_html):
         with open("sw.js", "r", encoding="utf-8") as f:
             sw_src = f.read()
         sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
-        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./index.html', './audio_bundle.json', './motion-lab.html', './manifest.json'];", sw_src, count=1)
+        sw_src = re.sub(r"const AUDIO_CACHE_NAME = '[^']+';", f"const AUDIO_CACHE_NAME = 'hljodleit-audio-{audio_sha}';", sw_src, count=1)
         with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
             f.write(sw_src)
 
@@ -98,6 +98,7 @@ def main():
         bundle_str = f.read()
 
     bundle_obj = json.loads(bundle_str)
+    audio_sha = hashlib.sha256(bundle_str.encode("utf-8")).hexdigest()[:10]
     content_hash = hashlib.sha256((html + "\n" + bundle_str).encode("utf-8")).hexdigest()
 
     state, is_initial = load_version_state()
@@ -145,7 +146,7 @@ def main():
     shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
     print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
-    build_docs_site(version_str, web_html)
+    build_docs_site(version_str, audio_sha, web_html)
 
     state["major"] = major
     state["minor"] = minor

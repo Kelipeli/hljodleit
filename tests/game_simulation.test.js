@@ -1078,16 +1078,25 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
       return u.href;
     };
 
-    const cacheObj = {
-      async add(url) {
-        store.set(normalizeKey(url), new MockResponse(`cached:${url}`, { status: 200 }));
-      },
-      async put(req, res) {
-        store.set(normalizeKey(req), res);
-      },
-      async match(req, opts = {}) {
-        return store.get(normalizeKey(req, Boolean(opts.ignoreSearch))) || undefined;
-      }
+    const namedStores = new Map();
+    const deletedCaches = [];
+    const getStore = (name) => {
+      if (!namedStores.has(name)) namedStores.set(name, new Map());
+      return namedStores.get(name);
+    };
+    const makeCacheObj = (name) => {
+      const store = getStore(name);
+      return {
+        async add(url) {
+          store.set(normalizeKey(url), new MockResponse(`cached:${url}`, { status: 200 }));
+        },
+        async put(req, res) {
+          store.set(normalizeKey(req), res);
+        },
+        async match(req, opts = {}) {
+          return store.get(normalizeKey(req, Boolean(opts.ignoreSearch))) || undefined;
+        }
+      };
     };
 
     const sandbox = {
@@ -1101,10 +1110,16 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
         addEventListener(type, fn) { listeners[type] = fn; }
       },
       caches: {
-        open: async () => cacheObj,
-        keys: async () => ['old-cache', 'hljodleit-pwa-v3'],
-        delete: async () => true,
-        match: async (req, opts = {}) => cacheObj.match(req, opts)
+        open: async (name) => makeCacheObj(name),
+        keys: async () => ['old-cache', 'hljodleit-pwa-v3', ...namedStores.keys()],
+        delete: async (name) => { deletedCaches.push(name); namedStores.delete(name); return true; },
+        match: async (req, opts = {}) => {
+          for (const store of namedStores.values()) {
+            const hit = store.get(normalizeKey(req, Boolean(opts.ignoreSearch)));
+            if (hit) return hit;
+          }
+          return undefined;
+        }
       },
       fetch: async (req) => {
         fetchCount++;
@@ -1116,7 +1131,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
 
     vm.runInNewContext(swCode, sandbox);
 
-    // Trigger install to populate core precache
+    // Trigger install to populate core precache (must NOT precache 35MB audio_bundle.json during install)
     let installPromise;
     listeners.install({ waitUntil: (p) => { installPromise = p; } });
     await installPromise;
@@ -1135,13 +1150,21 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     const crossOrigin = await dispatchFetch({ method: 'POST', url: 'https://overpass-api.de/api/interpreter', mode: 'cors' });
     assert.equal(crossOrigin, null, 'Cross-origin POST must bypass service worker');
 
-    // 1b. audio_bundle.json is served cache-first so repeat online launches make 0 network fetches
+    // 1b. audio_bundle.json is served cache-first from its own AUDIO_CACHE_NAME and survives activate cleanup
     const firstAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
     assert.ok(firstAudio && firstAudio.ok);
     const countAfterFirst = fetchCount;
     const secondAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
     assert.ok(secondAudio && secondAudio.ok);
     assert.equal(fetchCount, countAfterFirst, 'Cached audio_bundle.json must be served cache-first with 0 network fetches');
+
+    // Activate deletes obsolete app caches while preserving the separate AUDIO_CACHE_NAME
+    let activatePromise;
+    listeners.activate({ waitUntil: (p) => { activatePromise = p; } });
+    await activatePromise;
+    assert.ok(deletedCaches.includes('old-cache') && deletedCaches.includes('hljodleit-pwa-v3'), 'Obsolete caches must be cleaned up on activate');
+    assert.ok(namedStores.has('hljodleit-audio-v5'), 'Separate audio cache must be preserved across activate');
+    assert.ok(!namedStores.get('hljodleit-pwa-v5').has('http://localhost:8767/audio_bundle.json'), 'App shell cache must not duplicate audio_bundle.json');
 
     // 2. Offline navigation with query string (?devsim=1 or ?lang=en) resolves cached index shell
     networkOnline = false;
@@ -1847,14 +1870,24 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     assert.equal(indoorPane.classList.contains('hidden'), false);
     assert.equal(outdoorPane.classList.contains('hidden'), true);
 
-    // Switch to Outdoor mode -> drawer swaps to Outdoor pane & tutorial button becomes Outdoor tutorial
+    // Switch to Outdoor mode -> drawer stays open, swaps to Outdoor pane, updates tutorial & Restart GPS labels
     env.dev.permissions.set({ geolocation: 'granted' });
     doc.getElementById('chkModeOutdoor').click();
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(env.dev.getState().mode, 'gps');
+    assert.equal(drawer.classList.contains('hidden'), false, 'Switching Indoor -> Outdoor while paused must keep drawer open');
     assert.equal(indoorPane.classList.contains('hidden'), true);
     assert.equal(outdoorPane.classList.contains('hidden'), false);
     assert.ok(btnTut.textContent.includes('Utandyra'), `Expected Outdoor tutorial label, got: ${btnTut.textContent}`);
+    assert.ok(doc.getElementById('btnMode').textContent.includes('Endurræsa'), `Expected Restart GPS label in Outdoor mode, got: ${doc.getElementById('btnMode').textContent}`);
+
+    // Switching Outdoor -> Indoor while paused symmetrically keeps the drawer open and swaps back to Indoor pane
+    doc.getElementById('chkModeIndoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'indoor');
+    assert.equal(drawer.classList.contains('hidden'), false, 'Switching Outdoor -> Indoor while paused must keep drawer open');
+    assert.equal(indoorPane.classList.contains('hidden'), false);
+    assert.equal(outdoorPane.classList.contains('hidden'), true);
 
     // Clicking Close button inside drawer closes drawer and returns focus to #btnQuickSettings
     const closeBtn = doc.getElementById('btnCloseQuickSettings');
@@ -1927,7 +1960,7 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     reloaded.cleanup();
   });
 
-  it('runs a dedicated Outdoor Tutorial in GPS mode (10m target & outdoor safety instructions) without forcing Indoor mode', async () => {
+  it('runs a dedicated Outdoor Tutorial in GPS mode, survives GPS lock/refinement without wiping target, and completes via GPS walk', async () => {
     const env = createGameEnv();
     const doc = env.document;
     doc.getElementById('langSelect').value = 'en';
@@ -1937,18 +1970,41 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(env.dev.getState().mode, 'gps');
 
+    // Simulate having already walked 20m away from initial GPS fix before starting Outdoor Tutorial
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 8 });
+    env.dev.gps.walkRoute([{ x: 20, y: 0 }], 2.0, 5);
+
     doc.getElementById('btnTutorial').click();
     const st = env.dev.getState();
     assert.equal(st.mode, 'gps', 'Outdoor tutorial must stay in Outdoor (GPS) mode');
     assert.equal(st.tutorialStep, 1);
     assert.equal(st.targets.length, 1);
+    const tutUid = st.targets[0].uid;
     assert.ok(st.targets[0].dist >= 8.5 && st.targets[0].dist <= 11.5, `Expected ~10m Outdoor tutorial target, got ${st.targets[0].dist}`);
     const step1Txt = doc.getElementById('tutorialText').textContent;
     assert.ok(step1Txt.toLowerCase().includes('outdoor') || step1Txt.toLowerCase().includes('open space'), `Expected Outdoor tutorial copy, got: ${step1Txt}`);
 
-    // Skip cleans up cleanly
-    doc.getElementById('btnSkipTutorial').click();
-    assert.equal(env.dev.getState().tutorialStep, 0);
+    // Coarse initial GPS lock + satellite refinement during active Outdoor Tutorial must anchor at (0,0) and NEVER wipe the tutorial cricket
+    env.dev.gps.emitLocalMeters({ x: 20, y: 0, accuracy: 38 });
+    env.dev.gps.emitLocalMeters({ x: 0.5, y: 0, accuracy: 6 });
+    const afterLock = env.dev.getState();
+    assert.equal(afterLock.tutorialStep, 1);
+    assert.equal(afterLock.targets.length, 1);
+    assert.equal(afterLock.targets[0].uid, tutUid, 'GPS lock/refinement must never overwrite the active Outdoor Tutorial target');
+    assert.ok(Math.abs(afterLock.player.x) < 1.0 && Math.abs(afterLock.player.y) < 1.0, `Player must stay anchored near (0,0), got (${afterLock.player.x}, ${afterLock.player.y})`);
+
+    // Turn East toward the 10m cricket and walk to it via GPS fixes -> reaches Step 4 and catches cleanly
+    env.dev.setPlayer({ heading: 90 });
+    env.dev.advanceTime(200);
+    assert.equal(env.dev.getState().tutorialStep, 2);
+    env.dev.gps.walkRoute([{ x: 2, y: 0 }, { x: 5, y: 0 }, { x: 9, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 0 }], 1.5, 5);
+    env.dev.advanceTime(300);
+    assert.equal(env.dev.getState().tutorialStep, 4, 'Walking ~10m East via GPS must advance Outdoor Tutorial to Step 4');
+    env.dev.actions.interact();
+    assert.ok(env.dev.getState().activeRiddle, 'Step 4 catch must open tutorial riddle');
+    env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    env.dev.advanceTime(3000);
+    assert.equal(env.dev.getState().tutorialStep, 0, 'Solving Outdoor Tutorial riddle must complete tutorial');
     assert.equal(env.dev.getState().mode, 'gps');
     env.cleanup();
   });

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.5.0" />
+  <meta name="app-version" content="v1.5.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1134,7 +1134,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.5.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.5.1</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1861,6 +1861,7 @@
           pause: 'Gera hlé á hljóði',
           resume: 'Halda áfram',
           switchToGps: 'Skipta í útiveru (GPS)',
+          restartGps: 'Endurræsa GPS og áttavita 🔄',
           respawn: 'Nýjar verur í garðinn',
           dropHere: 'Sleppa veru hér',
           srModeOpt: 'Nota skjálesara eingöngu (VoiceOver / TalkBack — slekkur á rödd leiksins svo raddir tali ekki í kór)',
@@ -2119,7 +2120,6 @@
           routeInputAria: 'Heiti vistaðrar leiðar',
           modeBarAria: 'Leikhamur',
           modeChkIndoor: 'Innanhúss',
-          modeChkPhone: 'Sími',
           modeChkOutdoor: 'Utandyra',
           computerControlsOpt: 'Sýna tölvutakka og lyklaborðsstýringu á leikskjá',
           homeCheckInBtn: 'Á heimareit 📍',
@@ -2236,6 +2236,7 @@
           pause: 'Pause Audio',
           resume: 'Resume Adventure',
           switchToGps: 'Switch to Outdoor (GPS)',
+          restartGps: 'Restart GPS & compass 🔄',
           respawn: 'New Park Spawns',
           dropHere: 'Drop Creature Here',
           srModeOpt: 'Use Screen Reader Only (VoiceOver / TalkBack — mutes game TTS so voices never overlap)',
@@ -2494,7 +2495,6 @@
           routeInputAria: 'Saved route name',
           modeBarAria: 'Game mode',
           modeChkIndoor: 'Indoor',
-          modeChkPhone: 'Phone',
           modeChkOutdoor: 'Outdoor',
           computerControlsOpt: 'Show computer buttons & keyboard controls on Play screen',
           homeCheckInBtn: 'At Home Base 📍',
@@ -2611,6 +2611,7 @@
           pause: 'Sæt lyd på pause',
           resume: 'Fortsæt eventyr',
           switchToGps: 'Skift til udendørs (GPS)',
+          restartGps: 'Genstart GPS og kompas 🔄',
           respawn: 'Nye væsner i parken',
           dropHere: 'Placer væsen her',
           srModeOpt: 'Brug kun skærmlæser (VoiceOver / TalkBack — slår spillets stemme fra så stemmer ikke overlapper)',
@@ -2869,7 +2870,6 @@
           routeInputAria: 'Navn på gemt rute',
           modeBarAria: 'Spiltilstand',
           modeChkIndoor: 'Indendørs',
-          modeChkPhone: 'Telefon',
           modeChkOutdoor: 'Udendørs',
           computerControlsOpt: 'Vis computerknapper og tastaturstyring på spilleskærmen',
           homeCheckInBtn: 'Ved hjemmebase 📍',
@@ -4925,7 +4925,8 @@
                 if (mySeq === state.voiceSeqId && onEnded) onEnded();
               };
               src.start();
-              voiceSafetyUntil = nowPerf() + 12000;
+              const clipMs = Math.round(((ttsBuffers[clipId] && ttsBuffers[clipId].duration) || 3) * 1000);
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
               currentVoiceSource = src;
               return;
             } catch (err) {
@@ -5046,6 +5047,9 @@
         if (btnTutorial) {
           const tutLbl = isIndoor ? L.tutorialBtnIndoor : (state.mode === 'gps' ? L.tutorialBtnOutdoor : L.tutorialBtnPhone);
           setLabelWithIcon(btnTutorial, tutLbl || L.tutorialBtn);
+        }
+        if (btnMode) {
+          setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
         }
         if (state.quickDrawerOpen && isIndoor && typeof updateIndoorSensorStatus === 'function') {
           updateIndoorSensorStatus(true);
@@ -5551,10 +5555,6 @@
 
       function openCollection() {
         switchTab('collection');
-      }
-
-      function closeCollection() {
-        switchTab('play');
       }
 
       function loadSavedRoutes() {
@@ -6822,6 +6822,10 @@
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
+        if (state.mode === 'gps') {
+          state.gpsOrigin = null;
+          state.gpsOriginAccuracy = Infinity;
+        }
         state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
         state.parkCenter = { x: 0, y: 0 };
         state.lastTickAt = nowPerf();
@@ -6857,6 +6861,10 @@
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
+        if (state.mode === 'gps') {
+          state.gpsOrigin = null;
+          state.gpsOriginAccuracy = Infinity;
+        }
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
         if (completed) {
           speakSystem(getTutorialDoneText(), true, null, true);
@@ -7735,7 +7743,6 @@
         if (tabSettings) setLabelWithIcon(tabSettings, L.tabSettings);
         setAria('modeSwitchBar', L.modeBarAria);
         setTxt('lblModeChkIndoor', L.modeChkIndoor);
-        setTxt('lblModeChkPhone', L.modeChkPhone);
         setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
         setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
         setAria('quickSettingsDrawer', L.quickDrawerAria);
@@ -7889,7 +7896,7 @@
         setLabelWithIcon(btnResetScore, L.resetScoreBtn);
         if ($('uiSafety')) $('uiSafety').innerHTML = L.safety;
         setLabelWithIcon(btnStart, state.running ? L.pause : (audioCtx ? L.resume : L.start));
-        setLabelWithIcon(btnMode, L.switchToGps);
+        setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
         if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, L.switchToIndoor);
         if (btnRecenterHome) setLabelWithIcon(btnRecenterHome, L.recenterHomeBtn);
         setTxt('lblStride', L.strideLabel);
@@ -8901,7 +8908,7 @@
           spawnParkTargets(false);
         }
         switchTab('play');
-        setQuickDrawerOpen(false, 'play');
+        if (autoStart) setQuickDrawerOpen(false, 'play');
         applyLanguage();
         if (opts && opts.silent) return;
         if (motionDenied) {
@@ -8972,13 +8979,13 @@
               state.gpsOriginAccuracy = acc;
               state.player.x = 0;
               state.player.y = 0;
-              spawnParkTargets(true);
+              if (state.tutorialStep === 0) spawnParkTargets(true);
               addLog(`GPS lock (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset && !autoFetchedOsmForOrigin) {
                 autoFetchedOsmForOrigin = true;
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
-            } else if (!anyProgress && state.gpsOriginAccuracy > 25 && acc < 20) {
+            } else if (!anyProgress && state.tutorialStep === 0 && state.gpsOriginAccuracy > 25 && acc < 20) {
               // Re-anchor cleanly once GPS warms up from cell-tower fix to true satellite fix
               state.gpsOrigin = { lat: latitude, lon: longitude };
               state.gpsOriginAccuracy = acc;
@@ -9073,29 +9080,8 @@
         }
       }
 
-      function openSettings() {
-        switchTab('settings');
-      }
-
       function closeSettings() {
         switchTab('play');
-      }
-
-      function trapFocusInModal(e, modalEl) {
-        if (e.key !== 'Tab' || !modalEl) return;
-        const focusable = Array.from(
-          modalEl.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')
-        ).filter((el) => el.offsetParent !== null);
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
       }
 
       // =========================================================================
@@ -10092,8 +10078,29 @@
               const reg = await navigator.serviceWorker.getRegistration();
               if (reg) {
                 await reg.update();
-                if (reg.waiting) {
-                  reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                const pending = reg.waiting || reg.installing;
+                if (pending) {
+                  await new Promise((resolve) => {
+                    let done = false;
+                    const finish = () => { if (!done) { done = true; resolve(); } };
+                    const timer = setTimeout(finish, 15000);
+                    const onCtrl = () => { clearTimeout(timer); finish(); };
+                    if (navigator.serviceWorker.addEventListener) {
+                      navigator.serviceWorker.addEventListener('controllerchange', onCtrl, { once: true });
+                    }
+                    if (pending.state === 'installed' || pending.state === 'activated') {
+                      try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+                      if (pending.state === 'activated') onCtrl();
+                    } else if (pending.addEventListener) {
+                      pending.addEventListener('statechange', () => {
+                        if (pending.state === 'installed') {
+                          try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+                        } else if (pending.state === 'activated' || pending.state === 'redundant') {
+                          onCtrl();
+                        }
+                      });
+                    }
+                  });
                   location.reload();
                   return;
                 }

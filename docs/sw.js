@@ -1,5 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.5.0';
-const ASSETS = ['./index.html', './audio_bundle.json', './motion-lab.html', './manifest.json'];
+const CACHE_NAME = 'hljodleit-pwa-v1.5.1';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-3c446d28f6';
+const ASSETS = ['./index.html', './motion-lab.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -11,7 +12,9 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AUDIO_CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -29,11 +32,11 @@ self.addEventListener('fetch', (e) => {
   }
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Serve the large audio_bundle.json cache-first so repeat mobile launches use 0 cellular data and load instantly;
-  // CACHE_NAME bumps on every release in embed_audio.py, so new audio bundles refresh cleanly on version update.
+  // Serve audio_bundle.json cache-first from its own content-hashed AUDIO_CACHE_NAME so code-only releases
+  // reuse the cached 35 MB bundle with 0 extra mobile downloads and never double-allocate cache quota during install.
   if (reqUrl.pathname.endsWith('/audio_bundle.json') || reqUrl.pathname === '/audio_bundle.json') {
     e.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
+      caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
         if (cached) return cached;
         try {
