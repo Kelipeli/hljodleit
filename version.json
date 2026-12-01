@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 6,
-  "last_content_hash": "70b625349eb342a844643266d5c0943990c6b1168cbf607cf2f4bb4890c7814b",
-  "last_built_sha256": "aa5c1e863e72e0dbc528325b150ffefedb731d286b9902a7298467baeff35d8b",
+  "patch": 7,
+  "last_content_hash": "d73c7490137bad6debc621f5f84714a0285fc88a43094bd7ef3fa0acab35de13",
+  "last_built_sha256": "4c364dc390f1d92336d2538963724c47a8e53cbb98a612b46b0d41108ecd5b9b",
   "history": [
     {
       "version": "v1.0.0",
@@ -148,6 +148,15 @@
       "sha256": "aa5c1e863e72e0dbc528325b150ffefedb731d286b9902a7298467baeff35d8b",
       "content_hash": "70b625349eb342a844643266d5c0943990c6b1168cbf607cf2f4bb4890c7814b",
       "note": "v1.3.6: Fix jump-lure audio break, improve volume-vs-distance curve, reintroduce meters + simple-words distance cues"
+    },
+    {
+      "version": "v1.3.7",
+      "timestamp": "2026-12-01 10:52 UTC",
+      "filename": "soundseekers-poc-v1.3.7.html",
+      "size_kb": 22015.7,
+      "sha256": "4c364dc390f1d92336d2538963724c47a8e53cbb98a612b46b0d41108ecd5b9b",
+      "content_hash": "d73c7490137bad6debc621f5f84714a0285fc88a43094bd7ef3fa0acab35de13",
+      "note": "v1.3.7: Fix 52.5m clip edge case, scale Simple Words bands to room/yard size, tighten voice safety timeout + exhaustive tests"
     }
   ]
 }

@@ -1688,6 +1688,31 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     env.dev.actions.hint();
     assert.ok(env.dev.audio.inspect().lastSpokenText.includes('very close'), `Expected English very close, got: ${env.dev.audio.inspect().lastSpokenText}`);
     assert.equal(env.utterances.length, uttEnBefore, 'English hints with offline Piper clips must stay inside Web Audio');
+
+    // Small 3m bedroom (Danish) & small 12m outdoor yard still reach all 3 word bands cleanly
+    const indoorSlider = doc.getElementById('indoorRadiusSlider');
+    indoorSlider.value = '3.0';
+    indoorSlider.dispatchEvent({ type: 'input', target: indoorSlider });
+    indoorSlider.dispatchEvent({ type: 'change', target: indoorSlider });
+    langSelect.value = 'da';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.7, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('langt væk'), `3m room edge must say far in Danish, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    // Exhaustive meter-clip sweep: every 0.5m from 0..150m (including 52.5m) maps to an existing offline clip across is/en/da
+    const realBundle = loadAudioBundle();
+    distSelect.value = 'meters';
+    distSelect.dispatchEvent({ type: 'change', target: distSelect });
+    for (let d = 0; d <= 150; d += 0.5) {
+      const key = env.dev.audio.distanceSysKey(d);
+      for (const lang of ['is', 'en', 'da']) {
+        assert.ok(realBundle.tts[`${lang}|sys|${key}`], `Missing offline clip ${lang}|sys|${key} for ${d}m`);
+      }
+    }
+    distSelect.value = 'words';
+    distSelect.dispatchEvent({ type: 'change', target: distSelect });
+
     // Verify distStyle persists across reload
     const persisted = Object.fromEntries(env.storage._map.entries());
     env.cleanup();

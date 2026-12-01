@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.3.6" />
+  <meta name="app-version" content="v1.3.7" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.6</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.7</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -4285,11 +4285,13 @@
                 const g = audioCtx.createGain();
                 g.gain.value = 1.15;
                 src.connect(g).connect(voiceBus);
-                voiceSafetyUntil = nowPerf() + 12000;
+                const clipMs = Math.round(((ttsBuffers[clipId] && ttsBuffers[clipId].duration) || 2) * 1000);
+                voiceSafetyUntil = nowPerf() + Math.min(9000, Math.max(3000, clipMs + 1500));
                 currentVoiceSource = src;
                 src.onended = () => {
                   if (currentVoiceSource === src) currentVoiceSource = null;
-                  gapTimer = setTimeout(finish, 90);
+                  if (i < sysKeys.length - 1) gapTimer = setTimeout(finish, 90);
+                  else finish();
                 };
                 try { src.start(); } catch (_) { finish(); }
               });
@@ -5161,7 +5163,7 @@
       function snapMetersForSpeech(distM) {
         const d = Math.max(0, Number(distM) || 0);
         if (d <= 20.4) return Math.max(1, Math.round(d));
-        if (d <= 52.5) return Math.round(d / 5) * 5;
+        if (d < 52.5) return Math.round(d / 5) * 5;
         if (d <= 105) return Math.round(d / 10) * 10;
         return 101;
       }
@@ -5169,9 +5171,9 @@
       function distanceWordBand(distM) {
         const capR = captureRadius();
         const activeR = activePlayRadiusM();
-        const isIndoor = state.mode === 'indoor';
-        const veryCloseMax = isIndoor ? Math.max(capR + 0.8, activeR * 0.35) : Math.max(capR + 3.5, activeR * 0.22);
-        const prettyCloseMax = isIndoor ? Math.max(capR + 2.0, activeR * 0.68) : Math.max(capR + 12.0, activeR * 0.55);
+        const span = Math.max(0.6, activeR - capR);
+        const veryCloseMax = capR + span * 0.30;
+        const prettyCloseMax = capR + span * 0.68;
         if (distM <= veryCloseMax) return 'very_close';
         if (distM <= prettyCloseMax) return 'pretty_close';
         return 'far';
@@ -8894,6 +8896,7 @@
           }
 
           // 2. 2-Peak Lateral Shake-to-Rescue Detector (suppresses false steps during shake; ignores jump landing rebound)
+          // shortcut: sensor engine is mirrored in motion-lab.html (standalone bench page, no bundler) — keep thresholds in sync
           if (shakeEnabled && nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
             this.pendingStep = null;
             this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
@@ -10229,6 +10232,7 @@
           },
           audio: {
             computeDistanceCues: (distM, radiusM, indoor) => computeDistanceCues(distM, radiusM, indoor),
+            distanceSysKey: (distM) => distanceSysKey(distM),
             inspect: () => ({
               ctxState: audioCtx ? audioCtx.state : 'uninitialized',
               masterVolume: masterGain ? masterGain.gain.value : parseFloat(volSlider.value),

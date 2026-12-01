@@ -1230,8 +1230,9 @@
 
           // -------------------------------------------------------------------
           // B. 2-Peak Lateral Phone Shake Detector (Suppresses False Steps; ignores jump landing rebound)
+          // shortcut: mirrored from IndoorPdrEngine in index.html (standalone bench page, no bundler) — keep thresholds in sync
           // -------------------------------------------------------------------
-          if (nowMs - this.lastJumpMs > 650 && dynMag > 12.4 && horizMag >= Math.abs(vertDyn) * 0.85) {
+          if (nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
             this.pendingStep = null;
             this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
             const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
