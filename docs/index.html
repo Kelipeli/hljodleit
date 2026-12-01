@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.3.7" />
+  <meta name="app-version" content="v1.3.8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.7</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.8</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1245,6 +1245,15 @@
                 <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
                 <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
               </div>
+              <div>
+                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
+                <select id="stepSensSelect">
+                  <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
+                  <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
+                  <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
+                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
+                </select>
+              </div>
               <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
             </div>
 
@@ -1278,14 +1287,6 @@
                 <label for="strideSlider" id="lblStride">Skreflengd:</label>
                 <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
                 <span id="strideVal">0.52 m</span>
-              </div>
-              <div>
-                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
-                <select id="stepSensSelect">
-                  <option value="light" id="optStepLight">Létt (róleg barnaskref)</option>
-                  <option value="medium" selected id="optStepMed">Miðlungs (mælt með fyrir síma í hendi)</option>
-                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
-                </select>
               </div>
               <div>
                 <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
@@ -1651,8 +1652,6 @@
           locale: 'is-IS',
           title: 'Hljóðleit',
           subtitle: 'Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!',
-          settingsBtn: 'Stillingar ⚙️',
-          collectionBtn: 'Hljóðsafn 📚',
           collectionTitle: 'Hljóðsafn 📚',
           collectionStats: (foundUnique, total, discoveries) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries}`,
           collectionLocked: 'Ekki fundin enn — hlustaðu eftir henni í garðinum!',
@@ -1684,13 +1683,10 @@
           diffHard: 'Erfitt — þungar gátur, verur hreyfast hratt',
           diffShort: { easy: 'Auðvelt', medium: 'Miðlungs', hard: 'Erfitt' },
           settingsTitle: 'Stillingar ⚙️',
-          closeBtn: 'Loka ✕',
           langGroup: 'Tungumál',
           radiusGroup: 'Stærð leiksvæðis (radíus)',
           radiusHint: 'Verurnar dreifast jafnt innan þessa radíuss (virkar bæði í GPS og tölvuhermi).',
           spreadInfo: (m) => `Dreifingarregla: minnst ${m} m á milli vera`,
-          modeGroup: 'Leikhamur og garður',
-          audioGroup: 'Hljóð og aðgengi',
           safety: '<strong>Öryggisráð:</strong> Notaðu opin heyrnartól (eða eitt eyrnatól) úti svo umhverfishljóð heyrist alltaf. Leiktu á öruggu opnu svæði.',
           modeSim: 'Sími',
           modeGps: 'Utandyra (GPS)',
@@ -1698,7 +1694,6 @@
           pause: 'Gera hlé á hljóði',
           resume: 'Halda áfram',
           switchToGps: 'Skipta í útiveru (GPS)',
-          switchToSim: 'Skipta í símaham',
           respawn: 'Nýjar verur í garðinn',
           dropHere: 'Sleppa veru hér',
           srModeOpt: 'Nota skjálesara eingöngu (VoiceOver / TalkBack — slekkur á rödd leiksins svo raddir tali ekki í kór)',
@@ -1721,19 +1716,15 @@
           turnRight: 'Hægri ↻',
           walkBack: 'Til baka ↓',
           kbdHint: '<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> eða <span class="kbd">WASD</span> • <span class="kbd">H</span> vísbending • <span class="kbd">Space</span> segja hæ',
-          stageRole: 'hljóðleikur',
-          stageAria: 'Hljóðleit leiksvæði. Notaðu örvatakka eða WASD til að ganga og snúa, H fyrir vísbendingu, Space til að segja hæ og 1, 2 eða 3 til að svara gátum.',
           victoryTitle: 'Allar verur fundnar! 🏆',
           playAgainBtn: 'Spila aftur! 🎉',
           viewCollectionBtn: 'Skoða hljóðsafn 📚',
           repeatRiddle: 'Endurtaka gátu (R) 🔊',
           riddleHint: 'Ýttu á 1, 2 eða 3 — eða ↑/↓ og Enter/Space til að svara!',
           badgeFound: 'Fundin',
-          badgeActive: 'Falinn',
           oclock: (h) => `kl. ${h}`,
           clockPhrase: (h) => h === 12 ? 'beint áfram, klukkan tólf' : h === 6 ? 'fyrir aftan þig, klukkan sex' : `á klukkan ${h}`,
           cardinals: ['N', 'NA', 'A', 'SA', 'S', 'SV', 'V', 'NV'],
-          msgStart: 'Fjórar töfraverur fela sig í garðinum! Snúðu þér hægt og hlustaðu með heyrnartólunum.',
           msgResume: 'Ævintýrið heldur áfram! Hlustaðu vel eftir verunum.',
           msgAllFound: 'Þú hefur fundið allar verurnar! Opnaðu Stillingar til að setja nýjar verur í garðinn.',
           msgNearPrompt: (name) => `${name} er rétt hjá þér! Ýttu á Segja hæ eða Space!`,
@@ -1744,8 +1735,6 @@
           msgGpsWait: 'Skipti í GPS ham. Bíð eftir staðsetningu úti.',
           msgSimBack: 'Skipti í hermi.',
           msgRadiusSet: (r) => `Leiksvæði stillt á ${r} metra radíus.`,
-          msgWinAll: (name) => `Húrra! Þú fannst ${name} og allar verurnar í garðinum!`,
-          msgWinOne: (name, rem) => `Frábært! Þú fannst ${name}! ${rem} eftir.`,
           msgScurry: (name) => `Úps! ${name} hljóp í nýjan felustað!`,
           levelNames: ['Byrjandi', 'Hlustrari', 'Garðvörður', 'Vindhlaupari', 'Hljóðmeistari', 'Hljóðgoðsögn'],
           levelLabel: (lvl, name) => `Stig ${lvl} • ${name} ⭐`,
@@ -1840,7 +1829,6 @@
           msgRiddlesUnlocked: 'Stig 2 náð! Gátur eru nú virkar!',
           soundMatchTitle: 'Hljóðgáta! 🎵',
           soundMatchQuestion: 'Hlustaðu vel! Hvaða vera gefur frá sér þetta hljóð?',
-          calmModeTag: 'Rólegur hamur (bein leið)',
           headsetModeLabel: 'Heyrnartólatakkar (handfrjálst):',
           headsetHandsFree: 'Handfrjálst (1 smellur = Grípa/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)',
           headsetPauseSafe: 'Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Grípa/Staðfesta, 3 = Vísbending/Næsti)',
@@ -1893,11 +1881,8 @@
           mainTabsAria: 'Aðalvalmynd',
           secGeneral: 'Almennar stillingar ⚙️',
           secAdvanced: 'Ítarlegar stillingar 🔧',
-          secAudio: 'Hljóð og aðgengi 🎧',
-          secSim: 'Síma- og tölvustýring 📱',
           secIndoor: 'Innanhúss hamur 🏠',
           secGps: 'Utandyra / GPS 🌍',
-          secTools: 'Árangur og verkfæri 📊',
           grpIndoorSetup: 'Stilla og byrja',
           grpIndoorSpace: 'Rými og skref',
           grpOutdoorGps: 'GPS og svæði',
@@ -1928,8 +1913,9 @@
           indoorCatchLabel: 'Grípiradíus inni:',
           jumpLureLabel: 'Lokkavegalengd við hopp:',
           stepSensLabel: 'Skrefnæmi:',
-          stepSensLight: 'Létt (róleg barnaskref)',
-          stepSensMed: 'Miðlungs (mælt með fyrir síma í hendi)',
+          stepSensVeryLight: 'Mjög létt (mjúk sokkaskref)',
+          stepSensLight: 'Létt (róleg inniskref)',
+          stepSensMed: 'Miðlungs (venjuleg skref, sími í hendi)',
           stepSensFirm: 'Fast (sími í vasa / minni skekkja)',
           indoorStepTickOpt: 'Heyranlegt fótatak við hvert skref inni',
           indoorHeadingLabel: 'Snúningsmæling inni:',
@@ -1992,8 +1978,6 @@
           locale: 'en-US',
           title: 'SoundSeekers',
           subtitle: 'Put on headphones, follow the sounds, and solve the riddles!',
-          settingsBtn: 'Settings ⚙️',
-          collectionBtn: 'Collection 📚',
           collectionTitle: 'Sound Collection 📚',
           collectionStats: (foundUnique, total, discoveries) => `Species discovered: ${foundUnique} / ${total} • Total finds: ${discoveries}`,
           collectionLocked: 'Not discovered yet — listen for it in the park!',
@@ -2025,13 +2009,10 @@
           diffHard: 'Hard — clever riddles, lively moving creatures',
           diffShort: { easy: 'Easy', medium: 'Medium', hard: 'Hard' },
           settingsTitle: 'Settings ⚙️',
-          closeBtn: 'Close ✕',
           langGroup: 'Language',
           radiusGroup: 'Play Area Radius',
           radiusHint: 'Creatures space out evenly within this radius (works for both GPS and computer simulation).',
           spreadInfo: (m) => `Spread protocol: at least ${m} m between creatures`,
-          modeGroup: 'Mode & Park',
-          audioGroup: 'Audio & Accessibility',
           safety: '<strong>Safety Tip:</strong> Use open-ear headphones (or one earbud) outdoors so real-world sounds stay audible. Play in a safe open space.',
           modeSim: 'Phone',
           modeGps: 'Outdoor (GPS)',
@@ -2039,7 +2020,6 @@
           pause: 'Pause Audio',
           resume: 'Resume Adventure',
           switchToGps: 'Switch to Outdoor (GPS)',
-          switchToSim: 'Switch to Phone Mode',
           respawn: 'New Park Spawns',
           dropHere: 'Drop Creature Here',
           srModeOpt: 'Use Screen Reader Only (VoiceOver / TalkBack — mutes game TTS so voices never overlap)',
@@ -2062,19 +2042,15 @@
           turnRight: 'Right ↻',
           walkBack: 'Back ↓',
           kbdHint: '<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> or <span class="kbd">WASD</span> • <span class="kbd">H</span> hint • <span class="kbd">Space</span> say hello',
-          stageRole: 'audio game',
-          stageAria: 'SoundSeekers play stage. Use arrow keys or WASD to walk and turn, H for a hint, Space to say hello, and 1, 2, or 3 (or Up/Down and Enter) to answer riddles.',
           victoryTitle: 'All Creatures Discovered! 🏆',
           playAgainBtn: 'Play Again! 🎉',
           viewCollectionBtn: 'View Collection 📚',
           repeatRiddle: 'Repeat Riddle (R) 🔊',
           riddleHint: 'Press 1, 2, or 3 — or ↑/↓ and Enter/Space to answer!',
           badgeFound: 'Found',
-          badgeActive: 'Hiding',
           oclock: (h) => `${h} o'clock`,
           clockPhrase: (h) => h === 12 ? 'straight ahead, at 12 o\'clock' : h === 6 ? 'behind you, at 6 o\'clock' : `at your ${h} o'clock`,
           cardinals: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
-          msgStart: 'Four magical creatures are hiding in the park! Turn slowly and listen with your headphones.',
           msgResume: 'Adventure resumed! Listen closely for the creatures.',
           msgAllFound: 'You discovered every creature! Open Settings to spawn new creatures.',
           msgNearPrompt: (name) => `${name} is right next to you! Tap Say Hello or press Space!`,
@@ -2085,8 +2061,6 @@
           msgGpsWait: 'Switched to Live GPS mode. Waiting for outdoor location.',
           msgSimBack: 'Switched to Simulator mode.',
           msgRadiusSet: (r) => `Play area set to ${r} meters radius.`,
-          msgWinAll: (name) => `Hooray! You found ${name} and every creature in the park!`,
-          msgWinOne: (name, rem) => `Awesome! You found ${name}! ${rem} left.`,
           msgScurry: (name) => `Oops! ${name} scurried to a new hiding spot!`,
           levelNames: ['Meadow Explorer', 'Sound Tracker', 'Park Ranger', 'Echo Sprinter', 'Sound Master', 'Sound Legend'],
           levelLabel: (lvl, name) => `Level ${lvl} • ${name} ⭐`,
@@ -2181,7 +2155,6 @@
           msgRiddlesUnlocked: 'Level 2 unlocked! Riddles are now ON!',
           soundMatchTitle: 'Sound-Match! 🎵',
           soundMatchQuestion: 'Listen closely! Which creature makes this sound?',
-          calmModeTag: 'Calm Cane-Safe Mode (path efficiency)',
           headsetModeLabel: 'Headset media buttons (hands-free):',
           headsetHandsFree: 'Hands-Free (1 click = Catch/Confirm, 2 = Hint/Next, 3 = Call-Home/Repeat)',
           headsetPauseSafe: 'Pause-Safe (1 click = Pause/Resume, 2 = Catch/Confirm, 3 = Hint/Next)',
@@ -2234,11 +2207,8 @@
           mainTabsAria: 'Main navigation',
           secGeneral: 'General Settings ⚙️',
           secAdvanced: 'Advanced Settings 🔧',
-          secAudio: 'Audio & Accessibility 🎧',
-          secSim: 'Phone & Computer Controls 📱',
           secIndoor: 'Indoor Mode 🏠',
           secGps: 'Outdoor / GPS 🌍',
-          secTools: 'Progress & Tools 📊',
           grpIndoorSetup: 'Quick Start',
           grpIndoorSpace: 'Space & Steps',
           grpOutdoorGps: 'GPS & Play Area',
@@ -2269,8 +2239,9 @@
           indoorCatchLabel: 'Indoor catch radius:',
           jumpLureLabel: 'Jump-to-lure distance:',
           stepSensLabel: 'Step sensitivity:',
-          stepSensLight: 'Light (gentle child steps)',
-          stepSensMed: 'Medium (recommended holding phone in hand)',
+          stepSensVeryLight: 'Very light (soft indoor steps)',
+          stepSensLight: 'Light (gentle indoor steps)',
+          stepSensMed: 'Medium (normal steps, phone in hand)',
           stepSensFirm: 'Firm (phone in pocket / fewer false steps)',
           indoorStepTickOpt: 'Audible footstep tick on each indoor step',
           indoorHeadingLabel: 'Indoor turning sensor:',
@@ -2333,8 +2304,6 @@
           locale: 'da-DK',
           title: 'Lydjagt',
           subtitle: 'Tag hovedtelefoner på, følg lydene og løs gåderne!',
-          settingsBtn: 'Indstillinger ⚙️',
-          collectionBtn: 'Samling 📚',
           collectionTitle: 'Lydsamling 📚',
           collectionStats: (foundUnique, total, discoveries) => `Arter fundet: ${foundUnique} / ${total} • Fund i alt: ${discoveries}`,
           collectionLocked: 'Ikke fundet endnu — lyt efter den i parken!',
@@ -2366,13 +2335,10 @@
           diffHard: 'Svært — svære gåder, livlige bevægelige væsner',
           diffShort: { easy: 'Let', medium: 'Mellem', hard: 'Svært' },
           settingsTitle: 'Indstillinger ⚙️',
-          closeBtn: 'Luk ✕',
           langGroup: 'Sprog',
           radiusGroup: 'Spilleområdets radius',
           radiusHint: 'Væsnerne fordeles jævnt inden for denne radius (virker både i GPS og computersimulator).',
           spreadInfo: (m) => `Spredningsprotokol: mindst ${m} m mellem væsner`,
-          modeGroup: 'Tilstand og park',
-          audioGroup: 'Lyd og tilgængelighed',
           safety: '<strong>Sikkerhedstip:</strong> Brug åbne hovedtelefoner (eller én øreprop) udendørs, så du stadig kan høre omgivelserne. Leg på et sikkert åbent område.',
           modeSim: 'Telefon',
           modeGps: 'Udendørs (GPS)',
@@ -2380,7 +2346,6 @@
           pause: 'Sæt lyd på pause',
           resume: 'Fortsæt eventyr',
           switchToGps: 'Skift til udendørs (GPS)',
-          switchToSim: 'Skift til telefontilstand',
           respawn: 'Nye væsner i parken',
           dropHere: 'Placer væsen her',
           srModeOpt: 'Brug kun skærmlæser (VoiceOver / TalkBack — slår spillets stemme fra så stemmer ikke overlapper)',
@@ -2403,19 +2368,15 @@
           turnRight: 'Højre ↻',
           walkBack: 'Tilbage ↓',
           kbdHint: '<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> eller <span class="kbd">WASD</span> • <span class="kbd">H</span> hint • <span class="kbd">Space</span> sig hej',
-          stageRole: 'lydspil',
-          stageAria: 'Lydjagt spilleområde. Brug piletasterne eller WASD til at gå og dreje, H for hint, Space for at sige hej og 1, 2 eller 3 (eller Op/Ned og Enter) til at svare på gåder.',
           victoryTitle: 'Alle væsner fundet! 🏆',
           playAgainBtn: 'Spil igen! 🎉',
           viewCollectionBtn: 'Se samling 📚',
           repeatRiddle: 'Gentag gåde (R) 🔊',
           riddleHint: 'Tryk på 1, 2 eller 3 — eller ↑/↓ og Enter/Space for at svare!',
           badgeFound: 'Fundet',
-          badgeActive: 'Gemt',
           oclock: (h) => `kl. ${h}`,
           clockPhrase: (h) => h === 12 ? 'lige frem, klokken tolv' : h === 6 ? 'bag dig, klokken seks' : `klokken ${h}`,
           cardinals: ['N', 'NØ', 'Ø', 'SØ', 'S', 'SV', 'V', 'NV'],
-          msgStart: 'Fire magiske væsner gemmer sig i parken! Drej dig langsomt og lyt med hovedtelefonerne.',
           msgResume: 'Eventyret fortsætter! Lyt godt efter væsnerne.',
           msgAllFound: 'Du fandt alle væsnerne! Åbn Indstillinger for at placere nye væsner.',
           msgNearPrompt: (name) => `${name} er lige ved siden af dig! Tryk på Sig hej eller Space!`,
@@ -2426,8 +2387,6 @@
           msgGpsWait: 'Skiftede til Live GPS. Venter på udendørs placering.',
           msgSimBack: 'Skiftede til simulator.',
           msgRadiusSet: (r) => `Spilleområde sat til ${r} meters radius.`,
-          msgWinAll: (name) => `Hurra! Du fandt ${name} og alle væsnerne i parken!`,
-          msgWinOne: (name, rem) => `Sejt! Du fandt ${name}! ${rem} tilbage.`,
           msgScurry: (name) => `Ups! ${name} pilede hen til et nyt gemmested!`,
           levelNames: ['Eng-opdager', 'Lyd-sporer', 'Parkvogter', 'Ekko-løber', 'Lydmester', 'Lydlegende'],
           levelLabel: (lvl, name) => `Niveau ${lvl} • ${name} ⭐`,
@@ -2522,7 +2481,6 @@
           msgRiddlesUnlocked: 'Niveau 2 nået! Gåder er nu slået TIL!',
           soundMatchTitle: 'Lydgåde! 🎵',
           soundMatchQuestion: 'Lyt godt! Hvilket væsen laver denne lyd?',
-          calmModeTag: 'Rolig stokke-tilstand (lige rute)',
           headsetModeLabel: 'Hovedtelefon-knapper (håndfri):',
           headsetHandsFree: 'Håndfri (1 tryk = Fang/Bekræft, 2 = Tip/Næste, 3 = Hjemme-fyr/Gentag)',
           headsetPauseSafe: 'Pause-sikker (1 tryk = Pause/Fortsæt, 2 = Fang/Bekræft, 3 = Tip/Næste)',
@@ -2575,11 +2533,8 @@
           mainTabsAria: 'Hovedmenu',
           secGeneral: 'Generelle indstillinger ⚙️',
           secAdvanced: 'Avancerede indstillinger 🔧',
-          secAudio: 'Lyd og tilgængelighed 🎧',
-          secSim: 'Telefon- og computerstyring 📱',
           secIndoor: 'Indendørs tilstand 🏠',
           secGps: 'Udendørs / GPS 🌍',
-          secTools: 'Fremskridt og værktøjer 📊',
           grpIndoorSetup: 'Hurtig start',
           grpIndoorSpace: 'Rum og skridt',
           grpOutdoorGps: 'GPS og område',
@@ -2610,8 +2565,9 @@
           indoorCatchLabel: 'Fangeradius indendørs:',
           jumpLureLabel: 'Lokkeafstand ved hop:',
           stepSensLabel: 'Skridtfølsomhed:',
-          stepSensLight: 'Let (rolige børneskridt)',
-          stepSensMed: 'Mellem (anbefales med telefon i hånden)',
+          stepSensVeryLight: 'Meget let (bløde indendørsskridt)',
+          stepSensLight: 'Let (rolige indendørsskridt)',
+          stepSensMed: 'Mellem (almindelige skridt i hånden)',
           stepSensFirm: 'Fast (telefon i lommen / færre fejlskridt)',
           indoorStepTickOpt: 'Hørbart fodtrin ved hvert skridt indendørs',
           indoorHeadingLabel: 'Indendørs drejesensor:',
@@ -3673,7 +3629,7 @@
         indoorRadiusM: 5.0,
         indoorCatchRadiusM: 1.0,
         jumpLureM: 0.50,
-        indoorStepSens: 'medium', // 'light' | 'medium' | 'firm'
+        indoorStepSens: 'medium', // 'very_light' | 'light' | 'medium' | 'firm'
         indoorStepTick: true,
         indoorHeadingMode: 'compass', // 'compass' (CoreMotion/Auto) | 'gyro'
         hasOrientationHeading: false,
@@ -4703,7 +4659,7 @@
             if (jumpLureSlider) jumpLureSlider.value = state.jumpLureM.toFixed(2);
             if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
           }
-          if (!needsV2Migration && p.indoorStepSens && ['light', 'medium', 'firm'].includes(p.indoorStepSens)) {
+          if (!needsV2Migration && p.indoorStepSens && ['very_light', 'light', 'medium', 'firm'].includes(p.indoorStepSens)) {
             state.indoorStepSens = p.indoorStepSens;
             if (stepSensSelect) stepSensSelect.value = p.indoorStepSens;
           } else {
@@ -5986,7 +5942,7 @@
         state.hudFlashUntil = nowPerf() + 4500;
 
         haptic([30, 30]);
-        speakSystem(t().msgEscaped(name), false);
+        speakSystem(t().msgEscaped(name), false, ['escaped']);
         updateSummaryBox();
         renderUI();
       }
@@ -7050,6 +7006,7 @@
         setTxt('optStrideCustom', L.strideCustom);
         setTxt('lblAdaptiveStride', L.adaptiveStrideOpt);
         setTxt('lblStepSens', L.stepSensLabel);
+        setTxt('optStepVeryLight', L.stepSensVeryLight);
         setTxt('optStepLight', L.stepSensLight);
         setTxt('optStepMed', L.stepSensMed);
         setTxt('optStepFirm', L.stepSensFirm);
@@ -8705,9 +8662,10 @@
       }
 
       const INDOOR_STEP_SENS_CFG = {
-        light:  { minProm: 0.90, minPeak: 0.45, minLobeMs: 90,  minGapMs: 310 },
-        medium: { minProm: 1.15, minPeak: 0.56, minLobeMs: 100, minGapMs: 330 },
-        firm:   { minProm: 1.55, minPeak: 0.76, minLobeMs: 110, minGapMs: 360 }
+        very_light: { minProm: 0.46, minPeak: 0.23, minLobeMs: 75,  minGapMs: 265 },
+        light:      { minProm: 0.62, minPeak: 0.30, minLobeMs: 80,  minGapMs: 280 },
+        medium:     { minProm: 0.84, minPeak: 0.40, minLobeMs: 90,  minGapMs: 300 },
+        firm:       { minProm: 1.25, minPeak: 0.60, minLobeMs: 105, minGapMs: 340 }
       };
 
       class IndoorPdrEngine {
@@ -9275,7 +9233,7 @@
       }
       if (stepSensSelect) {
         stepSensSelect.addEventListener('change', (e) => {
-          state.indoorStepSens = ['light', 'medium', 'firm'].includes(e.target.value) ? e.target.value : 'light';
+          state.indoorStepSens = ['very_light', 'light', 'medium', 'firm'].includes(e.target.value) ? e.target.value : 'medium';
           savePrefs();
         });
       }

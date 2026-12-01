@@ -29,6 +29,25 @@ self.addEventListener('fetch', (e) => {
   }
   if (reqUrl.origin !== self.location.origin) return;
 
+  // Serve the large audio_bundle.json cache-first so repeat mobile launches use 0 cellular data and load instantly;
+  // CACHE_NAME bumps on every release in embed_audio.py, so new audio bundles refresh cleanly on version update.
+  if (reqUrl.pathname.endsWith('/audio_bundle.json') || reqUrl.pathname === '/audio_bundle.json') {
+    e.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(e.request, { ignoreSearch: true });
+        if (cached) return cached;
+        try {
+          const res = await fetch(e.request);
+          if (res && res.ok) cache.put(e.request, res.clone()).catch(() => {});
+          return res;
+        } catch (_) {
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
+        }
+      })
+    );
+    return;
+  }
+
   e.respondWith(
     fetch(e.request)
       .then((res) => {

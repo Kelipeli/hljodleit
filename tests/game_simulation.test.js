@@ -1107,10 +1107,12 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
         match: async (req, opts = {}) => cacheObj.match(req, opts)
       },
       fetch: async (req) => {
+        fetchCount++;
         if (!networkOnline) throw new Error('Offline');
         return new MockResponse(`live:${req.url}`, { status: 200 });
       }
     };
+    let fetchCount = 0;
 
     vm.runInNewContext(swCode, sandbox);
 
@@ -1132,6 +1134,14 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     // 1. Cross-origin POST/GET requests are ignored cleanly (not intercepted)
     const crossOrigin = await dispatchFetch({ method: 'POST', url: 'https://overpass-api.de/api/interpreter', mode: 'cors' });
     assert.equal(crossOrigin, null, 'Cross-origin POST must bypass service worker');
+
+    // 1b. audio_bundle.json is served cache-first so repeat online launches make 0 network fetches
+    const firstAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
+    assert.ok(firstAudio && firstAudio.ok);
+    const countAfterFirst = fetchCount;
+    const secondAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
+    assert.ok(secondAudio && secondAudio.ok);
+    assert.equal(fetchCount, countAfterFirst, 'Cached audio_bundle.json must be served cache-first with 0 network fetches');
 
     // 2. Offline navigation with query string (?devsim=1 or ?lang=en) resolves cached index shell
     networkOnline = false;
@@ -1719,6 +1729,42 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const env2 = createGameEnv({ initialStorage: persisted });
     assert.equal(env2.document.getElementById('distStyleSelect').value, 'words', 'distStyle must persist across reload');
     env2.cleanup();
+  });
+
+  it('supports 4-level Indoor step sensitivity (including very_light for soft steps), persists across reload, and still rejects taps', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+
+    const stepSel = doc.getElementById('stepSensSelect');
+    assert.equal(stepSel.value, 'medium');
+
+    // Soft indoor steps (vertAmp 0.90) are rejected in 'firm' mode but counted cleanly in 'very_light' mode
+    stepSel.value = 'firm';
+    stepSel.dispatchEvent({ type: 'change', target: stepSel });
+    const beforeFirm = env.dev.getState().indoorSteps;
+    env.dev.sensors.walkIndoorSteps(3, { vertAmp: 0.90, intervalMs: 520 });
+    assert.equal(env.dev.getState().indoorSteps - beforeFirm, 0, 'Firm sensitivity must ignore very soft steps');
+
+    stepSel.value = 'very_light';
+    stepSel.dispatchEvent({ type: 'change', target: stepSel });
+    const beforeVeryLight = env.dev.getState().indoorSteps;
+    env.dev.sensors.walkIndoorSteps(3, { vertAmp: 0.90, intervalMs: 520 });
+    assert.equal(env.dev.getState().indoorSteps - beforeVeryLight, 3, 'Very light sensitivity must detect soft indoor steps');
+
+    // Screen taps still register 0 false steps even on very_light
+    const beforeTaps = env.dev.getState().indoorSteps;
+    for (let i = 0; i < 4; i++) env.dev.sensors.tapScreen();
+    assert.equal(env.dev.getState().indoorSteps - beforeTaps, 0, 'Screen taps must still be rejected on very_light');
+
+    // Persistence across reload
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.document.getElementById('stepSensSelect').value, 'very_light', 'very_light sensitivity must persist');
+    reloaded.cleanup();
   });
 });
 

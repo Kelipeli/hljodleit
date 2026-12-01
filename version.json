@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 7,
-  "last_content_hash": "d73c7490137bad6debc621f5f84714a0285fc88a43094bd7ef3fa0acab35de13",
-  "last_built_sha256": "4c364dc390f1d92336d2538963724c47a8e53cbb98a612b46b0d41108ecd5b9b",
+  "patch": 8,
+  "last_content_hash": "7dab6021f42d730dc5e77ee363b9eab3a70174cfc6d48440dbb2b845dbd8f3d1",
+  "last_built_sha256": "220595d33b8abf75e8d7ba829de840d51a698b7d0768a3a3e673b994dec59a9d",
   "history": [
     {
       "version": "v1.0.0",
@@ -157,6 +157,15 @@
       "sha256": "4c364dc390f1d92336d2538963724c47a8e53cbb98a612b46b0d41108ecd5b9b",
       "content_hash": "d73c7490137bad6debc621f5f84714a0285fc88a43094bd7ef3fa0acab35de13",
       "note": "v1.3.7: Fix 52.5m clip edge case, scale Simple Words bands to room/yard size, tighten voice safety timeout + exhaustive tests"
+    },
+    {
+      "version": "v1.3.8",
+      "timestamp": "2026-12-01 11:19 UTC",
+      "filename": "soundseekers-poc-v1.3.8.html",
+      "size_kb": 22013.2,
+      "sha256": "220595d33b8abf75e8d7ba829de840d51a698b7d0768a3a3e673b994dec59a9d",
+      "content_hash": "7dab6021f42d730dc5e77ee363b9eab3a70174cfc6d48440dbb2b845dbd8f3d1",
+      "note": "v1.3.8: Cache-first audio_bundle.json in SW, offline escape clip, remove 48 dead i18n lines, promote & soften 4-level Indoor step sensitivity"
     }
   ]
 }

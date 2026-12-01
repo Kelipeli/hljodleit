@@ -985,7 +985,7 @@ function createGameEnv(options = {}) {
       }
     }
     for (const lang of ['is', 'en', 'da']) {
-      for (const sk of ['near', 'hurry', 'levelup', 'riddles_unlocked', 'sound_match', 'cal_done', 'home_beacon', 'boundary', 'beckoned',
+      for (const sk of ['near', 'hurry', 'levelup', 'riddles_unlocked', 'sound_match', 'cal_done', 'home_beacon', 'boundary', 'beckoned', 'escaped',
         'dist_very_close', 'dist_pretty_close', 'dist_far',
         'm_1', 'm_2', 'm_3', 'm_4', 'm_5', 'm_6', 'm_7', 'm_8', 'm_9', 'm_10', 'm_11', 'm_12', 'm_13', 'm_14', 'm_15', 'm_16', 'm_17', 'm_18', 'm_19', 'm_20',
         'm_25', 'm_30', 'm_35', 'm_40', 'm_45', 'm_50', 'm_60', 'm_70', 'm_80', 'm_90', 'm_100', 'm_over100',
