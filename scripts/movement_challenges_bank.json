@@ -1,0 +1,1152 @@
+{
+  "version": 1,
+  "description": "Trilingual (is, en, da) Movement Challenge bank for Hljóðleit / SoundSeekers. Tiers map to Age Profiles: easy (<6, direct instructions, 3 retry hints), medium (6-12, playful movement riddles, 1 retry hint), hard (adult, clever movement riddles & clock/math cues, 0 retry hints).",
+  "voice": {
+    "name": "Puck",
+    "style": "Warm, playful, clear storyteller voice speaking to a child in a 3D audio adventure game, natural pacing, pausing cleanly and silently between each separate prompt"
+  },
+  "hints": [
+    {
+      "id": "mv_hint_jump",
+      "is": "Prófaðu að hoppa upp í loftið!",
+      "en": "Try jumping up in the air!",
+      "da": "Prøv at hoppe op i luften!"
+    },
+    {
+      "id": "mv_hint_steps",
+      "is": "Prófaðu að taka skref, eða stíga á staðnum!",
+      "en": "Try taking steps, or marching in place!",
+      "da": "Prøv at tage skridt, eller marchere på stedet!"
+    },
+    {
+      "id": "mv_hint_left",
+      "is": "Úps, þetta var til hægri — prófaðu að snúa þér til vinstri!",
+      "en": "Oops, that was right — try turning left!",
+      "da": "Ups, det var til højre — prøv at dreje til venstre!"
+    },
+    {
+      "id": "mv_hint_right",
+      "is": "Úps, þetta var til vinstri — prófaðu að snúa þér til hægri!",
+      "en": "Oops, that was left — try turning right!",
+      "da": "Ups, det var til venstre — prøv at dreje til højre!"
+    },
+    {
+      "id": "mv_hint_try_left",
+      "is": "Prófaðu að snúa þér til vinstri!",
+      "en": "Try turning to your left!",
+      "da": "Prøv at dreje til venstre!"
+    },
+    {
+      "id": "mv_hint_try_right",
+      "is": "Prófaðu að snúa þér til hægri!",
+      "en": "Try turning to your right!",
+      "da": "Prøv at dreje til højre!"
+    },
+    {
+      "id": "mv_hint_more_jumps",
+      "is": "Flott! Hoppaðu aðeins oftar!",
+      "en": "Nice! Jump a few more times!",
+      "da": "Flot! Hop et par gange mere!"
+    },
+    {
+      "id": "mv_hint_more_steps",
+      "is": "Flott! Taktu aðeins fleiri skref!",
+      "en": "Nice! Take a few more steps!",
+      "da": "Flot! Tag et par skridt mere!"
+    },
+    {
+      "id": "mv_hint_more_left",
+      "is": "Vel gert! Snúðu þér aftur til vinstri!",
+      "en": "Great! Turn left again!",
+      "da": "Godt klaret! Drej til venstre igen!"
+    },
+    {
+      "id": "mv_hint_more_right",
+      "is": "Vel gert! Snúðu þér aftur til hægri!",
+      "en": "Great! Turn right again!",
+      "da": "Godt klaret! Drej til højre igen!"
+    }
+  ],
+  "challenges": [
+    {
+      "id": "mv_e_j1",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 1,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu einu sinni upp í loftið!",
+        "en": "Jump up in the air once!",
+        "da": "Hop op i luften én gang!"
+      }
+    },
+    {
+      "id": "mv_e_j2",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 1,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu einu sinni eins og glaður froskur!",
+        "en": "Jump once like a happy frog!",
+        "da": "Hop én gang som en glad frø!"
+      }
+    },
+    {
+      "id": "mv_e_j3",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu tvisvar! Einn, tveir!",
+        "en": "Jump two times! One, two!",
+        "da": "Hop to gange! En, to!"
+      }
+    },
+    {
+      "id": "mv_e_j4",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Gerðu tvö lítil kanínuhopp!",
+        "en": "Do two little bunny hops!",
+        "da": "Lav to små kaninhop!"
+      }
+    },
+    {
+      "id": "mv_e_j5",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu þrisvar sinnum! Einn, tveir, þrír!",
+        "en": "Jump three times! One, two, three!",
+        "da": "Hop tre gange! En, to, tre!"
+      }
+    },
+    {
+      "id": "mv_e_j6",
+      "tier": "easy",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu þrjú fjörug hopp til að fanga veruna!",
+        "en": "Do three bouncy jumps to catch the creature!",
+        "da": "Lav tre muntre hop for at fange væsnet!"
+      }
+    },
+    {
+      "id": "mv_e_s1",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu tvö skref — eða stígðu tvisvar á staðnum!",
+        "en": "Take two steps — or march twice in place!",
+        "da": "Tag to skridt — eller marchér to gange på stedet!"
+      }
+    },
+    {
+      "id": "mv_e_s2",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Stígðu tvö stór fílaskref!",
+        "en": "Take two big elephant steps!",
+        "da": "Tag to store elefantskridt!"
+      }
+    },
+    {
+      "id": "mv_e_s3",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu þrjú skref — einn, tveir, þrír!",
+        "en": "Take three steps — one, two, three!",
+        "da": "Tag tre skridt — en, to, tre!"
+      }
+    },
+    {
+      "id": "mv_e_s4",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Stígðu þrisvar á staðnum eins og lítil mörgæs!",
+        "en": "March three times in place like a little penguin!",
+        "da": "Marchér tre gange på stedet som en lille pingvin!"
+      }
+    },
+    {
+      "id": "mv_e_s5",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu fjögur skref — eða stígðu fjórum sinnum á staðnum!",
+        "en": "Take four steps — or march four times in place!",
+        "da": "Tag fire skridt — eller marchér fire gange på stedet!"
+      }
+    },
+    {
+      "id": "mv_e_s6",
+      "tier": "easy",
+      "action": "steps",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu eitt öruggt skref!",
+        "en": "Take one steady step!",
+        "da": "Tag ét roligt skridt!"
+      }
+    },
+    {
+      "id": "mv_e_l1",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri!",
+        "en": "Turn to your left!",
+        "da": "Drej til venstre!"
+      }
+    },
+    {
+      "id": "mv_e_l2",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér einu sinni til vinstri!",
+        "en": "Make one turn to your left!",
+        "da": "Drej én gang til venstre!"
+      }
+    },
+    {
+      "id": "mv_e_l3",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Vinstri beygja! Snúðu þér til vinstri!",
+        "en": "Left turn! Turn to your left!",
+        "da": "Venstresving! Drej til venstre!"
+      }
+    },
+    {
+      "id": "mv_e_l4",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér tvisvar til vinstri!",
+        "en": "Turn left two times!",
+        "da": "Drej til venstre to gange!"
+      }
+    },
+    {
+      "id": "mv_e_l5",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér rólega til vinstri eins og ugla!",
+        "en": "Turn slowly to your left like an owl!",
+        "da": "Drej langsomt til venstre som en ugle!"
+      }
+    },
+    {
+      "id": "mv_e_l6",
+      "tier": "easy",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Gerðu tvær beygjur til vinstri — alla leið aftur á bak!",
+        "en": "Make two turns to your left — all the way behind you!",
+        "da": "Lav to sving til venstre — helt om bag dig!"
+      }
+    },
+    {
+      "id": "mv_e_r1",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri!",
+        "en": "Turn to your right!",
+        "da": "Drej til højre!"
+      }
+    },
+    {
+      "id": "mv_e_r2",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér einu sinni til hægri!",
+        "en": "Make one turn to your right!",
+        "da": "Drej én gang til højre!"
+      }
+    },
+    {
+      "id": "mv_e_r3",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hægri beygja! Snúðu þér til hægri!",
+        "en": "Right turn! Turn to your right!",
+        "da": "Højresving! Drej til højre!"
+      }
+    },
+    {
+      "id": "mv_e_r4",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér tvisvar til hægri!",
+        "en": "Turn right two times!",
+        "da": "Drej til højre to gange!"
+      }
+    },
+    {
+      "id": "mv_e_r5",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér rólega til hægri eins og refur!",
+        "en": "Turn slowly to your right like a fox!",
+        "da": "Drej langsomt til højre som en ræv!"
+      }
+    },
+    {
+      "id": "mv_e_r6",
+      "tier": "easy",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Gerðu tvær beygjur til hægri — alla leið aftur á bak!",
+        "en": "Make two turns to your right — all the way behind you!",
+        "da": "Lav to sving til højre — helt om bag dig!"
+      }
+    },
+    {
+      "id": "mv_m_j1",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 4,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og hundur er með lappir!",
+        "en": "Jump the same number of times as a dog has legs!",
+        "da": "Hop lige så mange gange som en hund har ben!"
+      }
+    },
+    {
+      "id": "mv_m_j2",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og fugl hefur vængi!",
+        "en": "Jump as many times as a bird has wings!",
+        "da": "Hop lige så mange gange som en fugl har vinger!"
+      }
+    },
+    {
+      "id": "mv_m_j3",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 1,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hvernig kemst froskur á milli tjarnarblaða án þess að ganga? Sýndu mér einu sinni!",
+        "en": "How does a frog cross between lily pads without walking? Show me once!",
+        "da": "Hvordan kommer en frø mellem åkandeblade uden at gå? Vis mig det én gang!"
+      }
+    },
+    {
+      "id": "mv_m_j4",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og þríhyrningur hefur horn!",
+        "en": "Jump as many times as a triangle has corners!",
+        "da": "Hop lige så mange gange som en trekant har hjørner!"
+      }
+    },
+    {
+      "id": "mv_m_j5",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og þú ert með fætur!",
+        "en": "Jump as many times as you have feet!",
+        "da": "Hop lige så mange gange som du har fødder!"
+      }
+    },
+    {
+      "id": "mv_m_j6",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 4,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og bíll er með hjól!",
+        "en": "Jump as many times as a car has wheels!",
+        "da": "Hop lige så mange gange som en bil har hjul!"
+      }
+    },
+    {
+      "id": "mv_m_j7",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 1,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og kisa er með rófu!",
+        "en": "Jump as many times as a cat has a tail!",
+        "da": "Hop lige så mange gange som en kat har en hale!"
+      }
+    },
+    {
+      "id": "mv_m_j8",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og þríhjól er með hjól!",
+        "en": "Jump as many times as a tricycle has wheels!",
+        "da": "Hop lige så mange gange som en trehjulet cykel har hjul!"
+      }
+    },
+    {
+      "id": "mv_m_j9",
+      "tier": "medium",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hoppaðu jafn oft og kanína hefur löng eyru!",
+        "en": "Jump as many times as a rabbit has long ears!",
+        "da": "Hop lige så mange gange som en kanin har lange ører!"
+      }
+    },
+    {
+      "id": "mv_m_s1",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og þríhjól er með hjól!",
+        "en": "Take as many steps as a tricycle has wheels!",
+        "da": "Tag lige så mange skridt som en trehjulet cykel har hjul!"
+      }
+    },
+    {
+      "id": "mv_m_s2",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og hestur er með fætur!",
+        "en": "Take as many steps as a horse has legs!",
+        "da": "Tag lige så mange skridt som en hest har ben!"
+      }
+    },
+    {
+      "id": "mv_m_s3",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 5,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og fingur eru á einni hendi!",
+        "en": "Take as many steps as there are fingers on one hand!",
+        "da": "Tag lige så mange skridt som der er fingre på én hånd!"
+      }
+    },
+    {
+      "id": "mv_m_s4",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og reiðhjól er með hjól!",
+        "en": "Take as many steps as a bicycle has wheels!",
+        "da": "Tag lige så mange skridt som en cykel har hjul!"
+      }
+    },
+    {
+      "id": "mv_m_s5",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og stóll er venjulega með fætur!",
+        "en": "Take as many steps as a chair usually has legs!",
+        "da": "Tag lige så mange skridt som en stol normalt har ben!"
+      }
+    },
+    {
+      "id": "mv_m_s6",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og þú ert með hendur!",
+        "en": "Take as many steps as you have hands!",
+        "da": "Tag lige så mange skridt som du har hænder!"
+      }
+    },
+    {
+      "id": "mv_m_s7",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og þú ert með nef!",
+        "en": "Take as many steps as you have noses!",
+        "da": "Tag lige så mange skridt som du har næser!"
+      }
+    },
+    {
+      "id": "mv_m_s8",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og birnirnir eru í ævintýrinu um Gullbrá!",
+        "en": "Take as many steps as there are bears in Goldilocks!",
+        "da": "Tag lige så mange skridt som der er bjørne i Guldlok!"
+      }
+    },
+    {
+      "id": "mv_m_s9",
+      "tier": "medium",
+      "action": "steps",
+      "targetCount": 5,
+      "calmSafe": true,
+      "langs": {
+        "is": "Taktu jafn mörg skref og tær eru á öðrum fætinum!",
+        "en": "Take as many steps as there are toes on one foot!",
+        "da": "Tag lige så mange skridt som der er tæer på én fod!"
+      }
+    },
+    {
+      "id": "mv_m_l1",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og hundur hefur eyru!",
+        "en": "Turn left the same number of times as a dog has ears!",
+        "da": "Drej til venstre lige så mange gange som en hund har ører!"
+      }
+    },
+    {
+      "id": "mv_m_l2",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og hundur er með skott!",
+        "en": "Turn left the same number of times as a dog has a tail!",
+        "da": "Drej til venstre lige så mange gange som en hund har en hale!"
+      }
+    },
+    {
+      "id": "mv_m_l3",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og fíll er með rana!",
+        "en": "Turn left as many times as an elephant has a trunk!",
+        "da": "Drej til venstre lige så mange gange som en elefant har en snabel!"
+      }
+    },
+    {
+      "id": "mv_m_l4",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og þú ert með olnboga!",
+        "en": "Turn left as many times as you have elbows!",
+        "da": "Drej til venstre lige så mange gange som du har albuer!"
+      }
+    },
+    {
+      "id": "mv_m_l5",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Klukkan níu er á annarri hliðinni við þig — snúðu þér þangað einu sinni!",
+        "en": "Nine o'clock is on one side of you — turn toward it once!",
+        "da": "Klokken ni er på den ene side af dig — drej mod den én gang!"
+      }
+    },
+    {
+      "id": "mv_m_l6",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og reiðhjól er með pedala!",
+        "en": "Turn left as many times as a bicycle has pedals!",
+        "da": "Drej til venstre lige så mange gange som en cykel har pedaler!"
+      }
+    },
+    {
+      "id": "mv_m_l7",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og þríhyrningur hefur hliðar!",
+        "en": "Turn left as many times as a triangle has sides!",
+        "da": "Drej til venstre lige så mange gange som en trekant har sider!"
+      }
+    },
+    {
+      "id": "mv_m_l8",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og sólin er á himninum!",
+        "en": "Turn left as many times as there are suns in our sky!",
+        "da": "Drej til venstre lige så mange gange som der er sole på vores himmel!"
+      }
+    },
+    {
+      "id": "mv_m_l9",
+      "tier": "medium",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og þú ert með þumalfingur!",
+        "en": "Turn left as many times as you have thumbs!",
+        "da": "Drej til venstre lige så mange gange som du har tommelfingre!"
+      }
+    },
+    {
+      "id": "mv_m_r1",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og köttur hefur eyru!",
+        "en": "Turn right the same number of times as a cat has ears!",
+        "da": "Drej til højre lige så mange gange som en kat har ører!"
+      }
+    },
+    {
+      "id": "mv_m_r2",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og þú ert með munn!",
+        "en": "Turn right as many times as you have a mouth!",
+        "da": "Drej til højre lige så mange gange som du har en mund!"
+      }
+    },
+    {
+      "id": "mv_m_r3",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Klukkan þrjú er á annarri hliðinni við þig — snúðu þér þangað einu sinni!",
+        "en": "Three o'clock is on one side of you — turn toward it once!",
+        "da": "Klokken tre er på den ene side af dig — drej mod den én gang!"
+      }
+    },
+    {
+      "id": "mv_m_r4",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og þú ert með hné!",
+        "en": "Turn right as many times as you have knees!",
+        "da": "Drej til højre lige så mange gange som du har knæ!"
+      }
+    },
+    {
+      "id": "mv_m_r5",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og tunglið er á næturhimninum!",
+        "en": "Turn right as many times as there are moons orbiting Earth!",
+        "da": "Drej til højre lige så mange gange som Jorden har måner!"
+      }
+    },
+    {
+      "id": "mv_m_r6",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og fugl hefur fætur!",
+        "en": "Turn right as many times as a bird has legs!",
+        "da": "Drej til højre lige så mange gange som en fugl har ben!"
+      }
+    },
+    {
+      "id": "mv_m_r7",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og helstu máltíðirnar eru á dag: morgunmatur, hádegismatur og kvöldmatur!",
+        "en": "Turn right as many times as the main meals in a day: breakfast, lunch, and dinner!",
+        "da": "Drej til højre lige så mange gange som dagens hovedmåltider: morgenmad, frokost og aftensmad!"
+      }
+    },
+    {
+      "id": "mv_m_r8",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og einhyrningur er með horn!",
+        "en": "Turn right as many times as a unicorn has a horn!",
+        "da": "Drej til højre lige så mange gange som en enhjørning har et horn!"
+      }
+    },
+    {
+      "id": "mv_m_r9",
+      "tier": "medium",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til hægri jafn oft og dagar eru í helginni!",
+        "en": "Turn right as many times as there are days in a weekend!",
+        "da": "Drej til højre lige så mange gange som der er dage i en weekend!"
+      }
+    },
+    {
+      "id": "mv_h_j1",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 4,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu margar árstíðir eru í árinu? Hoppaðu jafn oft!",
+        "en": "How many seasons are in a year? Jump that many times!",
+        "da": "Hvor mange årstider er der på et år? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j2",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 4,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu marga strengi hefur venjuleg fiðla? Hoppaðu jafn oft!",
+        "en": "How many strings does a standard violin have? Jump that many times!",
+        "da": "Hvor mange strenge har en almindelig violin? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j3",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu mörg slög eru í einum takti í valsi? Hoppaðu jafn oft!",
+        "en": "How many beats are in a measure of a waltz? Jump that many times!",
+        "da": "Hvor mange slag er der i en valsetakt? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j4",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu margir hljóðfæraleikarar eru í dúett? Hoppaðu jafn oft!",
+        "en": "How many musicians are in a duet? Jump that many times!",
+        "da": "Hvor mange musikere er der i en duet? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j5",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu margir mánuðir eru í einum ársfjórðungi? Hoppaðu jafn oft!",
+        "en": "How many months are in a quarter of a year? Jump that many times!",
+        "da": "Hvor mange måneder er der i et kvartal? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j6",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 4,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu margar eru höfuðáttirnar á áttavita? Hoppaðu jafn oft!",
+        "en": "How many cardinal directions are on a compass? Jump that many times!",
+        "da": "Hvor mange hovedverdenshjørner er der på et kompas? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j7",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 2,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hversu marga helminga þarf til að gera einn heilan? Hoppaðu jafn oft!",
+        "en": "How many halves make one whole? Jump that many times!",
+        "da": "Hvor mange halve går der på én hel? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_j8",
+      "tier": "hard",
+      "action": "jump",
+      "targetCount": 3,
+      "calmSafe": false,
+      "langs": {
+        "is": "Hvað eru níu deilt með þremur? Hoppaðu jafn oft!",
+        "en": "What is nine divided by three? Jump that many times!",
+        "da": "Hvad er ni divideret med tre? Hop så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_s1",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu mörg horn hefur ferningur? Taktu jafn mörg skref!",
+        "en": "How many corners does a square have? Take that many steps!",
+        "da": "Hvor mange hjørner har et kvadrat? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s2",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 5,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margir vinnudagar eru í venjulegri viku? Taktu jafn mörg skref!",
+        "en": "How many weekdays are in a standard week? Take that many steps!",
+        "da": "Hvor mange hverdage er der i en almindelig uge? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s3",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Kónguló hefur átta fætur — dragðu fjóra frá og taktu jafn mörg skref!",
+        "en": "A spider has eight legs — subtract four and take that many steps!",
+        "da": "En edderkop har otte ben — træk fire fra og tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s4",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margir spila saman í tríói? Taktu jafn mörg skref!",
+        "en": "How many players perform in a trio? Take that many steps!",
+        "da": "Hvor mange spiller sammen i en trio? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s5",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 5,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu mörg eru helstu skilningarvitin okkar? Taktu jafn mörg skref!",
+        "en": "How many main human senses are there? Take that many steps!",
+        "da": "Hvor mange hovedsanser har mennesket? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s6",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 4,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margir spila saman í kvartett? Taktu jafn mörg skref!",
+        "en": "How many musicians perform in a quartet? Take that many steps!",
+        "da": "Hvor mange musikere spiller i en kvartet? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s7",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hvað eru tólf mínus níu? Taktu jafn mörg skref!",
+        "en": "What is twelve minus nine? Take that many steps!",
+        "da": "Hvad er tolv minus ni? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_s8",
+      "tier": "hard",
+      "action": "steps",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margar hliðar hefur ein mynt? Taktu jafn mörg skref!",
+        "en": "How many faces does a coin have? Take that many steps!",
+        "da": "Hvor mange sider har en mønt? Tag så mange skridt!"
+      }
+    },
+    {
+      "id": "mv_h_l1",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Ef þú horfir í norður, þá er vestur á annarri hliðinni við þig — snúðu þér í vestur einu sinni!",
+        "en": "If you face north, west is to one side — turn toward west once!",
+        "da": "Hvis du kigger mod nord, ligger vest til den ene side — drej mod vest én gang!"
+      }
+    },
+    {
+      "id": "mv_h_l2",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Þú horfir á klukkan tólf — snúðu þér rangsælis í fjórðungsbeygjum þar til þú horfir á klukkan sex!",
+        "en": "Facing twelve o'clock, make quarter-turns counterclockwise until you face six o'clock!",
+        "da": "Du kigger mod klokken tolv — drej mod uret i kvartsving indtil du kigger mod klokken seks!"
+      }
+    },
+    {
+      "id": "mv_h_l3",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér níutíu gráður rangsælis!",
+        "en": "Turn ninety degrees counterclockwise!",
+        "da": "Drej halvfems grader mod uret!"
+      }
+    },
+    {
+      "id": "mv_h_l4",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og pólar eru á jörðinni!",
+        "en": "Turn left as many times as Earth has geographic poles!",
+        "da": "Drej til venstre lige så mange gange som Jorden har poler!"
+      }
+    },
+    {
+      "id": "mv_h_l5",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér til vinstri jafn oft og nótur eru í einföldum þríhljómi!",
+        "en": "Turn left as many times as there are notes in a musical triad!",
+        "da": "Drej til venstre lige så mange gange som der er toner i en treklang!"
+      }
+    },
+    {
+      "id": "mv_h_l6",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Ef þú horfir á klukkan þrjú og snýrð þér á klukkan tólf — í hvora áttina snýrðu þér? Gerðu það einu sinni!",
+        "en": "Facing three o'clock, which way do you turn to face twelve? Do it once!",
+        "da": "Du kigger mod klokken tre — hvilken vej drejer du for at kigge mod klokken tolv? Gør det én gang!"
+      }
+    },
+    {
+      "id": "mv_h_l7",
+      "tier": "hard",
+      "action": "turn_left",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margar fjórðungsbeygjur gera hálfan hring? Snúðu þér jafn oft rangsælis!",
+        "en": "How many quarter-turns make a half-circle? Turn counterclockwise that many times!",
+        "da": "Hvor mange kvartsving giver en halvcirkel? Drej mod uret så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_r1",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Ef þú horfir í norður, þá rís sólin í austri á annarri hliðinni við þig — snúðu þér í austur einu sinni!",
+        "en": "If you face north, east is to one side — turn toward east once!",
+        "da": "Hvis du kigger mod nord, ligger øst til den ene side — drej mod øst én gang!"
+      }
+    },
+    {
+      "id": "mv_h_r2",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Þú horfir á klukkan tólf — snúðu þér réttsælis í fjórðungsbeygjum þar til þú horfir á klukkan sex!",
+        "en": "Facing twelve o'clock, make quarter-turns clockwise until you face six o'clock!",
+        "da": "Du kigger mod klokken tolv — drej med uret i kvartsving indtil du kigger mod klokken seks!"
+      }
+    },
+    {
+      "id": "mv_h_r3",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Snúðu þér níutíu gráður réttsælis!",
+        "en": "Turn ninety degrees clockwise!",
+        "da": "Drej halvfems grader med uret!"
+      }
+    },
+    {
+      "id": "mv_h_r4",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margar hendur eru á venjulegri úrskífu, klukkustunda- og mínútuvísir? Snúðu þér jafn oft til hægri!",
+        "en": "How many main hands does an analog clock have, hour and minute? Turn right that many times!",
+        "da": "Hvor mange hovedvisere har et klassisk ur, time- og minutviser? Drej til højre så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_r5",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 3,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hvað eru fimm mínus tveir? Snúðu þér jafn oft til hægri!",
+        "en": "What is five minus two? Turn right that many times!",
+        "da": "Hvad er fem minus to? Drej til højre så mange gange!"
+      }
+    },
+    {
+      "id": "mv_h_r6",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 1,
+      "calmSafe": true,
+      "langs": {
+        "is": "Ef þú horfir á klukkan níu og snýrð þér á klukkan tólf — í hvora áttina snýrðu þér? Gerðu það einu sinni!",
+        "en": "Facing nine o'clock, which way do you turn to face twelve? Do it once!",
+        "da": "Du kigger mod klokken ni — hvilken vej drejer du for at kigge mod klokken tolv? Gør det én gang!"
+      }
+    },
+    {
+      "id": "mv_h_r7",
+      "tier": "hard",
+      "action": "turn_right",
+      "targetCount": 2,
+      "calmSafe": true,
+      "langs": {
+        "is": "Hversu margar fjórðungsbeygjur gera hálfan hring? Snúðu þér jafn oft réttsælis!",
+        "en": "How many quarter-turns make a half-circle? Turn clockwise that many times!",
+        "da": "Hvor mange kvartsving giver en halvcirkel? Drej med uret så mange gange!"
+      }
+    }
+  ]
+}
