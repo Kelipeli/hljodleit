@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 2,
-  "last_content_hash": "8dfe54bab835134abe575a573c50073a8cd259ec57667804f53ef023643b22f8",
-  "last_built_sha256": "5ce1908942f143d906d2f5bbd01286ce04c19e2fc07bee39282f2f3b6db41ae8",
+  "patch": 3,
+  "last_content_hash": "e74255888dd8cd145d2cc0543688aefd932311014be01a1c9ce64d84aef2e351",
+  "last_built_sha256": "b2bff3e6ffe2e597bebd7fbd3160bbc18a004891bce0af0bff1ffac3008729c3",
   "history": [
     {
       "version": "v1.0.0",
@@ -112,6 +112,15 @@
       "sha256": "5ce1908942f143d906d2f5bbd01286ce04c19e2fc07bee39282f2f3b6db41ae8",
       "content_hash": "8dfe54bab835134abe575a573c50073a8cd259ec57667804f53ef023643b22f8",
       "note": "v1.3.2: Add 5.0 m OSM safety buffer for larger/higher-traffic roads (motorway/trunk/primary/secondary)"
+    },
+    {
+      "version": "v1.3.3",
+      "timestamp": "2026-12-01 09:18 UTC",
+      "filename": "soundseekers-poc-v1.3.3.html",
+      "size_kb": 20926.9,
+      "sha256": "b2bff3e6ffe2e597bebd7fbd3160bbc18a004891bce0af0bff1ffac3008729c3",
+      "content_hash": "e74255888dd8cd145d2cc0543688aefd932311014be01a1c9ce64d84aef2e351",
+      "note": "v1.3.3: Strictly mutually exclusive Screen Reader (#srLive) vs Built-in Game TTS (Piper/speechSynthesis) so voices never talk over each other"
     }
   ]
 }

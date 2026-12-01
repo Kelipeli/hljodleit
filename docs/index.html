@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.3.2" />
+  <meta name="app-version" content="v1.3.3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.3</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1710,7 +1710,7 @@
           switchToSim: 'Skipta í símaham',
           respawn: 'Nýjar verur í garðinn',
           dropHere: 'Sleppa veru hér',
-          srModeOpt: 'Skjálesarahamur / NVDA (slekkur á vafratali svo NVDA tali eitt)',
+          srModeOpt: 'Nota skjálesara eingöngu (VoiceOver / TalkBack — slekkur á rödd leiksins svo raddir tali ekki í kór)',
           eyesFreeOpt: 'Fela ratsjá (án skjás)',
           headShadowOpt: 'Höfuðskuggi (ILD + ITD + afturskuggi)',
           autoAnnounceOpt: 'Sjálfvirkar vegalengdartilkynningar',
@@ -2054,7 +2054,7 @@
           switchToSim: 'Switch to Phone Mode',
           respawn: 'New Park Spawns',
           dropHere: 'Drop Creature Here',
-          srModeOpt: 'Screen Reader / NVDA Mode (mutes browser TTS so NVDA speaks cleanly)',
+          srModeOpt: 'Use Screen Reader Only (VoiceOver / TalkBack — mutes game TTS so voices never overlap)',
           eyesFreeOpt: 'Hide Radar (Eyes-Free)',
           headShadowOpt: 'Head Shadow Model (ILD + ITD + back shadow)',
           autoAnnounceOpt: 'Auto-announce distance milestones',
@@ -2398,7 +2398,7 @@
           switchToSim: 'Skift til telefontilstand',
           respawn: 'Nye væsner i parken',
           dropHere: 'Placer væsen her',
-          srModeOpt: 'Skærmlæsertilstand / NVDA (slår browser-tale fra så NVDA taler alene)',
+          srModeOpt: 'Brug kun skærmlæser (VoiceOver / TalkBack — slår spillets stemme fra så stemmer ikke overlapper)',
           eyesFreeOpt: 'Skjul radar (uden skærm)',
           headShadowOpt: 'Hovedskygge (ILD + ITD + bagskygge)',
           autoAnnounceOpt: 'Automatiske afstandsbeskeder',
@@ -4232,8 +4232,12 @@
       }
 
       async function playSysClipQueue(sysKeys, onEnded = null) {
+        if (chkSrMode.checked || !chkSpeech.checked || !sysKeys || !sysKeys.length) {
+          if (onEnded) onEnded();
+          return;
+        }
         await ensureAudioRunning();
-        if (!chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
+        if (chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
           if (onEnded) onEnded();
           return;
         }
@@ -4292,7 +4296,7 @@
 
       async function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
         if (fallbackText) addLog(`${fallbackText} 🗣️`);
-        if (!chkSpeech.checked) {
+        if (chkSrMode.checked || !chkSpeech.checked) {
           if (onEnded) onEnded();
           return;
         }
@@ -5036,8 +5040,11 @@
 
       let srAnnounceFlip = false;
       function announceSR(text) {
-        if (!srLive || !text) return;
+        if (!text) return;
         devSim.lastSpokenText = String(text);
+        // Strictly mutually exclusive: only write to #srLive when Screen Reader Only mode is checked,
+        // so VoiceOver / TalkBack never talks over built-in game TTS.
+        if (!srLive || !chkSrMode || !chkSrMode.checked) return;
         srAnnounceFlip = !srAnnounceFlip;
         // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-speak identical repeated instructions/hints
         srLive.textContent = srAnnounceFlip ? `${text}\u00A0` : String(text);
@@ -9463,6 +9470,13 @@
         savePrefs();
       });
 
+      if (chkSrMode) {
+        chkSrMode.addEventListener('change', () => {
+          if (chkSrMode.checked) stopAllVoice();
+          else if (srLive) srLive.textContent = '';
+          applyLanguage();
+        });
+      }
       [chkFocusDuck, chkSrMode, chkHomeAnchor, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].forEach((chk) => {
         chk.addEventListener('change', savePrefs);
       });

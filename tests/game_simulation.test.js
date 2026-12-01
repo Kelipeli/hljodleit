@@ -458,9 +458,13 @@ describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', 
     env.document.getElementById('btnTurnLeft').click();
     assert.equal(env.dev.getState().tutorialStep, 1);
 
-    // Repeat Instruction button re-announces current step and mutates #srLive distinctly on repeated clicks
+    // Repeat Instruction button: in Game TTS mode (#chkSrMode OFF), #srLive stays silent (no double-talk!);
+    // in Screen Reader Only mode (#chkSrMode ON), #srLive mutates distinctly on repeated clicks so VoiceOver re-speaks!
     const srEl = env.document.getElementById('srLive');
     assert.equal(srEl.getAttribute('role'), 'status');
+    env.document.getElementById('btnRepeatTutorial').click();
+    assert.equal(srEl.textContent, '', 'Game TTS mode must keep #srLive empty so VoiceOver does not talk over built-in TTS');
+    env.document.getElementById('chkSrMode').click();
     env.document.getElementById('btnRepeatTutorial').click();
     const firstSr = srEl.textContent;
     assert.ok(firstSr.includes('Step 1'));
@@ -468,6 +472,8 @@ describe('4. Complete 4-Step Tutorial Journey, Pause/Resume Resilience & Skip', 
     const secondSr = srEl.textContent;
     assert.ok(secondSr.includes('Step 1'));
     assert.notEqual(firstSr, secondSr, 'Repeated instructions must mutate #srLive distinctly so VoiceOver re-speaks them');
+    env.document.getElementById('chkSrMode').click();
+    assert.equal(srEl.textContent, '', 'Unchecking Screen Reader Only must clear #srLive');
 
     // Turn right to face 90 deg East -> automatically advances to Step 2
     env.dev.setPlayer({ heading: 90 });
@@ -1463,6 +1469,41 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
     env.dev.advanceTime(10000); // Simulate iOS forgetting to fire onend while speaking stays true
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Stuck speechSynthesis must not keep creature audio permanently ducked');
+    env.cleanup();
+  });
+
+  it('keeps Screen Reader (#srLive) and Built-in Game TTS strictly mutually exclusive so they never talk over each other', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    const srEl = doc.getElementById('srLive');
+    await env.dev.actions.enableIndoor(true);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 90 });
+
+    // 1. Default (Game TTS Only — chkSrMode OFF): Hint plays game TTS (Piper/speech) while #srLive stays completely silent
+    assert.equal(doc.getElementById('chkSrMode').checked, false);
+    const prevSources = env.audioContexts[0].activeBufferSources.length;
+    doc.getElementById('btnAnnounce').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(srEl.textContent, '', 'Built-in Game TTS mode must NOT write to #srLive (prevents VoiceOver talking over game TTS)');
+    assert.ok(env.audioContexts[0].activeBufferSources.length > prevSources || env.dev.audio.inspect().isVoiceSpeaking, 'Game TTS must play when chkSrMode is OFF');
+
+    // 2. Screen Reader Only (chkSrMode ON): Hint & Riddle/Win write to #srLive while ALL game TTS (Piper & speechSynthesis) stay 100% muted
+    doc.getElementById('chkSrMode').click();
+    const srcBeforeSr = env.audioContexts[0].activeBufferSources.length;
+    doc.getElementById('btnAnnounce').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(srEl.textContent.length > 5, 'Screen Reader Only mode must populate #srLive for VoiceOver/TalkBack');
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Game voice must stay silent in Screen Reader Only mode');
+    assert.equal(env.audioContexts[0].activeBufferSources.length, srcBeforeSr, 'Piper system clips must stay silent in Screen Reader Only mode');
+
+    // Even catching a creature (playPiperClip win) must NOT play Piper MP3 over VoiceOver!
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.6, bearingRelDeg: 0 });
+    const srcBeforeCatch = env.audioContexts[0].activeBufferSources.length;
+    const htmlBeforeCatch = env.htmlAudios.length;
+    doc.getElementById('btnInteract').click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(env.audioContexts[0].activeBufferSources.length, srcBeforeCatch, 'Piper win clip must stay silent in Screen Reader Only mode');
+    assert.equal(env.htmlAudios.length, htmlBeforeCatch, 'HTMLAudio TTS fallback must stay silent in Screen Reader Only mode');
     env.cleanup();
   });
 });
