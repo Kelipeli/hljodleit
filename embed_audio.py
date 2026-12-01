@@ -33,10 +33,12 @@ def load_version_state():
     }, True
 
 
-def build_docs_site(version_str):
-    """Populate docs/ for GitHub Pages (docs/index.html, manifest.json, sw.js, .nojekyll)."""
+def build_docs_site(version_str, web_html):
+    """Populate docs/ for GitHub Pages (lightweight docs/index.html + separate audio_bundle.json for fast mobile load)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
-    shutil.copy2(OUT_LOCAL, os.path.join(DOCS_DIR, "index.html"))
+    with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
+        f.write(web_html)
+    shutil.copy2(BUNDLE, os.path.join(DOCS_DIR, "audio_bundle.json"))
 
     if os.path.exists("manifest.json"):
         with open("manifest.json", "r", encoding="utf-8") as f:
@@ -50,7 +52,7 @@ def build_docs_site(version_str):
         with open("sw.js", "r", encoding="utf-8") as f:
             sw_src = f.read()
         sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
-        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./', './index.html', './motion-lab.html', './manifest.json'];", sw_src, count=1)
+        sw_src = re.sub(r"const ASSETS = \[[^\]]+\];", "const ASSETS = ['./index.html', './audio_bundle.json', './motion-lab.html', './manifest.json'];", sw_src, count=1)
         with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
             f.write(sw_src)
 
@@ -58,7 +60,7 @@ def build_docs_site(version_str):
         f.write("")
     if os.path.exists("motion-lab.html"):
         shutil.copy2("motion-lab.html", os.path.join(DOCS_DIR, "motion-lab.html"))
-    print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, manifest.json, sw.js, .nojekyll)")
+    print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, audio_bundle.json, manifest.json, sw.js, .nojekyll)")
 
 
 def write_gdrive_manifest(history, manifest_path):
@@ -129,6 +131,7 @@ def main():
 
     built = html.replace(MARKER, f"const EMBEDDED_AUDIO = {bundle_str};", 1)
     built = built.replace("__APP_VERSION__", version_str)
+    web_html = html.replace("__APP_VERSION__", version_str)
 
     with open(OUT_LOCAL, "w", encoding="utf-8") as f:
         f.write(built)
@@ -142,7 +145,7 @@ def main():
     shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
     print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
-    build_docs_site(version_str)
+    build_docs_site(version_str, web_html)
 
     state["major"] = major
     state["minor"] = minor

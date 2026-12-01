@@ -2,7 +2,7 @@
   "name": "Hljóðleit — Töfrahljóð í 3D",
   "short_name": "Hljóðleit",
   "description": "GPS & Binaural Orientation and Mobility Audio Adventure for Kids",
-  "start_url": "./soundseekers-poc.html",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",

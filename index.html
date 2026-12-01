@@ -1209,12 +1209,6 @@
             <canvas id="radar" width="310" height="310" aria-hidden="true"></canvas>
           </div>
         </section>
-
-        <!-- Legacy compat stub kept hidden -->
-        <section class="eyes-free-pad hidden" id="eyesFreePad" aria-hidden="true">
-          <strong id="eyesFreePadTitle"></strong>
-          <p id="eyesFreePadHint"></p>
-        </section>
       </div>
     </div>
 
@@ -1500,7 +1494,6 @@
                     <label><input type="checkbox" id="chkHomeAnchor" checked /> <span id="lblHomeAnchor">Heimahljóð í miðju (lítill lækur)</span></label>
                     <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk</span></label>
                     <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að bjarga veru</span></label>
-                    <label class="hidden"><input type="checkbox" id="chkEyesFree" /> <span id="lblEyesFree">Fela ratsjá</span></label>
                   </div>
                 </div>
 
@@ -1513,14 +1506,6 @@
                     <button id="btnSimMode" class="small primary" type="button">Skipta í símaham 📱</button>
                     <button id="btnRespawn" class="small" type="button">Nýjar verur ✨</button>
                     <button id="btnDropHere" class="small" type="button">Sleppa veru hér 📍</button>
-                  </div>
-
-                  <div class="hidden">
-                    <label for="simControlModeSelect" id="lblSimControlMode">Stýring í hermi:</label>
-                    <select id="simControlModeSelect">
-                      <option value="phone" selected id="optSimPhone">Símahamur</option>
-                      <option value="buttons" id="optSimButtons">Takkar og lyklaborð</option>
-                    </select>
                   </div>
 
                   <div>
@@ -1664,8 +1649,6 @@
           collectionStats: (foundUnique, total, discoveries) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries}`,
           collectionLocked: 'Ekki fundin enn — hlustaðu eftir henni í garðinum!',
           playSoundBtn: 'Spila hljóð 🔊',
-          eyesFreePadTitle: 'Snertiflötur án skjás 🎧',
-          eyesFreePadHint: 'Pikkaðu hvar sem er til að segja hæ eða fá klukkustefnu. Hristu símann þegar þú ert nálægt veru!',
           saveRouteBtn: 'Vista leið 💾',
           loadRouteBtn: 'Hlaða',
           deleteRouteBtn: 'Eyða',
@@ -1711,7 +1694,6 @@
           respawn: 'Nýjar verur í garðinn',
           dropHere: 'Sleppa veru hér',
           srModeOpt: 'Nota skjálesara eingöngu (VoiceOver / TalkBack — slekkur á rödd leiksins svo raddir tali ekki í kór)',
-          eyesFreeOpt: 'Fela ratsjá (án skjás)',
           headShadowOpt: 'Höfuðskuggi (ILD + ITD + afturskuggi)',
           autoAnnounceOpt: 'Sjálfvirkar vegalengdartilkynningar',
           focusSparkleOpt: 'Mjúkur tónn þegar horft er á veru (±15°)',
@@ -1921,9 +1903,6 @@
           testAudioBtn: 'Prófa 3D hljóð og rödd 🔊',
           msgAudioTest: 'Prófa 3D hljóð: vinstri, miðja, hægri og rödd.',
           switchToSimBtn: 'Skipta í símaham 📱',
-          simControlModeLabel: 'Stýring í símaham:',
-          simControlPhone: 'Símahamur (strjúka + tveggja fingra tvísmellur + hrista)',
-          simControlButtons: 'Takkar og lyklaborð',
           simTurnStepLabel: 'Snúningsskref á hverri stroku:',
           phoneSimTitle: 'Símahamur 📱',
           phoneSimHint: 'Notaðu hnappana hér að ofan með VoiceOver, eða kveiktu á Beinni snertingu (Direct Touch) í snúðnum til að strjúka hér: vinstri/hægri til að snúa, upp/niður til að ganga. Slökktu á Beinni snertingu þegar þú ert búinn.',
@@ -2008,8 +1987,6 @@
           collectionStats: (foundUnique, total, discoveries) => `Species discovered: ${foundUnique} / ${total} • Total finds: ${discoveries}`,
           collectionLocked: 'Not discovered yet — listen for it in the park!',
           playSoundBtn: 'Play Sound 🔊',
-          eyesFreePadTitle: 'Eyes-Free Touch Pad 🎧',
-          eyesFreePadHint: 'Tap anywhere to say hello or hear a clock-face hint. Shake your phone when close to a creature!',
           saveRouteBtn: 'Save Route 💾',
           loadRouteBtn: 'Load',
           deleteRouteBtn: 'Delete',
@@ -2055,7 +2032,6 @@
           respawn: 'New Park Spawns',
           dropHere: 'Drop Creature Here',
           srModeOpt: 'Use Screen Reader Only (VoiceOver / TalkBack — mutes game TTS so voices never overlap)',
-          eyesFreeOpt: 'Hide Radar (Eyes-Free)',
           headShadowOpt: 'Head Shadow Model (ILD + ITD + back shadow)',
           autoAnnounceOpt: 'Auto-announce distance milestones',
           focusSparkleOpt: 'Gentle chime when facing creature (±15°)',
@@ -2265,9 +2241,6 @@
           testAudioBtn: 'Test 3D Sound & Voice 🔊',
           msgAudioTest: 'Testing 3D audio: left, center, right, and voice.',
           switchToSimBtn: 'Switch to Phone Mode 📱',
-          simControlModeLabel: 'Phone control style:',
-          simControlPhone: 'Phone Mode (swipe + 2-finger double-tap + shake)',
-          simControlButtons: 'Buttons & Keyboard',
           simTurnStepLabel: 'Turn increment per swipe:',
           phoneSimTitle: 'Phone Mode 📱',
           phoneSimHint: 'Use the buttons above with VoiceOver, or turn on Direct Touch in the VoiceOver rotor to swipe here: left/right to turn, up/down to walk. Turn Direct Touch off when done.',
@@ -2352,8 +2325,6 @@
           collectionStats: (foundUnique, total, discoveries) => `Arter fundet: ${foundUnique} / ${total} • Fund i alt: ${discoveries}`,
           collectionLocked: 'Ikke fundet endnu — lyt efter den i parken!',
           playSoundBtn: 'Afspil lyd 🔊',
-          eyesFreePadTitle: 'Berøringsflade uden skærm 🎧',
-          eyesFreePadHint: 'Tryk hvor som helst for at sige hej eller få ur-retning. Ryst telefonen når du er tæt på!',
           saveRouteBtn: 'Gem rute 💾',
           loadRouteBtn: 'Indlæs',
           deleteRouteBtn: 'Slet',
@@ -2399,7 +2370,6 @@
           respawn: 'Nye væsner i parken',
           dropHere: 'Placer væsen her',
           srModeOpt: 'Brug kun skærmlæser (VoiceOver / TalkBack — slår spillets stemme fra så stemmer ikke overlapper)',
-          eyesFreeOpt: 'Skjul radar (uden skærm)',
           headShadowOpt: 'Hovedskygge (ILD + ITD + bagskygge)',
           autoAnnounceOpt: 'Automatiske afstandsbeskeder',
           focusSparkleOpt: 'Blid tone når du peger mod væsnet (±15°)',
@@ -2609,9 +2579,6 @@
           testAudioBtn: 'Test 3D-lyd og stemme 🔊',
           msgAudioTest: 'Tester 3D-lyd: venstre, midt, højre og stemme.',
           switchToSimBtn: 'Skift til telefontilstand 📱',
-          simControlModeLabel: 'Styring på telefon:',
-          simControlPhone: 'Telefontilstand (stryg + dobbelttryk med to fingre + ryst)',
-          simControlButtons: 'Knapper og tastatur',
           simTurnStepLabel: 'Drejetrin pr. strøg:',
           phoneSimTitle: 'Telefontilstand 📱',
           phoneSimHint: 'Brug knapperne ovenfor med VoiceOver, eller slå Direkte berøring (Direct Touch) til i VoiceOver-rotoren for at stryge her: venstre/højre for at dreje, op/ned for at gå. Slå Direkte berøring fra igen, når du er færdig.',
@@ -3683,7 +3650,6 @@
         showHud: false,
         showStats: false,
         showCreatures: false,
-        simControlMode: 'phone', // Always Phone Mode by default; computer controls toggled separately
         showComputerControls: false,
         simTurnStepDeg: 15,
         indoorRadiusM: 5.0,
@@ -3721,12 +3687,6 @@
           stairPaths: [],
           counts: { parks: 0, paths: 0, hazards: 0, stairs: 0 },
           origin: null
-        },
-        motionState: {
-          shakePeaks: [],
-          lastStepAt: 0,
-          armedForStep: false,
-          avgMag: 9.81
         },
         gpsOrigin: null,
         gpsOriginAccuracy: Infinity,
@@ -3792,7 +3752,6 @@
           efficiencies: [],
           events: []
         },
-        eyesFree: false,
         settingsOpen: false,
         collectionOpen: false
       };
@@ -3843,7 +3802,6 @@
       const chkAdaptiveStride = $('chkAdaptiveStride');
       const collectionStats = $('collectionStats');
       const collectionGrid = $('collectionGrid');
-      const eyesFreePad = $('eyesFreePad');
       const btnTutorial = $('btnTutorial');
       const tutorialCard = $('tutorialCard');
       const tutorialStepBadge = $('tutorialStepBadge');
@@ -3869,7 +3827,6 @@
       const chkShowCreatures = $('chkShowCreatures');
       const btnTestAudio = $('btnTestAudio');
       const btnSimMode = $('btnSimMode');
-      const simControlModeSelect = $('simControlModeSelect');
       const simTurnStepSelect = $('simTurnStepSelect');
       const btnIndoorStartCenter = $('btnIndoorStartCenter');
       const btnCalibrateHeadingIndoor = $('btnCalibrateHeadingIndoor');
@@ -3940,7 +3897,6 @@
       const chkFocusDuck = $('chkFocusDuck');
       const chkHighContrast = $('chkHighContrast');
       const chkSrMode = $('chkSrMode');
-      const chkEyesFree = $('chkEyesFree');
       const chkHomeAnchor = $('chkHomeAnchor');
       const chkStepSounds = $('chkStepSounds');
       const chkShakeGreet = $('chkShakeGreet');
@@ -4073,8 +4029,36 @@
         return gain;
       }
 
+      let externalAudioLoadPromise = null;
+      function loadExternalAudioBundle() {
+        if (externalAudioLoadPromise) return externalAudioLoadPromise;
+        if (EMBEDDED_AUDIO && EMBEDDED_AUDIO.sfx && Object.keys(EMBEDDED_AUDIO.sfx).length > 0) {
+          return Promise.resolve(true);
+        }
+        if (typeof fetch !== 'function' || typeof location === 'undefined' || !location.protocol.startsWith('http')) {
+          return Promise.resolve(false);
+        }
+        externalAudioLoadPromise = fetch('./audio_bundle.json')
+          .then((res) => (res && res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data || typeof data !== 'object') return false;
+            if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
+            if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
+            if (audioCtx) {
+              sfxLoadPromise = null;
+              loadEmbeddedSfx();
+            }
+            return true;
+          })
+          .catch(() => false);
+        return externalAudioLoadPromise;
+      }
+
       async function loadEmbeddedSfx() {
         if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
+        if (Object.keys(EMBEDDED_AUDIO.sfx).length === 0) {
+          await loadExternalAudioBundle();
+        }
         if (sfxLoadPromise) return sfxLoadPromise;
         sfxLoadPromise = Promise.all(
           Object.entries(EMBEDDED_AUDIO.sfx).map(async ([cid, b64]) => {
@@ -4452,15 +4436,12 @@
         if (simControls) simControls.classList.toggle('hidden', !showCompCard);
         if (btnHomeCheckInPlay) btnHomeCheckInPlay.classList.toggle('hidden', state.mode !== 'indoor');
         if (btnBeckon) btnBeckon.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
-        if (eyesFreePad) eyesFreePad.classList.add('hidden');
         if (displayModeSelect) displayModeSelect.value = state.displayMode;
         if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
         if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
         if (chkShowHud) chkShowHud.checked = !!state.showHud;
         if (chkShowStats) chkShowStats.checked = !!state.showStats;
         if (chkShowCreatures) chkShowCreatures.checked = !!state.showCreatures;
-        if (chkEyesFree) chkEyesFree.checked = !state.showRadar;
-        state.eyesFree = !state.showRadar;
         syncModeCheckboxes();
         if (typeof applyThemeFlags === 'function') applyThemeFlags();
       }
@@ -4555,9 +4536,12 @@
         return rec;
       }
 
+      const PREFS_SCHEMA_VERSION = 2;
+
       function savePrefs() {
         try {
           localStorage.setItem(PREFS_KEY, JSON.stringify({
+            prefsVersion: PREFS_SCHEMA_VERSION,
             lang: state.lang,
             difficulty: state.difficulty,
             playRadiusM: state.playRadiusM,
@@ -4571,7 +4555,6 @@
             highContrast: chkHighContrast.checked,
             volume: parseFloat(volSlider.value),
             srMode: chkSrMode.checked,
-            eyesFree: chkEyesFree.checked,
             homeAnchor: chkHomeAnchor.checked,
             stepSounds: chkStepSounds.checked,
             shakeGreet: chkShakeGreet.checked,
@@ -4593,7 +4576,6 @@
             showHud: state.showHud,
             showStats: state.showStats,
             showCreatures: state.showCreatures,
-            simControlMode: state.simControlMode,
             showComputerControls: state.showComputerControls,
             simTurnStepDeg: state.simTurnStepDeg,
             safeSpots: state.safeSpots,
@@ -4607,7 +4589,6 @@
       function applyThemeFlags() {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.toggle('high-contrast', !!chkHighContrast.checked);
-          document.body.classList.toggle('eyes-free-active', !!state.eyesFree);
         }
       }
 
@@ -4615,6 +4596,7 @@
         try {
           const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
           if (!p || typeof p !== 'object' || Array.isArray(p)) { applyThemeFlags(); return; }
+          const needsV2Migration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < PREFS_SCHEMA_VERSION;
           if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
           if (p.difficulty && ['easy', 'medium', 'hard'].includes(p.difficulty)) { state.difficulty = p.difficulty; diffSelect.value = p.difficulty; }
           if (typeof p.playRadiusM === 'number' && Number.isFinite(p.playRadiusM)) { state.playRadiusM = Math.min(250, Math.max(12, Math.round(p.playRadiusM))); radiusSlider.value = String(state.playRadiusM); }
@@ -4630,9 +4612,12 @@
             state.headingMode = p.headingMode;
             headingModeSelect.value = p.headingMode;
           }
-          if (p.headsetMode && ['handsfree', 'pausesafe', 'off'].includes(p.headsetMode)) {
+          if (!needsV2Migration && p.headsetMode && ['handsfree', 'pausesafe', 'off'].includes(p.headsetMode)) {
             state.headsetMode = p.headsetMode;
             headsetModeSelect.value = p.headsetMode;
+          } else {
+            state.headsetMode = 'off';
+            if (headsetModeSelect) headsetModeSelect.value = 'off';
           }
           if (p.riddlesUserOverride === 'on' || p.riddlesUserOverride === 'off') {
             state.riddlesUserOverride = p.riddlesUserOverride;
@@ -4651,10 +4636,6 @@
             if (masterGain) masterGain.gain.value = clampedVol;
           }
           if (typeof p.srMode === 'boolean') chkSrMode.checked = p.srMode;
-          if (typeof p.eyesFree === 'boolean') {
-            chkEyesFree.checked = p.eyesFree;
-            state.eyesFree = p.eyesFree;
-          }
           if (p.displayMode === 'simple' || p.displayMode === 'visual') {
             state.displayMode = p.displayMode;
           }
@@ -4662,10 +4643,6 @@
           if (typeof p.showHud === 'boolean') state.showHud = p.showHud;
           if (typeof p.showStats === 'boolean') state.showStats = p.showStats;
           if (typeof p.showCreatures === 'boolean') state.showCreatures = p.showCreatures;
-          if (p.simControlMode === 'phone' || p.simControlMode === 'buttons') {
-            state.simControlMode = p.simControlMode;
-            if (simControlModeSelect) simControlModeSelect.value = p.simControlMode;
-          }
           if (typeof p.simTurnStepDeg === 'number' && [15, 30, 45].includes(p.simTurnStepDeg)) {
             state.simTurnStepDeg = p.simTurnStepDeg;
             if (simTurnStepSelect) simTurnStepSelect.value = String(p.simTurnStepDeg);
@@ -4685,17 +4662,23 @@
             if (jumpLureSlider) jumpLureSlider.value = state.jumpLureM.toFixed(2);
             if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
           }
-          if (p.indoorStepSens && ['light', 'medium', 'firm'].includes(p.indoorStepSens)) {
+          if (!needsV2Migration && p.indoorStepSens && ['light', 'medium', 'firm'].includes(p.indoorStepSens)) {
             state.indoorStepSens = p.indoorStepSens;
             if (stepSensSelect) stepSensSelect.value = p.indoorStepSens;
+          } else {
+            state.indoorStepSens = 'medium';
+            if (stepSensSelect) stepSensSelect.value = 'medium';
           }
           if (typeof p.indoorStepTick === 'boolean') {
             state.indoorStepTick = p.indoorStepTick;
             if (chkIndoorStepTick) chkIndoorStepTick.checked = p.indoorStepTick;
           }
-          if (p.indoorHeadingMode === 'gyro' || p.indoorHeadingMode === 'compass') {
+          if (!needsV2Migration && (p.indoorHeadingMode === 'gyro' || p.indoorHeadingMode === 'compass')) {
             state.indoorHeadingMode = p.indoorHeadingMode;
             if (indoorHeadingSelect) indoorHeadingSelect.value = p.indoorHeadingMode;
+          } else {
+            state.indoorHeadingMode = 'compass';
+            if (indoorHeadingSelect) indoorHeadingSelect.value = 'compass';
           }
           if (typeof p.homeAnchor === 'boolean') chkHomeAnchor.checked = p.homeAnchor;
           if (typeof p.stepSounds === 'boolean') chkStepSounds.checked = p.stepSounds;
@@ -4747,6 +4730,7 @@
           applyThemeFlags();
           if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
           if (typeof renderSafeSpots === 'function') renderSafeSpots();
+          if (needsV2Migration) savePrefs();
         } catch (_) {}
       }
 
@@ -4935,7 +4919,7 @@
         const name = customName || `#${routes.length + 1} (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
         routes.unshift({
           name,
-          radius: state.playRadiusM,
+          radius: activePlayRadiusM(),
           safeSpots: state.safeSpots.map((sp) => ({ ...sp })),
           osm: state.osm.active ? {
             active: true,
@@ -5482,23 +5466,42 @@
           if (DEV_SIM_ENABLED && devSim.mockOsmPayload) {
             data = devSim.mockOsmPayload;
           } else {
-            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timer = ctrl ? setTimeout(() => ctrl.abort(), 8500) : null;
-            const res = await fetch('https://overpass-api.de/api/interpreter', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-              body: `data=${encodeURIComponent(query)}`,
-              signal: ctrl ? ctrl.signal : undefined
-            });
-            if (timer) clearTimeout(timer);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            data = await res.json();
+            const fetchWithTimeout = async (url, opts = {}, ms = 8500) => {
+              const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+              try {
+                const res = await fetch(url, { ...opts, signal: ctrl ? ctrl.signal : undefined });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+              } finally {
+                if (timer) clearTimeout(timer);
+              }
+            };
+            try {
+              data = await fetchWithTimeout('https://overpass-api.de/api/interpreter', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+                body: `data=${encodeURIComponent(query)}`
+              }, 8000);
+            } catch (_) {
+              // Reliable fallback to official OSM REST API v0.6 bbox when Overpass is overloaded (502/429)
+              const dLat = queryRadius / 111320;
+              const dLon = queryRadius / (111320 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
+              const bbox = `${(origin.lon - dLon).toFixed(5)},${(origin.lat - dLat).toFixed(5)},${(origin.lon + dLon).toFixed(5)},${(origin.lat + dLat).toFixed(5)}`;
+              data = await fetchWithTimeout(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, {}, 9000);
+            }
           }
           const parsed = parseOverpassToLocalMap(data, origin);
           try {
             const rawStore = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
             const store = (rawStore && typeof rawStore === 'object' && !Array.isArray(rawStore)) ? rawStore : {};
-            store[cacheKey] = parsed;
+            store[cacheKey] = { ...parsed, _cachedAt: nowEpoch() };
+            // Cap OSM cache to 4 most recent locations so localStorage never fills Safari's 5 MB quota
+            const keys = Object.keys(store);
+            if (keys.length > 4) {
+              keys.sort((a, b) => ((store[b] && store[b]._cachedAt) || 0) - ((store[a] && store[a]._cachedAt) || 0));
+              for (const k of keys.slice(4)) delete store[k];
+            }
             localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(store));
           } catch (_) {}
           applyOsmDataToState(parsed, origin);
@@ -6946,9 +6949,6 @@
         setTxt('lblShowCreatures', L.showCreaturesOpt);
         if (btnTestAudio) setLabelWithIcon(btnTestAudio, L.testAudioBtn);
         if (btnSimMode) setLabelWithIcon(btnSimMode, L.switchToSimBtn);
-        setTxt('lblSimControlMode', L.simControlModeLabel);
-        setTxt('optSimPhone', L.simControlPhone);
-        setTxt('optSimButtons', L.simControlButtons);
         setTxt('lblSimTurnStep', L.simTurnStepLabel);
         setTxt('lblComputerControls', L.computerControlsOpt);
         setRich('phoneSimTitle', L.phoneSimTitle);
@@ -6981,8 +6981,6 @@
         if (btnCalibrateHeadingIndoor) setLabelWithIcon(btnCalibrateHeadingIndoor, L.calibrateBtn);
         if (btnCheckUpdate) setLabelWithIcon(btnCheckUpdate, L.checkUpdateBtn);
         setRich('collectionHeading', L.collectionTitle);
-        setRich('eyesFreePadTitle', L.eyesFreePadTitle);
-        setTxt('eyesFreePadHint', L.eyesFreePadHint);
         setLabelWithIcon(btnSaveRoute, L.saveRouteBtn);
         setTxt('lblHomeAnchor', L.homeAnchorOpt);
         setTxt('lblStepSounds', L.stepSoundsOpt);
@@ -7034,8 +7032,8 @@
         setLabelWithIcon(btnResetScore, L.resetScoreBtn);
         if ($('uiSafety')) $('uiSafety').innerHTML = L.safety;
         setLabelWithIcon(btnStart, state.running ? L.pause : (audioCtx ? L.resume : L.start));
-        setLabelWithIcon(btnMode, state.mode === 'gps' ? L.switchToSim : L.switchToGps);
-        if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, state.mode === 'indoor' ? L.switchToSim : L.switchToIndoor);
+        setLabelWithIcon(btnMode, L.switchToGps);
+        if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, L.switchToIndoor);
         if (btnRecenterHome) setLabelWithIcon(btnRecenterHome, L.recenterHomeBtn);
         setTxt('lblStride', L.strideLabel);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
@@ -7069,7 +7067,6 @@
         setLabelWithIcon(btnRespawn, L.respawn);
         setLabelWithIcon(btnDropHere, L.dropHere);
         setTxt('lblSrMode', L.srModeOpt);
-        setTxt('lblEyesFree', L.eyesFreeOpt);
         setTxt('lblHeadShadow', L.headShadowOpt);
         setTxt('lblAutoAnnounce', L.autoAnnounceOpt);
         setTxt('lblFocusSparkle', L.focusSparkleOpt);
@@ -8085,10 +8082,7 @@
           state.hasAbsoluteCompass = false;
           state.indoorOriginDeg = null;
           state.gpsSignalLost = false;
-          window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
-          window.removeEventListener('deviceorientation', handleOrientation, true);
-          window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-          window.addEventListener('deviceorientation', handleOrientation, true);
+          attachIndoorOrientationListeners();
 
           state.mode = 'gps';
           state.gpsOrigin = null;
@@ -8204,7 +8198,6 @@
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
         state.mode = 'sim';
-        state.simControlMode = 'phone';
         state.indoorFallbackControls = false;
         state.indoorOriginDeg = null;
         state.gpsAccuracy = null;
@@ -8365,13 +8358,7 @@
         } catch (_) {}
       });
 
-      eyesFreePad.addEventListener('click', () => {
-        if (!state.running || state.activeRiddle) return;
-        interactWithNearest();
-        focusGameStage();
-      });
-
-      // Swipe gestures on active riddle card (disabled when Screen Reader Mode is ON so tapping choices 1-3 is rock-solid)
+        // Swipe gestures on active riddle card (disabled when Screen Reader Mode is ON so tapping choices 1-3 is rock-solid)
       let swipeStart = null;
       riddleCard.addEventListener('touchstart', (ev) => {
         if (chkSrMode.checked) return;
@@ -9126,14 +9113,6 @@
 
       if (btnTestAudio) btnTestAudio.addEventListener('click', () => { testAudio3D(); });
       if (btnSimMode) btnSimMode.addEventListener('click', () => { enableSimMode(); switchTab('play'); });
-      if (simControlModeSelect) {
-        simControlModeSelect.addEventListener('change', (e) => {
-          state.simControlMode = 'phone';
-          state.showComputerControls = (e.target.value === 'buttons');
-          applyDisplayVisibility();
-          savePrefs();
-        });
-      }
       if (chkComputerControls) {
         chkComputerControls.addEventListener('change', (e) => {
           state.showComputerControls = !!e.target.checked;
@@ -9374,8 +9353,8 @@
         setGameRunning(!state.running, false);
       });
 
-      btnMode.addEventListener('click', () => (state.mode === 'gps' ? enableSimMode() : enableGpsMode()));
-      if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => (state.mode === 'indoor' ? enableSimMode() : enableIndoorMode(true)));
+      btnMode.addEventListener('click', () => enableGpsMode());
+      if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(true));
       if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); closeSettings(); });
       if (strideSlider) {
         strideSlider.addEventListener('input', (e) => {
@@ -9461,14 +9440,6 @@
         closeSettings();
       });
       btnDropHere.addEventListener('click', () => { dropCustomTargetHere(); closeSettings(); });
-
-      chkEyesFree.addEventListener('change', (e) => {
-        state.showRadar = !e.target.checked;
-        state.displayMode = (state.showRadar || state.showHud || state.showStats || state.showCreatures) ? 'visual' : 'simple';
-        applyDisplayVisibility();
-        renderUI(undefined, true);
-        savePrefs();
-      });
 
       if (chkSrMode) {
         chkSrMode.addEventListener('change', () => {
@@ -10235,6 +10206,7 @@
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
+      loadExternalAudioBundle();
       loadPrefs();
       if (state.mode === 'indoor') attachIndoorOrientationListeners();
       spawnParkTargets(false);

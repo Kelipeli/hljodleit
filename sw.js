@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hljodleit-pwa-v4';
-const ASSETS = ['./', './index.html', './soundseekers-poc.html', './motion-lab.html', './manifest.json'];
+const CACHE_NAME = 'hljodleit-pwa-v5';
+const ASSETS = ['./index.html', './motion-lab.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

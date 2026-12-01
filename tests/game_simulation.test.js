@@ -1506,6 +1506,67 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(env.htmlAudios.length, htmlBeforeCatch, 'HTMLAudio TTS fallback must stay silent in Screen Reader Only mode');
     env.cleanup();
   });
+
+  it('migrates legacy v1.2 prefs once, keeps Settings mode buttons safe, saves indoor route radius, caps OSM cache at 4, and removes legacy stubs', async () => {
+    // 1. Legacy v1.2 prefs (no prefsVersion) auto-migrate gyro/light/handsfree -> compass/medium/off
+    const legacyStorage = {
+      soundseekers_prefs_v1: JSON.stringify({
+        indoorHeadingMode: 'gyro',
+        indoorStepSens: 'light',
+        headsetMode: 'handsfree',
+        indoorRadiusM: 6.5
+      })
+    };
+    const env = createGameEnv({ initialStorage: legacyStorage });
+    const doc = env.document;
+    assert.equal(doc.getElementById('indoorHeadingSelect').value, 'compass', 'Legacy gyro pref must migrate to compass');
+    assert.equal(doc.getElementById('stepSensSelect').value, 'medium', 'Legacy light pref must migrate to medium');
+    assert.equal(doc.getElementById('headsetModeSelect').value, 'off', 'Legacy handsfree pref must migrate to off');
+    assert.equal(env.dev.getState().indoorRadiusM, 6.5, 'Unrelated user prefs must be preserved during migration');
+
+    // Explicit v2 user choice of gyro persists across reload
+    doc.getElementById('indoorHeadingSelect').value = 'gyro';
+    doc.getElementById('indoorHeadingSelect').dispatchEvent({ type: 'change', target: doc.getElementById('indoorHeadingSelect') });
+    const savedV2 = Object.fromEntries(env.storage._map.entries());
+    const reloadedV2 = createGameEnv({ initialStorage: savedV2 });
+    assert.equal(reloadedV2.document.getElementById('indoorHeadingSelect').value, 'gyro', 'Explicit prefsVersion 2 user choice must persist');
+    reloadedV2.cleanup();
+
+    // 2. Settings mode buttons stay in Indoor/GPS instead of dropping into Phone Simulator Mode
+    doc.getElementById('btnIndoorMode').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'indoor', 'Clicking Indoor button while in Indoor Mode must stay in Indoor Mode');
+
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('btnMode').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+    doc.getElementById('btnMode').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps', 'Clicking Outdoor GPS button while in GPS Mode must stay in GPS Mode');
+
+    // 3. Saving a route indoors stores active indoor radius (6.5m), not outdoor radius (35m)
+    await env.dev.actions.enableIndoor(true);
+    doc.getElementById('routeNameInput').value = 'Living Room Route';
+    doc.getElementById('btnSaveRoute').click();
+    const savedRoutes = JSON.parse(env.storage._map.get('soundseekers_routes_v1') || '[]');
+    assert.equal(savedRoutes[0].radius, 6.5, 'Indoor route must save indoorRadiusM instead of outdoor playRadiusM');
+
+    // 4. OSM cache caps at 4 most recent locations
+    const mockOsm = { elements: [{ type: 'way', id: 1, tags: { leisure: 'park' }, geometry: [{ lat: 64.13, lon: -21.91 }, { lat: 64.131, lon: -21.91 }, { lat: 64.131, lon: -21.909 }, { lat: 64.13, lon: -21.91 }] }] };
+    for (let i = 0; i < 6; i++) {
+      env.dev.advanceTime(100);
+      await env.dev.world.loadMockOsm(mockOsm, { lat: 64.10 + i * 0.01, lon: -21.90 });
+    }
+    const osmCache = JSON.parse(env.storage._map.get('soundseekers_osm_cache_v1') || '{}');
+    assert.equal(Object.keys(osmCache).length, 4, 'OSM cache must evict older entries and stay capped at 4');
+
+    // 5. Dead legacy stubs removed from DOM
+    assert.equal(doc.getElementById('eyesFreePad'), null);
+    assert.equal(doc.getElementById('chkEyesFree'), null);
+    assert.equal(doc.getElementById('simControlModeSelect'), null);
+    env.cleanup();
+  });
 });
 
 

@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 3,
-  "last_content_hash": "e74255888dd8cd145d2cc0543688aefd932311014be01a1c9ce64d84aef2e351",
-  "last_built_sha256": "b2bff3e6ffe2e597bebd7fbd3160bbc18a004891bce0af0bff1ffac3008729c3",
+  "patch": 4,
+  "last_content_hash": "a5f538b88bd6d9da39e92254644cac5f115d92f9ab9379d8e4e73503d37f7b6f",
+  "last_built_sha256": "2879c60065750352600acf62c67240ba80bef1b505505520b67781fff0575e40",
   "history": [
     {
       "version": "v1.0.0",
@@ -121,6 +121,15 @@
       "sha256": "b2bff3e6ffe2e597bebd7fbd3160bbc18a004891bce0af0bff1ffac3008729c3",
       "content_hash": "e74255888dd8cd145d2cc0543688aefd932311014be01a1c9ce64d84aef2e351",
       "note": "v1.3.3: Strictly mutually exclusive Screen Reader (#srLive) vs Built-in Game TTS (Piper/speechSynthesis) so voices never talk over each other"
+    },
+    {
+      "version": "v1.3.4",
+      "timestamp": "2026-12-01 09:53 UTC",
+      "filename": "soundseekers-poc-v1.3.4.html",
+      "size_kb": 20925.3,
+      "sha256": "2879c60065750352600acf62c67240ba80bef1b505505520b67781fff0575e40",
+      "content_hash": "cc23d77402394de77576579caf54aa79422fdc109336c933c77286b92b798a09",
+      "note": "v1.3.4: Fix all 11 Ponytail Audit findings — prefsVersion v2 migration, safe Settings mode buttons, OSM API fallback & 4-park LRU cache, GPS devicemotion re-attach, synced Motion Lab, split docs/audio_bundle.json (520 KB HTML), deduplicated SW cache, dead stub removal, and scripts/ cleanup"
     }
   ]
 }

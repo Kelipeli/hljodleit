@@ -1173,7 +1173,8 @@
 
           // Project acceleration onto Earth-vertical sky axis & horizontal plane
           const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
-          const vertDyn = projUp - 9.81;
+          // Orientation- & polarity-independent acceleration magnitude matches index.html (immune to tilt/turn spikes)
+          const vertDyn = accelMag - 9.81;
           const hx = ax - projUp * upVec[0];
           const hy = ay - projUp * upVec[1];
           const hz = az - projUp * upVec[2];
@@ -1269,7 +1270,7 @@
 
           const cfg = EXP_SENS_CONFIG[sensMode] || EXP_SENS_CONFIG.hand;
           // Turning-in-place gate: require stronger vertical footstep prominence while spinning rapidly
-          const turnScale = Math.abs(yawRateDegPerSec) > 75 ? 1.85 : (Math.abs(yawRateDegPerSec) > 45 ? 1.28 : 1.0);
+          const turnScale = Math.abs(yawRateDegPerSec) > 65 ? 2.5 : (Math.abs(yawRateDegPerSec) > 35 ? 1.75 : 1.0);
           const reqProm = cfg.minProm * turnScale;
           const reqPeak = cfg.minPeak * turnScale;
 
@@ -1317,7 +1318,7 @@
                 if (adaptiveStride) {
                   const kWeinberg = baseStrideM / Math.pow(3.2, 0.25);
                   const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
-                  stepLenM = Math.min(baseStrideM * 1.35, Math.max(baseStrideM * 0.55, rawLen));
+                  stepLenM = Math.min(baseStrideM * 1.25, Math.max(baseStrideM * 0.65, rawLen));
                 }
                 // Hold 85ms flight-unloading check so a jump push-off never commits as a walking step
                 this.pendingStep = {
