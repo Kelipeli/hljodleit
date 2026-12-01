@@ -395,6 +395,8 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
         { type: 'way', id: 2, tags: { building: 'yes' }, geometry: [pt(8, 8), pt(16, 8), pt(16, 16), pt(8, 16), pt(8, 8)] },
         // Street running horizontally at y = 20 across the park
         { type: 'way', id: 3, tags: { highway: 'residential' }, geometry: [pt(-35, 20), pt(35, 20)] },
+        // Higher-traffic primary road at y = -25 (enforces 5.0 m buffer instead of 3.2 m)
+        { type: 'way', id: 5, tags: { highway: 'primary' }, geometry: [pt(-35, -25), pt(35, -25)] },
         // Stairs at (-10, 5) to (-10, 10)
         { type: 'way', id: 4, tags: { highway: 'steps' }, geometry: [pt(-10, 5), pt(-10, 10)] }
       ]
@@ -404,7 +406,10 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
     assert.equal(env.dev.getState().osm.active, true);
     assert.equal(env.dev.world.isPointSafe(5, -10, true), true, 'Open park lawn is safe');
     assert.equal(env.dev.world.isPointSafe(12, 12, true), false, 'Inside building polygon must be unsafe');
-    assert.equal(env.dev.world.isPointSafe(0, 19, true), false, 'Within 3.2m of road must be unsafe');
+    assert.equal(env.dev.world.isPointSafe(0, 19, true), false, 'Within 3.2m of residential road must be unsafe');
+    assert.equal(env.dev.world.isPointSafe(0, 16, true), true, '4.0m from residential road stays safe');
+    assert.equal(env.dev.world.isPointSafe(0, -21, true), false, 'Within 5.0m of primary/major road must be unsafe');
+    assert.equal(env.dev.world.isPointSafe(0, -19, true), true, '6.0m from primary/major road is safe');
     assert.equal(env.dev.world.isPointSafe(0, 26, true), false, 'Across street from player center (0,0) must be blocked by No-Street-Crossing rule');
     assert.equal(env.dev.world.isPointSafe(-10, 7, true), false, 'Stairs must be avoided when Avoid Stairs is checked');
 

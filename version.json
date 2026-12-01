@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 1,
-  "last_content_hash": "43ddbad61a2eb829a02248ba9f9e1ec5fd49880e628b7f728bd96b29c878aff3",
-  "last_built_sha256": "b8f59e80a10179374473ea0ff9e109428f77eed650a90d38ef2e3aaa5b45df1e",
+  "patch": 2,
+  "last_content_hash": "8dfe54bab835134abe575a573c50073a8cd259ec57667804f53ef023643b22f8",
+  "last_built_sha256": "5ce1908942f143d906d2f5bbd01286ce04c19e2fc07bee39282f2f3b6db41ae8",
   "history": [
     {
       "version": "v1.0.0",
@@ -103,6 +103,15 @@
       "sha256": "b8f59e80a10179374473ea0ff9e109428f77eed650a90d38ef2e3aaa5b45df1e",
       "content_hash": "43ddbad61a2eb829a02248ba9f9e1ec5fd49880e628b7f728bd96b29c878aff3",
       "note": "v1.3.1: Add Veðurstofuhæð (Reykjavík) Outdoor OSM preset and support landuse=greenfield polygons"
+    },
+    {
+      "version": "v1.3.2",
+      "timestamp": "2026-12-01 09:10 UTC",
+      "filename": "soundseekers-poc-v1.3.2.html",
+      "size_kb": 20926.2,
+      "sha256": "5ce1908942f143d906d2f5bbd01286ce04c19e2fc07bee39282f2f3b6db41ae8",
+      "content_hash": "8dfe54bab835134abe575a573c50073a8cd259ec57667804f53ef023643b22f8",
+      "note": "v1.3.2: Add 5.0 m OSM safety buffer for larger/higher-traffic roads (motorway/trunk/primary/secondary)"
     }
   ]
 }

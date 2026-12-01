@@ -3716,6 +3716,7 @@
           paths: [],
           hazards: [],
           streetLines: [],
+          majorStreetLines: [],
           barrierLines: [],
           stairPaths: [],
           counts: { parks: 0, paths: 0, hazards: 0, stairs: 0 },
@@ -4941,6 +4942,7 @@
             paths: state.osm.paths,
             hazards: state.osm.hazards,
             streetLines: state.osm.streetLines,
+            majorStreetLines: state.osm.majorStreetLines,
             barrierLines: state.osm.barrierLines,
             stairPaths: state.osm.stairPaths,
             counts: state.osm.counts,
@@ -5262,12 +5264,18 @@
         const paths = [];
         const hazards = [];
         const streetLines = [];
+        const majorStreetLines = [];
         const barrierLines = [];
         const stairPaths = [];
 
+        const majorStreetTypes = new Set([
+          'motorway', 'motorway_link', 'trunk', 'trunk_link',
+          'primary', 'primary_link', 'secondary', 'secondary_link'
+        ]);
         const streetTypes = new Set([
-          'motorway', 'trunk', 'primary', 'secondary', 'tertiary',
-          'unclassified', 'residential', 'service', 'road'
+          'motorway', 'motorway_link', 'trunk', 'trunk_link',
+          'primary', 'primary_link', 'secondary', 'secondary_link',
+          'tertiary', 'tertiary_link', 'unclassified', 'residential', 'service', 'road'
         ]);
         const footTypes = new Set(['footway', 'path', 'pedestrian', 'track', 'living_street']);
         const parkLeisure = new Set(['park', 'playground', 'garden', 'pitch', 'recreation_ground', 'dog_park']);
@@ -5313,6 +5321,9 @@
 
           if (tags.highway && streetTypes.has(tags.highway)) {
             streetLines.push(pts);
+            if (majorStreetTypes.has(tags.highway)) {
+              majorStreetLines.push(pts);
+            }
             continue;
           }
 
@@ -5341,6 +5352,7 @@
           paths,
           hazards,
           streetLines,
+          majorStreetLines,
           barrierLines,
           stairPaths,
           counts: {
@@ -5357,6 +5369,7 @@
         state.osm.paths = parsed.paths || [];
         state.osm.hazards = parsed.hazards || [];
         state.osm.streetLines = parsed.streetLines || [];
+        state.osm.majorStreetLines = parsed.majorStreetLines || [];
         state.osm.barrierLines = parsed.barrierLines || [];
         state.osm.stairPaths = parsed.stairPaths || [];
         state.osm.counts = parsed.counts || { parks: 0, paths: 0, hazards: 0, stairs: 0 };
@@ -5386,6 +5399,9 @@
           }
           for (const road of state.osm.streetLines) {
             if (pointToPolylineDist(x, y, road) <= 3.2) return false;
+          }
+          for (const road of (state.osm.majorStreetLines || [])) {
+            if (pointToPolylineDist(x, y, road) <= 5.0) return false;
           }
           for (const bar of state.osm.barrierLines) {
             if (pointToPolylineDist(x, y, bar) <= 2.2) return false;
