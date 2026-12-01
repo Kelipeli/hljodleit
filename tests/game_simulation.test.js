@@ -230,7 +230,7 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
 
     // Corrupt all easy cricket riddle MP3s -> Web Audio decode fails -> falls back cleanly to HTMLAudioElement Blob
     const badB64 = Buffer.from('BAD!corrupt_mp3_payload').toString('base64');
-    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4']) {
+    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9']) {
       env.dev.audio.setClipData('tts', `is|cricket|${rk}`, badB64);
     }
     env.document.getElementById('chkRiddlesEnabled').click();
@@ -243,7 +243,7 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
 
     // Missing TTS clip altogether -> falls back to SpeechSynthesis without hanging
     env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
-    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4']) {
+    for (const rk of ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9']) {
       env.dev.audio.setClipData('tts', `is|frog|${rk}`, null);
     }
     env.dev.spawnEncounter({ creatureId: 'frog', distM: 1.0, bearingRelDeg: 0 });
@@ -1039,7 +1039,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     env.dev.actions.start();
 
     let foundH1 = null;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 15 && !foundH1; i++) {
       env.dev.spawnEncounter({ creatureId: 'puffin', distM: 1.0, bearingRelDeg: 0 });
       env.dev.actions.interact();
       const r = env.dev.getState().activeRiddle;
@@ -1765,6 +1765,61 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const reloaded = createGameEnv({ initialStorage: saved });
     assert.equal(reloaded.document.getElementById('stepSensSelect').value, 'very_light', 'very_light sensitivity must persist');
     reloaded.cleanup();
+  });
+
+  it('persists seen riddle history across reloads, never repeats tier overlaps or back-to-back on wraparound, and exposes 27 unique riddles per creature', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    doc.getElementById('chkRiddlesEnabled').click();
+
+    // Open 27 consecutive non-sound-match riddles for frog -> must see all 27 unique keys (spilling from easy -> medium -> hard) with 0 repeats!
+    const seen = [];
+    for (let i = 0; i < 65 && seen.length < 27; i++) {
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      const r = env.dev.getState().activeRiddle;
+      assert.ok(r, 'Expected active riddle');
+      if (!r.isSoundMatch) {
+        assert.ok(!seen.includes(r.key), `Riddle key ${r.key} repeated before all 27 unique frog riddles were exhausted (seen=${seen.length})`);
+        seen.push(r.key);
+      }
+      env.dev.actions.answerRiddle(r.correct);
+      env.dev.advanceTime(200);
+    }
+    assert.equal(seen.length, 27, `Expected 27 unique riddles for frog before wraparound, got ${seen.length}`);
+
+    // 28th riddle wraps cleanly and MUST NOT repeat the immediately previous riddle back-to-back
+    const lastKeyBeforeWrap = seen[seen.length - 1];
+    let wrapKey = null;
+    for (let i = 0; i < 6 && !wrapKey; i++) {
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      const r = env.dev.getState().activeRiddle;
+      if (!r.isSoundMatch) wrapKey = r.key;
+      env.dev.actions.answerRiddle(r.correct);
+    }
+    assert.ok(wrapKey && wrapKey !== lastKeyBeforeWrap, `Wraparound must not repeat immediately previous key ${lastKeyBeforeWrap}`);
+
+    // Reload with persisted storage: seen history in soundseekers_used_riddles_v1 survives reload!
+    const saved = Object.fromEntries(env.storage._map.entries());
+    assert.ok(saved.soundseekers_used_riddles_v1, 'Riddle history must be saved to localStorage');
+    env.cleanup();
+
+    const env2 = createGameEnv({ initialStorage: saved });
+    env2.dev.advanceTime(10);
+    await env2.dev.actions.enableIndoor(true);
+    env2.dev.actions.start();
+    if (!env2.document.getElementById('chkRiddlesEnabled').checked) {
+      env2.document.getElementById('chkRiddlesEnabled').click();
+    }
+    env2.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+    env2.dev.actions.interact();
+    const rAfterReload = env2.dev.getState().activeRiddle;
+    assert.ok(rAfterReload && (rAfterReload.isSoundMatch || rAfterReload.key !== wrapKey), 'Persisted riddle history must avoid repeating last solved riddle across reload');
+    env2.cleanup();
   });
 });
 

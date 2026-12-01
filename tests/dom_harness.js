@@ -979,7 +979,10 @@ function createGameEnv(options = {}) {
     for (const cid of creatures) {
       sfx[cid] = SYNTH_MP3_B64;
       for (const lang of ['is', 'en', 'da']) {
-        for (const k of ['win', 'win2', 'wrong', 'wrong2', 'fact', 'r0', 'r1', 'r2', 'r3', 'r4', 'm0', 'm1', 'm2', 'h0', 'h1', 'h2', 'h3']) {
+        for (const k of ['win', 'win2', 'wrong', 'wrong2', 'fact',
+          'r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9',
+          'm0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7',
+          'h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8']) {
           tts[`${lang}|${cid}|${k}`] = SYNTH_MP3_B64;
         }
       }

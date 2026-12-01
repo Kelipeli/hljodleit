@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 3,
-  "patch": 8,
-  "last_content_hash": "7dab6021f42d730dc5e77ee363b9eab3a70174cfc6d48440dbb2b845dbd8f3d1",
-  "last_built_sha256": "220595d33b8abf75e8d7ba829de840d51a698b7d0768a3a3e673b994dec59a9d",
+  "minor": 4,
+  "patch": 0,
+  "last_content_hash": "5f87f0faacb511e77b7b2163278f26584bc718c07f5162f32ed27b859057dcae",
+  "last_built_sha256": "67d11cca0684f75cca5055920447d42d219375417c2f580523fbe26229efab54",
   "history": [
     {
       "version": "v1.0.0",
@@ -166,6 +166,15 @@
       "sha256": "220595d33b8abf75e8d7ba829de840d51a698b7d0768a3a3e673b994dec59a9d",
       "content_hash": "7dab6021f42d730dc5e77ee363b9eab3a70174cfc6d48440dbb2b845dbd8f3d1",
       "note": "v1.3.8: Cache-first audio_bundle.json in SW, offline escape clip, remove 48 dead i18n lines, promote & soften 4-level Indoor step sensitivity"
+    },
+    {
+      "version": "v1.4.0",
+      "timestamp": "2026-12-01 12:08 UTC",
+      "filename": "soundseekers-poc-v1.4.0.html",
+      "size_kb": 36657.1,
+      "sha256": "67d11cca0684f75cca5055920447d42d219375417c2f580523fbe26229efab54",
+      "content_hash": "5f87f0faacb511e77b7b2163278f26584bc718c07f5162f32ed27b859057dcae",
+      "note": "v1.4.0: Persistent anti-repeat riddle history across reloads/tiers + 99 new unique trilingual riddles (297 Gemini 3.8 TTS clips -> 189 unique riddles total)"
     }
   ]
 }
