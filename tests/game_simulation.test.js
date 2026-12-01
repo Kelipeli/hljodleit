@@ -99,7 +99,7 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
       assert.ok(outdoorWets[i] > outdoorWets[i - 1], `Outdoor reverb wet ratio at step ${i} must increase`);
     }
 
-    // Switch to Indoor Mode and verify nearby/room distances stay clearly audible (>= 0.16 floor)
+    // Switch to Indoor Mode and verify clear step-by-step volume contrast (>10 dB across 1m..4m) and audibility floor
     await env.dev.actions.enableIndoor(true);
     const indoorDistances = [1, 2, 4, 7, 10, 15];
     const indoorGains = [];
@@ -107,15 +107,18 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
       env.dev.spawnEncounter({ creatureId: 'frog', distM: d, bearingRelDeg: 0 });
       const info = env.dev.audio.inspect().targets[0];
       indoorGains.push(info.panner.distGain);
-      assert.ok(info.panner.distGain >= 0.16 && info.panner.distGain <= 1.0, `Indoor gain ${info.panner.distGain} at ${d}m dropped below 0.16`);
+      assert.ok(info.panner.distGain >= 0.055 && info.panner.distGain <= 1.0, `Indoor gain ${info.panner.distGain} at ${d}m out of bounds`);
     }
-    for (let i = 1; i < indoorGains.length - 1; i++) {
-      assert.ok(indoorGains[i] <= indoorGains[i - 1], 'Indoor gain must never increase with distance');
+    for (let i = 1; i < indoorGains.length; i++) {
+      assert.ok(indoorGains[i] < indoorGains[i - 1], `Indoor gain at ${indoorDistances[i]}m must strictly decrease`);
     }
-    // At 8m indoors, creature is substantially louder than outdoor inverse-distance curve
-    const in8 = env.dev.audio.computeDistanceCues(8, 5, true).atten;
-    const out8 = env.dev.audio.computeDistanceCues(8, 35, false).atten;
-    assert.ok(in8 > out8, `Expected indoor 8m gain (${in8}) > outdoor 8m gain (${out8})`);
+    // Clear dynamic contrast across a typical 4m room (>= 10 dB, ratio >= 3.2x)
+    const in1 = env.dev.audio.computeDistanceCues(1, 4, true).atten;
+    const in4 = env.dev.audio.computeDistanceCues(4, 4, true).atten;
+    assert.ok(in1 / in4 >= 3.2, `Expected strong indoor 1m vs 4m contrast (>=3.2x), got ${(in1 / in4).toFixed(2)}x`);
+    // Distant outdoor creatures (35m park edge) stay audible over open-ear wind (>= 0.08)
+    const out35 = env.dev.audio.computeDistanceCues(35, 35, false).atten;
+    assert.ok(out35 >= 0.08, `Expected outdoor 35m gain >= 0.08, got ${out35}`);
     env.cleanup();
   });
 
@@ -187,14 +190,19 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
     assert.equal(snap.targets[0].lastDuckGain, 1.0);
     assert.ok(Math.abs(snap.targets[1].lastDuckGain - 0.48) < 0.01);
 
-    // Trigger spoken hint -> speechSynthesis becomes active -> next creature SFX tick is ducked by 0.25x
+    // Trigger spoken hint -> offline Piper voice becomes active -> next creature SFX tick is ducked by 0.25x
     env.dev.actions.hint();
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
     env.dev.advanceTime(3500);
     snap = env.dev.audio.inspect();
     assert.ok(snap.targets[0].lastDuckGain <= 0.26, `Expected creature SFX ducked <= 0.25 during speech, got ${snap.targets[0].lastDuckGain}`);
 
-    // Finish speech -> creature SFX returns to full 1.0
+    // Finish queued voice playback -> creature SFX returns to full 1.0
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 105));
+      ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
+    }
+    await new Promise((r) => setTimeout(r, 110));
     env.speechSynthesis.finishLatest();
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false);
     env.dev.advanceTime(3500);
@@ -293,11 +301,11 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
     assert.ok(env.document.getElementById('modePill').textContent.includes('4.0 m'));
     assert.equal(env.dev.getState().targets[0].uid, beforeUid);
 
-    // Regression check: at 1.4m indoors (catch radius 1.0m), hint reports 1.4 meters rather than misleading "1 meter"
+    // Default distance style is meters: at 1.4m indoors, hint reports "1 meter" cleanly
     env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.4, bearingRelDeg: 0 });
     assert.equal(env.document.getElementById('btnInteract').disabled, true);
     env.dev.actions.hint();
-    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('1.4'), `Expected 1.4 in hint, got: ${env.dev.audio.inspect().lastSpokenText}`);
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('1 meter'), `Expected 1 meter in hint, got: ${env.dev.audio.inspect().lastSpokenText}`);
 
     // Step closer using simulated indoor accelerometer steps + relative gyro
     env.dev.sensors.setGyro(0);
@@ -1309,10 +1317,15 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(afterHome.targets[0].uid, 'keep-owl-1', 'Home Check-In must preserve active creatures');
     assert.equal(afterHome.targets[0].x, 2.6);
 
-    // 4. Qualitative Indoor Hint + Storybook Beckon Closer brings blocked creature into catch range
+    // 4. Default Meter Hint + Simple-Words Distance Setting + Storybook Beckon Closer brings blocked creature into catch range
     env.dev.spawnEncounter({ creatureId: 'fox', distM: 1.8, bearingRelDeg: 0 });
     env.dev.actions.hint();
-    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('very close'), 'Indoor hint must include qualitative distance phrase');
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('2 meters'), 'Default indoor hint must report meters');
+    const distSelect = doc.getElementById('distStyleSelect');
+    distSelect.value = 'words';
+    distSelect.dispatchEvent({ type: 'change', target: distSelect });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('very close'), 'Simple-words mode must speak very close');
     assert.equal(doc.getElementById('btnInteract').disabled, true);
 
     doc.getElementById('btnBeckon').click();
@@ -1461,11 +1474,11 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const sensorTxt = doc.getElementById('indoorSensorStatus').textContent;
     assert.ok(/17\d°|180°/.test(sensorTxt) && sensorTxt.includes('Compass'), `Expected live ~180° Compass status, got: ${sensorTxt}`);
 
-    // 3. Stuck iOS speechSynthesis.speaking=true expires automatically via synthSpeakUntil instead of permanently ducking creatures
+    // 3. Stuck iOS speechSynthesis.speaking=true (e.g. tutorial voice) expires automatically via synthSpeakUntil instead of permanently ducking creatures
     doc.getElementById('langSelect').value = 'en';
     doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
     env.dev.actions.switchTab('play');
-    env.dev.actions.hint();
+    doc.getElementById('btnTutorial').click();
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
     env.dev.advanceTime(10000); // Simulate iOS forgetting to fire onend while speaking stays true
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Stuck speechSynthesis must not keep creature audio permanently ducked');
@@ -1595,6 +1608,92 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(fetchCalls, 2, 'Start must retry fetching audio_bundle.json after initial transient failure');
     assert.ok(env.dev.audio.inspect().sfxLoadedIds.includes('cricket'), 'Fetched SFX bundle must decode into sfxBuffers');
     env.cleanup();
+  });
+
+  it('keeps jump-to-lure audio glitch-free (no speechSynthesis or false landing shake) and supports meters vs far/pretty close/very close distance cues', async () => {
+    const sharedStorage = {};
+    const env = createGameEnv({ initialStorage: sharedStorage });
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Place creature at 3.8m ahead in default 4m indoor room
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 3.8, bearingRelDeg: 0 });
+    env.speechSynthesis.cancel();
+    const uttBeforeJump = env.utterances.length;
+    const gainBeforeJump = env.dev.audio.inspect().targets[0].panner.distGain;
+
+    // Physical jump to lure -> must NOT call speechSynthesis, must NOT leave voice speaking, and volume must rise
+    env.dev.sensors.jump();
+    // Simulate landing rebound spikes right after jump (120ms & 240ms) -> must NOT falsely trigger shake rescue
+    env.dev.advanceTime(120);
+    env.window.dispatchEvent({
+      type: 'devicemotion',
+      accelerationIncludingGravity: { x: 14.5, y: 1.0, z: 9.81 },
+      acceleration: { x: 14.5, y: 1.0, z: 0 },
+      rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+    });
+    env.dev.advanceTime(120);
+    env.window.dispatchEvent({
+      type: 'devicemotion',
+      accelerationIncludingGravity: { x: -15.0, y: 1.0, z: 9.81 },
+      acceleration: { x: -15.0, y: 1.0, z: 0 },
+      rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+    });
+
+    assert.equal(env.utterances.length, uttBeforeJump, 'Jump lure must never invoke speechSynthesis on iOS');
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, false, 'Jump lure must not duck creature SFX');
+    const gainAfterJump = env.dev.audio.inspect().targets[0].panner.distGain;
+    assert.ok(gainAfterJump > gainBeforeJump * 1.12, `Jump lure closer must raise volume clearly (${gainBeforeJump.toFixed(3)} -> ${gainAfterJump.toFixed(3)})`);
+
+    // Verify distance cues default to meters (Icelandic) and use offline Piper clips (no speechSynthesis)
+    const distSelect = doc.getElementById('distStyleSelect');
+    assert.equal(distSelect.value, 'meters', 'Distance cues must default to meters');
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 3.6, bearingRelDeg: 90 });
+    const uttBeforeHint = env.utterances.length;
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('4 metrar'), `Expected Icelandic meters in hint, got: ${env.dev.audio.inspect().lastSpokenText}`);
+    assert.equal(env.utterances.length, uttBeforeHint, 'Icelandic meter hint must play offline Piper clips, not speechSynthesis');
+
+    // Switch to Simple Words mode (for younger kids) -> verify all 3 bands in Icelandic and English
+    distSelect.value = 'words';
+    distSelect.dispatchEvent({ type: 'change', target: distSelect });
+
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 3.8, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('langt í burtu'), `Expected far band, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('nokkuð nálægt'), `Expected pretty close band, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.6, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('mjög nálægt'), `Expected very close band, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    // Switch to English and check exact bands + offline Piper playback
+    const langSelect = doc.getElementById('langSelect');
+    langSelect.value = 'en';
+    langSelect.dispatchEvent({ type: 'change', target: langSelect });
+    const uttEnBefore = env.utterances.length;
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 3.8, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('far away'), `Expected English far away, got: ${env.dev.audio.inspect().lastSpokenText}`);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('pretty close'), `Expected English pretty close, got: ${env.dev.audio.inspect().lastSpokenText}`);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.6, bearingRelDeg: 90 });
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.includes('very close'), `Expected English very close, got: ${env.dev.audio.inspect().lastSpokenText}`);
+    assert.equal(env.utterances.length, uttEnBefore, 'English hints with offline Piper clips must stay inside Web Audio');
+    // Verify distStyle persists across reload
+    const persisted = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const env2 = createGameEnv({ initialStorage: persisted });
+    assert.equal(env2.document.getElementById('distStyleSelect').value, 'words', 'distStyle must persist across reload');
+    env2.cleanup();
   });
 });
 

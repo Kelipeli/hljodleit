@@ -1416,6 +1416,14 @@
                   <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri / Beint áfram)</option>
                 </select>
               </div>
+
+              <div>
+                <label for="distStyleSelect" id="lblDistStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Vegalengdarvísbendingar:</label>
+                <select id="distStyleSelect">
+                  <option value="meters" selected id="optDistMeters">Metrar (t.d. 3 metrar)</option>
+                  <option value="words" id="optDistWords">Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)</option>
+                </select>
+              </div>
             </div>
 
             <div class="settings-group">
@@ -1729,9 +1737,9 @@
           msgResume: 'Ævintýrið heldur áfram! Hlustaðu vel eftir verunum.',
           msgAllFound: 'Þú hefur fundið allar verurnar! Opnaðu Stillingar til að setja nýjar verur í garðinn.',
           msgNearPrompt: (name) => `${name} er rétt hjá þér! Ýttu á Segja hæ eða Space!`,
-          msgHint: (name, phrase, m) => `${name} er ${phrase}, um það bil ${m} metra í burtu.`,
-          msgDistFar: (name, phrase, m) => `Þú heyrir í ${name} ${phrase}, um ${m} metra í burtu.`,
-          msgDistClose: (name, phrase, m) => `Þú nálgast ${name}, ${phrase}, ${m} metrar eftir.`,
+          msgHint: (name, phrase, distText) => `${name} er ${phrase}, ${distText}.`,
+          msgDistFar: (name, phrase, distText) => `Þú heyrir í ${name} ${phrase}, ${distText}.`,
+          msgDistClose: (name, phrase, distText) => `Þú nálgast ${name}, ${phrase}, ${distText}.`,
           msgDropped: (name) => `Sleppti ${name} rétt fyrir framan þig.`,
           msgGpsWait: 'Skipti í GPS ham. Bíð eftir staðsetningu úti.',
           msgSimBack: 'Skipti í hermi.',
@@ -1781,7 +1789,7 @@
           msgEscaped: (name) => `${name} varð óþolinmóð og hljóp í nýjan felustað! Ný vera birtist bráðum. 💨`,
           escapedToast: (name) => `${name} slapp (0 stig) — ný vera á leiðinni! 💨`,
           msgHurry: (name, sec) => `Flýttu þér! ${name} — ${sec} sekúndur eftir!`,
-          msgHintTimed: (name, phrase, m, sec) => `${name} er ${phrase}, um ${m} metra í burtu, ${sec} sekúndur eftir.`,
+          msgHintTimed: (name, phrase, distText, sec) => `${name} er ${phrase}, ${distText}, ${sec} sekúndur eftir.`,
           msgScoreReset: 'Stig endursett! Nýr leikur byrjar á stigi 1.',
           overtimeBadge: 'Aukatími',
           respawningBadge: 'Birtist bráðum...',
@@ -1793,6 +1801,13 @@
           dirStyleLabel: 'Áttavísbendingar:',
           dirClock: 'Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)',
           dirSimple: 'Einfaldar áttir (Vinstri / Hægri / Beint áfram)',
+          distStyleLabel: 'Vegalengdarvísbendingar:',
+          distMetersOpt: 'Metrar (t.d. 3 metrar)',
+          distWordsOpt: 'Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)',
+          distMetersPhrase: (m) => m > 100 ? 'yfir 100 metrar' : (m === 1 ? '1 metri' : `${m} metrar`),
+          distVeryClose: 'mjög nálægt',
+          distPrettyClose: 'nokkuð nálægt',
+          distFar: 'langt í burtu',
           headingModeLabel: 'Stefnumæling úti:',
           headingCompass: 'Áttaviti í síma (síminn snýr fram)',
           headingCourse: 'Göngustefna (GPS — þægilegt í vasa)',
@@ -1966,10 +1981,6 @@
           strideAdult: 'Fullorðinn (0.66 m)',
           strideCustom: 'Sérsniðin skreflengd',
           adaptiveStrideOpt: 'Aðlaga skreflengd sjálfkrafa eftir göngukrafti',
-          qualVeryClose: 'mjög nálægt',
-          qualNear: 'nálægt',
-          qualAcross: 'hinum megin í rýminu',
-          msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (um ${m} metrar).`,
           tutStep1Indoor: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin við þig (kl. 3). Snúðu þér rólega til hægri með símann þar til mjúkur tónn hljómar.',
           tutStep1Phone: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Ýttu á Hægri (eða strjúktu til hægri) þar til mjúkur tónn hljómar.',
           tutStep3Indoor: 'Vel gert! Skref 3 — Ganga nær: Gakktu nokkur skref beint áfram í átt að engisprettunni (eða ýttu á Lokkahljóð ef veggur er fyrir) þar til þú nærð til hennar.',
@@ -2067,9 +2078,9 @@
           msgResume: 'Adventure resumed! Listen closely for the creatures.',
           msgAllFound: 'You discovered every creature! Open Settings to spawn new creatures.',
           msgNearPrompt: (name) => `${name} is right next to you! Tap Say Hello or press Space!`,
-          msgHint: (name, phrase, m) => `${name} is ${phrase}, about ${m} meters away.`,
-          msgDistFar: (name, phrase, m) => `You hear ${name} ${phrase}, about ${m} meters away.`,
-          msgDistClose: (name, phrase, m) => `Getting close to ${name}, ${phrase}, ${m} meters left.`,
+          msgHint: (name, phrase, distText) => `${name} is ${phrase}, ${distText}.`,
+          msgDistFar: (name, phrase, distText) => `You hear ${name} ${phrase}, ${distText}.`,
+          msgDistClose: (name, phrase, distText) => `Getting close to ${name}, ${phrase}, ${distText}.`,
           msgDropped: (name) => `Dropped ${name} right in front of you.`,
           msgGpsWait: 'Switched to Live GPS mode. Waiting for outdoor location.',
           msgSimBack: 'Switched to Simulator mode.',
@@ -2119,7 +2130,7 @@
           msgEscaped: (name) => `${name} got impatient and ran to hide elsewhere! A new creature is respawning. 💨`,
           escapedToast: (name) => `${name} escaped (0 pts) — respawning! 💨`,
           msgHurry: (name, sec) => `Hurry! ${name} — ${sec} seconds left!`,
-          msgHintTimed: (name, phrase, m, sec) => `${name} is ${phrase}, about ${m} meters away, ${sec} seconds left.`,
+          msgHintTimed: (name, phrase, distText, sec) => `${name} is ${phrase}, ${distText}, ${sec} seconds left.`,
           msgScoreReset: 'Score reset! Starting fresh on Level 1.',
           overtimeBadge: 'Overtime',
           respawningBadge: 'Respawning...',
@@ -2131,6 +2142,13 @@
           dirStyleLabel: 'Direction cues:',
           dirClock: 'Clock-face (12 o\'clock ahead, 3 o\'clock right)',
           dirSimple: 'Simple directions (Left / Right / Straight ahead)',
+          distStyleLabel: 'Distance cues:',
+          distMetersOpt: 'Meters (e.g. 3 meters)',
+          distWordsOpt: 'Simple words (far / pretty close / very close)',
+          distMetersPhrase: (m) => m > 100 ? 'over 100 meters' : (m === 1 ? '1 meter' : `${m} meters`),
+          distVeryClose: 'very close',
+          distPrettyClose: 'pretty close',
+          distFar: 'far away',
           headingModeLabel: 'Outdoor heading tracking:',
           headingCompass: 'Phone compass (hold facing forward)',
           headingCourse: 'Walking course (GPS — great for pockets)',
@@ -2304,10 +2322,6 @@
           strideAdult: 'Adult (0.66 m)',
           strideCustom: 'Custom step length',
           adaptiveStrideOpt: 'Adapt step length automatically to walking pace',
-          qualVeryClose: 'very close',
-          qualNear: 'near',
-          qualAcross: 'across the room',
-          msgHintIndoor: (name, qual, phrase, m) => `${name} is ${qual}, ${phrase} (about ${m} meters).`,
           tutStep1Indoor: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn your body slowly right with your phone until you hear the chime.',
           tutStep1Phone: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Tap Right (or swipe right) until you hear the chime.',
           tutStep3Indoor: 'Nice! Step 3 — Walk Closer: Walk a few steps forward toward the cricket (or tap Beckon Closer if furniture is in the way) until you reach it.',
@@ -2405,9 +2419,9 @@
           msgResume: 'Eventyret fortsætter! Lyt godt efter væsnerne.',
           msgAllFound: 'Du fandt alle væsnerne! Åbn Indstillinger for at placere nye væsner.',
           msgNearPrompt: (name) => `${name} er lige ved siden af dig! Tryk på Sig hej eller Space!`,
-          msgHint: (name, phrase, m) => `${name} er ${phrase}, cirka ${m} meter væk.`,
-          msgDistFar: (name, phrase, m) => `Du hører ${name} ${phrase}, cirka ${m} meter væk.`,
-          msgDistClose: (name, phrase, m) => `Du nærmer dig ${name}, ${phrase}, ${m} meter tilbage.`,
+          msgHint: (name, phrase, distText) => `${name} er ${phrase}, ${distText}.`,
+          msgDistFar: (name, phrase, distText) => `Du hører ${name} ${phrase}, ${distText}.`,
+          msgDistClose: (name, phrase, distText) => `Du nærmer dig ${name}, ${phrase}, ${distText}.`,
           msgDropped: (name) => `Placerede ${name} lige foran dig.`,
           msgGpsWait: 'Skiftede til Live GPS. Venter på udendørs placering.',
           msgSimBack: 'Skiftede til simulator.',
@@ -2457,7 +2471,7 @@
           msgEscaped: (name) => `${name} blev utålmodig og gemte sig et andet sted! Et nyt væsen kommer snart. 💨`,
           escapedToast: (name) => `${name} slap væk (0 point) — nyt væsen på vej! 💨`,
           msgHurry: (name, sec) => `Skynd dig! ${name} — ${sec} sekunder tilbage!`,
-          msgHintTimed: (name, phrase, m, sec) => `${name} er ${phrase}, cirka ${m} meter væk, ${sec} sekunder tilbage.`,
+          msgHintTimed: (name, phrase, distText, sec) => `${name} er ${phrase}, ${distText}, ${sec} sekunder tilbage.`,
           msgScoreReset: 'Point nulstillet! Nyt spil starter på niveau 1.',
           overtimeBadge: 'Overtid',
           respawningBadge: 'På vej...',
@@ -2469,6 +2483,13 @@
           dirStyleLabel: 'Retningsbeskeder:',
           dirClock: 'Ur-retning (kl. 12 lige frem, kl. 3 højre)',
           dirSimple: 'Enkle retninger (Venstre / Højre / Lige frem)',
+          distStyleLabel: 'Afstandsbeskeder:',
+          distMetersOpt: 'Meter (f.eks. 3 meter)',
+          distWordsOpt: 'Enkle ord (langt væk / ret tæt på / meget tæt på)',
+          distMetersPhrase: (m) => m > 100 ? 'over 100 meter' : (m === 1 ? '1 meter' : `${m} meter`),
+          distVeryClose: 'meget tæt på',
+          distPrettyClose: 'ret tæt på',
+          distFar: 'langt væk',
           headingModeLabel: 'Retning udendørs:',
           headingCompass: 'Telefonens kompas (peg fremad)',
           headingCourse: 'Gangretning (GPS — nem i lommen)',
@@ -2642,10 +2663,6 @@
           strideAdult: 'Voksen (0.66 m)',
           strideCustom: 'Tilpasset skridtlængde',
           adaptiveStrideOpt: 'Tilpas skridtlængde automatisk til gangtempo',
-          qualVeryClose: 'meget tæt på',
-          qualNear: 'tæt på',
-          qualAcross: 'på den anden side af rummet',
-          msgHintIndoor: (name, qual, phrase, m) => `${name} er ${qual}, ${phrase} (cirka ${m} meter).`,
           tutStep1Indoor: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej dig roligt mod højre med telefonen indtil tonen lyder.',
           tutStep1Phone: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Tryk på Højre (eller stryg mod højre) indtil tonen lyder.',
           tutStep3Indoor: 'Godt gået! Trin 3 — Gå tættere på: Gå nogle få skridt frem mod græshoppen (eller tryk på Lok nærmere hvis et møbel er i vejen) indtil du når den.',
@@ -3318,18 +3335,19 @@
       // 3. Binaural Head-Shadow Spatializer (ILD + ITD + Front/Back Pinna Shadow)
       // =========================================================================
       function computeDistanceCues(distMeters, playRadiusM, isIndoor = false) {
-        // Outdoor: inverse-distance law (refDist=2.0m -> 5m=0.40, 20m=0.10, -12 dB separation).
-        // Indoor: inverse square-root curve (refDist=1.0m, exp=0.50, floor=0.22) so 1m..15m stays clearly audible
-        // across rooms (e.g. 4m=0.50, 8m=0.35, 10m=0.32) while preserving a smooth loudness gradient on every step.
-        const refDist = isIndoor ? 1.0 : 2.0;
+        // Indoor: true inverse-distance curve (refDist=0.85m, exp=1.0, floor=0.055) giving >13 dB separation
+        // across a typical 4m room (1m=0.85, 2m=0.43, 4m=0.21) so every step or jump-lure swells noticeably.
+        // Outdoor: balanced inverse-distance (refDist=1.8m, exp=0.82, floor=0.05) keeping clear near/mid
+        // contrast while distant park creatures (35–80m) remain audible over wind on open-ear headphones.
+        const refDist = isIndoor ? 0.85 : 1.8;
         const d = Math.max(refDist, distMeters || 0);
         const atten = isIndoor
-          ? Math.min(1.0, Math.max(0.22, 1 / Math.pow(d / refDist, 0.50)))
-          : Math.min(1.0, Math.max((playRadiusM && playRadiusM > 80) ? 0.036 : 0.030, refDist / d));
+          ? Math.min(1.0, Math.max(0.055, refDist / d))
+          : Math.min(1.0, Math.max((playRadiusM && playRadiusM > 80) ? 0.055 : 0.050, Math.pow(refDist / d, 0.82)));
 
         const airM = Math.max(0, (distMeters || 0) - refDist);
-        const airDecay = isIndoor ? 10.0 : 12.0;
-        const wetDecay = isIndoor ? 14.0 : 16.0;
+        const airDecay = isIndoor ? 4.5 : 12.0;
+        const wetDecay = isIndoor ? 5.5 : 16.0;
         const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / airDecay);
 
         // Distance-coupled reverb send (dry close-up -> diffuse distant wash)
@@ -3730,6 +3748,7 @@
         collectionPreviewPlaying: false,
         activeCountPref: 'auto', // 'auto' | '1'..'5'
         dirStyle: 'clock',       // 'clock' | 'simple'
+        distStyle: 'meters',     // 'meters' | 'words'
         headingMode: 'compass',  // 'compass' | 'course'
         headsetMode: 'off', // 'off' | 'handsfree' | 'pausesafe'
         riddleOpenedAt: 0,
@@ -3844,6 +3863,7 @@
       const diffSelect = $('diffSelect');
       const activeCountSelect = $('activeCountSelect');
       const dirStyleSelect = $('dirStyleSelect');
+      const distStyleSelect = $('distStyleSelect');
       const headingModeSelect = $('headingModeSelect');
       const headsetModeSelect = $('headsetModeSelect');
       const mediaAnchor = $('mediaAnchor');
@@ -4226,51 +4246,59 @@
           if (onEnded) onEnded();
           return;
         }
-        await ensureAudioRunning();
-        if (chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
-          if (onEnded) onEnded();
-          return;
-        }
         const mySeq = state.voiceSeqId;
-        for (let i = 0; i < sysKeys.length; i++) {
-          if (mySeq !== state.voiceSeqId) return;
-          const key = sysKeys[i];
-          const clipId = `${state.lang}|sys|${key}`;
-          const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
-          if (!b64) continue;
-          try {
-            if (!ttsBuffers[clipId]) {
-              ttsBuffers[clipId] = await audioCtx.decodeAudioData(base64ToArrayBuffer(b64));
-            }
-            if (mySeq !== state.voiceSeqId) return;
-            await new Promise((resolve) => {
-              let settled = false;
-              let gapTimer = null;
-              const finish = () => {
-                if (settled) return;
-                settled = true;
-                if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
-                if (currentVoiceCancel === cancelCurrent) currentVoiceCancel = null;
-                resolve();
-              };
-              const cancelCurrent = () => finish();
-              currentVoiceCancel = cancelCurrent;
-              const src = audioCtx.createBufferSource();
-              src.buffer = ttsBuffers[clipId];
-              const g = audioCtx.createGain();
-              g.gain.value = 1.15;
-              src.connect(g).connect(voiceBus);
-              voiceSafetyUntil = nowPerf() + 12000;
-              currentVoiceSource = src;
-              src.onended = () => {
-                if (currentVoiceSource === src) currentVoiceSource = null;
-                gapTimer = setTimeout(finish, 90);
-              };
-              try { src.start(); } catch (_) { finish(); }
-            });
-          } catch (_) {}
+        let cancelled = false;
+        const queueSentinel = () => { cancelled = true; };
+        currentVoiceCancel = queueSentinel;
+        voiceSafetyUntil = nowPerf() + 9000;
+        try {
+          await ensureAudioRunning();
+          if (cancelled || mySeq !== state.voiceSeqId || chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
+            if (!cancelled && mySeq === state.voiceSeqId && onEnded) onEnded();
+            return;
+          }
+          for (let i = 0; i < sysKeys.length; i++) {
+            if (cancelled || mySeq !== state.voiceSeqId) return;
+            const key = sysKeys[i];
+            const clipId = `${state.lang}|sys|${key}`;
+            const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
+            if (!b64) continue;
+            try {
+              if (!ttsBuffers[clipId]) {
+                ttsBuffers[clipId] = await audioCtx.decodeAudioData(base64ToArrayBuffer(b64));
+              }
+              if (cancelled || mySeq !== state.voiceSeqId) return;
+              await new Promise((resolve) => {
+                let settled = false;
+                let gapTimer = null;
+                const finish = () => {
+                  if (settled) return;
+                  settled = true;
+                  if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+                  if (currentVoiceCancel === cancelCurrent) currentVoiceCancel = null;
+                  resolve();
+                };
+                const cancelCurrent = () => { cancelled = true; finish(); };
+                currentVoiceCancel = cancelCurrent;
+                const src = audioCtx.createBufferSource();
+                src.buffer = ttsBuffers[clipId];
+                const g = audioCtx.createGain();
+                g.gain.value = 1.15;
+                src.connect(g).connect(voiceBus);
+                voiceSafetyUntil = nowPerf() + 12000;
+                currentVoiceSource = src;
+                src.onended = () => {
+                  if (currentVoiceSource === src) currentVoiceSource = null;
+                  gapTimer = setTimeout(finish, 90);
+                };
+                try { src.start(); } catch (_) { finish(); }
+              });
+            } catch (_) {}
+          }
+          if (!cancelled && mySeq === state.voiceSeqId && onEnded) onEnded();
+        } finally {
+          if (currentVoiceCancel === queueSentinel) currentVoiceCancel = null;
         }
-        if (mySeq === state.voiceSeqId && onEnded) onEnded();
       }
 
       let currentHtmlAudio = null;
@@ -4553,6 +4581,7 @@
             playRadiusM: state.playRadiusM,
             activeCountPref: state.activeCountPref,
             dirStyle: state.dirStyle,
+            distStyle: state.distStyle,
             headingMode: state.headingMode,
             headsetMode: state.headsetMode,
             riddlesUserOverride: state.riddlesUserOverride,
@@ -4613,6 +4642,10 @@
           if (p.dirStyle && ['clock', 'simple'].includes(p.dirStyle)) {
             state.dirStyle = p.dirStyle;
             dirStyleSelect.value = p.dirStyle;
+          }
+          if (p.distStyle && ['meters', 'words'].includes(p.distStyle)) {
+            state.distStyle = p.distStyle;
+            if (distStyleSelect) distStyleSelect.value = p.distStyle;
           }
           if (p.headingMode && ['compass', 'course'].includes(p.headingMode)) {
             state.headingMode = p.headingMode;
@@ -5046,13 +5079,13 @@
         announceSR(text);
         if (chkSrMode.checked || !chkSpeech.checked) return;
 
-        // Use offline neural Piper system clips when native OS voice for language (e.g. is-IS) is unavailable
+        // Prefer offline Web Audio Piper clips whenever available across all languages so iOS Safari
+        // speechSynthesis never hijacks AVAudioSession or glitches 3D spatial audio during gameplay.
         const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && voiceBus
           && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
-        const preferOffline = hasOfflineKeys && (state.lang === 'is' || !hasNativeSpeechVoice(t().locale));
-        if (preferOffline) {
+        if (hasOfflineKeys) {
           if (interrupt) stopAllVoice();
-          voiceSafetyUntil = nowPerf() + 12000;
+          voiceSafetyUntil = nowPerf() + 9000;
           playSysClipQueue(sysKeys);
           return;
         }
@@ -5123,6 +5156,44 @@
           return L.simpleDirs.slight_left;
         }
         return L.clockPhrase(clockFaceFromRelDeg(relDeg));
+      }
+
+      function snapMetersForSpeech(distM) {
+        const d = Math.max(0, Number(distM) || 0);
+        if (d <= 20.4) return Math.max(1, Math.round(d));
+        if (d <= 52.5) return Math.round(d / 5) * 5;
+        if (d <= 105) return Math.round(d / 10) * 10;
+        return 101;
+      }
+
+      function distanceWordBand(distM) {
+        const capR = captureRadius();
+        const activeR = activePlayRadiusM();
+        const isIndoor = state.mode === 'indoor';
+        const veryCloseMax = isIndoor ? Math.max(capR + 0.8, activeR * 0.35) : Math.max(capR + 3.5, activeR * 0.22);
+        const prettyCloseMax = isIndoor ? Math.max(capR + 2.0, activeR * 0.68) : Math.max(capR + 12.0, activeR * 0.55);
+        if (distM <= veryCloseMax) return 'very_close';
+        if (distM <= prettyCloseMax) return 'pretty_close';
+        return 'far';
+      }
+
+      function distanceSysKey(distM) {
+        if (state.distStyle === 'words') {
+          return `dist_${distanceWordBand(distM)}`;
+        }
+        const snapped = snapMetersForSpeech(distM);
+        return snapped > 100 ? 'm_over100' : `m_${snapped}`;
+      }
+
+      function distancePhrase(distM) {
+        const L = t();
+        if (state.distStyle === 'words') {
+          const band = distanceWordBand(distM);
+          if (band === 'very_close') return L.distVeryClose;
+          if (band === 'pretty_close') return L.distPrettyClose;
+          return L.distFar;
+        }
+        return L.distMetersPhrase(snapMetersForSpeech(distM));
       }
 
       function gpsToMeters(lat, lon, origin) {
@@ -6533,13 +6604,6 @@
         }
       }
 
-      function indoorQualPhrase(distM) {
-        const L = t();
-        if (distM <= 1.8) return L.qualVeryClose || 'very close';
-        if (distM <= 3.3) return L.qualNear || 'near';
-        return L.qualAcross || 'across the room';
-      }
-
       function formatLureDist(meters) {
         const m = Math.min(1.5, Math.max(0.2, Number(meters) || 0.5));
         if (m < 0.995) return `${Math.round(m * 100)} cm`;
@@ -6589,7 +6653,16 @@
           playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.11, 0.20, 0.15);
         }
         haptic(25);
-        speakSystem(t().msgBeckoned(tg.arch.names[state.lang]), true);
+        const msg = t().msgBeckoned(tg.arch.names[state.lang]);
+        if (fromJump) {
+          // Pure Web Audio feedback on jump so iOS speechSynthesis never hijacks AVAudioSession or ducks 3D SFX.
+          // Nudge creature timer so the player immediately hears it call from its new, closer position after the chime.
+          addLog(msg);
+          announceSR(msg);
+          tg.lastPlayedAt = Math.min(tg.lastPlayedAt || 0, now - 1250);
+        } else {
+          speakSystem(msg, true, [`name_${tg.arch.id}`, 'beckoned']);
+        }
         tick();
         renderUI(undefined, true);
         return true;
@@ -6612,9 +6685,8 @@
         const relDeg = relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading);
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
-        const meters = (state.mode === 'indoor' && nearest.dist < 4)
-          ? Number(nearest.dist.toFixed(1))
-          : Math.max(1, Math.round(nearest.dist));
+        const distText = distancePhrase(nearest.dist);
+        const distKey = distanceSysKey(nearest.dist);
 
         if (nearest.dist <= captureRadius()) {
           speakSystem(t().msgNearPrompt(name), true, ['near']);
@@ -6622,11 +6694,9 @@
           const rules = getActiveLevelRules();
           if (state.tutorialStep === 0 && !nearest.target.noTimeout && !rules.calmMode && rules.level >= 2) {
             const rem = Math.max(1, Math.ceil((nearest.target.timeLimitSec || 0) - (nearest.target.elapsedSec || 0)));
-            speakSystem(t().msgHintTimed(name, dirText, meters, rem), true, [`name_${nearest.target.arch.id}`, dirKey]);
-          } else if (state.mode === 'indoor' && t().msgHintIndoor) {
-            speakSystem(t().msgHintIndoor(name, indoorQualPhrase(nearest.dist), dirText, meters), true, [`name_${nearest.target.arch.id}`, dirKey]);
+            speakSystem(t().msgHintTimed(name, dirText, distText, rem), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
           } else {
-            speakSystem(t().msgHint(name, dirText, meters), true, [`name_${nearest.target.arch.id}`, dirKey]);
+            speakSystem(t().msgHint(name, dirText, distText), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
           }
         }
 
@@ -6795,17 +6865,18 @@
             const name = tg.arch.names[state.lang];
             const dirText = directionPhrase(relDeg);
             const dirKey = directionSysKey(relDeg);
-            const spokenDist = (state.mode === 'indoor' && dist < 4) ? Number(dist.toFixed(1)) : Math.max(1, Math.round(dist));
+            const distText = distancePhrase(dist);
+            const distKey = distanceSysKey(dist);
             if (dist <= capR && !tg.announcedNear) {
               tg.announcedNear = true;
               haptic([25, 40, 25]);
               speakSystem(t().msgNearPrompt(name), true, ['near']);
             } else if (dist <= closeThresh && dist > capR && !tg.announcedClose) {
               tg.announcedClose = true;
-              speakSystem(t().msgDistClose(name, dirText, spokenDist), true, [`name_${tg.arch.id}`, dirKey]);
+              speakSystem(t().msgDistClose(name, dirText, distText), true, [`name_${tg.arch.id}`, dirKey, distKey]);
             } else if (dist <= farThresh && dist > closeThresh && !tg.announcedFar) {
               tg.announcedFar = true;
-              speakSystem(t().msgDistFar(name, dirText, spokenDist), true, [`name_${tg.arch.id}`, dirKey]);
+              speakSystem(t().msgDistFar(name, dirText, distText), true, [`name_${tg.arch.id}`, dirKey, distKey]);
             }
           }
         }
@@ -7010,6 +7081,9 @@
         setTxt('lblDirStyle', L.dirStyleLabel);
         setTxt('optDirClock', L.dirClock);
         setTxt('optDirSimple', L.dirSimple);
+        setTxt('lblDistStyle', L.distStyleLabel);
+        setTxt('optDistMeters', L.distMetersOpt);
+        setTxt('optDistWords', L.distWordsOpt);
         setTxt('lblHeadingMode', L.headingModeLabel);
         setTxt('optHeadingCompass', L.headingCompass);
         setTxt('optHeadingCourse', L.headingCourse);
@@ -8808,6 +8882,7 @@
             this.unloadedEndMs = null;
             this.minFlightMag = 9.81;
             this.pendingStep = null;
+            this.shakePeaks = [];
             this.suppressStepsUntilMs = nowMs + 580;
             this.inPositiveLobe = false;
             this.lobePeakBp = 0;
@@ -8818,8 +8893,8 @@
             this.minFlightMag = 9.81;
           }
 
-          // 2. 2-Peak Lateral Shake-to-Rescue Detector (suppresses false steps during shake)
-          if (shakeEnabled && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
+          // 2. 2-Peak Lateral Shake-to-Rescue Detector (suppresses false steps during shake; ignores jump landing rebound)
+          if (shakeEnabled && nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
             this.pendingStep = null;
             this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
             const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
@@ -9073,6 +9148,14 @@
         renderUI(undefined, true);
         savePrefs();
       });
+
+      if (distStyleSelect) {
+        distStyleSelect.addEventListener('change', (e) => {
+          state.distStyle = e.target.value === 'words' ? 'words' : 'meters';
+          renderUI(undefined, true);
+          savePrefs();
+        });
+      }
 
       headingModeSelect.addEventListener('change', (e) => {
         state.headingMode = e.target.value;

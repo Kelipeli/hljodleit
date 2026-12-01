@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 5,
-  "last_content_hash": "0cabf53fa0d9a4fab634e017bec44b26ee9814a5fbe4cfa5111caf257dc1c638",
-  "last_built_sha256": "6eb03bc9c29a526ae1dafa0bcd3028eadd433f0009e9768c34fa3d7d0363d126",
+  "patch": 6,
+  "last_content_hash": "70b625349eb342a844643266d5c0943990c6b1168cbf607cf2f4bb4890c7814b",
+  "last_built_sha256": "aa5c1e863e72e0dbc528325b150ffefedb731d286b9902a7298467baeff35d8b",
   "history": [
     {
       "version": "v1.0.0",
@@ -139,6 +139,15 @@
       "sha256": "6eb03bc9c29a526ae1dafa0bcd3028eadd433f0009e9768c34fa3d7d0363d126",
       "content_hash": "0cabf53fa0d9a4fab634e017bec44b26ee9814a5fbe4cfa5111caf257dc1c638",
       "note": "v1.3.5: Retry external audio_bundle.json fetch after transient network failures + unit test"
+    },
+    {
+      "version": "v1.3.6",
+      "timestamp": "2026-12-01 10:39 UTC",
+      "filename": "soundseekers-poc-v1.3.6.html",
+      "size_kb": 22015.4,
+      "sha256": "aa5c1e863e72e0dbc528325b150ffefedb731d286b9902a7298467baeff35d8b",
+      "content_hash": "70b625349eb342a844643266d5c0943990c6b1168cbf607cf2f4bb4890c7814b",
+      "note": "v1.3.6: Fix jump-lure audio break, improve volume-vs-distance curve, reintroduce meters + simple-words distance cues"
     }
   ]
 }

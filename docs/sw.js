@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.3.5';
+const CACHE_NAME = 'hljodleit-pwa-v1.3.6';
 const ASSETS = ['./index.html', './audio_bundle.json', './motion-lab.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {

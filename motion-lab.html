@@ -1216,6 +1216,7 @@
             this.unloadedEndMs = null;
             this.minFlightMag = 9.81;
             this.pendingStep = null;
+            this.shakePeaks = [];
             this.suppressStepsUntilMs = nowMs + 580;
             this.inPositiveLobe = false;
             this.lobePeakBp = 0;
@@ -1228,9 +1229,9 @@
           }
 
           // -------------------------------------------------------------------
-          // B. 2-Peak Lateral Phone Shake Detector (Suppresses False Steps)
+          // B. 2-Peak Lateral Phone Shake Detector (Suppresses False Steps; ignores jump landing rebound)
           // -------------------------------------------------------------------
-          if (dynMag > 12.4 && horizMag >= Math.abs(vertDyn) * 0.85) {
+          if (nowMs - this.lastJumpMs > 650 && dynMag > 12.4 && horizMag >= Math.abs(vertDyn) * 0.85) {
             this.pendingStep = null;
             this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
             const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;

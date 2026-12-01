@@ -97,6 +97,42 @@ SYS_CLIPS = {
         "name_puffin": "Lundi Lúðrasveinn",
         "name_fox": "Skógarrefur",
         "name_bee": "Hunangshumla",
+        "beckoned": "kom aðeins nær",
+        "dist_very_close": "mjög nálægt",
+        "dist_pretty_close": "nokkuð nálægt",
+        "dist_far": "langt í burtu",
+        "m_1": "einn metri",
+        "m_2": "tveir metrar",
+        "m_3": "þrír metrar",
+        "m_4": "fjórir metrar",
+        "m_5": "fimm metrar",
+        "m_6": "sex metrar",
+        "m_7": "sjö metrar",
+        "m_8": "átta metrar",
+        "m_9": "níu metrar",
+        "m_10": "tíu metrar",
+        "m_11": "ellefu metrar",
+        "m_12": "tólf metrar",
+        "m_13": "þrettán metrar",
+        "m_14": "fjórtán metrar",
+        "m_15": "fimmtán metrar",
+        "m_16": "sextán metrar",
+        "m_17": "sautján metrar",
+        "m_18": "átján metrar",
+        "m_19": "nítján metrar",
+        "m_20": "tuttugu metrar",
+        "m_25": "tuttugu og fimm metrar",
+        "m_30": "þrjátíu metrar",
+        "m_35": "þrjátíu og fimm metrar",
+        "m_40": "fjörutíu metrar",
+        "m_45": "fjörutíu og fimm metrar",
+        "m_50": "fimmtíu metrar",
+        "m_60": "sextíu metrar",
+        "m_70": "sjötíu metrar",
+        "m_80": "áttatíu metrar",
+        "m_90": "níutíu metrar",
+        "m_100": "hundrað metrar",
+        "m_over100": "yfir hundrað metrar",
     },
     "en": {
         "clk_1": "at 1 o'clock",
@@ -137,6 +173,42 @@ SYS_CLIPS = {
         "name_puffin": "Puddle Puffin",
         "name_fox": "Whisper Fox",
         "name_bee": "Honey Bumble",
+        "beckoned": "came a step closer",
+        "dist_very_close": "very close",
+        "dist_pretty_close": "pretty close",
+        "dist_far": "far away",
+        "m_1": "1 meter",
+        "m_2": "2 meters",
+        "m_3": "3 meters",
+        "m_4": "4 meters",
+        "m_5": "5 meters",
+        "m_6": "6 meters",
+        "m_7": "7 meters",
+        "m_8": "8 meters",
+        "m_9": "9 meters",
+        "m_10": "10 meters",
+        "m_11": "11 meters",
+        "m_12": "12 meters",
+        "m_13": "13 meters",
+        "m_14": "14 meters",
+        "m_15": "15 meters",
+        "m_16": "16 meters",
+        "m_17": "17 meters",
+        "m_18": "18 meters",
+        "m_19": "19 meters",
+        "m_20": "20 meters",
+        "m_25": "25 meters",
+        "m_30": "30 meters",
+        "m_35": "35 meters",
+        "m_40": "40 meters",
+        "m_45": "45 meters",
+        "m_50": "50 meters",
+        "m_60": "60 meters",
+        "m_70": "70 meters",
+        "m_80": "80 meters",
+        "m_90": "90 meters",
+        "m_100": "100 meters",
+        "m_over100": "over 100 meters",
     },
     "da": {
         "clk_1": "klokken et",
@@ -177,6 +249,42 @@ SYS_CLIPS = {
         "name_puffin": "Lystig lunde",
         "name_fox": "Skovræv",
         "name_bee": "Honninghumle",
+        "beckoned": "kom lidt tættere på",
+        "dist_very_close": "meget tæt på",
+        "dist_pretty_close": "ret tæt på",
+        "dist_far": "langt væk",
+        "m_1": "en meter",
+        "m_2": "2 meter",
+        "m_3": "3 meter",
+        "m_4": "4 meter",
+        "m_5": "5 meter",
+        "m_6": "6 meter",
+        "m_7": "7 meter",
+        "m_8": "8 meter",
+        "m_9": "9 meter",
+        "m_10": "10 meter",
+        "m_11": "11 meter",
+        "m_12": "12 meter",
+        "m_13": "13 meter",
+        "m_14": "14 meter",
+        "m_15": "15 meter",
+        "m_16": "16 meter",
+        "m_17": "17 meter",
+        "m_18": "18 meter",
+        "m_19": "19 meter",
+        "m_20": "20 meter",
+        "m_25": "25 meter",
+        "m_30": "30 meter",
+        "m_35": "35 meter",
+        "m_40": "40 meter",
+        "m_45": "45 meter",
+        "m_50": "50 meter",
+        "m_60": "60 meter",
+        "m_70": "70 meter",
+        "m_80": "80 meter",
+        "m_90": "90 meter",
+        "m_100": "100 meter",
+        "m_over100": "over 100 meter",
     },
 }
 
@@ -291,13 +399,13 @@ def synth_clip(voice_obj, text, pitch_factor, out_mp3):
 
     sr = voice_obj.config.sample_rate
     if abs(pitch_factor - 1.0) > 0.01:
-        af = f"asetrate={int(sr * pitch_factor)},aresample=22050,atempo={1.0 / pitch_factor:.4f},loudnorm=I=-16:TP=-1.5:LRA=11"
+        af = f"asetrate={int(sr * pitch_factor)},aresample=44100,atempo={1.0 / pitch_factor:.4f},loudnorm=I=-16:TP=-1.5:LRA=11"
     else:
-        af = "aresample=22050,loudnorm=I=-16:TP=-1.5:LRA=11"
+        af = "aresample=44100,loudnorm=I=-16:TP=-1.5:LRA=11"
 
     subprocess.run([
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-i", tmp_wav, "-ac", "1", "-af", af, "-b:a", "32k", out_mp3
+        "-i", tmp_wav, "-ac", "1", "-ar", "44100", "-af", af, "-b:a", "48k", out_mp3
     ], check=True)
     os.remove(tmp_wav)
 
@@ -320,26 +428,29 @@ def main():
         return loaded_voices[vkey]
 
     added = 0
-    # 1. Offline System Clips (is/en/da)
+    # 1. Offline System Clips (is/en/da) — only synthesize/add missing keys so existing clips stay untouched
     for lang, mapping in SYS_CLIPS.items():
         vkey, pitch = SYS_VOICE_MAP[lang]
-        vobj = get_voice(vkey)
         for skey, text in mapping.items():
             clip_id = f"{lang}|sys|{skey}"
+            if clip_id in orig_keys:
+                continue
+            vobj = get_voice(vkey)
             out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_sys_{skey}.mp3")
             synth_clip(vobj, text, pitch, out_mp3)
             with open(out_mp3, "rb") as f:
                 bundle["tts"][clip_id] = base64.b64encode(f.read()).decode("ascii")
             added += 1
 
-    # 2. Extra Riddles r2 & h1 per creature per language (do NOT overwrite existing keys!)
+    # 2. Extra Riddles r2 & h1 per creature per language (skip any already present)
     for cid, lang_map in EXTRA_RIDDLES.items():
         for lang, rmap in lang_map.items():
             vkey, pitch = CREATURE_VOICE_MAP[lang][cid]
-            vobj = get_voice(vkey)
             for lkey, text in rmap.items():
                 clip_id = f"{lang}|{cid}|{lkey}"
-                assert clip_id not in orig_keys, f"Refusing to overwrite {clip_id}"
+                if clip_id in orig_keys:
+                    continue
+                vobj = get_voice(vkey)
                 out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_{cid}_{lkey}.mp3")
                 synth_clip(vobj, text, pitch, out_mp3)
                 with open(out_mp3, "rb") as f:
