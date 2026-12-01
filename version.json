@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 3,
-  "patch": 0,
-  "last_content_hash": "5d40fd13e697386d2e4415e52665283c68ce17a594de04182082e2ef1fff6867",
-  "last_built_sha256": "b520111b75292e50e0d017e4fe96506013fe27408cd11340fb376ae7d787bff3",
+  "patch": 1,
+  "last_content_hash": "43ddbad61a2eb829a02248ba9f9e1ec5fd49880e628b7f728bd96b29c878aff3",
+  "last_built_sha256": "b8f59e80a10179374473ea0ff9e109428f77eed650a90d38ef2e3aaa5b45df1e",
   "history": [
     {
       "version": "v1.0.0",
@@ -94,6 +94,15 @@
       "sha256": "b520111b75292e50e0d017e4fe96506013fe27408cd11340fb376ae7d787bff3",
       "content_hash": "5d40fd13e697386d2e4415e52665283c68ce17a594de04182082e2ef1fff6867",
       "note": "v1.3.0: Consolidation & iPhone Stabilization Pass — CoreMotion-first indoor heading, magnitude-based zero-false-step detector with turn gating, continuous iOS Web Audio recovery, headsetMode off by default, and live Indoor sensor readout"
+    },
+    {
+      "version": "v1.3.1",
+      "timestamp": "2026-12-01 08:01 UTC",
+      "filename": "soundseekers-poc-v1.3.1.html",
+      "size_kb": 20925.4,
+      "sha256": "b8f59e80a10179374473ea0ff9e109428f77eed650a90d38ef2e3aaa5b45df1e",
+      "content_hash": "43ddbad61a2eb829a02248ba9f9e1ec5fd49880e628b7f728bd96b29c878aff3",
+      "note": "v1.3.1: Add Veðurstofuhæð (Reykjavík) Outdoor OSM preset and support landuse=greenfield polygons"
     }
   ]
 }

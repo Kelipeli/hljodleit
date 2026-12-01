@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.3.0" />
+  <meta name="app-version" content="v1.3.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1043,7 +1043,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.3.1</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1372,6 +1372,7 @@
                   <option value="klambratun">Klambratún (Reykjavík)</option>
                   <option value="laugardalur">Laugardalur (Reykjavík)</option>
                   <option value="tjornin">Hljómskálagarður / Tjörnin</option>
+                  <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
                 </select>
                 <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
               </div>
@@ -1958,6 +1959,7 @@
           presetKlambratun: 'Klambratún (Reykjavík)',
           presetLaugardalur: 'Laugardalur (Reykjavík)',
           presetTjornin: 'Hljómskálagarður / Tjörnin',
+          presetVedurstofuhaed: 'Veðurstofuhæð (Reykjavík)',
           logRespawn: (name, reason) => `${name} (${reason === 'escape' ? 'birtist aftur' : 'ný'}) ✨`,
           repeatTutorialBtn: 'Endurtaka leiðbeiningar 🔊',
           msgGpsUnsupported: 'GPS er ekki stutt í þessum vafra. Skipti í hermi.',
@@ -2301,6 +2303,7 @@
           presetKlambratun: 'Klambratún Park (Reykjavik)',
           presetLaugardalur: 'Laugardalur Park (Reykjavik)',
           presetTjornin: 'Tjörnin / Hljómskálagarður (Reykjavik)',
+          presetVedurstofuhaed: 'Veðurstofuhæð (Reykjavik)',
           logRespawn: (name, reason) => `${name} (${reason === 'escape' ? 'respawned' : 'new'}) ✨`,
           repeatTutorialBtn: 'Repeat Instruction 🔊',
           msgGpsUnsupported: 'GPS is not supported in this browser. Switching to Simulator.',
@@ -2644,6 +2647,7 @@
           presetKlambratun: 'Klambratún Park (Reykjavik)',
           presetLaugardalur: 'Laugardalur Park (Reykjavik)',
           presetTjornin: 'Tjörnin / Hljómskálagarður (Reykjavik)',
+          presetVedurstofuhaed: 'Veðurstofuhæð (Reykjavik)',
           logRespawn: (name, reason) => `${name} (${reason === 'escape' ? 'genopstod' : 'ny'}) ✨`,
           repeatTutorialBtn: 'Gentag instruktion 🔊',
           msgGpsUnsupported: 'GPS understøttes ikke i denne browser. Skifter til simulator.',
@@ -4731,7 +4735,7 @@
             state.osm.avoidStairs = p.avoidStairs;
             if (chkAvoidStairs) chkAvoidStairs.checked = p.avoidStairs;
           }
-          if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin'].includes(p.osmPreset)) {
+          if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed'].includes(p.osmPreset)) {
             state.osm.preset = p.osmPreset;
             osmPresetSelect.value = p.osmPreset;
           }
@@ -5180,7 +5184,8 @@
       const OSM_PRESETS = {
         klambratun: { lat: 64.1381, lon: -21.9144 },
         laugardalur: { lat: 64.1422, lon: -21.8780 },
-        tjornin: { lat: 64.1424, lon: -21.9422 }
+        tjornin: { lat: 64.1424, lon: -21.9422 },
+        vedurstofuhaed: { lat: 64.1277, lon: -21.9045 }
       };
 
       function pointInPolygon(px, py, poly) {
@@ -5266,7 +5271,7 @@
         ]);
         const footTypes = new Set(['footway', 'path', 'pedestrian', 'track', 'living_street']);
         const parkLeisure = new Set(['park', 'playground', 'garden', 'pitch', 'recreation_ground', 'dog_park']);
-        const parkLanduse = new Set(['grass', 'meadow', 'recreation_ground', 'village_green', 'forest', 'orchard']);
+        const parkLanduse = new Set(['grass', 'meadow', 'recreation_ground', 'village_green', 'forest', 'orchard', 'greenfield']);
         const parkNatural = new Set(['grassland', 'wood', 'heath']);
 
         for (const el of elements) {
@@ -7031,6 +7036,7 @@
             if (opt.value === 'klambratun') opt.textContent = L.presetKlambratun;
             else if (opt.value === 'laugardalur') opt.textContent = L.presetLaugardalur;
             else if (opt.value === 'tjornin') opt.textContent = L.presetTjornin;
+            else if (opt.value === 'vedurstofuhaed') opt.textContent = L.presetVedurstofuhaed;
           }
         }
         if (btnFetchOsm) setLabelWithIcon(btnFetchOsm, L.fetchOsmBtn);
