@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 5,
-  "patch": 2,
-  "last_content_hash": "2f4a586d7acdb69951f7af1f1e274257a43a4bd7b91aaeb78f9a77678ad74433",
-  "last_built_sha256": "862d5fd1fb7e74aa1c2752b4e8d050f2600cd0c88c3f4a3b6924361024df1265",
+  "patch": 3,
+  "last_content_hash": "8a934ce49d8b43fc1cd2bec9a8a051832ff0fe7befbfa3f967ee8fe12cda5511",
+  "last_built_sha256": "5e02a293a49afdfdf01bc9a1236a747772067311ae1e3a9eda2edaae576e4093",
   "history": [
     {
       "version": "v1.0.0",
@@ -202,6 +202,15 @@
       "sha256": "862d5fd1fb7e74aa1c2752b4e8d050f2600cd0c88c3f4a3b6924361024df1265",
       "content_hash": "63ffcb2c2711995eeba77ced6431d56da754e587cde9d2e25c9046ac24898443",
       "note": "v1.5.2: Outdoor Radius/Area/Linear trail modes, decoupled Min-Max spawn distance (0=exact), OSM trail auto-refresh, crisper accuracy-weighted GPS, auto-hop passed trail creatures & audit fixes"
+    },
+    {
+      "version": "v1.5.3",
+      "timestamp": "2026-12-02 10:48 UTC",
+      "filename": "soundseekers-poc-v1.5.3.html",
+      "size_kb": 36720.0,
+      "sha256": "5e02a293a49afdfdf01bc9a1236a747772067311ae1e3a9eda2edaae576e4093",
+      "content_hash": "8a934ce49d8b43fc1cd2bec9a8a051832ff0fe7befbfa3f967ee8fe12cda5511",
+      "note": "v1.5.3: iOS-compatible 12s MediaSession anchor with Hands-Free ON by default, Quick-Settings headset control, outdoor multipath GPS spike filter, instant GPS tick & outdoor HUD/audio tightening"
     }
   ]
 }

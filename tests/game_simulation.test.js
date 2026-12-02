@@ -780,15 +780,16 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
     env.cleanup();
   });
 
-  it('supports Hands-Free and Pause-Safe headset buttons including 1200ms post-riddle lockout', () => {
+  it('supports Hands-Free (default ON) and Pause-Safe headset buttons, iOS media anchor, seek fallback, and 1200ms post-riddle lockout', () => {
     const env = createGameEnv();
     env.dev.actions.enableSim();
     const doc = env.document;
     const hs = doc.getElementById('headsetModeSelect');
-    assert.equal(hs.value, 'off', 'Headset media anchor must default to off for clean iOS Web Audio');
-    hs.value = 'handsfree';
-    hs.dispatchEvent({ type: 'change', target: hs });
+    const anchor = doc.getElementById('mediaAnchor');
+    assert.equal(hs.value, 'handsfree', 'Headset media controls must default to handsfree (ON by default)');
+    assert.equal(anchor.classList.contains('hidden'), false, 'mediaAnchor must not use display:none so iOS Safari Now Playing claims it');
     env.dev.actions.start();
+    assert.ok(anchor.src && anchor.src.length > 10, 'Starting game in handsfree mode must populate mediaAnchor src');
     doc.getElementById('chkRiddlesEnabled').click();
     env.dev.spawnEncounter({ creatureId: 'puffin', distM: 1.5, bearingRelDeg: 0 });
 
@@ -803,15 +804,20 @@ describe('7. Phone Simulator Touch/Pointer Gestures, Riddle Swipes & Headset Con
     assert.equal(env.dev.actions.headset('single', 'pause'), false);
     assert.ok(env.dev.getState().activeRiddle);
 
-    // Double click cycles selection to correct choice, then after 1200ms single click submits it
+    // Double click (including seekforward fallback) cycles selection to correct choice, then after 1200ms single click submits it
     while (env.dev.getState().activeRiddle.selectedIdx !== riddle.correct) {
       env.dev.advanceTime(500);
-      env.dev.actions.headset('double', 'nexttrack');
+      env.dev.actions.headset('double', 'seekforward');
     }
     env.dev.advanceTime(1300);
     assert.equal(env.dev.actions.headset('single', 'pause'), true);
     assert.equal(env.dev.getState().activeRiddle, null);
     assert.equal(env.dev.getState().catchesTotal, 1);
+
+    // Pausing in hands-free releases OS Now Playing cleanly so music/podcasts work while paused
+    env.dev.actions.pause();
+    assert.equal(env.navigator.mediaSession.playbackState, 'none', 'Pausing in handsfree must release Now Playing cleanly');
+    env.dev.actions.start();
 
     // Pause-safe mode: single click pauses game
     hs.value = 'pausesafe';
@@ -1568,7 +1574,7 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const doc = env.document;
     assert.equal(doc.getElementById('indoorHeadingSelect').value, 'compass', 'Legacy gyro pref must migrate to compass');
     assert.equal(doc.getElementById('stepSensSelect').value, 'medium', 'Legacy light pref must migrate to medium');
-    assert.equal(doc.getElementById('headsetModeSelect').value, 'off', 'Legacy handsfree pref must migrate to off');
+    assert.equal(doc.getElementById('headsetModeSelect').value, 'handsfree', 'Headset preference preserves handsfree cleanly');
     assert.equal(env.dev.getState().indoorRadiusM, 6.5, 'Unrelated user prefs must be preserved during migration');
 
     // Explicit v2 user choice of gyro persists across reload
@@ -2211,6 +2217,11 @@ describe('13. Outdoor Radius / Area / Linear Modes, Decoupled Min-Max Spawn Dist
     assert.ok(!env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Linear Mode must never fire circular boundary alarms');
     const hopped = env.dev.getState().targets[0];
     assert.ok(hopped.y > 90, `Passed creature left behind at y=${tg.y.toFixed(1)} must automatically hop ahead of player at y=90, got y=${hopped.y.toFixed(1)}`);
+
+    // Multipath GPS teleport spike (>50m jump with degraded 20m accuracy) must be rejected cleanly
+    const yBeforeSpike = env.dev.getState().player.y;
+    env.dev.gps.emitLocalMeters({ x: 0, y: yBeforeSpike + 75, accuracy: 20 });
+    assert.equal(env.dev.getState().player.y, yBeforeSpike, 'Degraded-accuracy 75m GPS multipath spike must be rejected');
     env.cleanup();
   });
 });

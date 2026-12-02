@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.5.2" />
+  <meta name="app-version" content="v1.5.3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1159,7 +1159,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.5.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.5.3</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1288,6 +1288,15 @@
             <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)</option>
             <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri / Beint áfram)</option>
           </select>
+        </div>
+        <div>
+          <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar (handfrjálst):</label>
+          <select id="headsetModeSelect">
+            <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (1 smellur = Bjarga/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)</option>
+            <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Bjarga/Staðfesta, 3 = Vísbending/Næsti)</option>
+            <option value="off" id="optHeadsetOff">Slökkt (venjuleg hljóðstýring)</option>
+          </select>
+          <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
         </div>
         <div class="toggle-list">
           <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
@@ -1702,16 +1711,6 @@
               <div class="settings-body">
                 <div class="settings-group">
                   <h3 class="group-heading" id="grpAdvAudio">Ítarlegar hljóð- og heyrnartólastillingar</h3>
-                  <div>
-                    <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar (handfrjálst):</label>
-                    <select id="headsetModeSelect">
-                      <option value="off" selected id="optHeadsetOff">Slökkt (mælt með á iPhone — venjuleg hljóðstýring)</option>
-                      <option value="handsfree" id="optHeadsetHandsFree">Handfrjálst (1 smellur = Bjarga/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)</option>
-                      <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Bjarga/Staðfesta, 3 = Vísbending/Næsti)</option>
-                    </select>
-                    <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
-                  </div>
-
                   <div class="toggle-list">
                     <label><input type="checkbox" id="chkHeadShadow" checked /> <span id="lblHeadShadow">Höfuðskuggi (ILD + ITD + afturskuggi)</span></label>
                     <label><input type="checkbox" id="chkFocusDuck" checked /> <span id="lblFocusDuck">Dempa önnur hljóð þegar horft er á næstu veru</span></label>
@@ -1780,7 +1779,7 @@
     </div>
   </main>
 
-  <audio id="mediaAnchor" loop playsinline aria-hidden="true" class="hidden"></audio>
+  <audio id="mediaAnchor" loop playsinline aria-hidden="true"></audio>
 
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
@@ -4429,8 +4428,8 @@
         activeCountPref: 'auto', // 'auto' | '1'..'5'
         dirStyle: 'clock',       // 'clock' | 'simple'
         distStyle: 'meters',     // 'meters' | 'words'
-        headingMode: 'compass',  // 'compass' | 'course'
-        headsetMode: 'off', // 'off' | 'handsfree' | 'pausesafe'
+        headingMode: 'compass',  // 'compass' | 'auto' | 'course'
+        headsetMode: 'handsfree', // 'handsfree' | 'pausesafe' | 'off'
         riddleOpenedAt: 0,
         lastHeadsetActionAt: 0,
         lastMediaMetaAt: 0,
@@ -5489,12 +5488,12 @@
             state.headingMode = p.headingMode;
             headingModeSelect.value = p.headingMode;
           }
-          if (!needsV2Migration && p.headsetMode && ['handsfree', 'pausesafe', 'off'].includes(p.headsetMode)) {
+          if (p.headsetMode && ['handsfree', 'pausesafe', 'off'].includes(p.headsetMode)) {
             state.headsetMode = p.headsetMode;
-            headsetModeSelect.value = p.headsetMode;
+            if (headsetModeSelect) headsetModeSelect.value = p.headsetMode;
           } else {
-            state.headsetMode = 'off';
-            if (headsetModeSelect) headsetModeSelect.value = 'off';
+            state.headsetMode = 'handsfree';
+            if (headsetModeSelect) headsetModeSelect.value = 'handsfree';
           }
           if (p.riddlesUserOverride === 'on' || p.riddlesUserOverride === 'off') {
             state.riddlesUserOverride = p.riddlesUserOverride;
@@ -6006,7 +6005,7 @@
 
       function distanceWordBand(distM) {
         const capR = captureRadius();
-        const activeR = activePlayRadiusM();
+        const activeR = state.mode === 'indoor' ? activePlayRadiusM() : Math.max(12, getOutdoorSpawnRange().maxM);
         const span = Math.max(0.6, activeR - capR);
         const veryCloseMax = capR + span * 0.30;
         const prettyCloseMax = capR + span * 0.68;
@@ -6973,7 +6972,8 @@
           const dy = tg.y - state.player.y;
           const dist = Math.hypot(dx, dy);
           const relDeg = relativeAngleDeg(dx, dy, state.player.heading);
-          tg.panner.update(dist, relDeg, activeR, chkHeadShadow.checked);
+          const audioRangeM = state.mode === 'indoor' ? activeR : Math.max(15, getOutdoorSpawnRange().maxM);
+          tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
           playRespawnChime(tg.panner.input);
         }
 
@@ -8438,7 +8438,16 @@
         if (!force && !interactStateChanged && now - state.lastUiRenderAt < 280) return;
         state.lastUiRenderAt = now;
 
-        const rLabel = state.mode === 'indoor' ? `${activeR.toFixed(1)} m` : `${Math.round(activeR)} m`;
+        let rLabel;
+        if (state.mode === 'indoor') {
+          rLabel = `${activeR.toFixed(1)} m`;
+        } else {
+          const sp = getOutdoorSpawnRange();
+          const spTxt = sp.exact ? `${sp.minM} m` : `${sp.minM}–${sp.maxM} m`;
+          if (state.outdoorAreaMode === 'linear') rLabel = `${L.optOutdoorLinear.split(' ')[0]} ${spTxt}`;
+          else if (state.outdoorAreaMode === 'area') rLabel = `${L.optOutdoorArea.split(' ')[0]} ${spTxt}`;
+          else rLabel = `${Math.round(activeR)} m (${spTxt})`;
+        }
         setTextIfChanged(modePill, `${formatModeLabel(L)} • ${rLabel} • ${L.diffShort[state.difficulty]} • L${state.level}`);
         setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
         setTextIfChanged($('lblSpreadInfo'), L.spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, rules.maxActive)).minCreatureSep)));
@@ -8814,13 +8823,14 @@
       // Headset Media Controls Protocol (MediaSession + Silent WAV Anchor)
       // =========================================================================
       let silentWavUri = null;
+      const MEDIA_ANCHOR_DURATION_SEC = 12;
       function buildSilentWavDataUri() {
         if (silentWavUri) return silentWavUri;
-        if (typeof btoa !== 'function') return '';
-        const sampleRate = 8000;
-        const numSamples = 4000; // 0.5 s loop
-        const totalSize = 44 + numSamples;
-        const buf = new Uint8Array(totalSize);
+        // Build a 12-second 44.1 kHz 16-bit PCM mono WAV Blob URL (iOS Safari ignores <5s data: WAVs for Now Playing/AirPods)
+        const sampleRate = 44100;
+        const numSamples = sampleRate * MEDIA_ANCHOR_DURATION_SEC;
+        const dataBytes = numSamples * 2;
+        const buf = new Uint8Array(44 + dataBytes);
         const wStr = (off, s) => { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i); };
         const w32 = (off, v) => {
           buf[off] = v & 0xff; buf[off + 1] = (v >> 8) & 0xff;
@@ -8828,24 +8838,40 @@
         };
         const w16 = (off, v) => { buf[off] = v & 0xff; buf[off + 1] = (v >> 8) & 0xff; };
         wStr(0, 'RIFF');
-        w32(4, 36 + numSamples);
+        w32(4, 36 + dataBytes);
         wStr(8, 'WAVE');
         wStr(12, 'fmt ');
         w32(16, 16);
         w16(20, 1); // PCM
         w16(22, 1); // Mono
         w32(24, sampleRate);
-        w32(28, sampleRate);
-        w16(32, 1);
-        w16(34, 8); // 8-bit unsigned PCM
+        w32(28, sampleRate * 2);
+        w16(32, 2);
+        w16(34, 16); // 16-bit signed PCM
         wStr(36, 'data');
-        w32(40, numSamples);
-        const pattern = [128, 128, 128, 129, 128, 127]; // inaudible +/-1 LSB keeps iOS MediaSession alive
-        for (let i = 0; i < numSamples; i++) buf[44 + i] = pattern[i % pattern.length];
-        let bin = '';
-        for (let i = 0; i < totalSize; i++) bin += String.fromCharCode(buf[i]);
-        silentWavUri = 'data:audio/wav;base64,' + btoa(bin);
-        return silentWavUri;
+        w32(40, dataBytes);
+        // Sub-audible +/-2 LSB dither (~-84 dBFS) keeps iOS AVAudioSession & MediaSession alive without audible noise
+        for (let i = 0; i < numSamples; i++) {
+          const v = (i % 6 === 1) ? 2 : (i % 6 === 4 ? -2 : 0);
+          buf[44 + i * 2] = v & 0xff;
+          buf[44 + i * 2 + 1] = (v >> 8) & 0xff;
+        }
+        if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          try {
+            silentWavUri = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+            return silentWavUri;
+          } catch (_) {}
+        }
+        if (typeof btoa === 'function') {
+          // Compact fallback for test environments without Blob URL support
+          let bin = '';
+          const step = 8192;
+          for (let i = 0; i < Math.min(buf.length, 44 + 8000); i += step) {
+            bin += String.fromCharCode.apply(null, buf.subarray(i, Math.min(buf.length, i + step)));
+          }
+          silentWavUri = 'data:audio/wav;base64,' + btoa(bin);
+        }
+        return silentWavUri || '';
       }
 
       function hasMediaSessionApi() {
@@ -8863,6 +8889,8 @@
           setSafe('pause', null);
           setSafe('nexttrack', null);
           setSafe('previoustrack', null);
+          setSafe('seekforward', null);
+          setSafe('seekbackward', null);
           setSafe('stop', null);
           return;
         }
@@ -8870,9 +8898,13 @@
         setSafe('play', () => handleHeadsetAction('single', 'play'));
         setSafe('nexttrack', () => handleHeadsetAction('double', 'nexttrack'));
         setSafe('previoustrack', () => handleHeadsetAction('triple', 'previoustrack'));
+        // Fallback for Bluetooth headsets that emit seek events instead of track skip
+        setSafe('seekforward', () => handleHeadsetAction('double', 'seekforward'));
+        setSafe('seekbackward', () => handleHeadsetAction('triple', 'seekbackward'));
         setSafe('stop', () => { if (state.running) setGameRunning(false, true); });
       }
 
+      let mediaAnchorRetryTimer = null;
       function reassertMediaAnchor() {
         if (mediaAnchor) {
           if (!mediaAnchor.src) {
@@ -8880,7 +8912,7 @@
             if (uri) mediaAnchor.src = uri;
           }
           mediaAnchor.loop = true;
-          mediaAnchor.volume = 0.01;
+          mediaAnchor.volume = 0.05;
           mediaAnchor.muted = false;
           if (typeof mediaAnchor.play === 'function') {
             try {
@@ -8888,9 +8920,27 @@
               if (p && typeof p.catch === 'function') p.catch(() => {});
             } catch (_) {}
           }
+          // iOS Safari pauses <audio> right before firing the MediaSession pause callback; retry once 120ms later
+          if (mediaAnchorRetryTimer) clearTimeout(mediaAnchorRetryTimer);
+          if (state.running && state.headsetMode === 'handsfree') {
+            mediaAnchorRetryTimer = setTimeout(() => {
+              mediaAnchorRetryTimer = null;
+              if (state.running && state.headsetMode === 'handsfree' && mediaAnchor && mediaAnchor.paused && typeof mediaAnchor.play === 'function') {
+                try {
+                  const p2 = mediaAnchor.play();
+                  if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
+                } catch (_) {}
+              }
+            }, 120);
+          }
         }
         if (hasMediaSessionApi()) {
           try { navigator.mediaSession.playbackState = 'playing'; } catch (_) {}
+          if (typeof navigator.mediaSession.setPositionState === 'function') {
+            try {
+              navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 });
+            } catch (_) {}
+          }
         }
       }
 
@@ -8905,6 +8955,10 @@
       }
 
       function stopMediaAnchor(keepHandlers = false) {
+        if (mediaAnchorRetryTimer) {
+          clearTimeout(mediaAnchorRetryTimer);
+          mediaAnchorRetryTimer = null;
+        }
         if (mediaAnchor && typeof mediaAnchor.pause === 'function') {
           try { mediaAnchor.pause(); } catch (_) {}
         }
@@ -9345,8 +9399,12 @@
           state.gpsOrigin = null;
           state.gpsOriginAccuracy = Infinity;
           state.gpsAccuracy = null;
+          state.player.x = 0;
+          state.player.y = 0;
+          state.parkCenter = { x: 0, y: 0 };
           simControls.classList.add('hidden');
           if (!tickTimer) tickTimer = setInterval(tick, 65);
+          if (state.running) startMediaAnchor();
           applyLanguage();
           closeSettings();
           speakSystem(t().msgGpsWait);
@@ -9394,6 +9452,12 @@
               const prevX = state.player.x;
               const prevY = state.player.y;
               const jump = Math.hypot(p.x - prevX, p.y - prevY);
+              // Reject wild multipath GPS teleports when satellite accuracy is degraded (>12m)
+              if (acc > 12 && jump > Math.max(35, acc * 2.5)) {
+                updateGpsStatusUI();
+                renderUI(undefined, true);
+                return;
+              }
               const minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
               if (jump >= minJump) {
                 if (jump >= 2.0) dismissLevelBanner();
@@ -9419,6 +9483,7 @@
                     fetchOsmMapForOrigin({ lat: latitude, lon: longitude }, { quiet: true, useGpsFrame: true });
                   }
                 }
+                if (state.running) tick();
               }
             }
             updateGpsStatusUI();
@@ -10704,7 +10769,8 @@
           }
           stopAllVoice();
           releaseWakeLock();
-          stopMediaAnchor(state.headsetMode !== 'off');
+          // In Pause-Safe mode keep the 'play' handler so 1 click resumes; in Hands-Free release Now Playing cleanly while paused so Spotify/podcasts work normally.
+          stopMediaAnchor(state.headsetMode === 'pausesafe');
           btnStart.classList.remove('warn');
           btnStart.classList.add('primary');
           if (fromHeadset) {
@@ -10716,11 +10782,14 @@
         }
       }
 
-      // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext,
-      // any user touch/click while running immediately revives Web Audio inside a fresh gesture.
+      // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext or mediaAnchor,
+      // any user touch/click while running immediately revives both inside a fresh gesture.
       function resumeAudioOnGesture() {
         if (state.running && audioCtx && audioCtx.state !== 'running') {
           try { audioCtx.resume(); } catch (_) {}
+        }
+        if (state.running && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
+          reassertMediaAnchor();
         }
       }
       document.addEventListener('touchstart', resumeAudioOnGesture, { passive: true });
