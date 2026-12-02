@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 7,
-  "patch": 1,
-  "last_content_hash": "b26b3ced1db86593d2a3337ba8ba8f6a5592df96e23edf193d0fc0fa09bcdb32",
-  "last_built_sha256": "86310c7107c477eaec960338e09ef477442d621ef78e0be76da9e236fe91c4d6",
+  "patch": 2,
+  "last_content_hash": "9a39708d24d83ce17ae5ac4b2aac3f3882c7f7e131c09c6fa7ec19f5da320227",
+  "last_built_sha256": "a733ece17c61a356bd8db98c9faf9b13eaa91c53aaae0873c008cefc1eda6911",
   "history": [
     {
       "version": "v1.0.0",
@@ -247,6 +247,15 @@
       "sha256": "86310c7107c477eaec960338e09ef477442d621ef78e0be76da9e236fe91c4d6",
       "content_hash": "b26b3ced1db86593d2a3337ba8ba8f6a5592df96e23edf193d0fc0fa09bcdb32",
       "note": "v1.7.1: Fix all 13 Ponytail Audit findings (Portal level-up/focus/reset/beckon, Movement Challenge reset/Calm safety, per-language split audio packs ~14MB each & script dedup)"
+    },
+    {
+      "version": "v1.7.2",
+      "timestamp": "2026-12-02 12:47 UTC",
+      "filename": "soundseekers-poc-v1.7.2.html",
+      "size_kb": 44474.8,
+      "sha256": "a733ece17c61a356bd8db98c9faf9b13eaa91c53aaae0873c008cefc1eda6911",
+      "content_hash": "9a39708d24d83ce17ae5ac4b2aac3f3882c7f7e131c09c6fa7ec19f5da320227",
+      "note": "v1.7.2: Eliminate erratic VoiceOver/screen-reader focus jumps in Quick Settings and Settings menus (diff-guarded DOM, paused background tick/GPS churn, keep-tab top toggles)"
     }
   ]
 }

@@ -1923,6 +1923,32 @@
         const m = s.match(TRAILING_ICON_RE);
         return m && m[1] ? m[1] : s;
       }
+      function setTextIfChanged(el, text) {
+        if (!el || text === undefined) return false;
+        const next = String(text);
+        el._lastRichLabel = undefined;
+        if (el.textContent === next) return false;
+        el.textContent = next;
+        return true;
+      }
+
+      function setAttrIfChanged(el, attr, val) {
+        if (!el || val === undefined) return false;
+        const next = String(val);
+        if (el.getAttribute(attr) === next) return false;
+        el.setAttribute(attr, next);
+        return true;
+      }
+
+      function setValIfChanged(el, val) {
+        if (!el || val === undefined) return false;
+        if (typeof document !== 'undefined' && document.activeElement === el) return false;
+        const next = String(val);
+        if (el.value === next) return false;
+        el.value = next;
+        return true;
+      }
+
       function setLabelWithIcon(el, text) {
         if (!el || text === undefined) return;
         const s = String(text);
@@ -5426,7 +5452,11 @@
         else if (btnStart) focusSafely(btnStart);
       }
 
-      function syncQuickDrawerMode() {
+      function isBrowsingMenus() {
+        return Boolean(state.quickDrawerOpen || state.activeTab !== 'play');
+      }
+
+      function syncQuickDrawerMode(drawerJustOpened = false) {
         const L = t();
         const isIndoor = state.mode === 'indoor';
         if (quickIndoorPane) quickIndoorPane.classList.toggle('hidden', !isIndoor);
@@ -5435,8 +5465,8 @@
           setLabelWithIcon($('quickDrawerTitle'), isIndoor ? L.quickDrawerTitleIndoor : L.quickDrawerTitleOutdoor);
         }
         if (btnQuickSettings) {
-          btnQuickSettings.setAttribute('aria-label', isIndoor ? L.quickSettingsAriaIndoor : L.quickSettingsAriaOutdoor);
-          btnQuickSettings.setAttribute('aria-expanded', state.quickDrawerOpen ? 'true' : 'false');
+          setAttrIfChanged(btnQuickSettings, 'aria-label', isIndoor ? L.quickSettingsAriaIndoor : L.quickSettingsAriaOutdoor);
+          setAttrIfChanged(btnQuickSettings, 'aria-expanded', state.quickDrawerOpen ? 'true' : 'false');
         }
         if (quickSettingsDrawer) {
           quickSettingsDrawer.classList.toggle('hidden', !state.quickDrawerOpen);
@@ -5448,18 +5478,23 @@
         if (btnMode) {
           setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
         }
-        if (state.quickDrawerOpen && isIndoor && typeof updateIndoorSensorStatus === 'function') {
+        if (drawerJustOpened && state.quickDrawerOpen && isIndoor && typeof updateIndoorSensorStatus === 'function') {
           updateIndoorSensorStatus(true);
         }
       }
 
       function setQuickDrawerOpen(open, restoreTarget = 'play') {
-        const wasFocusedInside = !open && isFocusInside(quickSettingsDrawer);
-        state.quickDrawerOpen = Boolean(open);
-        syncQuickDrawerMode();
-        if (wasFocusedInside) {
+        const nextOpen = Boolean(open);
+        const wasOpen = Boolean(state.quickDrawerOpen);
+        const wasFocusedInside = !nextOpen && isFocusInside(quickSettingsDrawer);
+        state.quickDrawerOpen = nextOpen;
+        syncQuickDrawerMode(nextOpen && !wasOpen);
+        if (wasFocusedInside && restoreTarget !== 'none') {
           if (restoreTarget === 'button' && btnQuickSettings) focusSafely(btnQuickSettings);
           else restorePlayFocus();
+        }
+        if (!nextOpen && wasOpen && state.activeTab === 'play' && typeof renderUI === 'function') {
+          renderUI(undefined, true);
         }
       }
 
@@ -5467,7 +5502,7 @@
         const L = t();
         if (!ageProfileSummary) return;
         const map = { under6: L.ageSummaryUnder6, age6to12: L.ageSummary6to12, adult: L.ageSummaryAdult };
-        ageProfileSummary.textContent = map[state.ageProfile] || L.ageSummary6to12;
+        setTextIfChanged(ageProfileSummary, map[state.ageProfile] || L.ageSummary6to12);
       }
 
       function applyAgeProfile(profile, opts = { save: true }) {
@@ -5557,11 +5592,12 @@
       function switchTab(tabName, moveFocus = false) {
         const valid = ['play', 'collection', 'settings'];
         const target = valid.includes(tabName) ? tabName : 'play';
+        if (state.activeTab === target && !moveFocus && !(target !== 'play' && state.quickDrawerOpen)) return;
         const leavingCollection = state.activeTab === 'collection' && target !== 'collection';
         state.activeTab = target;
         state.settingsOpen = (target === 'settings');
         state.collectionOpen = (target === 'collection');
-        if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false);
+        if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
 
         if (leavingCollection || target !== 'collection') {
           if (state.collectionPreviewTimerId) {
@@ -5583,12 +5619,13 @@
         pairs.forEach(([name, tabEl, panelEl]) => {
           const active = name === target;
           if (tabEl) {
-            tabEl.setAttribute('aria-selected', active ? 'true' : 'false');
-            tabEl.tabIndex = active ? 0 : -1;
+            setAttrIfChanged(tabEl, 'aria-selected', active ? 'true' : 'false');
+            const nextTabIdx = active ? 0 : -1;
+            if (tabEl.tabIndex !== nextTabIdx) tabEl.tabIndex = nextTabIdx;
             if (active) activeTabEl = tabEl;
             if (active && moveFocus) focusSafely(tabEl);
           }
-          if (panelEl) panelEl.hidden = !active;
+          if (panelEl && panelEl.hidden !== !active) panelEl.hidden = !active;
         });
 
         if (target === 'collection') {
@@ -6168,7 +6205,7 @@
           state.score, state.level, Math.max(rec.bestScore || 0, state.score), Math.max(rec.bestLevel || 1, state.level),
           state.catchesTotal, state.roundEscapes
         );
-        omSummaryBox.textContent = `${base} • ${L.omMetrics(Math.round(state.om.walkedMetersTotal), effPct, leftAvg, rightAvg)}`;
+        setTextIfChanged(omSummaryBox, `${base} • ${L.omMetrics(Math.round(state.om.walkedMetersTotal), effPct, leftAvg, rightAvg)}`);
       }
 
       function buildOmReportText() {
@@ -6192,9 +6229,13 @@
         return [header, ...rows].join('\n');
       }
 
+      let lastLevelRulesSig = '';
       function renderLevelRules() {
         const L = t();
         if (!levelRulesList) return;
+        const sig = `${state.lang}|${state.level}`;
+        if (sig === lastLevelRulesSig) return;
+        lastLevelRulesSig = sig;
         levelRulesList.innerHTML = '';
         for (let lvl = 1; lvl <= 5; lvl++) {
           const cfg = getLevelConfig(lvl);
@@ -6658,25 +6699,24 @@
           : (state.outdoorAreaMode === 'area' && state.osm && state.osm.active
             ? L.gpsZoneArea((state.osm.counts && state.osm.counts.parks) || 0, (state.osm.counts && state.osm.counts.paths) || 0)
             : L.gpsZoneRadius(state.playRadiusM));
-        if (typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy)) {
-          gpsStatusText.textContent = L.gpsStatusLocked(state.gpsAccuracy, zone);
-        } else {
-          gpsStatusText.textContent = `${L.gpsStatusWaiting} • ${zone}`;
-        }
+        const nextText = (typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
+          ? L.gpsStatusLocked(state.gpsAccuracy, zone)
+          : `${L.gpsStatusWaiting} • ${zone}`;
+        setTextIfChanged(gpsStatusText, nextText);
       }
 
       function syncOutdoorModeUI() {
         const L = t();
-        if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = state.outdoorAreaMode;
+        setValIfChanged(outdoorAreaModeSelect, state.outdoorAreaMode);
         if (outdoorRadiusWrap) {
           outdoorRadiusWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'radius');
         }
-        if (spawnMinInput) spawnMinInput.value = String(state.outdoorSpawnMinM);
-        if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
+        setValIfChanged(spawnMinInput, state.outdoorSpawnMinM);
+        setValIfChanged(spawnMaxInput, state.outdoorSpawnMaxM);
         const infoEl = $('lblSpawnDistInfo');
         if (infoEl) {
           const { minM, maxM, exact } = getOutdoorSpawnRange();
-          infoEl.textContent = exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM);
+          setTextIfChanged(infoEl, exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM));
         }
         updateGpsStatusUI();
       }
@@ -6685,12 +6725,12 @@
         if (!osmStatusText) return;
         const L = t();
         if (state.osm.mode === 'off') {
-          osmStatusText.textContent = L.osmFallbackNotice;
+          setTextIfChanged(osmStatusText, L.osmFallbackNotice);
           updateGpsStatusUI();
           return;
         }
         const entry = L[state.osm.statusKey || 'osmStatusIdle'];
-        osmStatusText.textContent = typeof entry === 'function' ? entry(...(state.osm.statusArgs || [])) : (entry || L.osmStatusIdle);
+        setTextIfChanged(osmStatusText, typeof entry === 'function' ? entry(...(state.osm.statusArgs || [])) : (entry || L.osmStatusIdle));
         updateGpsStatusUI();
       }
 
@@ -8810,7 +8850,7 @@
             }
           }
 
-          if (state.running && state.activeTab === 'play' && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+          if (state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
             const name = tg.arch.names[state.lang];
             const dirText = directionPhrase(relDeg);
             const dirKey = directionSysKey(relDeg);
@@ -8920,11 +8960,8 @@
           }
         }
 
-        if (state.activeTab === 'play') {
+        if (state.activeTab === 'play' && !state.quickDrawerOpen) {
           renderUI(nearest, false);
-          if (state.quickDrawerOpen) updateIndoorSensorStatus(false);
-        } else if (state.activeTab === 'settings') {
-          updateIndoorSensorStatus(false);
         }
         if (state.running && state.headsetMode !== 'off') updateMediaMetadata(false);
       }
@@ -8934,7 +8971,7 @@
         const el = $('indoorSensorStatus');
         if (!el) return;
         const now = nowPerf();
-        if (!force && now - lastSensorStatusAt < 400) return;
+        if (!force && (isBrowsingMenus() || now - lastSensorStatusAt < 400)) return;
         lastSensorStatusAt = now;
         const L = t();
         const h = Math.round(normalizeDeg(state.player.heading));
@@ -8954,7 +8991,7 @@
         };
         const aud = audMap[rawAud] || rawAud;
         if (typeof L.sensorStatusLine === 'function') {
-          el.textContent = L.sensorStatusLine(h, c, steps, src, aud);
+          setTextIfChanged(el, L.sensorStatusLine(h, c, steps, src, aud));
         }
       }
 
@@ -8963,11 +9000,11 @@
       // =========================================================================
       function applyLanguage(opts = {}) {
         const L = t();
-        const setTxt = (id, val) => { const el = $(id); if (el && val !== undefined) { el._lastRichLabel = undefined; el.textContent = val; } };
+        const setTxt = (id, val) => { const el = $(id); if (el && val !== undefined) setTextIfChanged(el, val); };
         const setRich = (id, val) => { const el = $(id); if (el && val !== undefined) setLabelWithIcon(el, val); };
-        const setAria = (id, val) => { const el = $(id); if (el && val !== undefined) el.setAttribute('aria-label', val); };
-        document.documentElement.lang = state.lang;
-        document.title = L.title;
+        const setAria = (id, val) => { const el = $(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); };
+        if (document.documentElement.lang !== state.lang) document.documentElement.lang = state.lang;
+        if (document.title !== L.title) document.title = L.title;
         setTxt('uiTitle', L.title);
         setTxt('uiSubtitle', L.subtitle);
         if (tabPlay) setLabelWithIcon(tabPlay, L.tabPlay);
@@ -9164,15 +9201,17 @@
         setTxt('optOsmPresetGps', L.osmPresetGps);
         if (osmPresetSelect && osmPresetSelect.options) {
           for (const opt of Array.from(osmPresetSelect.options)) {
-            if (opt.value === 'klambratun') opt.textContent = L.presetKlambratun;
-            else if (opt.value === 'laugardalur') opt.textContent = L.presetLaugardalur;
-            else if (opt.value === 'tjornin') opt.textContent = L.presetTjornin;
-            else if (opt.value === 'vedurstofuhaed') opt.textContent = L.presetVedurstofuhaed;
+            if (opt.value === 'klambratun') setTextIfChanged(opt, L.presetKlambratun);
+            else if (opt.value === 'laugardalur') setTextIfChanged(opt, L.presetLaugardalur);
+            else if (opt.value === 'tjornin') setTextIfChanged(opt, L.presetTjornin);
+            else if (opt.value === 'vedurstofuhaed') setTextIfChanged(opt, L.presetVedurstofuhaed);
           }
         }
         if (btnFetchOsm) setLabelWithIcon(btnFetchOsm, L.fetchOsmBtn);
-        renderSafeSpots();
-        renderRoutes();
+        if (opts && opts.langChanged) {
+          renderSafeSpots();
+          renderRoutes();
+        }
         updateOsmStatusUI();
         setLabelWithIcon(btnRespawn, L.respawn);
         setLabelWithIcon(btnDropHere, L.dropHere);
@@ -9224,35 +9263,35 @@
           renderMovementCard();
           if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
         }
-        renderCollection();
+        if ((opts && opts.langChanged) || state.activeTab === 'collection') renderCollection();
         renderUI(undefined, true);
-        updateIndoorSensorStatus(true);
+        if (!isBrowsingMenus()) updateIndoorSensorStatus(true);
         if (state.running) updateMediaMetadata(true);
       }
 
       function syncSliderAria() {
         if (volSlider) {
           const v = Number.isFinite(parseFloat(volSlider.value)) ? parseFloat(volSlider.value) : 0.85;
-          volSlider.setAttribute('aria-valuetext', `${Math.round(v * 100)}%`);
+          setAttrIfChanged(volSlider, 'aria-valuetext', `${Math.round(v * 100)}%`);
         }
         if (indoorRadiusSlider) {
-          indoorRadiusSlider.setAttribute('aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
+          setAttrIfChanged(indoorRadiusSlider, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
         }
         if (indoorCatchSlider) {
-          indoorCatchSlider.setAttribute('aria-valuetext', `${state.indoorCatchRadiusM.toFixed(1)} m`);
+          setAttrIfChanged(indoorCatchSlider, 'aria-valuetext', `${state.indoorCatchRadiusM.toFixed(1)} m`);
         }
         if (jumpLureSlider) {
-          jumpLureSlider.setAttribute('aria-valuetext', formatLureDist(state.jumpLureM));
+          setAttrIfChanged(jumpLureSlider, 'aria-valuetext', formatLureDist(state.jumpLureM));
         }
         if (strideSlider) {
-          strideSlider.setAttribute('aria-valuetext', `${state.strideM.toFixed(2)} m`);
+          setAttrIfChanged(strideSlider, 'aria-valuetext', `${state.strideM.toFixed(2)} m`);
         }
         if (safeSpotRadiusSlider) {
           const sr = Number.isFinite(parseFloat(safeSpotRadiusSlider.value)) ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
-          safeSpotRadiusSlider.setAttribute('aria-valuetext', `${sr.toFixed(1)} m`);
+          setAttrIfChanged(safeSpotRadiusSlider, 'aria-valuetext', `${sr.toFixed(1)} m`);
         }
         if (radiusSlider) {
-          radiusSlider.setAttribute('aria-valuetext', `${state.playRadiusM} m`);
+          setAttrIfChanged(radiusSlider, 'aria-valuetext', `${state.playRadiusM} m`);
         }
       }
 
@@ -9267,11 +9306,6 @@
       }
 
       let lastCreatureListHtml = '';
-      function setTextIfChanged(el, text) {
-        if (!el) return;
-        el._lastRichLabel = undefined;
-        if (el.textContent !== text) el.textContent = text;
-      }
 
       function renderUI(nearestOverride, force = true) {
         const L = t();
@@ -10319,7 +10353,7 @@
         if (modeChanged || autoStart || state.targets.length === 0) {
           spawnParkTargets(false);
         }
-        switchTab('play');
+        if (!(opts && opts.keepTab)) switchTab('play');
         if (autoStart) setQuickDrawerOpen(false, 'play');
         applyLanguage();
         if (opts && opts.silent) return;
@@ -10337,7 +10371,7 @@
         return enableIndoorMode(true);
       }
 
-      async function enableGpsMode() {
+      async function enableGpsMode(opts = {}) {
         const simGeoPerm = DEV_SIM_ENABLED ? devSim.permissions.geolocation : null;
         const hasNativeGeo = ('geolocation' in navigator) && navigator.geolocation && typeof navigator.geolocation.watchPosition === 'function';
         if (simGeoPerm === 'unsupported' || (!DEV_SIM_ENABLED && !hasNativeGeo)) {
@@ -10373,7 +10407,7 @@
           if (!tickTimer) tickTimer = setInterval(tick, 65);
           if (state.running) startMediaAnchor();
           applyLanguage();
-          closeSettings();
+          if (!(opts && opts.keepTab)) closeSettings();
           speakSystem(t().msgGpsWait);
 
           let autoFetchedOsmForOrigin = false;
@@ -10453,8 +10487,10 @@
                 if (state.running) tick();
               }
             }
-            updateGpsStatusUI();
-            renderUI(undefined, true);
+            if (!isBrowsingMenus()) {
+              updateGpsStatusUI();
+              renderUI(undefined, true);
+            }
           };
 
           const onGpsErr = (err) => {
@@ -11311,7 +11347,7 @@
             syncModeCheckboxes();
             return;
           }
-          enableIndoorMode(state.running);
+          enableIndoorMode(state.running, { keepTab: true });
         });
       }
       if (chkModeOutdoor) {
@@ -11321,7 +11357,7 @@
             syncModeCheckboxes();
             return;
           }
-          enableGpsMode();
+          enableGpsMode({ keepTab: true });
         });
       }
       if (btnHomeCheckInPlay) {
@@ -11356,7 +11392,9 @@
           tg.graceSec = rules.graceSec || 0;
           tg.elapsedSec = Math.round(tg.timeLimitSec * frac);
         }
-        applyLanguage();
+        renderLevelRules();
+        updateSummaryBox();
+        renderUI(undefined, true);
         savePrefs();
       });
 
@@ -11770,7 +11808,8 @@
             speakSystem(t().msgResume);
           }
           if (!tickTimer) tickTimer = setInterval(tick, 65);
-          applyLanguage();
+          setLabelWithIcon(btnStart, t().pause);
+          renderUI(undefined, true);
           tick();
           focusGameStage();
         } else if (!shouldRun && state.running) {
@@ -11797,7 +11836,8 @@
             addLog(t().msgHeadsetPaused);
           }
           if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
-          applyLanguage();
+          setLabelWithIcon(btnStart, audioCtx ? t().resume : t().start);
+          renderUI(undefined, true);
         }
       }
 
@@ -11910,7 +11950,8 @@
         chkSrMode.addEventListener('change', () => {
           if (chkSrMode.checked) stopAllVoice();
           else if (srLive) srLive.textContent = '';
-          applyLanguage();
+          const L = t();
+          setTextIfChanged($('riddleHint'), state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
         });
       }
       [chkFocusDuck, chkSrMode, chkHomeAnchor, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].forEach((chk) => {

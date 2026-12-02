@@ -2668,6 +2668,65 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.equal(env.dev.getState().carriedCreatures.length, 0, 'Switching mode must clear carried portal creatures');
     env.cleanup();
   });
+
+  it('keeps screen-reader focus rock-steady inside Quick Settings and Settings menus without background tick/GPS/DOM churn', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+
+    // 1. Open Quick Settings drawer and turn compass + advance time -> ZERO background mutations to indoorSensorStatus or srLive!
+    doc.getElementById('btnQuickSettings').click();
+    assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+    const sensorBefore = doc.getElementById('indoorSensorStatus').textContent;
+    const srBefore = doc.getElementById('srLive').textContent;
+    env.dev.sensors.setCompass(45);
+    env.dev.advanceTime(2500, 100);
+    env.dev.sensors.setCompass(135);
+    env.dev.advanceTime(1000, 100);
+    assert.equal(doc.getElementById('indoorSensorStatus').textContent, sensorBefore, 'Background tick must not mutate #indoorSensorStatus while Quick Settings is open');
+    assert.equal(doc.getElementById('srLive').textContent, srBefore, 'Background auto-announce must not interrupt #srLive while Quick Settings is open');
+
+    // 2. Interacting with Quick Settings controls keeps focus anchored on the exact active control
+    for (const id of ['chkSrMode', 'chkCalmMode', 'chkHomePortal']) {
+      const el = doc.getElementById(id);
+      el.focus();
+      el.click();
+      assert.equal(doc.activeElement, el, `Clicking #${id} must never steal or jump screen-reader focus`);
+    }
+
+    // 3. Switching directly to Settings tab while Quick Settings is open closes drawer cleanly without fighting focus
+    const tabSettings = doc.getElementById('tabSettings');
+    tabSettings.focus();
+    tabSettings.click();
+    assert.equal(env.dev.getState().activeTab, 'settings');
+    assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, tabSettings, 'Opening Settings tab must keep focus on Settings tab instead of jumping to Play');
+
+    // 4. Changing selects inside Settings (Difficulty, Age Profile) never moves focus away
+    const diffSel = doc.getElementById('diffSelect');
+    diffSel.focus();
+    diffSel.value = 'medium';
+    diffSel.dispatchEvent({ type: 'change', target: diffSel });
+    assert.equal(doc.activeElement, diffSel, 'Changing Difficulty must keep focus on #diffSelect');
+
+    const ageSel = doc.getElementById('ageProfileSelect');
+    ageSel.focus();
+    ageSel.value = 'adult';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    assert.equal(doc.activeElement, ageSel, 'Changing Age Profile must keep focus on #ageProfileSelect');
+
+    // 5. Toggling Outdoor Mode from the top bar while browsing Settings keeps user on Settings tab
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    const chkOut = doc.getElementById('chkModeOutdoor');
+    chkOut.focus();
+    chkOut.click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().activeTab, 'settings', 'Top-bar Outdoor toggle must not yank user out of Settings tab');
+    assert.equal(doc.activeElement, chkOut, 'Top-bar Outdoor toggle must keep focus on #chkModeOutdoor');
+    env.cleanup();
+  });
 });
 
 
