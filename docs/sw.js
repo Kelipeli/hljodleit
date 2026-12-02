@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.7.0';
+const CACHE_NAME = 'hljodleit-pwa-v1.7.1';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-233fd8af46';
 const ASSETS = ['./index.html', './motion-lab.html', './manifest.json'];
 
@@ -32,9 +32,9 @@ self.addEventListener('fetch', (e) => {
   }
   if (reqUrl.origin !== self.location.origin) return;
 
-  // Serve audio_bundle.json cache-first from its own content-hashed AUDIO_CACHE_NAME so code-only releases
-  // reuse the cached 35 MB bundle with 0 extra mobile downloads and never double-allocate cache quota during install.
-  if (reqUrl.pathname.endsWith('/audio_bundle.json') || reqUrl.pathname === '/audio_bundle.json') {
+  // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
+  // AUDIO_CACHE_NAME so code-only releases reuse cached audio with 0 extra mobile downloads.
+  if (/\/audio_(sfx|is|en|da|bundle)\.json$/.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });

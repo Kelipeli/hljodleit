@@ -233,11 +233,12 @@ def run_dp_cut_search(pts, gap_durs, expected_durs, enforce_bounds=True):
     return cuts
 
 
-def synthesize_batch_wav(lang, batch_idx, voice_cfg, items):
+def synthesize_batch_wav(lang, batch_idx, voice_cfg, items, master_wav_override=None, preferred_model=None):
     os.makedirs(MASTERS_DIR, exist_ok=True)
     # Content-hash the exact ordered clip keys so resuming after a partial failure never reuses an old batch's WAV
     batch_sig = hashlib.sha256("|".join(k for k, _ in items).encode("utf-8")).hexdigest()[:10]
-    master_wav = os.path.join(MASTERS_DIR, f"{lang}_mv_{batch_sig}_master.wav")
+    master_wav = master_wav_override or os.path.join(MASTERS_DIR, f"{lang}_mv_{batch_sig}_master.wav")
+    os.makedirs(os.path.dirname(master_wav), exist_ok=True)
     if os.path.exists(master_wav) and os.path.getsize(master_wav) > 30000:
         print(f"  [Master] Reusing {master_wav} ({os.path.getsize(master_wav) / 1024:.1f} KB)", flush=True)
         return master_wav
@@ -246,7 +247,8 @@ def synthesize_batch_wav(lang, batch_idx, voice_cfg, items):
     api_key = os.environ["GEMINI_API_KEY"]
     url = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
-    models = [m for m in TTS_MODELS if m not in EXHAUSTED_MODELS]
+    ordered_models = ([preferred_model] + [m for m in TTS_MODELS if m != preferred_model]) if preferred_model else list(TTS_MODELS)
+    models = [m for m in ordered_models if m not in EXHAUSTED_MODELS]
     if not models:
         raise RuntimeError("Daily quota exhausted on all Gemini 3.8 TTS models.")
 

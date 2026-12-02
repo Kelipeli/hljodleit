@@ -33,12 +33,30 @@ def load_version_state():
     }, True
 
 
-def build_docs_site(version_str, audio_sha, web_html):
-    """Populate docs/ for GitHub Pages (lightweight docs/index.html + separate audio_bundle.json for fast mobile load)."""
+def build_docs_site(version_str, audio_sha, web_html, bundle_obj):
+    """Populate docs/ for GitHub Pages (lightweight docs/index.html + per-language audio packs for fast mobile load)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(web_html)
-    shutil.copy2(BUNDLE, os.path.join(DOCS_DIR, "audio_bundle.json"))
+
+    # Split audio into SFX (~170 KB) + 1 pack per language (~14 MB each) so mobile browsers only download/parse the active language
+    sfx_path = os.path.join(DOCS_DIR, "audio_sfx.json")
+    with open(sfx_path, "w", encoding="utf-8") as f:
+        json.dump({"sfx": bundle_obj.get("sfx", {})}, f, ensure_ascii=False, separators=(",", ":"))
+    split_summary = [f"audio_sfx.json ({os.path.getsize(sfx_path) / 1024:.0f} KB)"]
+
+    tts_all = bundle_obj.get("tts", {})
+    for lang in ("is", "en", "da"):
+        prefix = f"{lang}|"
+        lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
+        lang_path = os.path.join(DOCS_DIR, f"audio_{lang}.json")
+        with open(lang_path, "w", encoding="utf-8") as f:
+            json.dump({"tts": lang_tts}, f, ensure_ascii=False, separators=(",", ":"))
+        split_summary.append(f"audio_{lang}.json ({os.path.getsize(lang_path) / 1048576:.1f} MB)")
+
+    legacy_bundle = os.path.join(DOCS_DIR, "audio_bundle.json")
+    if os.path.exists(legacy_bundle):
+        os.remove(legacy_bundle)
 
     if os.path.exists("manifest.json"):
         with open("manifest.json", "r", encoding="utf-8") as f:
@@ -60,7 +78,7 @@ def build_docs_site(version_str, audio_sha, web_html):
         f.write("")
     if os.path.exists("motion-lab.html"):
         shutil.copy2("motion-lab.html", os.path.join(DOCS_DIR, "motion-lab.html"))
-    print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, audio_bundle.json, manifest.json, sw.js, .nojekyll)")
+    print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, {', '.join(split_summary)}, manifest.json, sw.js, .nojekyll)")
 
 
 def write_gdrive_manifest(history, manifest_path):
@@ -146,7 +164,7 @@ def main():
     shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
     print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
-    build_docs_site(version_str, audio_sha, web_html)
+    build_docs_site(version_str, audio_sha, web_html, bundle_obj)
 
     state["major"] = major
     state["minor"] = minor

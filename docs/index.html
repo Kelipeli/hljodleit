@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.7.0" />
+  <meta name="app-version" content="v1.7.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1214,7 +1214,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.7.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.7.1</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -4606,7 +4606,6 @@
         portalAnnouncedNear: false,
         lastPortalBeaconAt: 0,
         deferredPortalRespawn: null,
-        portalVoiceTimerId: null,
         voiceSeqId: 0,
         om: {
           walkedMetersTotal: 0,
@@ -4932,20 +4931,23 @@
         return gain;
       }
 
-      let externalAudioLoadPromise = null;
-      function loadExternalAudioBundle() {
-        if (externalAudioLoadPromise) return externalAudioLoadPromise;
-        if (EMBEDDED_AUDIO && EMBEDDED_AUDIO.sfx && Object.keys(EMBEDDED_AUDIO.sfx).length > 0) {
-          return Promise.resolve(true);
-        }
-        if (typeof fetch !== 'function' || typeof location === 'undefined' || !location.protocol.startsWith('http')) {
-          return Promise.resolve(false);
-        }
-        externalAudioLoadPromise = fetch('./audio_bundle.json')
+      const audioLangPromises = {};
+      let externalSfxPromise = null;
+      let externalLegacyPromise = null;
+
+      function hasEmbeddedLangAudio(lang) {
+        if (!EMBEDDED_AUDIO || !EMBEDDED_AUDIO.tts) return false;
+        const prefix = `${lang}|`;
+        return Object.keys(EMBEDDED_AUDIO.tts).some((k) => k.startsWith(prefix));
+      }
+
+      function fetchLegacyAudioBundle() {
+        if (externalLegacyPromise) return externalLegacyPromise;
+        externalLegacyPromise = fetch('./audio_bundle.json')
           .then((res) => (res && res.ok ? res.json() : null))
           .then((data) => {
             if (!data || typeof data !== 'object') {
-              externalAudioLoadPromise = null;
+              externalLegacyPromise = null;
               return false;
             }
             if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
@@ -4957,10 +4959,78 @@
             return true;
           })
           .catch(() => {
-            externalAudioLoadPromise = null;
+            externalLegacyPromise = null;
             return false;
           });
-        return externalAudioLoadPromise;
+        return externalLegacyPromise;
+      }
+
+      function loadExternalAudioBundle(targetLang) {
+        const lang = ['is', 'en', 'da'].includes(targetLang) ? targetLang : (state.lang || 'is');
+        const hasSfx = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.sfx && Object.keys(EMBEDDED_AUDIO.sfx).length > 0);
+        const hasLang = hasEmbeddedLangAudio(lang);
+        if (hasSfx && hasLang) return Promise.resolve(true);
+        if (typeof fetch !== 'function' || typeof location === 'undefined' || !location.protocol.startsWith('http')) {
+          return Promise.resolve(false);
+        }
+
+        const tasks = [];
+        let fallbackNeeded = false;
+
+        if (!hasSfx) {
+          if (!externalSfxPromise) {
+            externalSfxPromise = fetch('./audio_sfx.json')
+              .then((res) => {
+                if (res && res.status === 404) { fallbackNeeded = true; return null; }
+                return res && res.ok ? res.json() : null;
+              })
+              .then((data) => {
+                if (!data || typeof data !== 'object') {
+                  externalSfxPromise = null;
+                  return false;
+                }
+                if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
+                if (audioCtx) {
+                  sfxLoadPromise = null;
+                  loadEmbeddedSfx();
+                }
+                return true;
+              })
+              .catch(() => {
+                externalSfxPromise = null;
+                return false;
+              });
+          }
+          tasks.push(externalSfxPromise);
+        }
+
+        if (!hasLang) {
+          if (!audioLangPromises[lang]) {
+            audioLangPromises[lang] = fetch(`./audio_${lang}.json`)
+              .then((res) => {
+                if (res && res.status === 404) { fallbackNeeded = true; return null; }
+                return res && res.ok ? res.json() : null;
+              })
+              .then((data) => {
+                if (!data || typeof data !== 'object') {
+                  delete audioLangPromises[lang];
+                  return false;
+                }
+                if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
+                return true;
+              })
+              .catch(() => {
+                delete audioLangPromises[lang];
+                return false;
+              });
+          }
+          tasks.push(audioLangPromises[lang]);
+        }
+
+        return Promise.all(tasks).then((results) => {
+          if (fallbackNeeded) return fetchLegacyAudioBundle();
+          return results.every(Boolean);
+        });
       }
 
       async function loadEmbeddedSfx() {
@@ -5412,6 +5482,7 @@
           state.riddlesUserOverride = 'off';
           if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
           if (chkCalmMode) chkCalmMode.checked = true;
+          if (state.activeMovement && !state.activeMovement.challenge.calmSafe) closeMovementChallenge();
           state.strideProfile = 'custom';
           state.strideM = 0.38;
           state.indoorStepSens = 'light';
@@ -6285,6 +6356,7 @@
         state.targets = [];
         state.pendingRespawns = [];
         closeRiddle();
+        if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
       }
 
       function createTarget(arch, x, y, rules, opts = {}) {
@@ -8091,22 +8163,16 @@
         if (chkHomePortal) chkHomePortal.checked = isHomePortalActive();
       }
 
-      function clearPortalVoiceTimer() {
-        if (state.portalVoiceTimerId) {
-          clearSchedTimeout(state.portalVoiceTimerId);
-          state.portalVoiceTimerId = null;
-        }
-      }
-
       function releasePortalQueue(respawnIfNeeded = true) {
-        clearPortalVoiceTimer();
         state.carriedCreatures = [];
         state.portalAnnouncedNear = false;
         const def = state.deferredPortalRespawn;
         state.deferredPortalRespawn = null;
         if (respawnIfNeeded && def && state.tutorialStep === 0) {
           const activeLeft = state.targets.filter((tg) => !tg.found).length;
-          if (activeLeft === 0 && state.pendingRespawns.length === 0) {
+          if (def.spawnFullWave) {
+            spawnParkTargets(false, { keepBanner: state.levelBannerOpen, keepParkCenter: isHomePortalActive() });
+          } else if (activeLeft === 0 && state.pendingRespawns.length === 0) {
             scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
           }
         }
@@ -8130,9 +8196,66 @@
         }
       }
 
+      function triggerLevelUp(newLevel, opts = {}) {
+        const L = t();
+        state.level = newLevel;
+        state.levelCatches = 0;
+        let unlockedRiddlesNow = false;
+        if (newLevel >= 2 && state.riddlesUserOverride !== 'off' && !chkRiddlesEnabled.checked) {
+          chkRiddlesEnabled.checked = true;
+          unlockedRiddlesNow = true;
+        }
+        saveScoreRecord(state.score, state.level);
+        playLevelUpFanfare();
+        haptic([60, 40, 60, 40, 120]);
+
+        const nextRules = getActiveLevelRules();
+        const lvlName = L.levelNames[Math.min(newLevel - 1, L.levelNames.length - 1)];
+        const ruleSummary = L.levelRuleSummary(nextRules);
+        const rec = loadScoreRecord();
+
+        const snapSec = Math.max(1, Math.round((nowEpoch() - state.roundStartedAt) / 1000));
+        const snapHints = state.roundHints;
+        const snapAttempts = state.roundAttempts;
+        const snapEscapes = state.roundEscapes;
+
+        if (!opts.deferSpawn) {
+          spawnParkTargets(false, { keepBanner: true, keepParkCenter: isHomePortalActive() });
+        }
+        state.levelBannerOpen = true;
+        state.levelBannerAutoCloseAt = nowPerf() + 8000;
+        setLabelWithIcon(victoryTitle, L.levelUpTitle(newLevel, lvlName));
+        victoryStats.textContent = L.summaryText(
+          snapSec, snapHints, snapAttempts, L.diffShort[state.difficulty],
+          activePlayRadiusM(), state.score, state.level, rec.bestScore, rec.bestLevel,
+          state.catchesTotal, snapEscapes
+        );
+        victoryRule.textContent = unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} • ${ruleSummary}` : ruleSummary;
+        setLabelWithIcon(btnPlayAgain, L.continueLevelBtn(newLevel));
+        victoryCard.classList.remove('hidden');
+
+        const lvlMsg = L.msgLevelUp(newLevel, lvlName, unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} ${ruleSummary}` : ruleSummary);
+        addLog(lvlMsg);
+        const leadToast = opts.leadToast ? `${opts.leadToast} ` : '';
+        announceSR(`${leadToast}${lvlMsg}`);
+        if (state.levelVoiceTimerId) clearSchedTimeout(state.levelVoiceTimerId);
+        state.levelVoiceTimerId = schedTimeout(() => {
+          state.levelVoiceTimerId = null;
+          if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
+            speakSystem(lvlMsg, false, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup']);
+          }
+          if (typeof opts.afterLevelVoice === 'function') opts.afterLevelVoice();
+        }, 2200);
+
+        renderLevelRules();
+        updateSummaryBox();
+        renderUI(undefined, true);
+        updateMediaMetadata(true);
+      }
+
       function deliverCarriedToPortal(opts = {}) {
         if (!state.carriedCreatures.length) return false;
-        clearPortalVoiceTimer();
+        const hadPortalFocus = isFocusInside(portalBanner);
         const L = t();
         const carried = state.carriedCreatures.slice();
         const count = carried.length;
@@ -8158,20 +8281,32 @@
         state.hudFlashType = 'flash';
         state.hudFlashUntil = nowPerf() + 5000;
 
-        playFairytalePortalOpenFanfare();
-        haptic([40, 35, 60, 35, 90]);
+        if (portalBanner) portalBanner.classList.add('hidden');
+        if (hadPortalFocus) restorePlayFocus();
 
         const msg = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
+        const def = state.deferredPortalRespawn;
+        state.deferredPortalRespawn = null;
+
+        const newLevel = getLevelForScore(state.score);
+        if (newLevel > state.level) {
+          playPiperClip('portal', count > 1 ? 'delivered_many' : 'delivered_1', msg, null, true);
+          triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus) });
+          return true;
+        }
+
+        playFairytalePortalOpenFanfare();
+        haptic([40, 35, 60, 35, 90]);
         announceSR(msg);
         playPiperClip('portal', count > 1 ? 'delivered_many' : 'delivered_1', msg, null, true);
 
-        const def = state.deferredPortalRespawn;
-        state.deferredPortalRespawn = null;
         const activeLeft = state.targets.filter((tg) => !tg.found).length;
-        if (def) {
+        if (def && def.spawnFullWave) {
+          spawnParkTargets(false, { keepBanner: state.levelBannerOpen, keepParkCenter: isHomePortalActive() });
+        } else if (def) {
           scheduleRespawn(Math.min(1.8, def.delaySec || 1.8), 'catch', def.avoidArchId);
         } else if (activeLeft === 0 && state.pendingRespawns.length === 0) {
-          spawnParkTargets(false);
+          spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
         }
 
         updateSummaryBox();
@@ -8285,58 +8420,22 @@
 
         const newLevel = getLevelForScore(state.score);
         if (newLevel > state.level) {
-          state.level = newLevel;
-          state.levelCatches = 0;
-          let unlockedRiddlesNow = false;
-          if (newLevel >= 2 && state.riddlesUserOverride !== 'off' && !chkRiddlesEnabled.checked) {
-            chkRiddlesEnabled.checked = true;
-            unlockedRiddlesNow = true;
-          }
-          saveScoreRecord(state.score, state.level);
-          playLevelUpFanfare();
-          haptic([60, 40, 60, 40, 120]);
-
-          const nextRules = getActiveLevelRules();
-          const lvlName = L.levelNames[Math.min(newLevel - 1, L.levelNames.length - 1)];
-          const ruleSummary = L.levelRuleSummary(nextRules);
-          const rec = loadScoreRecord();
-
           const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
           playPiperClip(target.arch.id, winKey, `${L.catchToast(res)}`);
-
-          const snapSec = Math.max(1, Math.round((nowEpoch() - state.roundStartedAt) / 1000));
-          const snapHints = state.roundHints;
-          const snapAttempts = state.roundAttempts;
-          const snapEscapes = state.roundEscapes;
-
-          spawnParkTargets(false, { keepBanner: true, keepParkCenter: isHomePortalActive() });
-          state.levelBannerOpen = true;
-          state.levelBannerAutoCloseAt = nowPerf() + 8000;
-          setLabelWithIcon(victoryTitle, L.levelUpTitle(newLevel, lvlName));
-          victoryStats.textContent = L.summaryText(
-            snapSec, snapHints, snapAttempts, L.diffShort[state.difficulty],
-            activePlayRadiusM(), state.score, state.level, rec.bestScore, rec.bestLevel,
-            state.catchesTotal, snapEscapes
-          );
-          victoryRule.textContent = unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} • ${ruleSummary}` : ruleSummary;
-          setLabelWithIcon(btnPlayAgain, L.continueLevelBtn(newLevel));
-          victoryCard.classList.remove('hidden');
-
-          const lvlMsg = L.msgLevelUp(newLevel, lvlName, unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} ${ruleSummary}` : ruleSummary);
-          addLog(lvlMsg);
-          announceSR(`${L.catchToast(res)} ${lvlMsg}`);
-          if (state.levelVoiceTimerId) clearSchedTimeout(state.levelVoiceTimerId);
-          state.levelVoiceTimerId = schedTimeout(() => {
-            state.levelVoiceTimerId = null;
-            if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
-              speakSystem(lvlMsg, false, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup']);
-            }
-          }, 2200);
-
-          renderLevelRules();
-          updateSummaryBox();
-          renderUI();
-          updateMediaMetadata(true);
+          if (portalBagFull) {
+            state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec, spawnFullWave: true };
+          }
+          triggerLevelUp(newLevel, {
+            deferSpawn: portalBagFull,
+            leadToast: L.catchToast(res),
+            afterLevelVoice: portalBagFull ? () => {
+              if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
+              const carriedCount = state.carriedCreatures.length;
+              const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
+              const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
+              playPiperClip('portal', pKey, pMsg, null, true);
+            } : null
+          });
           focusGameStage();
           return;
         }
@@ -8431,7 +8530,7 @@
       }
 
       function beckonNearestCreature(opts = {}) {
-        if (!state.running || state.activeRiddle || state.activeMovement) return false;
+        if (!state.running || state.activeRiddle || state.activeMovement || isPortalDeliveryPending()) return false;
         const nearest = getNearestUnfound();
         if (!nearest) return false;
         const capR = captureRadius();
@@ -9197,19 +9296,10 @@
         const homeDist = Math.hypot(homeDx, homeDy);
         const atPortal = homeDist <= portalRadiusM();
 
-        if (portalBanner) {
-          const showPortalBanner = portalActive && carriedCount > 0 && !state.activeRiddle && !state.activeMovement;
+        const showPortalBanner = portalActive && carriedCount > 0 && !state.activeRiddle && !state.activeMovement;
+        const portalBannerVisChanged = Boolean(portalBanner && portalBanner.classList.contains('hidden') === showPortalBanner);
+        if (portalBannerVisChanged) {
           portalBanner.classList.toggle('hidden', !showPortalBanner);
-          if (showPortalBanner) {
-            const carriedNames = state.carriedCreatures.map((c) => {
-              const a = CREATURES.find((x) => x.id === c.id);
-              return a ? a.names[state.lang] : c.id;
-            }).join(', ');
-            const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
-            setLabelWithIcon(portalBannerTitle, L.portalBannerTitle(carriedCount, portalCap));
-            setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
-            if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
-          }
         }
 
         const nextInteractDisabled = portalEscortFull
@@ -9220,12 +9310,23 @@
           btnInteract.disabled = nextInteractDisabled;
         }
         const beckonMaxR = Math.max(3.5, activeR * 0.85);
-        const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement;
+        const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
         if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
           btnBeckon.disabled = nextBeckonDisabled;
         }
-        if (!force && !interactStateChanged && now - state.lastUiRenderAt < 280) return;
+        if (!force && !interactStateChanged && !portalBannerVisChanged && now - state.lastUiRenderAt < 280) return;
         state.lastUiRenderAt = now;
+
+        if (portalBanner && showPortalBanner) {
+          const carriedNames = state.carriedCreatures.map((c) => {
+            const a = CREATURES.find((x) => x.id === c.id);
+            return a ? a.names[state.lang] : c.id;
+          }).join(', ');
+          const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
+          setLabelWithIcon(portalBannerTitle, L.portalBannerTitle(carriedCount, portalCap));
+          setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
+          if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
+        }
 
         let rLabel;
         if (state.mode === 'indoor') {
@@ -10197,6 +10298,7 @@
         attachIndoorOrientationListeners();
 
         const modeChanged = state.mode !== 'indoor';
+        if (modeChanged) releasePortalQueue(false);
         state.mode = 'indoor';
         state.gpsAccuracy = null;
         state.player.x = 0;
@@ -10259,6 +10361,7 @@
           state.gpsSignalLost = false;
           attachIndoorOrientationListeners();
 
+          releasePortalQueue(false);
           state.mode = 'gps';
           state.gpsOrigin = null;
           state.gpsOriginAccuracy = Infinity;
@@ -10394,6 +10497,7 @@
 
       function enableSimMode(opts = {}) {
         const wasNonSim = state.mode !== 'sim';
+        if (wasNonSim) releasePortalQueue(false);
         clearActiveGpsWatch();
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
@@ -10441,6 +10545,8 @@
         state.hudFlashText = '';
         state.hudFlashUntil = 0;
         state.callHomeActive = false;
+        releasePortalQueue(false);
+        state.portalDeliveredTotal = 0;
         state.om = {
           walkedMetersTotal: 0,
           walkedSinceCatch: 0,
@@ -11233,6 +11339,7 @@
 
       langSelect.addEventListener('change', (e) => {
         state.lang = e.target.value;
+        loadExternalAudioBundle(state.lang);
         applyLanguage({ langChanged: true });
         savePrefs();
       });
@@ -11500,6 +11607,9 @@
       }
 
       chkCalmMode.addEventListener('change', () => {
+        if (chkCalmMode.checked && state.activeMovement && !state.activeMovement.challenge.calmSafe) {
+          closeMovementChallenge();
+        }
         applyDisplayVisibility();
         renderUI();
         savePrefs();
@@ -11585,7 +11695,7 @@
         updateGpsStatusUI();
         $('lblSpreadInfo').textContent = t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep));
         if (state.mode !== 'indoor') {
-          modePill.textContent = `${formatModeLabel(t())} • ${state.playRadiusM} m • ${t().diffShort[state.difficulty]} • L${state.level}`;
+          renderUI(undefined, true);
         }
       });
 
@@ -11667,7 +11777,6 @@
           state.running = false;
           indoorPdr.onPause();
           clearMovementHintTimer();
-          clearPortalVoiceTimer();
           btnAnnounce.disabled = true;
           if (state.levelVoiceTimerId) {
             clearSchedTimeout(state.levelVoiceTimerId);
@@ -12631,10 +12740,10 @@
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
-      loadExternalAudioBundle();
       state.usedRiddleKeys = loadUsedRiddleKeys();
       state.usedMovementIds = loadUsedMovementIds();
       loadPrefs();
+      loadExternalAudioBundle(state.lang);
       if (state.mode === 'indoor') attachIndoorOrientationListeners();
       spawnParkTargets(false);
       renderRoutes();

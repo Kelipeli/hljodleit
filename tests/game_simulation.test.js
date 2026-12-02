@@ -33,12 +33,29 @@ describe('1. Production Isolation, Bundle Integrity & Localization Parity', () =
     devEnv.cleanup();
   });
 
-  it('verifies audio_bundle.json has all 7 SFX and 489 iOS-compatible MPEG-1 Layer III TTS clips', () => {
+  it('verifies audio_bundle.json has all 7 SFX and 1212 iOS-compatible MPEG-1 Layer III TTS clips, and docs/ split packs stay under 20 MB', () => {
     const raw = loadAudioBundle();
     const sfxKeys = Object.keys(raw.sfx || {});
     const ttsKeys = Object.keys(raw.tts || {});
     assert.equal(sfxKeys.length, 7, 'Expected all 7 creature SFX clips');
-    assert.ok(ttsKeys.length >= 489, `Expected at least 489 TTS clips, got ${ttsKeys.length}`);
+    assert.ok(ttsKeys.length >= 1212, `Expected at least 1212 TTS clips, got ${ttsKeys.length}`);
+
+    const docsDir = path.resolve(__dirname, '..', 'docs');
+    assert.equal(fs.existsSync(path.join(docsDir, 'audio_bundle.json')), false, 'Monolithic docs/audio_bundle.json must be replaced by per-language split packs');
+    const sfxPack = JSON.parse(fs.readFileSync(path.join(docsDir, 'audio_sfx.json'), 'utf8'));
+    assert.equal(Object.keys(sfxPack.sfx || {}).length, 7);
+    let splitTtsTotal = 0;
+    for (const lang of ['is', 'en', 'da']) {
+      const p = path.join(docsDir, `audio_${lang}.json`);
+      assert.ok(fs.existsSync(p), `Missing split audio pack: docs/audio_${lang}.json`);
+      const sizeMb = fs.statSync(p).size / 1048576;
+      assert.ok(sizeMb < 20, `Split pack docs/audio_${lang}.json too large: ${sizeMb.toFixed(1)} MB`);
+      const pack = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const keys = Object.keys(pack.tts || {});
+      assert.ok(keys.length >= 400 && keys.every((k) => k.startsWith(`${lang}|`)), `Unexpected keys in audio_${lang}.json`);
+      splitTtsTotal += keys.length;
+    }
+    assert.equal(splitTtsTotal, ttsKeys.length, 'Split language packs must contain every TTS clip');
 
     let mpeg2Count = 0;
     for (const [k, b64] of Object.entries(raw.tts)) {
@@ -1157,13 +1174,13 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     const crossOrigin = await dispatchFetch({ method: 'POST', url: 'https://overpass-api.de/api/interpreter', mode: 'cors' });
     assert.equal(crossOrigin, null, 'Cross-origin POST must bypass service worker');
 
-    // 1b. audio_bundle.json is served cache-first from its own AUDIO_CACHE_NAME and survives activate cleanup
-    const firstAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
+    // 1b. Split per-language audio packs (audio_is.json, audio_sfx.json) are served cache-first from AUDIO_CACHE_NAME and survive activate cleanup
+    const firstAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_is.json', mode: 'cors' });
     assert.ok(firstAudio && firstAudio.ok);
     const countAfterFirst = fetchCount;
-    const secondAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_bundle.json', mode: 'cors' });
+    const secondAudio = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/audio_is.json', mode: 'cors' });
     assert.ok(secondAudio && secondAudio.ok);
-    assert.equal(fetchCount, countAfterFirst, 'Cached audio_bundle.json must be served cache-first with 0 network fetches');
+    assert.equal(fetchCount, countAfterFirst, 'Cached audio_is.json must be served cache-first with 0 network fetches');
 
     // Activate deletes obsolete app caches while preserving the separate AUDIO_CACHE_NAME
     let activatePromise;
@@ -1171,7 +1188,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     await activatePromise;
     assert.ok(deletedCaches.includes('old-cache') && deletedCaches.includes('hljodleit-pwa-v3'), 'Obsolete caches must be cleaned up on activate');
     assert.ok(namedStores.has('hljodleit-audio-v5'), 'Separate audio cache must be preserved across activate');
-    assert.ok(!namedStores.get('hljodleit-pwa-v5').has('http://localhost:8767/audio_bundle.json'), 'App shell cache must not duplicate audio_bundle.json');
+    assert.ok(!namedStores.get('hljodleit-pwa-v5').has('http://localhost:8767/audio_is.json'), 'App shell cache must not duplicate audio_is.json');
 
     // 2. Offline navigation with query string (?devsim=1 or ?lang=en) resolves cached index shell
     networkOnline = false;
@@ -1622,32 +1639,48 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     env.cleanup();
   });
 
-  it('retries external ./audio_bundle.json fetch after a transient failure and decodes SFX cleanly', async () => {
-    let fetchCalls = 0;
+  it('loads split per-language audio packs on demand, retries after transient failure, and falls back to legacy audio_bundle.json', async () => {
+    const requested = [];
+    let sfxAttempts = 0;
     const validMp3B64 = Buffer.from([0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00]).toString('base64');
     const env = createGameEnv({
       withSyntheticAudio: false,
       fetch: async (url) => {
-        if (String(url).includes('audio_bundle.json')) {
-          fetchCalls++;
-          if (fetchCalls === 1) throw new Error('Transient cellular drop');
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ sfx: { cricket: validMp3B64 }, tts: { 'is|sys|near': validMp3B64 } })
-          };
+        const u = String(url);
+        requested.push(u);
+        if (u.includes('audio_sfx.json')) {
+          sfxAttempts++;
+          if (sfxAttempts === 1) throw new Error('Transient cellular drop');
+          return { ok: true, status: 200, json: async () => ({ sfx: { cricket: validMp3B64 } }) };
+        }
+        if (u.includes('audio_is.json')) {
+          return { ok: true, status: 200, json: async () => ({ tts: { 'is|sys|near': validMp3B64 } }) };
+        }
+        if (u.includes('audio_en.json')) {
+          return { ok: true, status: 200, json: async () => ({ tts: { 'en|sys|near': validMp3B64 } }) };
         }
         return { ok: false, status: 404, json: async () => ({}) };
       }
     });
 
-    // Boot attempt failed -> promise cleared so tapping Start retries and loads SFX
+    // Boot fetched audio_sfx.json (failed once) + audio_is.json ONLY (must NOT fetch audio_en.json or audio_da.json)
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(fetchCalls, 1);
+    assert.equal(sfxAttempts, 1);
+    assert.ok(requested.some((u) => u.includes('audio_is.json')));
+    assert.ok(!requested.some((u) => u.includes('audio_en.json') || u.includes('audio_da.json')), 'Must only fetch active language pack on boot');
+
+    // Tapping Start retries audio_sfx.json and decodes SFX cleanly
     env.document.getElementById('btnStart').click();
     await new Promise((r) => setTimeout(r, 25));
-    assert.equal(fetchCalls, 2, 'Start must retry fetching audio_bundle.json after initial transient failure');
+    assert.equal(sfxAttempts, 2, 'Start must retry fetching audio_sfx.json after initial transient failure');
     assert.ok(env.dev.audio.inspect().sfxLoadedIds.includes('cricket'), 'Fetched SFX bundle must decode into sfxBuffers');
+
+    // Switching language to English fetches audio_en.json on demand
+    const langSel = env.document.getElementById('langSelect');
+    langSel.value = 'en';
+    langSel.dispatchEvent({ type: 'change', target: langSel });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(requested.some((u) => u.includes('audio_en.json')), 'Switching to English must fetch audio_en.json on demand');
     env.cleanup();
   });
 
@@ -2534,6 +2567,105 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.equal(after.carriedCreatures.length, 0);
     assert.equal(after.portalDeliveredTotal, 3);
     assert.equal(after.score, beforeBonus + 150, 'Delivering 3 creatures must award +150 Portal Bonus');
+    env.cleanup();
+  });
+
+  it('guards all audit edge cases: Portal bonus level-up, focus restore, beckon block, reset/mode cleanup, Calm close, bank sync & headset gestures', async () => {
+    // 1. Embedded MOVEMENT_CHALLENGES & MOVEMENT_HINTS in index.html must stay 100% synced with scripts/movement_challenges_bank.json
+    const { fullHtml } = getGameParts();
+    const bank = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'scripts', 'movement_challenges_bank.json'), 'utf8'));
+    const mHints = fullHtml.match(/const MOVEMENT_HINTS = (\{[^\n]+\});/);
+    const mCh = fullHtml.match(/const MOVEMENT_CHALLENGES = (\[[^\n]+\]);/);
+    assert.ok(mHints && mCh, 'Embedded MOVEMENT_HINTS and MOVEMENT_CHALLENGES must exist in index.html');
+    const embeddedCh = JSON.parse(mCh[1]);
+    assert.deepEqual(embeddedCh, bank.challenges, 'Embedded MOVEMENT_CHALLENGES must match scripts/movement_challenges_bank.json');
+    const embeddedHints = JSON.parse(mHints[1]);
+    assert.equal(Object.keys(embeddedHints).length, bank.hints.length);
+
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+
+    // 2. Respawn / clearTargets closes an open Movement Challenge cleanly
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_e_j3'); // jump challenge (2 jumps)
+    assert.ok(env.dev.getState().activeMovement);
+    doc.getElementById('btnRespawn').click();
+    assert.equal(env.dev.getState().activeMovement, null, 'Respawn/clearTargets must close active Movement Challenge');
+    assert.equal(doc.getElementById('movementCard').classList.contains('hidden'), true);
+
+    // 3. Enabling Calm Mode mid-challenge closes an unsafe jump challenge
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_e_j3');
+    assert.equal(env.dev.getState().activeMovement.calmSafe, false);
+    doc.getElementById('chkCalmMode').click();
+    assert.equal(env.dev.getState().activeMovement, null, 'Turning Calm Mode ON must close an active unsafe jump challenge');
+    doc.getElementById('chkCalmMode').click(); // back off
+
+    // 4. Headset gestures during Movement Challenge: 1-click lockout/repeat, 2-click hint, 3-click accessible +1 step
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_e_s1'); // 2 steps, 6-12 has 1 hint
+    assert.equal(env.dev.actions.headset('single'), false, '1-click within 1200ms lockout must be ignored');
+    env.dev.advanceTime(1300);
+    assert.equal(env.dev.actions.headset('single'), true, '1-click after lockout repeats Movement Challenge');
+    env.dev.advanceTime(600);
+    assert.equal(env.dev.actions.headset('double'), true, '2-click speaks a Movement Challenge hint');
+    assert.equal(env.dev.getState().activeMovement.hintsUsed, 1);
+    env.dev.advanceTime(600);
+    assert.equal(env.dev.actions.headset('triple'), true, '3-click counts +1 accessible movement step');
+    assert.equal(env.dev.getState().activeMovement.progress, 1);
+    env.dev.advanceTime(600);
+    assert.equal(env.dev.actions.headset('triple'), true, 'Second 3-click completes Movement Challenge');
+    assert.equal(env.dev.getState().activeMovement, null);
+
+    // 5. While carrying at full Portal capacity: beckon is blocked, #btnDeliverPortal restores focus to #btnAnnounce
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    assert.equal(env.dev.actions.beckon(), false, 'Beckon must be blocked while Fairytale Portal satchel is full');
+    assert.equal(doc.getElementById('btnBeckon').disabled, true);
+    const deliverBtn = doc.getElementById('btnDeliverPortal');
+    deliverBtn.focus();
+    deliverBtn.click();
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Delivering via #btnDeliverPortal must restore focus to Play controls');
+
+    // 6. Portal bonus crossing Level 2 threshold (>=350) triggers Level 2 & unlocks riddles!
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    // Catch 1 more creature (score ~310..330) OR set up score near 320 and deliver
+    doc.getElementById('btnResetScore').click();
+    assert.equal(env.dev.getState().portalDeliveredTotal, 0, 'Reset Score must reset portalDeliveredTotal');
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+    // Catch #1 (already-discovered fox, 1 hint + slow catch -> ~115..150 pts) + deliver (+50 -> ~165..200)
+    env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0, noTimeout: false });
+    env.dev.actions.hint();
+    env.dev.advanceTime(45000, 500);
+    env.dev.actions.interact();
+    env.dev.actions.deliverPortal();
+    assert.equal(env.dev.getState().level, 1);
+    // Catch #2 (slow catch with hint -> puts score in 300..349, still Level 1 until Portal +50!)
+    env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0, noTimeout: false });
+    env.dev.actions.hint();
+    env.dev.advanceTime(45000, 500);
+    env.dev.actions.interact();
+    const preDelivery = env.dev.getState();
+    assert.ok(preDelivery.score >= 300 && preDelivery.score < 350, `Expected score in 300..349 before portal bonus, got ${preDelivery.score}`);
+    assert.equal(preDelivery.level, 1);
+    env.dev.actions.deliverPortal(); // +50 Portal Bonus pushes score >= 350 -> MUST level up to Level 2!
+    const postDelivery = env.dev.getState();
+    assert.equal(postDelivery.level, 2, 'Portal delivery bonus crossing 350 pts must trigger Level 2');
+    assert.equal(postDelivery.riddlesActive, true, 'Portal-triggered Level 2 must auto-unlock riddles');
+
+    // 7. Switching mode clears stale carried creatures
+    env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    if (env.dev.getState().activeRiddle) env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    env.dev.actions.enableSim();
+    assert.equal(env.dev.getState().carriedCreatures.length, 0, 'Switching mode must clear carried portal creatures');
     env.cleanup();
   });
 });

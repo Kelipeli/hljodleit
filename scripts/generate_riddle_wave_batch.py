@@ -39,8 +39,11 @@ from build_movement_audio import (
     EXHAUSTED_MODELS,
     LANGS,
     detect_silences,
+    estimate_output_audio_tokens,
     get_duration,
+    get_published_tts_limits,
     run_dp_cut_search,
+    synthesize_batch_wav,
 )
 
 MASTERS_DIR = os.path.join(AUDIO_DIR, "gemini_masters")
@@ -118,17 +121,6 @@ def load_existing_creatures_from_html():
     return json.loads(res.stdout)
 
 
-def get_published_tts_limits(model_name="gemini-3.8-flash-tts"):
-    api_key = os.environ["GEMINI_API_KEY"]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}"
-    req = urllib.request.Request(url, headers={"x-goog-api-key": api_key})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        meta = json.loads(resp.read().decode("utf-8"))
-    in_lim = int(meta.get("inputTokenLimit", 8192))
-    out_lim = int(meta.get("outputTokenLimit", 16384))
-    return in_lim, out_lim
-
-
 def count_tts_input_tokens(model_name, text):
     api_key = os.environ["GEMINI_API_KEY"]
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:countTokens"
@@ -141,21 +133,6 @@ def count_tts_input_tokens(model_name, text):
     with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return int(data.get("totalTokens", len(text) // 3))
-
-
-def estimate_output_audio_tokens(lines):
-    """Conservative upper-bound estimate of generated audio tokens (25 tok/sec).
-    Each spoken riddle averages ~12 chars/sec (~8-10s) plus ~2.4s for triple <long pause>.
-    """
-    est_sec = 0.0
-    for idx, (_, text) in enumerate(lines):
-        clean = re.sub(r"<[^>]+>", "", text).strip()
-        tags = len(re.findall(r"<[^>]+>", text))
-        # Conservative slow expressive delivery (~11 chars/sec + 0.6s per vocal tag + 1.5s margin)
-        est_sec += max(4.5, len(clean) / 11.0 + tags * 0.6 + 1.5)
-        if idx < len(lines) - 1:
-            est_sec += 2.4
-    return int(est_sec * AUDIO_TOKENS_PER_SEC)
 
 
 def pack_lines_by_token_budget(model_name, lines, input_budget, output_budget):
@@ -435,102 +412,20 @@ def build_riddle_plan(count_per_tier=4, force_regen=False):
 def generate_batch_master_wav(lang, cid, batch_idx, spec, lines_list, exact_in, est_out, preferred_model="gemini-3.8-flash-tts"):
     os.makedirs(MASTERS_DIR, exist_ok=True)
     master_wav = os.path.join(MASTERS_DIR, f"{lang}_{cid}_megabatch{batch_idx}_master.wav")
-    if os.path.exists(master_wav) and os.path.getsize(master_wav) > 30000:
-        print(f"  [Master] Reusing {master_wav} ({os.path.getsize(master_wav) / 1024:.1f} KB)", flush=True)
-        return master_wav, "cached"
-
-    combined_text = PAUSE_SEPARATOR.join(text for _, text in lines_list)
-    api_key = os.environ["GEMINI_API_KEY"]
-    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
-
-    models = [preferred_model] + [m for m in TTS_MODELS if m != preferred_model]
-    models = [m for m in models if m not in EXHAUSTED_MODELS]
-    if not models:
-        raise RuntimeError("Daily quota exhausted on all Gemini 3.8 TTS models.")
-
-    data = None
-    used_model = None
-    for model_name in models:
-        payload = {
-            "model": model_name,
-            "input": [{
-                "type": "user_input",
-                "content": [{
-                    "type": "text",
-                    "text": combined_text,
-                    "annotations": [{
-                        "type": "speech_metadata",
-                        "style": spec["style"] + ", pausing cleanly and silently between each separate riddle take"
-                    }]
-                }]
-            }],
-            "response_format": {"type": "audio"},
-            "generation_config": {
-                "speech_config": [{"voice": spec["voice"]}]
-            }
-        }
-        for attempt in range(3):
-            try:
-                print(
-                    f"  [Gemini 3.8 TTS] {lang}/{cid} batch#{batch_idx}: {len(lines_list)} riddles "
-                    f"(in={exact_in} tok, est_out={est_out} tok, voice={spec['voice']}, model={model_name})...",
-                    flush=True,
-                )
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                )
-                with urllib.request.urlopen(req, timeout=240) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                used_model = model_name
-                break
-            except urllib.error.HTTPError as e:
-                body = ""
-                try:
-                    body = e.read().decode("utf-8", errors="ignore")
-                except Exception:
-                    pass
-                if e.code == 429:
-                    low = body.lower()
-                    if "perday" in low or "per day" in low or "daily" in low or "limit: 0" in low:
-                        print(f"  [Gemini TTS] Daily quota reached on {model_name}; falling back...", flush=True)
-                        EXHAUSTED_MODELS.add(model_name)
-                        break
-                    wait = 20 * (attempt + 1)
-                    print(f"  [Gemini TTS] RPM 429 on {model_name}, sleeping {wait}s...", flush=True)
-                    time.sleep(wait)
-                    continue
-                if e.code in (500, 502, 503, 504) and attempt < 2:
-                    time.sleep(12 * (attempt + 1))
-                    continue
-                raise RuntimeError(f"HTTP {e.code} on {model_name}: {body[:300]}")
-        if data is not None:
-            break
-
-    if data is None:
-        raise RuntimeError(f"Quota exhausted generating {lang}/{cid} batch#{batch_idx}")
-
-    usage = data.get("usage") or {}
-    audio_b64 = None
-    for step in data.get("steps", []):
-        if step.get("type") == "model_output":
-            for part in step.get("content", []):
-                if part.get("type") == "audio" and part.get("data"):
-                    audio_b64 = part["data"]
-    if not audio_b64:
-        raise RuntimeError(f"No audio returned for {lang}/{cid} batch#{batch_idx}")
-
-    with open(master_wav, "wb") as f:
-        f.write(base64.b64decode(audio_b64))
-    dur = get_duration(master_wav)
-    print(
-        f"  [Master] Saved {master_wav} ({os.path.getsize(master_wav) / 1024:.1f} KB, "
-        f"{dur:.1f}s, model={used_model}, usage={usage})",
-        flush=True,
+    voice_cfg = {
+        "name": spec["voice"],
+        "style": spec["style"] + ", pausing cleanly and silently between each separate riddle take",
+    }
+    was_cached = os.path.exists(master_wav) and os.path.getsize(master_wav) > 30000
+    wav_path = synthesize_batch_wav(
+        lang,
+        batch_idx,
+        voice_cfg,
+        lines_list,
+        master_wav_override=master_wav,
+        preferred_model=preferred_model,
     )
-    time.sleep(6.0)
-    return master_wav, used_model
+    return wav_path, ("cached" if was_cached else preferred_model)
 
 
 def slice_batch_wav(lang, cid, master_wav, line_specs):

@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -390,6 +391,11 @@ EXTRA_RIDDLES = {
 }
 
 
+def _clip_cache_path(prefix, vkey, pitch_factor, text):
+    sig = hashlib.sha256(f"{vkey}|{pitch_factor:.3f}|{text}".encode("utf-8")).hexdigest()[:8]
+    return os.path.join(EXTRA_DIR, f"{prefix}_{sig}.mp3")
+
+
 def synth_clip(voice_obj, text, pitch_factor, out_mp3):
     if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 400:
         return
@@ -410,7 +416,8 @@ def synth_clip(voice_obj, text, pitch_factor, out_mp3):
     os.remove(tmp_wav)
 
 
-def main():
+def main(force_keys=None):
+    force_set = set(force_keys or [])
     with open(BUNDLE_PATH, "r", encoding="utf-8") as f:
         bundle = json.load(f)
 
@@ -428,30 +435,30 @@ def main():
         return loaded_voices[vkey]
 
     added = 0
-    # 1. Offline System Clips (is/en/da) — only synthesize/add missing keys so existing clips stay untouched
+    # 1. Offline System Clips (is/en/da) — synthesize missing or explicitly forced keys (text-hashed cache prevents stale audio)
     for lang, mapping in SYS_CLIPS.items():
         vkey, pitch = SYS_VOICE_MAP[lang]
         for skey, text in mapping.items():
             clip_id = f"{lang}|sys|{skey}"
-            if clip_id in orig_keys:
+            if clip_id in orig_keys and clip_id not in force_set and skey not in force_set:
                 continue
             vobj = get_voice(vkey)
-            out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_sys_{skey}.mp3")
+            out_mp3 = _clip_cache_path(f"{lang}_sys_{skey}", vkey, pitch, text)
             synth_clip(vobj, text, pitch, out_mp3)
             with open(out_mp3, "rb") as f:
                 bundle["tts"][clip_id] = base64.b64encode(f.read()).decode("ascii")
             added += 1
 
-    # 2. Extra Riddles r2 & h1 per creature per language (skip any already present)
+    # 2. Extra Riddles r2 & h1 per creature per language (skip any already present unless forced)
     for cid, lang_map in EXTRA_RIDDLES.items():
         for lang, rmap in lang_map.items():
             vkey, pitch = CREATURE_VOICE_MAP[lang][cid]
             for lkey, text in rmap.items():
                 clip_id = f"{lang}|{cid}|{lkey}"
-                if clip_id in orig_keys:
+                if clip_id in orig_keys and clip_id not in force_set:
                     continue
                 vobj = get_voice(vkey)
-                out_mp3 = os.path.join(EXTRA_DIR, f"{lang}_{cid}_{lkey}.mp3")
+                out_mp3 = _clip_cache_path(f"{lang}_{cid}_{lkey}", vkey, pitch, text)
                 synth_clip(vobj, text, pitch, out_mp3)
                 with open(out_mp3, "rb") as f:
                     bundle["tts"][clip_id] = base64.b64encode(f.read()).decode("ascii")
@@ -461,13 +468,17 @@ def main():
     assert set(bundle["sfx"].keys()) == {'bee', 'chime', 'cricket', 'fox', 'frog', 'owl', 'puffin'}
     assert orig_keys.issubset(bundle["tts"].keys())
 
-    with open(BUNDLE_PATH, "w", encoding="utf-8") as f:
-        json.dump(bundle, f)
+    tmp_bundle = BUNDLE_PATH + ".tmp"
+    with open(tmp_bundle, "w", encoding="utf-8") as f:
+        json.dump(bundle, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp_bundle, BUNDLE_PATH)
 
-    print(f"[DONE] Preserved {orig_sfx} SFX + {orig_tts} Gemini clips; added {added} Piper clips -> {len(bundle['tts'])} total TTS ({os.path.getsize(BUNDLE_PATH)/1024:.1f} KB)")
+    print(f"[DONE] Preserved {orig_sfx} SFX + {orig_tts} existing clips; synthesized {added} Piper clips -> {len(bundle['tts'])} total TTS ({os.path.getsize(BUNDLE_PATH)/1024:.1f} KB)")
 
 
 if __name__ == "__main__":
     import argparse
-    argparse.ArgumentParser(description="Build offline Piper system audio clips and merge into audio_cache/audio_bundle.json.").parse_args()
-    main()
+    ap = argparse.ArgumentParser(description="Build offline Piper system audio clips and merge into audio_cache/audio_bundle.json.")
+    ap.add_argument("--force", nargs="*", default=[], help="Clip keys or full IDs (e.g. near or is|sys|near) to re-synthesize even if already present.")
+    args = ap.parse_args()
+    main(force_keys=args.force)

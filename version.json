@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 7,
-  "patch": 0,
-  "last_content_hash": "3e1ca481a1ad33fa2aadd5730739244f45a747267539fe3cb81d362656cc2433",
-  "last_built_sha256": "2ec6b70bb750adbe422f1c8c804e2cb146d87bea97a65c9ef7df62613fd0fe73",
+  "patch": 1,
+  "last_content_hash": "b26b3ced1db86593d2a3337ba8ba8f6a5592df96e23edf193d0fc0fa09bcdb32",
+  "last_built_sha256": "86310c7107c477eaec960338e09ef477442d621ef78e0be76da9e236fe91c4d6",
   "history": [
     {
       "version": "v1.0.0",
@@ -238,6 +238,15 @@
       "sha256": "2ec6b70bb750adbe422f1c8c804e2cb146d87bea97a65c9ef7df62613fd0fe73",
       "content_hash": "3e1ca481a1ad33fa2aadd5730739244f45a747267539fe3cb81d362656cc2433",
       "note": "v1.7.0: Add Fairytale Portal Home Base (ON by default indoors with toggle), 3D music-box beacon, automatic indoor drift reset & 18 Gemini TTS clips"
+    },
+    {
+      "version": "v1.7.1",
+      "timestamp": "2026-12-02 12:10 UTC",
+      "filename": "soundseekers-poc-v1.7.1.html",
+      "size_kb": 44472.6,
+      "sha256": "86310c7107c477eaec960338e09ef477442d621ef78e0be76da9e236fe91c4d6",
+      "content_hash": "b26b3ced1db86593d2a3337ba8ba8f6a5592df96e23edf193d0fc0fa09bcdb32",
+      "note": "v1.7.1: Fix all 13 Ponytail Audit findings (Portal level-up/focus/reset/beckon, Movement Challenge reset/Calm safety, per-language split audio packs ~14MB each & script dedup)"
     }
   ]
 }
