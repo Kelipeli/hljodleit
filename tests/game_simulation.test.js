@@ -1804,6 +1804,9 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     await env.dev.actions.enableIndoor(true);
     env.dev.actions.start();
     doc.getElementById('chkRiddlesEnabled').click();
+    if (doc.getElementById('chkMovementChallenges').checked) {
+      doc.getElementById('chkMovementChallenges').click();
+    }
 
     // Open 27 consecutive non-sound-match riddles for frog -> must see all 27 unique keys (spilling from easy -> medium -> hard) with 0 repeats!
     const seen = [];
@@ -2225,6 +2228,174 @@ describe('13. Outdoor Radius / Area / Linear Modes, Decoupled Min-Max Spawn Dist
     env.cleanup();
   });
 });
+
+describe('14. Movement Challenges (Gemini Audio, Age-Profile Hints 3/1/0, Calm Filter & Real Motion Sensors)', () => {
+  it('embeds all 300 Movement Challenge audio clips (90 challenges + 10 hints x 3 langs) and persists Settings toggle (ON by default)', () => {
+    const raw = loadAudioBundle();
+    const bank = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'scripts', 'movement_challenges_bank.json'), 'utf8'));
+    let present = 0;
+    for (const lang of ['is', 'en', 'da']) {
+      for (const h of bank.hints) {
+        const key = `${lang}|mv|${h.id}`;
+        assert.ok(raw.tts[key] && raw.tts[key].length > 100, `Missing Movement hint audio clip: ${key}`);
+        present++;
+      }
+      for (const ch of bank.challenges) {
+        const key = `${lang}|mv|${ch.id}`;
+        assert.ok(raw.tts[key] && raw.tts[key].length > 100, `Missing Movement challenge audio clip: ${key}`);
+        present++;
+      }
+    }
+    assert.equal(present, 300, 'Expected all 300 Movement Challenge + hint clips in audio_bundle.json');
+
+    // Settings toggle ON by default and persists OFF across reload
+    const env = createGameEnv();
+    const chk = env.document.getElementById('chkMovementChallenges');
+    assert.equal(chk.checked, true, 'Movement Challenges must be ON by default');
+    assert.equal(env.dev.getState().movementChallengesEnabled, true);
+    chk.click();
+    assert.equal(chk.checked, false);
+    assert.equal(env.dev.getState().movementChallengesEnabled, false);
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.document.getElementById('chkMovementChallenges').checked, false, 'Movement Challenges OFF state must persist');
+    reloaded.cleanup();
+  });
+
+  it('triggers on cadence, enforces Calm Mode (no jumps), and completes via real jump, step, and compass-turn sensors Indoor & Outdoor', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.setSeed(2026);
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+
+    // Catch #1 (Level 1, Riddles OFF): instant joyful catch without movement challenge
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().activeMovement, null, 'First catch must be instant joy');
+    assert.equal(env.dev.getState().catchesTotal, 1);
+
+    // Catch #2 (Level 1, Riddles OFF): triggers Movement Challenge automatically!
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    const mvAuto = env.dev.getState().activeMovement;
+    assert.ok(mvAuto, 'Catch #2 with Riddles OFF must trigger a Movement Challenge');
+    assert.equal(mvAuto.maxHints, 1, 'Default 6-12 Age Profile must grant 1 retry hint');
+    assert.equal(doc.getElementById('movementCard').classList.contains('hidden'), false);
+    env.dev.actions.skipMovement();
+    assert.equal(env.dev.getState().activeMovement, null);
+
+    // 1. Real accelerometer JUMP detection completes a jump challenge (mv_e_j3 = 2 jumps)
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+    assert.equal(env.dev.actions.startMovementChallenge('mv_e_j3'), true);
+    env.dev.sensors.jump();
+    assert.equal(env.dev.getState().activeMovement.progress, 1, 'First physical jump must advance progress to 1/2');
+    env.dev.advanceTime(500);
+    env.dev.sensors.jump();
+    assert.equal(env.dev.getState().activeMovement, null, 'Second physical jump must complete challenge and catch creature');
+    assert.equal(env.dev.getState().catchesTotal, 2);
+
+    // 2. Real accelerometer STEPS detection works in Outdoor GPS mode too (mv_e_s1 = 2 steps)
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    await env.dev.actions.enableGps();
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+    env.dev.actions.start();
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 1.0, bearingRelDeg: 0 });
+    assert.equal(env.dev.actions.startMovementChallenge('mv_e_s1'), true);
+    env.dev.sensors.walkIndoorSteps(2, { intervalMs: 520, vertAmp: 2.8 });
+    assert.equal(env.dev.getState().activeMovement, null, '2 physical steps in Outdoor GPS mode must complete step challenge');
+    assert.equal(env.dev.getState().catchesTotal, 3);
+
+    // 3. Real compass TURN detection completes turn_left (mv_e_l1 = 1 left turn)
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    env.dev.sensors.setCompass(180);
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+    assert.equal(env.dev.actions.startMovementChallenge('mv_e_l1'), true);
+    env.dev.advanceTime(500);
+    env.dev.sensors.setCompass(105); // -75 deg left turn
+    assert.equal(env.dev.getState().activeMovement, null, 'Left compass turn (-75 deg) must complete turn_left challenge');
+    assert.equal(env.dev.getState().catchesTotal, 4);
+
+    // 4. Calm Mode (and <6 default) NEVER picks jump challenges (calmSafe=false) across 30 consecutive draws!
+    const ageSel = doc.getElementById('ageProfileSelect');
+    ageSel.value = 'under6';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    assert.equal(doc.getElementById('chkCalmMode').checked, true);
+    for (let i = 0; i < 30; i++) {
+      env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.startMovementChallenge();
+      const mv = env.dev.getState().activeMovement;
+      assert.ok(mv && mv.calmSafe === true && mv.action !== 'jump', `Calm Mode picked unsafe challenge ${mv && mv.id}`);
+      env.dev.actions.skipMovement();
+    }
+    env.cleanup();
+  });
+
+  it('enforces Age Profile retry hints (under6=3, age6to12=1, adult=0), stall hints, language switch, and focus restoration', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    const ageSel = doc.getElementById('ageProfileSelect');
+
+    // Under-6: 3 retry hints -> 3 wrong turns give gentle hints without scurrying, 4th wrong turn scurries!
+    ageSel.value = 'under6';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    env.dev.sensors.setCompass(0);
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_e_l1'); // turn_left
+    assert.equal(env.dev.getState().activeMovement.maxHints, 3);
+    for (let wrong = 1; wrong <= 3; wrong++) {
+      env.dev.advanceTime(600);
+      env.dev.sensors.setCompass((wrong * 75) % 360); // wrong direction (right!)
+      assert.ok(env.dev.getState().activeMovement, `Under-6 must stay open on wrong turn #${wrong}`);
+      assert.equal(env.dev.getState().activeMovement.hintsUsed, wrong);
+    }
+    // 4th wrong turn (hints exhausted) scurries playfully
+    env.dev.advanceTime(600);
+    env.dev.sensors.setCompass(300); // +75 from 225 -> 300
+    assert.equal(env.dev.getState().activeMovement, null, '4th wrong turn after 3 hints must scurry');
+
+    // 6-12: 1 retry hint -> stall timer fires gentle hint after 9s
+    ageSel.value = 'age6to12';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    env.dev.spawnEncounter({ creatureId: 'puffin', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_m_s1');
+    assert.equal(env.dev.getState().activeMovement.maxHints, 1);
+    env.dev.advanceTime(12000, 200);
+    assert.equal(env.dev.getState().activeMovement.hintsUsed, 1, 'Stall timer must fire 1 retry hint for 6-12');
+
+    // Mid-challenge language switch updates card text immediately; accessible button completes & restores focus
+    const qIs = doc.getElementById('movementQuestion').textContent;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    const qEn = doc.getElementById('movementQuestion').textContent;
+    assert.notEqual(qIs, qEn, 'Switching language mid-challenge must update prompt text');
+    doc.getElementById('btnMovementStep').focus();
+    const rem = env.dev.getState().activeMovement.targetCount - env.dev.getState().activeMovement.progress;
+    for (let k = 0; k < rem; k++) doc.getElementById('btnMovementStep').click();
+    assert.equal(env.dev.getState().activeMovement, null);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Closing Movement Challenge must restore focus to Play controls');
+
+    // Adult: 0 retry hints -> 1st wrong turn scurries immediately!
+    ageSel.value = 'adult';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    env.dev.sensors.setCompass(180);
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_h_l1'); // turn_left
+    assert.equal(env.dev.getState().activeMovement.maxHints, 0);
+    env.dev.advanceTime(600);
+    env.dev.sensors.setCompass(255); // +75 deg right (wrong!)
+    assert.equal(env.dev.getState().activeMovement, null, 'Adult profile (0 hints) must scurry immediately on wrong turn');
+    env.cleanup();
+  });
+});
+
 
 
 

@@ -276,11 +276,21 @@ def synthesize_batch_wav(lang, batch_idx, voice_cfg, items):
                 )
                 with urllib.request.urlopen(req, timeout=240) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-                for out in data.get("outputs", []):
-                    if out.get("type") == "audio" and out.get("data"):
-                        audio_b64 = out["data"]
-                        used_model = model_name
+                for step in data.get("steps", []):
+                    if step.get("type") == "model_output":
+                        for part in step.get("content", []):
+                            if part.get("type") == "audio" and part.get("data"):
+                                audio_b64 = part["data"]
+                                used_model = model_name
+                                break
+                    if audio_b64:
                         break
+                if not audio_b64:
+                    for out in data.get("outputs", []):
+                        if out.get("type") == "audio" and out.get("data"):
+                            audio_b64 = out["data"]
+                            used_model = model_name
+                            break
                 if audio_b64:
                     break
             except urllib.error.HTTPError as e:

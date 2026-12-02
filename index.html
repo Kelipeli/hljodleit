@@ -109,6 +109,30 @@
       box-shadow: 0 0 26px rgba(168, 85, 247, 0.25);
     }
 
+    .movement-card {
+      background: linear-gradient(145deg, #064e3b, #1e293b);
+      border: 2px solid var(--success);
+      box-shadow: 0 0 26px rgba(34, 197, 94, 0.25);
+    }
+
+    .movement-progress {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #86efac;
+      margin: 4px 0 8px;
+    }
+
+    .movement-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .movement-actions button {
+      flex: 1 1 150px;
+    }
+
     .tutorial-card {
       background: linear-gradient(145deg, #0c4a6e, #1e293b);
       border: 2px solid var(--accent);
@@ -659,6 +683,7 @@
     }
 
     body.high-contrast .riddle-card,
+    body.high-contrast .movement-card,
     body.high-contrast .victory-card,
     body.high-contrast .tutorial-card,
     body.high-contrast .eyes-free-pad {
@@ -1357,6 +1382,21 @@
           <p class="hint-text" id="riddleHint">Veldu rétt svar hér að ofan!</p>
         </section>
 
+        <!-- Active Movement Challenge Panel -->
+        <section class="card movement-card hidden" id="movementCard" aria-label="Hreyfiþraut" style="margin-bottom: 14px;">
+          <div class="btn-row" style="justify-content: space-between;">
+            <h2 id="movementTitle" style="color:#86efac;" tabindex="-1">Hreyfiþraut! 🏃</h2>
+            <button id="btnRepeatMovement" class="small" type="button">Endurtaka þraut 🔊</button>
+          </div>
+          <div class="riddle-question" id="movementQuestion"></div>
+          <div class="movement-progress" id="movementProgress" aria-live="polite"></div>
+          <div class="movement-actions">
+            <button id="btnMovementStep" class="primary" type="button">Skynja hreyfingu (+1)</button>
+            <button id="btnMovementSkip" class="small" type="button">Sleppa þraut</button>
+          </div>
+          <p class="hint-text" id="movementHint"></p>
+        </section>
+
         <!-- Super-Simple Main Play Card -->
         <section class="card" id="mainPlayCard" aria-label="Leikstjórn" style="margin-bottom: 14px;">
           <div class="simple-status-bar">
@@ -1702,6 +1742,7 @@
 
               <div class="toggle-list">
                 <label><input type="checkbox" id="chkRiddlesEnabled" /> <span id="lblRiddlesEnabled">Kveikja á gátum við veiði (af á stigi 1 nema hakað sé við)</span></label>
+                <label><input type="checkbox" id="chkMovementChallenges" checked /> <span id="lblMovementChallenges">Hreyfiþrautir við veiði (hopp, skref, snúningar — virkt sjálfgefið)</span></label>
               </div>
             </div>
 
@@ -2038,6 +2079,15 @@
           calibrateBtn: 'Stilla fram 🧭',
           routePlaceholder: 'Heiti leiðar (t.d. Skólalóð)...',
           riddlesEnabledOpt: 'Kveikja á gátum við veiði (af á stigi 1 nema hakað sé við)',
+          movementEnabledOpt: 'Hreyfiþrautir við veiði (hopp, skref, snúningar — virkt sjálfgefið)',
+          movementCardTitle: 'Hreyfiþraut! 🏃',
+          repeatMovement: 'Endurtaka þraut 🔊',
+          movementStepBtn: (action) => action === 'jump' ? 'Skynja hopp (+1) ⬆️' : action === 'steps' ? 'Skynja skref (+1) 👣' : action === 'turn_left' ? 'Snúa til vinstri (+1) ↺' : 'Snúa til hægri (+1) ↻',
+          movementSkipBtn: 'Sleppa þraut',
+          movementProgressText: (done, total, hintsLeft) => hintsLeft > 0 ? `Framvinda: ${done} / ${total} • Vísbendingar eftir: ${hintsLeft}` : `Framvinda: ${done} / ${total}`,
+          movementHintIdle: (action) => action === 'jump' ? 'Hoppaðu með símann — eða notaðu hnappinn hér að ofan!' : action === 'steps' ? 'Taktu skref (eða stígðu á staðnum) — eða notaðu hnappinn!' : 'Snúðu líkamanum rólega í rétta átt — eða notaðu hnappinn!',
+          msgMovementSkipped: (name) => `${name} hló og færði sig aðeins til — þú getur prófað aftur!`,
+          headsetMetaMovement: (done, total, text) => `Hreyfiþraut (${done}/${total}): ${text}`,
           calmModeOpt: 'Rólegur gönguhamur (O&M — engar flóttatímamælingar, bónus fyrir beina leið)',
           focusDuckOpt: 'Dempa önnur hljóð þegar snúið er að næstu veru (hjálpar með einbeitingu)',
           highContrastOpt: 'Skýr birtuskil og stærra letur (High Contrast)',
@@ -2431,6 +2481,15 @@
           calibrateBtn: 'Calibrate Forward 🧭',
           routePlaceholder: 'Route name (e.g. School Yard)...',
           riddlesEnabledOpt: 'Turn riddles on when catching (OFF on Level 1 unless checked)',
+          movementEnabledOpt: 'Movement Challenges on catch (jumps, steps, turns — ON by default)',
+          movementCardTitle: 'Movement Challenge! 🏃',
+          repeatMovement: 'Repeat Challenge 🔊',
+          movementStepBtn: (action) => action === 'jump' ? 'Count Jump (+1) ⬆️' : action === 'steps' ? 'Count Step (+1) 👣' : action === 'turn_left' ? 'Turn Left (+1) ↺' : 'Turn Right (+1) ↻',
+          movementSkipBtn: 'Skip Challenge',
+          movementProgressText: (done, total, hintsLeft) => hintsLeft > 0 ? `Progress: ${done} / ${total} • Hints left: ${hintsLeft}` : `Progress: ${done} / ${total}`,
+          movementHintIdle: (action) => action === 'jump' ? 'Jump while holding your phone — or tap the button above!' : action === 'steps' ? 'Take steps (or march in place) — or tap the button above!' : 'Turn your body smoothly in the right direction — or tap the button above!',
+          msgMovementSkipped: (name) => `${name} giggled and hopped aside — you can try again!`,
+          headsetMetaMovement: (done, total, text) => `Movement (${done}/${total}): ${text}`,
           calmModeOpt: 'Calm Cane-Safe Mode (O&M — no escape timers, straight-path efficiency bonus)',
           focusDuckOpt: 'Focus-nearest ducking (soften other sounds when facing target)',
           highContrastOpt: 'High-Contrast & Large Text theme',
@@ -2824,6 +2883,15 @@
           calibrateBtn: 'Kalibrer frem 🧭',
           routePlaceholder: 'Rutenavn (f.eks. Skolegård)...',
           riddlesEnabledOpt: 'Slå gåder til ved fangst (FRA på niveau 1 medmindre afkrydset)',
+          movementEnabledOpt: 'Bevægelsesudfordringer ved fangst (hop, skridt, drej — TIL som standard)',
+          movementCardTitle: 'Bevægelsesudfordring! 🏃',
+          repeatMovement: 'Gentag udfordring 🔊',
+          movementStepBtn: (action) => action === 'jump' ? 'Tæl hop (+1) ⬆️' : action === 'steps' ? 'Tæl skridt (+1) 👣' : action === 'turn_left' ? 'Drej til venstre (+1) ↺' : 'Drej til højre (+1) ↻',
+          movementSkipBtn: 'Spring over',
+          movementProgressText: (done, total, hintsLeft) => hintsLeft > 0 ? `Fremgang: ${done} / ${total} • Tips tilbage: ${hintsLeft}` : `Fremgang: ${done} / ${total}`,
+          movementHintIdle: (action) => action === 'jump' ? 'Hop med telefonen — eller tryk på knappen ovenfor!' : action === 'steps' ? 'Tag skridt (eller marchér på stedet) — eller tryk på knappen ovenfor!' : 'Drej kroppen roligt i den rigtige retning — eller tryk på knappen ovenfor!',
+          msgMovementSkipped: (name) => `${name} fniste og hoppede lidt væk — du kan prøve igen!`,
+          headsetMetaMovement: (done, total, text) => `Bevægelse (${done}/${total}): ${text}`,
           calmModeOpt: 'Rolig stokke-tilstand (O&M — ingen flugt-tid, bonus for lige rute)',
           focusDuckOpt: 'Dæmp andre lyde når du peger mod nærmeste væsen',
           highContrastOpt: 'Høj kontrast og større tekst',
@@ -3913,6 +3981,12 @@
       ];
 
       // =========================================================================
+      // 2a. Trilingual Movement Challenge Bank (90 challenges + 10 retry hints)
+      // =========================================================================
+      const MOVEMENT_HINTS = {"mv_hint_jump":{"is":"Prófaðu að hoppa upp í loftið!","en":"Try jumping up in the air!","da":"Prøv at hoppe op i luften!"},"mv_hint_steps":{"is":"Prófaðu að taka skref, eða stíga á staðnum!","en":"Try taking steps, or marching in place!","da":"Prøv at tage skridt, eller marchere på stedet!"},"mv_hint_left":{"is":"Úps, þetta var til hægri — prófaðu að snúa þér til vinstri!","en":"Oops, that was right — try turning left!","da":"Ups, det var til højre — prøv at dreje til venstre!"},"mv_hint_right":{"is":"Úps, þetta var til vinstri — prófaðu að snúa þér til hægri!","en":"Oops, that was left — try turning right!","da":"Ups, det var til venstre — prøv at dreje til højre!"},"mv_hint_try_left":{"is":"Prófaðu að snúa þér til vinstri!","en":"Try turning to your left!","da":"Prøv at dreje til venstre!"},"mv_hint_try_right":{"is":"Prófaðu að snúa þér til hægri!","en":"Try turning to your right!","da":"Prøv at dreje til højre!"},"mv_hint_more_jumps":{"is":"Flott! Hoppaðu aðeins oftar!","en":"Nice! Jump a few more times!","da":"Flot! Hop et par gange mere!"},"mv_hint_more_steps":{"is":"Flott! Taktu aðeins fleiri skref!","en":"Nice! Take a few more steps!","da":"Flot! Tag et par skridt mere!"},"mv_hint_more_left":{"is":"Vel gert! Snúðu þér aftur til vinstri!","en":"Great! Turn left again!","da":"Godt klaret! Drej til venstre igen!"},"mv_hint_more_right":{"is":"Vel gert! Snúðu þér aftur til hægri!","en":"Great! Turn right again!","da":"Godt klaret! Drej til højre igen!"}};
+      const MOVEMENT_CHALLENGES = [{"id":"mv_e_j1","tier":"easy","action":"jump","targetCount":1,"calmSafe":false,"langs":{"is":"Hoppaðu einu sinni upp í loftið!","en":"Jump up in the air once!","da":"Hop op i luften én gang!"}},{"id":"mv_e_j2","tier":"easy","action":"jump","targetCount":1,"calmSafe":false,"langs":{"is":"Hoppaðu einu sinni eins og glaður froskur!","en":"Jump once like a happy frog!","da":"Hop én gang som en glad frø!"}},{"id":"mv_e_j3","tier":"easy","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hoppaðu tvisvar! Einn, tveir!","en":"Jump two times! One, two!","da":"Hop to gange! En, to!"}},{"id":"mv_e_j4","tier":"easy","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Gerðu tvö lítil kanínuhopp!","en":"Do two little bunny hops!","da":"Lav to små kaninhop!"}},{"id":"mv_e_j5","tier":"easy","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hoppaðu þrisvar sinnum! Einn, tveir, þrír!","en":"Jump three times! One, two, three!","da":"Hop tre gange! En, to, tre!"}},{"id":"mv_e_j6","tier":"easy","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hoppaðu þrjú fjörug hopp til að fanga veruna!","en":"Do three bouncy jumps to catch the creature!","da":"Lav tre muntre hop for at fange væsnet!"}},{"id":"mv_e_s1","tier":"easy","action":"steps","targetCount":2,"calmSafe":true,"langs":{"is":"Taktu tvö skref — eða stígðu tvisvar á staðnum!","en":"Take two steps — or march twice in place!","da":"Tag to skridt — eller marchér to gange på stedet!"}},{"id":"mv_e_s2","tier":"easy","action":"steps","targetCount":2,"calmSafe":true,"langs":{"is":"Stígðu tvö stór fílaskref!","en":"Take two big elephant steps!","da":"Tag to store elefantskridt!"}},{"id":"mv_e_s3","tier":"easy","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Taktu þrjú skref — einn, tveir, þrír!","en":"Take three steps — one, two, three!","da":"Tag tre skridt — en, to, tre!"}},{"id":"mv_e_s4","tier":"easy","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Stígðu þrisvar á staðnum eins og lítil mörgæs!","en":"March three times in place like a little penguin!","da":"Marchér tre gange på stedet som en lille pingvin!"}},{"id":"mv_e_s5","tier":"easy","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Taktu fjögur skref — eða stígðu fjórum sinnum á staðnum!","en":"Take four steps — or march four times in place!","da":"Tag fire skridt — eller marchér fire gange på stedet!"}},{"id":"mv_e_s6","tier":"easy","action":"steps","targetCount":1,"calmSafe":true,"langs":{"is":"Taktu eitt öruggt skref!","en":"Take one steady step!","da":"Tag ét roligt skridt!"}},{"id":"mv_e_l1","tier":"easy","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri!","en":"Turn to your left!","da":"Drej til venstre!"}},{"id":"mv_e_l2","tier":"easy","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér einu sinni til vinstri!","en":"Make one turn to your left!","da":"Drej én gang til venstre!"}},{"id":"mv_e_l3","tier":"easy","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Vinstri beygja! Snúðu þér til vinstri!","en":"Left turn! Turn to your left!","da":"Venstresving! Drej til venstre!"}},{"id":"mv_e_l4","tier":"easy","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér tvisvar til vinstri!","en":"Turn left two times!","da":"Drej til venstre to gange!"}},{"id":"mv_e_l5","tier":"easy","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér rólega til vinstri eins og ugla!","en":"Turn slowly to your left like an owl!","da":"Drej langsomt til venstre som en ugle!"}},{"id":"mv_e_l6","tier":"easy","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Gerðu tvær beygjur til vinstri — alla leið aftur á bak!","en":"Make two turns to your left — all the way behind you!","da":"Lav to sving til venstre — helt om bag dig!"}},{"id":"mv_e_r1","tier":"easy","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri!","en":"Turn to your right!","da":"Drej til højre!"}},{"id":"mv_e_r2","tier":"easy","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér einu sinni til hægri!","en":"Make one turn to your right!","da":"Drej én gang til højre!"}},{"id":"mv_e_r3","tier":"easy","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Hægri beygja! Snúðu þér til hægri!","en":"Right turn! Turn to your right!","da":"Højresving! Drej til højre!"}},{"id":"mv_e_r4","tier":"easy","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér tvisvar til hægri!","en":"Turn right two times!","da":"Drej til højre to gange!"}},{"id":"mv_e_r5","tier":"easy","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér rólega til hægri eins og refur!","en":"Turn slowly to your right like a fox!","da":"Drej langsomt til højre som en ræv!"}},{"id":"mv_e_r6","tier":"easy","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Gerðu tvær beygjur til hægri — alla leið aftur á bak!","en":"Make two turns to your right — all the way behind you!","da":"Lav to sving til højre — helt om bag dig!"}},{"id":"mv_m_j1","tier":"medium","action":"jump","targetCount":4,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og hundur er með lappir!","en":"Jump the same number of times as a dog has legs!","da":"Hop lige så mange gange som en hund har ben!"}},{"id":"mv_m_j2","tier":"medium","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og fugl hefur vængi!","en":"Jump as many times as a bird has wings!","da":"Hop lige så mange gange som en fugl har vinger!"}},{"id":"mv_m_j3","tier":"medium","action":"jump","targetCount":1,"calmSafe":false,"langs":{"is":"Hvernig kemst froskur á milli tjarnarblaða án þess að ganga? Sýndu mér einu sinni!","en":"How does a frog cross between lily pads without walking? Show me once!","da":"Hvordan kommer en frø mellem åkandeblade uden at gå? Vis mig det én gang!"}},{"id":"mv_m_j4","tier":"medium","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og þríhyrningur hefur horn!","en":"Jump as many times as a triangle has corners!","da":"Hop lige så mange gange som en trekant har hjørner!"}},{"id":"mv_m_j5","tier":"medium","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og þú ert með fætur!","en":"Jump as many times as you have feet!","da":"Hop lige så mange gange som du har fødder!"}},{"id":"mv_m_j6","tier":"medium","action":"jump","targetCount":4,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og bíll er með hjól!","en":"Jump as many times as a car has wheels!","da":"Hop lige så mange gange som en bil har hjul!"}},{"id":"mv_m_j7","tier":"medium","action":"jump","targetCount":1,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og kisa er með rófu!","en":"Jump as many times as a cat has a tail!","da":"Hop lige så mange gange som en kat har en hale!"}},{"id":"mv_m_j8","tier":"medium","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og þríhjól er með hjól!","en":"Jump as many times as a tricycle has wheels!","da":"Hop lige så mange gange som en trehjulet cykel har hjul!"}},{"id":"mv_m_j9","tier":"medium","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hoppaðu jafn oft og kanína hefur löng eyru!","en":"Jump as many times as a rabbit has long ears!","da":"Hop lige så mange gange som en kanin har lange ører!"}},{"id":"mv_m_s1","tier":"medium","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og þríhjól er með hjól!","en":"Take as many steps as a tricycle has wheels!","da":"Tag lige så mange skridt som en trehjulet cykel har hjul!"}},{"id":"mv_m_s2","tier":"medium","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og hestur er með fætur!","en":"Take as many steps as a horse has legs!","da":"Tag lige så mange skridt som en hest har ben!"}},{"id":"mv_m_s3","tier":"medium","action":"steps","targetCount":5,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og fingur eru á einni hendi!","en":"Take as many steps as there are fingers on one hand!","da":"Tag lige så mange skridt som der er fingre på én hånd!"}},{"id":"mv_m_s4","tier":"medium","action":"steps","targetCount":2,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og reiðhjól er með hjól!","en":"Take as many steps as a bicycle has wheels!","da":"Tag lige så mange skridt som en cykel har hjul!"}},{"id":"mv_m_s5","tier":"medium","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og stóll er venjulega með fætur!","en":"Take as many steps as a chair usually has legs!","da":"Tag lige så mange skridt som en stol normalt har ben!"}},{"id":"mv_m_s6","tier":"medium","action":"steps","targetCount":2,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og þú ert með hendur!","en":"Take as many steps as you have hands!","da":"Tag lige så mange skridt som du har hænder!"}},{"id":"mv_m_s7","tier":"medium","action":"steps","targetCount":1,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og þú ert með nef!","en":"Take as many steps as you have noses!","da":"Tag lige så mange skridt som du har næser!"}},{"id":"mv_m_s8","tier":"medium","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og birnirnir eru í ævintýrinu um Gullbrá!","en":"Take as many steps as there are bears in Goldilocks!","da":"Tag lige så mange skridt som der er bjørne i Guldlok!"}},{"id":"mv_m_s9","tier":"medium","action":"steps","targetCount":5,"calmSafe":true,"langs":{"is":"Taktu jafn mörg skref og tær eru á öðrum fætinum!","en":"Take as many steps as there are toes on one foot!","da":"Tag lige så mange skridt som der er tæer på én fod!"}},{"id":"mv_m_l1","tier":"medium","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og hundur hefur eyru!","en":"Turn left the same number of times as a dog has ears!","da":"Drej til venstre lige så mange gange som en hund har ører!"}},{"id":"mv_m_l2","tier":"medium","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og hundur er með skott!","en":"Turn left the same number of times as a dog has a tail!","da":"Drej til venstre lige så mange gange som en hund har en hale!"}},{"id":"mv_m_l3","tier":"medium","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og fíll er með rana!","en":"Turn left as many times as an elephant has a trunk!","da":"Drej til venstre lige så mange gange som en elefant har en snabel!"}},{"id":"mv_m_l4","tier":"medium","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og þú ert með olnboga!","en":"Turn left as many times as you have elbows!","da":"Drej til venstre lige så mange gange som du har albuer!"}},{"id":"mv_m_l5","tier":"medium","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Klukkan níu er á annarri hliðinni við þig — snúðu þér þangað einu sinni!","en":"Nine o'clock is on one side of you — turn toward it once!","da":"Klokken ni er på den ene side af dig — drej mod den én gang!"}},{"id":"mv_m_l6","tier":"medium","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og reiðhjól er með pedala!","en":"Turn left as many times as a bicycle has pedals!","da":"Drej til venstre lige så mange gange som en cykel har pedaler!"}},{"id":"mv_m_l7","tier":"medium","action":"turn_left","targetCount":3,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og þríhyrningur hefur hliðar!","en":"Turn left as many times as a triangle has sides!","da":"Drej til venstre lige så mange gange som en trekant har sider!"}},{"id":"mv_m_l8","tier":"medium","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og sólin er á himninum!","en":"Turn left as many times as there are suns in our sky!","da":"Drej til venstre lige så mange gange som der er sole på vores himmel!"}},{"id":"mv_m_l9","tier":"medium","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og þú ert með þumalfingur!","en":"Turn left as many times as you have thumbs!","da":"Drej til venstre lige så mange gange som du har tommelfingre!"}},{"id":"mv_m_r1","tier":"medium","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og köttur hefur eyru!","en":"Turn right the same number of times as a cat has ears!","da":"Drej til højre lige så mange gange som en kat har ører!"}},{"id":"mv_m_r2","tier":"medium","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og þú ert með munn!","en":"Turn right as many times as you have a mouth!","da":"Drej til højre lige så mange gange som du har en mund!"}},{"id":"mv_m_r3","tier":"medium","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Klukkan þrjú er á annarri hliðinni við þig — snúðu þér þangað einu sinni!","en":"Three o'clock is on one side of you — turn toward it once!","da":"Klokken tre er på den ene side af dig — drej mod den én gang!"}},{"id":"mv_m_r4","tier":"medium","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og þú ert með hné!","en":"Turn right as many times as you have knees!","da":"Drej til højre lige så mange gange som du har knæ!"}},{"id":"mv_m_r5","tier":"medium","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og tunglið er á næturhimninum!","en":"Turn right as many times as there are moons orbiting Earth!","da":"Drej til højre lige så mange gange som Jorden har måner!"}},{"id":"mv_m_r6","tier":"medium","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og fugl hefur fætur!","en":"Turn right as many times as a bird has legs!","da":"Drej til højre lige så mange gange som en fugl har ben!"}},{"id":"mv_m_r7","tier":"medium","action":"turn_right","targetCount":3,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og helstu máltíðirnar eru á dag: morgunmatur, hádegismatur og kvöldmatur!","en":"Turn right as many times as the main meals in a day: breakfast, lunch, and dinner!","da":"Drej til højre lige så mange gange som dagens hovedmåltider: morgenmad, frokost og aftensmad!"}},{"id":"mv_m_r8","tier":"medium","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og einhyrningur er með horn!","en":"Turn right as many times as a unicorn has a horn!","da":"Drej til højre lige så mange gange som en enhjørning har et horn!"}},{"id":"mv_m_r9","tier":"medium","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til hægri jafn oft og dagar eru í helginni!","en":"Turn right as many times as there are days in a weekend!","da":"Drej til højre lige så mange gange som der er dage i en weekend!"}},{"id":"mv_h_j1","tier":"hard","action":"jump","targetCount":4,"calmSafe":false,"langs":{"is":"Hversu margar árstíðir eru í árinu? Hoppaðu jafn oft!","en":"How many seasons are in a year? Jump that many times!","da":"Hvor mange årstider er der på et år? Hop så mange gange!"}},{"id":"mv_h_j2","tier":"hard","action":"jump","targetCount":4,"calmSafe":false,"langs":{"is":"Hversu marga strengi hefur venjuleg fiðla? Hoppaðu jafn oft!","en":"How many strings does a standard violin have? Jump that many times!","da":"Hvor mange strenge har en almindelig violin? Hop så mange gange!"}},{"id":"mv_h_j3","tier":"hard","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hversu mörg slög eru í einum takti í valsi? Hoppaðu jafn oft!","en":"How many beats are in a measure of a waltz? Jump that many times!","da":"Hvor mange slag er der i en valsetakt? Hop så mange gange!"}},{"id":"mv_h_j4","tier":"hard","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hversu margir hljóðfæraleikarar eru í dúett? Hoppaðu jafn oft!","en":"How many musicians are in a duet? Jump that many times!","da":"Hvor mange musikere er der i en duet? Hop så mange gange!"}},{"id":"mv_h_j5","tier":"hard","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hversu margir mánuðir eru í einum ársfjórðungi? Hoppaðu jafn oft!","en":"How many months are in a quarter of a year? Jump that many times!","da":"Hvor mange måneder er der i et kvartal? Hop så mange gange!"}},{"id":"mv_h_j6","tier":"hard","action":"jump","targetCount":4,"calmSafe":false,"langs":{"is":"Hversu margar eru höfuðáttirnar á áttavita? Hoppaðu jafn oft!","en":"How many cardinal directions are on a compass? Jump that many times!","da":"Hvor mange hovedverdenshjørner er der på et kompas? Hop så mange gange!"}},{"id":"mv_h_j7","tier":"hard","action":"jump","targetCount":2,"calmSafe":false,"langs":{"is":"Hversu marga helminga þarf til að gera einn heilan? Hoppaðu jafn oft!","en":"How many halves make one whole? Jump that many times!","da":"Hvor mange halve går der på én hel? Hop så mange gange!"}},{"id":"mv_h_j8","tier":"hard","action":"jump","targetCount":3,"calmSafe":false,"langs":{"is":"Hvað eru níu deilt með þremur? Hoppaðu jafn oft!","en":"What is nine divided by three? Jump that many times!","da":"Hvad er ni divideret med tre? Hop så mange gange!"}},{"id":"mv_h_s1","tier":"hard","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Hversu mörg horn hefur ferningur? Taktu jafn mörg skref!","en":"How many corners does a square have? Take that many steps!","da":"Hvor mange hjørner har et kvadrat? Tag så mange skridt!"}},{"id":"mv_h_s2","tier":"hard","action":"steps","targetCount":5,"calmSafe":true,"langs":{"is":"Hversu margir vinnudagar eru í venjulegri viku? Taktu jafn mörg skref!","en":"How many weekdays are in a standard week? Take that many steps!","da":"Hvor mange hverdage er der i en almindelig uge? Tag så mange skridt!"}},{"id":"mv_h_s3","tier":"hard","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Kónguló hefur átta fætur — dragðu fjóra frá og taktu jafn mörg skref!","en":"A spider has eight legs — subtract four and take that many steps!","da":"En edderkop har otte ben — træk fire fra og tag så mange skridt!"}},{"id":"mv_h_s4","tier":"hard","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Hversu margir spila saman í tríói? Taktu jafn mörg skref!","en":"How many players perform in a trio? Take that many steps!","da":"Hvor mange spiller sammen i en trio? Tag så mange skridt!"}},{"id":"mv_h_s5","tier":"hard","action":"steps","targetCount":5,"calmSafe":true,"langs":{"is":"Hversu mörg eru helstu skilningarvitin okkar? Taktu jafn mörg skref!","en":"How many main human senses are there? Take that many steps!","da":"Hvor mange hovedsanser har mennesket? Tag så mange skridt!"}},{"id":"mv_h_s6","tier":"hard","action":"steps","targetCount":4,"calmSafe":true,"langs":{"is":"Hversu margir spila saman í kvartett? Taktu jafn mörg skref!","en":"How many musicians perform in a quartet? Take that many steps!","da":"Hvor mange musikere spiller i en kvartet? Tag så mange skridt!"}},{"id":"mv_h_s7","tier":"hard","action":"steps","targetCount":3,"calmSafe":true,"langs":{"is":"Hvað eru tólf mínus níu? Taktu jafn mörg skref!","en":"What is twelve minus nine? Take that many steps!","da":"Hvad er tolv minus ni? Tag så mange skridt!"}},{"id":"mv_h_s8","tier":"hard","action":"steps","targetCount":2,"calmSafe":true,"langs":{"is":"Hversu margar hliðar hefur ein mynt? Taktu jafn mörg skref!","en":"How many faces does a coin have? Take that many steps!","da":"Hvor mange sider har en mønt? Tag så mange skridt!"}},{"id":"mv_h_l1","tier":"hard","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Ef þú horfir í norður, þá er vestur á annarri hliðinni við þig — snúðu þér í vestur einu sinni!","en":"If you face north, west is to one side — turn toward west once!","da":"Hvis du kigger mod nord, ligger vest til den ene side — drej mod vest én gang!"}},{"id":"mv_h_l2","tier":"hard","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Þú horfir á klukkan tólf — snúðu þér rangsælis í fjórðungsbeygjum þar til þú horfir á klukkan sex!","en":"Facing twelve o'clock, make quarter-turns counterclockwise until you face six o'clock!","da":"Du kigger mod klokken tolv — drej mod uret i kvartsving indtil du kigger mod klokken seks!"}},{"id":"mv_h_l3","tier":"hard","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér níutíu gráður rangsælis!","en":"Turn ninety degrees counterclockwise!","da":"Drej halvfems grader mod uret!"}},{"id":"mv_h_l4","tier":"hard","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og pólar eru á jörðinni!","en":"Turn left as many times as Earth has geographic poles!","da":"Drej til venstre lige så mange gange som Jorden har poler!"}},{"id":"mv_h_l5","tier":"hard","action":"turn_left","targetCount":3,"calmSafe":true,"langs":{"is":"Snúðu þér til vinstri jafn oft og nótur eru í einföldum þríhljómi!","en":"Turn left as many times as there are notes in a musical triad!","da":"Drej til venstre lige så mange gange som der er toner i en treklang!"}},{"id":"mv_h_l6","tier":"hard","action":"turn_left","targetCount":1,"calmSafe":true,"langs":{"is":"Ef þú horfir á klukkan þrjú og snýrð þér á klukkan tólf — í hvora áttina snýrðu þér? Gerðu það einu sinni!","en":"Facing three o'clock, which way do you turn to face twelve? Do it once!","da":"Du kigger mod klokken tre — hvilken vej drejer du for at kigge mod klokken tolv? Gør det én gang!"}},{"id":"mv_h_l7","tier":"hard","action":"turn_left","targetCount":2,"calmSafe":true,"langs":{"is":"Hversu margar fjórðungsbeygjur gera hálfan hring? Snúðu þér jafn oft rangsælis!","en":"How many quarter-turns make a half-circle? Turn counterclockwise that many times!","da":"Hvor mange kvartsving giver en halvcirkel? Drej mod uret så mange gange!"}},{"id":"mv_h_r1","tier":"hard","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Ef þú horfir í norður, þá rís sólin í austri á annarri hliðinni við þig — snúðu þér í austur einu sinni!","en":"If you face north, east is to one side — turn toward east once!","da":"Hvis du kigger mod nord, ligger øst til den ene side — drej mod øst én gang!"}},{"id":"mv_h_r2","tier":"hard","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Þú horfir á klukkan tólf — snúðu þér réttsælis í fjórðungsbeygjum þar til þú horfir á klukkan sex!","en":"Facing twelve o'clock, make quarter-turns clockwise until you face six o'clock!","da":"Du kigger mod klokken tolv — drej med uret i kvartsving indtil du kigger mod klokken seks!"}},{"id":"mv_h_r3","tier":"hard","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Snúðu þér níutíu gráður réttsælis!","en":"Turn ninety degrees clockwise!","da":"Drej halvfems grader med uret!"}},{"id":"mv_h_r4","tier":"hard","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Hversu margar hendur eru á venjulegri úrskífu, klukkustunda- og mínútuvísir? Snúðu þér jafn oft til hægri!","en":"How many main hands does an analog clock have, hour and minute? Turn right that many times!","da":"Hvor mange hovedvisere har et klassisk ur, time- og minutviser? Drej til højre så mange gange!"}},{"id":"mv_h_r5","tier":"hard","action":"turn_right","targetCount":3,"calmSafe":true,"langs":{"is":"Hvað eru fimm mínus tveir? Snúðu þér jafn oft til hægri!","en":"What is five minus two? Turn right that many times!","da":"Hvad er fem minus to? Drej til højre så mange gange!"}},{"id":"mv_h_r6","tier":"hard","action":"turn_right","targetCount":1,"calmSafe":true,"langs":{"is":"Ef þú horfir á klukkan níu og snýrð þér á klukkan tólf — í hvora áttina snýrðu þér? Gerðu það einu sinni!","en":"Facing nine o'clock, which way do you turn to face twelve? Do it once!","da":"Du kigger mod klokken ni — hvilken vej drejer du for at kigge mod klokken tolv? Gør det én gang!"}},{"id":"mv_h_r7","tier":"hard","action":"turn_right","targetCount":2,"calmSafe":true,"langs":{"is":"Hversu margar fjórðungsbeygjur gera hálfan hring? Snúðu þér jafn oft réttsælis!","en":"How many quarter-turns make a half-circle? Turn clockwise that many times!","da":"Hvor mange kvartsving giver en halvcirkel? Drej med uret så mange gange!"}}];
+
+      // =========================================================================
       // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules
       // =========================================================================
       const LEVEL_CONFIGS = [
@@ -4397,6 +4471,11 @@
         wakeLock: null,
         targets: [],
         activeRiddle: null,
+        activeMovement: null,
+        movementChallengesEnabled: true,
+        movementOpenedAt: 0,
+        movementHintTimerId: null,
+        usedMovementIds: {},
         tutorialStep: 0, // 0 = off, 1 = turn, 2 = hint, 3 = walk, 4 = riddle
         tutorialTimerId: null,
         tutorialPendingAction: null,
@@ -4605,6 +4684,7 @@
       const volSlider = $('volSlider');
       const volVal = $('volVal');
       const chkRiddlesEnabled = $('chkRiddlesEnabled');
+      const chkMovementChallenges = $('chkMovementChallenges');
       const chkCalmMode = $('chkCalmMode');
       const chkFocusDuck = $('chkFocusDuck');
       const chkHighContrast = $('chkHighContrast');
@@ -4621,6 +4701,14 @@
       const riddleQuestion = $('riddleQuestion');
       const riddleChoices = $('riddleChoices');
       const btnRepeatRiddle = $('btnRepeatRiddle');
+      const movementCard = $('movementCard');
+      const movementTitle = $('movementTitle');
+      const movementQuestion = $('movementQuestion');
+      const movementProgress = $('movementProgress');
+      const movementHint = $('movementHint');
+      const btnRepeatMovement = $('btnRepeatMovement');
+      const btnMovementStep = $('btnMovementStep');
+      const btnMovementSkip = $('btnMovementSkip');
 
       function getOutdoorSpawnRange() {
         const minM = Math.max(5, Math.min(120, Number(state.outdoorSpawnMinM) || 15));
@@ -5346,6 +5434,25 @@
       const SCORE_KEY = 'soundseekers_score_v1';
       const OSM_CACHE_KEY = 'soundseekers_osm_cache_v1';
       const USED_RIDDLES_KEY = 'soundseekers_used_riddles_v1';
+      const USED_MOVEMENT_KEY = 'soundseekers_used_movement_v1';
+
+      function loadUsedMovementIds() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(USED_MOVEMENT_KEY) || 'null');
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            const clean = {};
+            for (const [k, v] of Object.entries(raw)) {
+              if (Array.isArray(v)) clean[k] = v.filter((x) => typeof x === 'string').slice(-120);
+            }
+            return clean;
+          }
+        } catch (_) {}
+        return {};
+      }
+
+      function saveUsedMovementIds() {
+        try { localStorage.setItem(USED_MOVEMENT_KEY, JSON.stringify(state.usedMovementIds || {})); } catch (_) {}
+      }
 
       function loadUsedRiddleKeys() {
         try {
@@ -5409,6 +5516,7 @@
             headingMode: state.headingMode,
             headsetMode: state.headsetMode,
             riddlesUserOverride: state.riddlesUserOverride,
+            movementChallengesEnabled: state.movementChallengesEnabled,
             calmMode: chkCalmMode.checked,
             focusDuck: chkFocusDuck.checked,
             highContrast: chkHighContrast.checked,
@@ -5501,6 +5609,13 @@
           } else {
             state.riddlesUserOverride = null;
             chkRiddlesEnabled.checked = false;
+          }
+          if (typeof p.movementChallengesEnabled === 'boolean') {
+            state.movementChallengesEnabled = p.movementChallengesEnabled;
+            if (chkMovementChallenges) chkMovementChallenges.checked = p.movementChallengesEnabled;
+          } else {
+            state.movementChallengesEnabled = true;
+            if (chkMovementChallenges) chkMovementChallenges.checked = true;
           }
           if (typeof p.calmMode === 'boolean') chkCalmMode.checked = p.calmMode;
           if (typeof p.focusDuck === 'boolean') chkFocusDuck.checked = p.focusDuck;
@@ -7128,6 +7243,7 @@
         state.tutorialPendingAction = null;
         state.activeRiddle = null;
         riddleCard.classList.add('hidden');
+        if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
         // Separate tutorials for Indoor, Outdoor GPS, and Phone Mode!
         if (state.mode === 'gps') {
           attachIndoorOrientationListeners();
@@ -7491,11 +7607,347 @@
         updateMediaMetadata(true);
       }
 
+      // =========================================================================
+      // 7b. Movement Challenges Engine (Indoor & Outdoor, Age-Profile Hints 3/1/0)
+      // =========================================================================
+      function getMovementTierForProfile() {
+        if (state.ageProfile === 'under6') return 'easy';
+        if (state.ageProfile === 'adult') return 'hard';
+        return 'medium';
+      }
+
+      function getMovementMaxHintsForProfile() {
+        if (state.ageProfile === 'under6') return 3;
+        if (state.ageProfile === 'adult') return 0;
+        return 1;
+      }
+
+      function isMovementChallengesActive() {
+        if (state.tutorialStep > 0) return false;
+        if (!state.movementChallengesEnabled) return false;
+        return state.mode === 'indoor' || state.mode === 'gps';
+      }
+
+      function shouldTriggerMovementChallenge(target) {
+        if (!isMovementChallengesActive() || !target || target._mvDone) return false;
+        if (!isRiddlesActive()) {
+          return state.catchesTotal >= 1 && (state.catchesTotal % 2 === 1);
+        }
+        return state.catchesTotal >= 2 && (state.catchesTotal % 3 === 2);
+      }
+
+      function pickNextMovementChallenge(forcedId = null) {
+        if (forcedId) {
+          const exact = MOVEMENT_CHALLENGES.find((c) => c.id === forcedId);
+          if (exact) return exact;
+        }
+        const calmOnly = !!(chkCalmMode && chkCalmMode.checked);
+        const preferredTier = getMovementTierForProfile();
+        const tierOrder = preferredTier === 'easy'
+          ? ['easy', 'medium', 'hard']
+          : (preferredTier === 'hard' ? ['hard', 'medium', 'easy'] : ['medium', 'easy', 'hard']);
+
+        const eligible = MOVEMENT_CHALLENGES.filter((c) => !calmOnly || c.calmSafe);
+        const bucketKey = `${preferredTier}${calmOnly ? '_calm' : ''}`;
+        if (!state.usedMovementIds || typeof state.usedMovementIds !== 'object') state.usedMovementIds = {};
+        const usedArr = Array.isArray(state.usedMovementIds[bucketKey]) ? state.usedMovementIds[bucketKey] : [];
+        const usedSet = new Set(usedArr);
+
+        let chosen = null;
+        for (const tier of tierOrder) {
+          const pool = eligible.filter((c) => c.tier === tier && !usedSet.has(c.id));
+          if (pool.length > 0) {
+            chosen = pool[Math.floor(rand() * pool.length)];
+            break;
+          }
+        }
+        if (!chosen) {
+          const lastId = usedArr.length > 0 ? usedArr[usedArr.length - 1] : null;
+          const primaryPool = eligible.filter((c) => c.tier === preferredTier);
+          const wrapPool = primaryPool.length > 0 ? primaryPool : eligible;
+          const nonRepeat = wrapPool.filter((c) => c.id !== lastId);
+          const pickFrom = nonRepeat.length > 0 ? nonRepeat : wrapPool;
+          chosen = pickFrom[Math.floor(rand() * pickFrom.length)] || MOVEMENT_CHALLENGES[0];
+          state.usedMovementIds[bucketKey] = [chosen.id];
+        } else {
+          state.usedMovementIds[bucketKey] = [...usedArr.slice(-119), chosen.id];
+        }
+        saveUsedMovementIds();
+        return chosen;
+      }
+
+      function renderMovementCard() {
+        const mv = state.activeMovement;
+        if (!mv || !movementCard) return;
+        const L = t();
+        const ch = mv.challenge;
+        const hintsLeft = Math.max(0, mv.maxHints - mv.hintsUsed);
+        const promptText = (ch.langs && ch.langs[state.lang]) || ch.langs.en;
+        setLabelWithIcon(movementTitle, `${mv.target.arch.names[state.lang]} ${mv.target.arch.icon || ''} — ${L.movementCardTitle}`.trim());
+        if (movementQuestion) movementQuestion.textContent = promptText;
+        if (movementProgress) movementProgress.textContent = L.movementProgressText(mv.progress, ch.targetCount, hintsLeft);
+        if (btnRepeatMovement) setLabelWithIcon(btnRepeatMovement, L.repeatMovement);
+        if (btnMovementStep) setLabelWithIcon(btnMovementStep, L.movementStepBtn(ch.action));
+        if (btnMovementSkip) btnMovementSkip.textContent = L.movementSkipBtn;
+        if (movementHint) movementHint.textContent = L.movementHintIdle(ch.action);
+      }
+
+      function clearMovementHintTimer() {
+        if (state.movementHintTimerId) {
+          clearSchedTimeout(state.movementHintTimerId);
+          state.movementHintTimerId = null;
+        }
+      }
+
+      function getStallHintId(mv) {
+        const act = mv.challenge.action;
+        if (mv.progress > 0) {
+          if (act === 'jump') return 'mv_hint_more_jumps';
+          if (act === 'steps') return 'mv_hint_more_steps';
+          if (act === 'turn_left') return 'mv_hint_more_left';
+          return 'mv_hint_more_right';
+        }
+        if (act === 'jump') return 'mv_hint_jump';
+        if (act === 'steps') return 'mv_hint_steps';
+        if (act === 'turn_left') return 'mv_hint_try_left';
+        return 'mv_hint_try_right';
+      }
+
+      function getMismatchHintId(expectedAction, actualAction) {
+        if (expectedAction === 'turn_left' && actualAction === 'turn_right') return 'mv_hint_left';
+        if (expectedAction === 'turn_right' && actualAction === 'turn_left') return 'mv_hint_right';
+        if (expectedAction === 'jump') return 'mv_hint_jump';
+        if (expectedAction === 'steps') return 'mv_hint_steps';
+        if (expectedAction === 'turn_left') return 'mv_hint_try_left';
+        return 'mv_hint_try_right';
+      }
+
+      function playMovementHintClip(hintId) {
+        const mv = state.activeMovement;
+        if (!mv) return;
+        const entry = MOVEMENT_HINTS[hintId];
+        const hintText = entry ? (entry[state.lang] || entry.en) : '';
+        if (hintText) announceSR(hintText);
+        playPiperClip('mv', hintId, hintText, () => {
+          if (state.activeMovement === mv && state.running) scheduleMovementHintTimer();
+        }, true);
+      }
+
+      function scheduleMovementHintTimer(delayMs = 9000) {
+        clearMovementHintTimer();
+        const mv = state.activeMovement;
+        if (!mv || !state.running) return;
+        if (mv.hintsUsed >= mv.maxHints) return;
+        state.movementHintTimerId = schedTimeout(() => {
+          state.movementHintTimerId = null;
+          if (!state.activeMovement || state.activeMovement !== mv || !state.running) return;
+          if (mv.hintsUsed >= mv.maxHints) return;
+          mv.hintsUsed++;
+          const hintId = getStallHintId(mv);
+          renderMovementCard();
+          playMovementHintClip(hintId);
+        }, delayMs);
+      }
+
+      function playActiveMovementAudio(scheduleHint = true) {
+        const mv = state.activeMovement;
+        if (!mv) return;
+        clearMovementHintTimer();
+        if (scheduleHint) scheduleMovementHintTimer(11500);
+        const promptText = (mv.challenge.langs && mv.challenge.langs[state.lang]) || mv.challenge.langs.en;
+        announceSR(promptText);
+        playPiperClip('mv', mv.challenge.id, promptText, () => {
+          if (scheduleHint && state.activeMovement === mv && state.running) {
+            scheduleMovementHintTimer(9000);
+          }
+        }, true);
+      }
+
+      function startMovementChallenge(target, forcedId = null) {
+        if (!target) return false;
+        if (state.levelVoiceTimerId) {
+          clearSchedTimeout(state.levelVoiceTimerId);
+          state.levelVoiceTimerId = null;
+        }
+        if (state.levelBannerOpen) {
+          state.levelBannerOpen = false;
+          victoryCard.classList.add('hidden');
+        }
+        const challenge = pickNextMovementChallenge(forcedId);
+        state.activeMovement = {
+          target,
+          challenge,
+          progress: 0,
+          hintsUsed: 0,
+          maxHints: getMovementMaxHintsForProfile(),
+          turnAccumDeg: 0,
+          lastHeadingDeg: state.player.heading,
+          lastTurnAt: 0,
+          straySteps: 0
+        };
+        state.movementOpenedAt = nowPerf();
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
+        renderMovementCard();
+        if (movementCard) movementCard.classList.remove('hidden');
+        if (movementTitle && typeof movementTitle.focus === 'function') {
+          try { movementTitle.focus({ preventScroll: true }); } catch (_) {}
+        }
+        playActiveMovementAudio(true);
+        renderUI(undefined, true);
+        updateMediaMetadata(true);
+        return true;
+      }
+
+      function closeMovementChallenge() {
+        const hadFocus = isFocusInside(movementCard);
+        clearMovementHintTimer();
+        state.activeMovement = null;
+        if (movementCard) movementCard.classList.add('hidden');
+        if (hadFocus) {
+          if (state.tutorialStep > 0 && tutorialCard && !tutorialCard.classList.contains('hidden')) {
+            focusSafely(tutorialTitle);
+          } else {
+            restorePlayFocus();
+          }
+        }
+        updateMediaMetadata(true);
+      }
+
+      function failMovementChallengeToScurry() {
+        const mv = state.activeMovement;
+        if (!mv) return;
+        const target = mv.target;
+        const name = target.arch.names[state.lang];
+        haptic(60);
+        closeMovementChallenge();
+        if (audioCtx && target.panner) playScurrySound(audioCtx, target.panner.input);
+        const scurryMsg = t().msgScurry(name);
+        announceSR(scurryMsg);
+        const wrongKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|wrong2`]) ? 'wrong2' : 'wrong';
+        playPiperClip(target.arch.id, wrongKey, scurryMsg);
+
+        state.streak = 0;
+        target.wrongTries = (target.wrongTries || 0) + 1;
+
+        const rules = getActiveLevelRules();
+        const activeCount = Math.max(2, state.targets.filter((x) => !x.found).length);
+        const protocol = getSpreadProtocol(activePlayRadiusM(), activeCount);
+        const pos = pickScurryPosition(target, protocol);
+        target.x = pos.x;
+        target.y = pos.y;
+        target.announcedFar = false;
+        target.announcedClose = false;
+        target.announcedNear = false;
+        if (!target.noTimeout) {
+          const newDist = Math.hypot(target.x - state.player.x, target.y - state.player.y);
+          target.timeLimitSec = computeTargetTimeLimit(rules, newDist);
+          target.graceSec = rules.graceSec || 0;
+          target.elapsedSec = rules.level >= 3 ? Math.round(target.timeLimitSec * 0.25) : 0;
+          target.warnedHalf = false;
+          target.warnedUrgent = false;
+        }
+        updateSummaryBox();
+        renderUI(undefined, true);
+        focusGameStage();
+      }
+
+      function skipMovementChallenge() {
+        const mv = state.activeMovement;
+        if (!mv) return;
+        const target = mv.target;
+        const name = target.arch.names[state.lang];
+        closeMovementChallenge();
+        const msg = t().msgMovementSkipped(name);
+        announceSR(msg);
+        addLog(msg);
+        renderUI(undefined, true);
+        focusGameStage();
+      }
+
+      function recordMovementAction(actionType, fromAccessibleBtn = false) {
+        const mv = state.activeMovement;
+        if (!mv || !state.running) return false;
+        const expected = mv.challenge.action;
+
+        if (actionType === expected) {
+          mv.progress++;
+          mv.turnAccumDeg = 0;
+          mv.straySteps = 0;
+          if (audioCtx && voiceBus) {
+            const notes = [523.25, 587.33, 659.25, 783.99, 880.0];
+            const noteHz = notes[Math.min(mv.progress - 1, notes.length - 1)];
+            playKalimbaNote(audioCtx, voiceBus, noteHz, audioCtx.currentTime, 0.14, 0.16);
+          }
+          haptic(25);
+          if (mv.progress >= mv.challenge.targetCount) {
+            mv.target._mvDone = true;
+            const tgt = mv.target;
+            closeMovementChallenge();
+            completeCreatureCatch(tgt);
+            return true;
+          }
+          renderMovementCard();
+          updateMediaMetadata(true);
+          scheduleMovementHintTimer();
+          return true;
+        }
+
+        if (fromAccessibleBtn) return false;
+
+        // Ignore natural foot-shifting while turning or preparing to jump
+        if (actionType === 'steps' && (expected === 'turn_left' || expected === 'turn_right')) {
+          return false;
+        }
+        if (actionType === 'steps' && expected === 'jump') {
+          mv.straySteps = (mv.straySteps || 0) + 1;
+          if (mv.straySteps < 3) return false;
+          mv.straySteps = 0;
+        }
+
+        clearMovementHintTimer();
+        if (mv.hintsUsed < mv.maxHints) {
+          mv.hintsUsed++;
+          if (audioCtx && voiceBus) {
+            playKalimbaNote(audioCtx, voiceBus, 330.0, audioCtx.currentTime, 0.12, 0.12);
+          }
+          haptic(35);
+          renderMovementCard();
+          const hintId = getMismatchHintId(expected, actionType);
+          playMovementHintClip(hintId);
+          return false;
+        }
+
+        failMovementChallengeToScurry();
+        return false;
+      }
+
+      function feedMovementHeading(newHeadingDeg) {
+        const mv = state.activeMovement;
+        if (!mv || !state.running) return;
+        const now = nowPerf();
+        const prev = typeof mv.lastHeadingDeg === 'number' ? mv.lastHeadingDeg : newHeadingDeg;
+        const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
+        mv.lastHeadingDeg = newHeadingDeg;
+        if (Math.abs(delta) < 1.5 || Math.abs(delta) > 120) return;
+        mv.turnAccumDeg = (mv.turnAccumDeg || 0) + delta;
+        if (now - (mv.lastTurnAt || 0) < 450) return;
+        if (mv.turnAccumDeg <= -60) {
+          mv.turnAccumDeg = 0;
+          mv.lastTurnAt = now;
+          recordMovementAction('turn_left', false);
+        } else if (mv.turnAccumDeg >= 60) {
+          mv.turnAccumDeg = 0;
+          mv.lastTurnAt = now;
+          recordMovementAction('turn_right', false);
+        }
+      }
+
       function interactWithNearest() {
-        if (!state.running || state.activeRiddle) return;
+        if (!state.running || state.activeRiddle || state.activeMovement) return;
         const nearest = getNearestUnfound();
         if (nearest && nearest.dist <= captureRadius()) {
-          if (isRiddlesActive()) startRiddle(nearest.target);
+          if (shouldTriggerMovementChallenge(nearest.target)) startMovementChallenge(nearest.target);
+          else if (isRiddlesActive()) startRiddle(nearest.target);
           else completeCreatureCatch(nearest.target);
         } else {
           announceNearest();
@@ -7508,6 +7960,7 @@
         target.found = true;
         if (target.panner) { target.panner.disconnect(); target.panner = null; }
         closeRiddle();
+        closeMovementChallenge();
 
         const colBefore = loadCollection();
         const isNewSpecies = !(colBefore.counts[target.arch.id] > 0);
@@ -7614,7 +8067,7 @@
           if (state.levelVoiceTimerId) clearSchedTimeout(state.levelVoiceTimerId);
           state.levelVoiceTimerId = schedTimeout(() => {
             state.levelVoiceTimerId = null;
-            if (!state.activeRiddle && !chkSrMode.checked) {
+            if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
               speakSystem(lvlMsg, false, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup']);
             }
           }, 2200);
@@ -7705,7 +8158,7 @@
       }
 
       function beckonNearestCreature(opts = {}) {
-        if (!state.running || state.activeRiddle) return false;
+        if (!state.running || state.activeRiddle || state.activeMovement) return false;
         const nearest = getNearestUnfound();
         if (!nearest) return false;
         const capR = captureRadius();
@@ -7820,7 +8273,7 @@
         const wanderSpeed = creatureWanderSpeed();
         const activeR = activePlayRadiusM();
         const maxParkR = activeR * 0.92;
-        const timersActive = state.running && !state.activeRiddle && state.tutorialStep === 0
+        const timersActive = state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
           && !state.settingsOpen && !state.collectionOpen && !state.levelBannerOpen && !state.callHomeActive;
 
         // Per-level Respawn Protocol & Catch-Speed Timers (paused during riddles/modals/call-home)
@@ -7871,7 +8324,7 @@
         }
 
         // Move creatures gently while keeping spread-protocol separation
-        if (state.running && !state.activeRiddle && !state.callHomeActive && wanderSpeed > 0) {
+        if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && wanderSpeed > 0) {
           const activeTargets = state.targets.filter((x) => !x.found);
           const protocol = getSpreadProtocol(activeR, Math.max(2, activeTargets.length));
           for (const tg of activeTargets) {
@@ -7936,7 +8389,7 @@
           let relDeg = relativeAngleDeg(dx, dy, state.player.heading);
 
           // In Linear / Trail Mode, if the player walked well past a creature behind them, hop it ahead along the trail
-          if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125) {
+          if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125) {
             const others = state.targets.filter((o) => !o.found && o !== tg);
             const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
             tg.x = nextPos.x;
@@ -7967,7 +8420,7 @@
           const minInt = state.mode === 'indoor' ? 1450 : 2000;
           const dynamicInterval = Math.max(minInt, tg.arch.intervalMs * baseMult * speedFactor);
 
-          if (state.running && !state.activeRiddle && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
+          if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
             if (audioCtx.state === 'suspended') {
               try { audioCtx.resume(); } catch (_) {}
             } else if (audioCtx.state === 'running') {
@@ -7979,7 +8432,7 @@
             }
           }
 
-          if (state.running && state.activeTab === 'play' && !state.activeRiddle && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+          if (state.running && state.activeTab === 'play' && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
             const name = tg.arch.names[state.lang];
             const dirText = directionPhrase(relDeg);
             const dirKey = directionSysKey(relDeg);
@@ -8000,7 +8453,7 @@
         }
 
         // Home-base audio anchor + Call-Home Beacon + Play-boundary safety cue
-        if (state.running && !state.activeRiddle && audioCtx) {
+        if (state.running && !state.activeRiddle && !state.activeMovement && audioCtx) {
           const hdx = state.parkCenter.x - state.player.x;
           const hdy = state.parkCenter.y - state.player.y;
           const homeDist = Math.hypot(hdx, hdy);
@@ -8062,7 +8515,7 @@
           }
         }
 
-        if (state.running && !state.activeRiddle && chkFocusSparkle.checked && nearest && nearest.dist > capR) {
+        if (state.running && !state.activeRiddle && !state.activeMovement && chkFocusSparkle.checked && nearest && nearest.dist > capR) {
           const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
           if (absRel <= 15 && now - state.lastAlignChimeAt > 2600) {
             state.lastAlignChimeAt = now;
@@ -8271,6 +8724,7 @@
         setLabelWithIcon(btnCalibrateHeading, L.calibrateBtn);
         if (routeNameInput) routeNameInput.placeholder = L.routePlaceholder;
         setTxt('lblRiddlesEnabled', L.riddlesEnabledOpt);
+        setTxt('lblMovementChallenges', L.movementEnabledOpt);
         setTxt('lblCalmMode', L.calmModeOpt);
         setTxt('lblFocusDuck', L.focusDuckOpt);
         setTxt('lblHighContrast', L.highContrastOpt);
@@ -8343,6 +8797,10 @@
         setRich('btnPhoneWalkBack', L.walkBack);
         if ($('uiKbdHint')) $('uiKbdHint').innerHTML = L.kbdHint;
         setLabelWithIcon(btnRepeatRiddle, L.repeatRiddle);
+        if (btnRepeatMovement) setLabelWithIcon(btnRepeatMovement, L.repeatMovement);
+        if (btnMovementSkip) btnMovementSkip.textContent = L.movementSkipBtn;
+        if (btnMovementStep && !state.activeMovement) setLabelWithIcon(btnMovementStep, L.movementStepBtn('steps'));
+        if (movementTitle && !state.activeMovement) setLabelWithIcon(movementTitle, L.movementCardTitle);
         setTxt('riddleHint', state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
         if (state.levelBannerOpen) {
           const lvlNames = L.levelNames;
@@ -8362,6 +8820,10 @@
         renderLevelRules();
         updateSummaryBox();
         if (opts && opts.langChanged && state.activeRiddle) refreshActiveRiddleLocale();
+        if (state.activeMovement) {
+          renderMovementCard();
+          if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
+        }
         renderCollection();
         renderUI(undefined, true);
         updateIndoorSensorStatus(true);
@@ -8425,13 +8887,13 @@
         if (btnAnnounce && btnAnnounce.disabled !== !state.running) {
           btnAnnounce.disabled = !state.running;
         }
-        const nextInteractDisabled = !nearest || !state.running || nearest.dist > capR || !!state.activeRiddle;
+        const nextInteractDisabled = !nearest || !state.running || nearest.dist > capR || !!state.activeRiddle || !!state.activeMovement;
         const interactStateChanged = Boolean(btnInteract && btnInteract.disabled !== nextInteractDisabled);
         if (interactStateChanged) {
           btnInteract.disabled = nextInteractDisabled;
         }
         const beckonMaxR = Math.max(3.5, activeR * 0.85);
-        const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle;
+        const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement;
         if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
           btnBeckon.disabled = nextBeckonDisabled;
         }
@@ -8504,7 +8966,7 @@
               ? `${distStr}m • ${directionPhrase(rel)}`
               : `${distStr}m • ${L.oclock(clock)}`);
           }
-          const nextDisabled = !state.running || nearest.dist > capR || !!state.activeRiddle;
+          const nextDisabled = !state.running || nearest.dist > capR || !!state.activeRiddle || !!state.activeMovement;
           if (btnInteract.disabled !== nextDisabled) btnInteract.disabled = nextDisabled;
           setTextIfChanged(btnInteract, nearest.dist <= capR
             ? (isRiddlesActive() ? L.interactReady(name) : L.interactGreetNoRiddle(name))
@@ -8989,6 +9451,10 @@
           const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
           const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
           title = L.headsetMetaCallHome(dist, directionPhrase(rel));
+        } else if (state.activeMovement) {
+          const mv = state.activeMovement;
+          const promptText = (mv.challenge.langs && mv.challenge.langs[state.lang]) || mv.challenge.langs.en;
+          title = L.headsetMetaMovement(mv.progress, mv.challenge.targetCount, promptText);
         } else if (state.activeRiddle) {
           const sel = state.activeRiddle.selectedIdx || 0;
           title = L.headsetMetaRiddle(sel + 1, state.activeRiddle.riddle.choices[sel] || '');
@@ -9077,6 +9543,32 @@
             const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
             const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
             speakSystem(t().msgCallHomeHint(directionPhrase(rel), dist), true, ['home_beacon', directionSysKey(rel)]);
+            return true;
+          }
+        }
+
+        if (state.activeMovement) {
+          if (cmd === 'primary') {
+            if (now - state.movementOpenedAt < 1200) return false;
+            playHeadsetAck('step');
+            playActiveMovementAudio(true);
+            return true;
+          }
+          if (cmd === 'secondary') {
+            const mv = state.activeMovement;
+            playHeadsetAck('step');
+            if (mv.hintsUsed < mv.maxHints) {
+              mv.hintsUsed++;
+              renderMovementCard();
+              playMovementHintClip(getStallHintId(mv));
+            } else {
+              playActiveMovementAudio(true);
+            }
+            return true;
+          }
+          if (cmd === 'tertiary') {
+            playHeadsetAck('confirm');
+            recordMovementAction(state.activeMovement.challenge.action, true);
             return true;
           }
         }
@@ -9266,11 +9758,13 @@
             const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
             state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
+            if (state.running && state.activeMovement) feedMovementHeading(state.player.heading);
             const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
             if (state.running && hDiff >= 0.8) tick();
           } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
             state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
+            if (state.running && state.activeMovement) feedMovementHeading(state.player.heading);
           }
         }
       }
@@ -9718,7 +10212,7 @@
       }
       function handlePhoneSwipeGesture(dx, dy) {
         const allowIndoorFallback = state.mode === 'indoor' && !!state.indoorFallbackControls;
-        if ((state.mode !== 'sim' && !allowIndoorFallback) || state.activeRiddle) return false;
+        if ((state.mode !== 'sim' && !allowIndoorFallback) || state.activeRiddle || state.activeMovement) return false;
         if (Math.hypot(dx, dy) < 22) return false;
         if (!state.running) setGameRunning(true, false);
         const stepDeg = state.simTurnStepDeg || 15;
@@ -10266,12 +10760,28 @@
           sensMode: state.indoorStepSens || 'medium',
           baseStrideM: state.strideM || 0.52,
           adaptiveStride: state.adaptiveStride !== false,
-          shakeEnabled: !!chkShakeGreet.checked,
-          allowGyroHeading: useGyroHeading
+          shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement,
+          allowGyroHeading: useGyroHeading || !!state.activeMovement
         });
 
         if (useGyroHeading && res.gyroUpdated) {
           state.player.heading = res.headingDeg;
+        }
+
+        if (state.activeMovement) {
+          if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading)) {
+            state.player.heading = res.headingDeg;
+            feedMovementHeading(res.headingDeg);
+          }
+          if (res.jump) {
+            recordMovementAction('jump', false);
+            return;
+          }
+          if (res.step) {
+            recordMovementAction('steps', false);
+            return;
+          }
+          return;
         }
 
         if (res.shake) {
@@ -10593,6 +11103,15 @@
         savePrefs();
       });
 
+      if (chkMovementChallenges) {
+        chkMovementChallenges.addEventListener('change', (e) => {
+          state.movementChallengesEnabled = !!e.target.checked;
+          if (!state.movementChallengesEnabled && state.activeMovement) closeMovementChallenge();
+          renderUI();
+          savePrefs();
+        });
+      }
+
       chkCalmMode.addEventListener('change', () => {
         applyDisplayVisibility();
         renderUI();
@@ -10746,6 +11265,8 @@
             state.hasStartedOnce = true;
             const activeCnt = state.targets.filter((x) => !x.found).length;
             speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()));
+          } else if (state.activeMovement) {
+            playActiveMovementAudio(true);
           } else if (state.activeRiddle) {
             playActiveRiddleAudio();
           } else {
@@ -10758,6 +11279,7 @@
         } else if (!shouldRun && state.running) {
           state.running = false;
           indoorPdr.onPause();
+          clearMovementHintTimer();
           btnAnnounce.disabled = true;
           if (state.levelVoiceTimerId) {
             clearSchedTimeout(state.levelVoiceTimerId);
@@ -10910,12 +11432,32 @@
         focusGameStage();
       });
 
+      if (btnRepeatMovement) {
+        btnRepeatMovement.addEventListener('click', () => {
+          if (!state.activeMovement) return;
+          playActiveMovementAudio(true);
+          focusGameStage();
+        });
+      }
+      if (btnMovementStep) {
+        btnMovementStep.addEventListener('click', () => {
+          if (!state.activeMovement) return;
+          recordMovementAction(state.activeMovement.challenge.action, true);
+          focusGameStage();
+        });
+      }
+      if (btnMovementSkip) {
+        btnMovementSkip.addEventListener('click', () => {
+          skipMovementChallenge();
+        });
+      }
+
       $('btnWalkFwd').addEventListener('click', () => { moveSim(1); });
       $('btnWalkBack').addEventListener('click', () => { moveSim(-1); });
       $('btnTurnLeft').addEventListener('click', () => { turnSim(-(state.simTurnStepDeg || 15)); });
       $('btnTurnRight').addEventListener('click', () => { turnSim(state.simTurnStepDeg || 15); });
       function handlePhoneDpadAction(action) {
-        if (state.activeRiddle) return;
+        if (state.activeRiddle || state.activeMovement) return;
         if (!state.running) setGameRunning(true, false);
         const stepDeg = state.simTurnStepDeg || 15;
         if (action === 'left') turnSim(-stepDeg);
@@ -10981,7 +11523,27 @@
         const k = e.key.toLowerCase();
         const onRealButton = tag === 'BUTTON';
 
-        // 1. Active Riddle Controls (1/2/3, Up/Down + Enter/Space, R to repeat)
+        // 1a. Active Movement Challenge Controls (R to repeat, Space/Enter to count +1, Escape to skip)
+        if (state.activeMovement) {
+          if (k === 'r') {
+            e.preventDefault();
+            playActiveMovementAudio(true);
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            skipMovementChallenge();
+            return;
+          }
+          if ((e.code === 'Space' || e.key === 'Enter') && !onRealButton) {
+            e.preventDefault();
+            recordMovementAction(state.activeMovement.challenge.action, true);
+            return;
+          }
+          return;
+        }
+
+        // 1b. Active Riddle Controls (1/2/3, Up/Down + Enter/Space, R to repeat)
         if (state.activeRiddle) {
           const digit = digitFromKeyEvent(e);
           if (digit >= 0) {
@@ -11114,6 +11676,19 @@
             activeRadiusM: activePlayRadiusM(),
             captureRadiusM: captureRadius(),
             riddlesActive: isRiddlesActive(),
+            movementChallengesEnabled: state.movementChallengesEnabled,
+            movementChallengesActive: isMovementChallengesActive(),
+            activeMovement: state.activeMovement ? {
+              creatureId: state.activeMovement.target.arch.id,
+              id: state.activeMovement.challenge.id,
+              tier: state.activeMovement.challenge.tier,
+              action: state.activeMovement.challenge.action,
+              targetCount: state.activeMovement.challenge.targetCount,
+              calmSafe: state.activeMovement.challenge.calmSafe,
+              progress: state.activeMovement.progress,
+              hintsUsed: state.activeMovement.hintsUsed,
+              maxHints: state.activeMovement.maxHints
+            } : null,
             tutorialStep: state.tutorialStep,
             tutorialPendingAction: state.tutorialPendingAction,
             callHomeActive: state.callHomeActive,
@@ -11639,6 +12214,12 @@
             checkInHome: (resetHeading = false) => recenterIndoorHome(false, resetHeading),
             interact: () => interactWithNearest(),
             answerRiddle: (idx) => submitRiddleAnswer(idx),
+            startMovementChallenge: (forcedId = null) => {
+              const nearest = getNearestUnfound();
+              return nearest ? startMovementChallenge(nearest.target, forcedId) : false;
+            },
+            movementStep: () => state.activeMovement ? recordMovementAction(state.activeMovement.challenge.action, true) : false,
+            skipMovement: () => skipMovementChallenge(),
             startTutorial: () => startTutorial(),
             repeatTutorial: () => repeatTutorialInstruction(),
             skipTutorial: () => endTutorial(false),
@@ -11658,6 +12239,7 @@
       }
       loadExternalAudioBundle();
       state.usedRiddleKeys = loadUsedRiddleKeys();
+      state.usedMovementIds = loadUsedMovementIds();
       loadPrefs();
       if (state.mode === 'indoor') attachIndoorOrientationListeners();
       spawnParkTargets(false);
