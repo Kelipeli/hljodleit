@@ -339,6 +339,22 @@ class SimElement {
       this.dispatchEvent({ type: 'change', bubbles: true });
       return;
     }
+    if (this.tagName === 'INPUT' && this.type === 'radio') {
+      const wasChecked = this._checked;
+      const groupName = this.getAttribute('name');
+      if (groupName && this.ownerDocument && this.ownerDocument.body) {
+        const allRadios = this.ownerDocument.body.querySelectorAll('input');
+        for (const r of allRadios) {
+          if (r !== this && r.type === 'radio' && r.getAttribute('name') === groupName) {
+            r._checked = false;
+          }
+        }
+      }
+      this._checked = true;
+      this.dispatchEvent({ type: 'click', bubbles: true });
+      if (!wasChecked) this.dispatchEvent({ type: 'change', bubbles: true });
+      return;
+    }
     if (this.tagName === 'SUMMARY' && this.parentElement && this.parentElement.tagName === 'DETAILS') {
       this.parentElement.open = !this.parentElement.open;
     }

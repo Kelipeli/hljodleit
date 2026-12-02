@@ -33,12 +33,12 @@ describe('1. Production Isolation, Bundle Integrity & Localization Parity', () =
     devEnv.cleanup();
   });
 
-  it('verifies audio_bundle.json has all 7 SFX and 1212 iOS-compatible MPEG-1 Layer III TTS clips, and docs/ split packs stay under 20 MB', () => {
+  it('verifies audio_bundle.json has all 7 SFX and 1227 iOS-compatible MPEG-1 Layer III TTS clips, and docs/ split packs stay under 20 MB', () => {
     const raw = loadAudioBundle();
     const sfxKeys = Object.keys(raw.sfx || {});
     const ttsKeys = Object.keys(raw.tts || {});
     assert.equal(sfxKeys.length, 7, 'Expected all 7 creature SFX clips');
-    assert.ok(ttsKeys.length >= 1212, `Expected at least 1212 TTS clips, got ${ttsKeys.length}`);
+    assert.ok(ttsKeys.length >= 1227, `Expected at least 1227 TTS clips, got ${ttsKeys.length}`);
 
     const docsDir = path.resolve(__dirname, '..', 'docs');
     assert.equal(fs.existsSync(path.join(docsDir, 'audio_bundle.json')), false, 'Monolithic docs/audio_bundle.json must be replaced by per-language split packs');
@@ -1321,11 +1321,17 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     assert.equal(st.tutorialStep, 4, 'Reaching indoor tutorial capture radius must auto-advance to Step 4');
     assert.equal(st.riddlesActive, true, 'Riddles must always be active during Tutorial');
 
-    // Open tutorial riddle and answer correctly -> finishes Tutorial cleanly!
+    // Open tutorial riddle and answer correctly -> enters Step 5 (Fairytale Portal escort indoors)!
     doc.getElementById('btnInteract').click();
     const r = env.dev.getState().activeRiddle;
     assert.ok(r, 'Tutorial catch must open the tutorial riddle');
     env.dev.actions.answerRiddle(r.correct);
+    assert.equal(env.dev.getState().tutorialStep, 5, 'Indoor Tutorial must advance to Step 5 Fairytale Portal escort');
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 5 / 5');
+
+    // Return to Home Base (0,0) -> auto-delivers Cricket through Fairytale Portal and finishes Tutorial cleanly!
+    env.dev.setPlayer({ x: 0, y: 0, heading: 270 });
     env.dev.advanceTime(2800);
     assert.equal(env.dev.getState().tutorialStep, 0);
     assert.equal(doc.getElementById('tutorialCard').classList.contains('hidden'), true);
@@ -2462,16 +2468,16 @@ describe('14. Movement Challenges (Gemini Audio, Age-Profile Hints 3/1/0, Calm F
     assert.equal(env.dev.getState().activeMovement, null);
     assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Closing Movement Challenge must restore focus to Play controls');
 
-    // Adult: 0 retry hints -> 1st wrong turn scurries immediately!
+    // Adult: 0 retry hints -> deliberate wrong turn after initial 2.5s cane-settle grace scurries immediately!
     ageSel.value = 'adult';
     ageSel.dispatchEvent({ type: 'change', target: ageSel });
     env.dev.sensors.setCompass(180);
     env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
     env.dev.actions.startMovementChallenge('mv_h_l1'); // turn_left
     assert.equal(env.dev.getState().activeMovement.maxHints, 0);
-    env.dev.advanceTime(600);
-    env.dev.sensors.setCompass(255); // +75 deg right (wrong!)
-    assert.equal(env.dev.getState().activeMovement, null, 'Adult profile (0 hints) must scurry immediately on wrong turn');
+    env.dev.advanceTime(2600);
+    env.dev.sensors.setCompass(260); // +80 deg right (deliberate wrong turn after settle grace!)
+    assert.equal(env.dev.getState().activeMovement, null, 'Adult profile (0 hints) must scurry immediately on deliberate wrong turn');
     env.cleanup();
   });
 });
@@ -2766,6 +2772,345 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.equal(env.dev.getState().activeTab, 'settings', 'Top-bar Outdoor toggle must not yank user out of Settings tab');
     assert.equal(doc.activeElement, chkOut, 'Top-bar Outdoor toggle must keep focus on #chkModeOutdoor');
     env.cleanup();
+  });
+});
+
+describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutorial, Storybook, CVI, Adult Grace, Walk Goals)', () => {
+  it('M1: renders 3-tap Welcome Card on first visit, uses radio semantics on mode bar, and declutters Quick Settings', () => {
+    const env = createGameEnv();
+    const doc = env.document;
+
+    // 1. Radio semantics on top mode bar
+    const radioGrp = doc.getElementById('modeRadioGroup');
+    const rIndoor = doc.getElementById('chkModeIndoor');
+    const rOutdoor = doc.getElementById('chkModeOutdoor');
+    assert.equal(radioGrp.getAttribute('role'), 'radiogroup');
+    assert.equal(rIndoor.type, 'radio');
+    assert.equal(rOutdoor.type, 'radio');
+    assert.equal(rIndoor.getAttribute('name'), 'playMode');
+    assert.equal(rOutdoor.getAttribute('name'), 'playMode');
+
+    // 2. Quick Settings decluttered: calibration/preset controls moved into Settings sections
+    const drawer = doc.getElementById('quickSettingsDrawer');
+    assert.equal(drawer.contains(doc.getElementById('stepSensSelect')), false);
+    assert.equal(drawer.contains(doc.getElementById('jumpLureSlider')), false);
+    assert.equal(drawer.contains(doc.getElementById('osmPresetSelect')), false);
+    assert.equal(drawer.contains(doc.getElementById('btnFetchOsm')), false);
+    assert.equal(doc.getElementById('secIndoor').contains(doc.getElementById('stepSensSelect')), true);
+    assert.equal(doc.getElementById('secIndoor').contains(doc.getElementById('jumpLureSlider')), true);
+    assert.equal(doc.getElementById('secGps').contains(doc.getElementById('osmPresetSelect')), true);
+    assert.equal(doc.getElementById('secGps').contains(doc.getElementById('btnFetchOsm')), true);
+
+    // 3. First-run Welcome Card visible on fresh storage; 3-tap setup updates language, age profile, and SR mode cleanly
+    const card = doc.getElementById('welcomeCard');
+    assert.equal(card.classList.contains('hidden'), false);
+    assert.equal(env.dev.getState().onboardingDone, false);
+
+    doc.getElementById('btnWelcomeLangEn').click();
+    assert.equal(env.dev.getState().lang, 'en');
+    assert.equal(doc.getElementById('btnWelcomeLangEn').getAttribute('aria-pressed'), 'true');
+    assert.equal(doc.getElementById('btnWelcomeLangIs').getAttribute('aria-pressed'), 'false');
+
+    doc.getElementById('btnWelcomeAgeUnder6').click();
+    assert.equal(doc.getElementById('ageProfileSelect').value, 'under6');
+    assert.equal(doc.getElementById('chkCalmMode').checked, true);
+    assert.equal(doc.getElementById('btnWelcomeAgeUnder6').getAttribute('aria-pressed'), 'true');
+
+    doc.getElementById('btnWelcomeSr').click();
+    assert.equal(doc.getElementById('chkSrMode').checked, true);
+    assert.equal(doc.getElementById('btnWelcomeSr').getAttribute('aria-pressed'), 'true');
+
+    // Dismissing with Ready button hides card, persists onboardingDone=true, and focuses #btnStart
+    const doneBtn = doc.getElementById('btnWelcomeDone');
+    doneBtn.focus();
+    doneBtn.click();
+    assert.equal(card.classList.contains('hidden'), true);
+    assert.equal(env.dev.getState().onboardingDone, true);
+    assert.equal(doc.activeElement, doc.getElementById('btnStart'));
+
+    // Reload stays dismissed and preserves chosen setup
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().onboardingDone, true);
+    assert.equal(reloaded.document.getElementById('welcomeCard').classList.contains('hidden'), true);
+    assert.equal(reloaded.dev.getState().lang, 'en');
+    assert.equal(reloaded.document.getElementById('chkSrMode').checked, true);
+    reloaded.cleanup();
+
+    // Auto-dismiss on Start (brand new user clicking Start directly)
+    const fresh = createGameEnv();
+    assert.equal(fresh.document.getElementById('welcomeCard').classList.contains('hidden'), false);
+    fresh.document.getElementById('btnStart').click();
+    assert.equal(fresh.document.getElementById('welcomeCard').classList.contains('hidden'), true);
+    assert.equal(fresh.dev.getState().onboardingDone, true);
+    fresh.cleanup();
+  });
+
+  it('M2: runs 5-step Fairytale Portal tutorial indoors, skips forced riddle for Under-6, and handles mid-step portal toggle OFF cleanly', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+    // 1. Under-6 profile: Tutorial respects Riddles OFF (no forced quiz!) and teaches Step 5 Fairytale Portal!
+    const ageSel = doc.getElementById('ageProfileSelect');
+    ageSel.value = 'under6';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+    assert.equal(doc.getElementById('chkRiddlesEnabled').checked, false);
+
+    doc.getElementById('btnTutorial').click();
+    assert.equal(env.dev.getState().tutorialStep, 1);
+    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 5');
+    assert.equal(env.dev.getState().riddlesActive, false, 'Under-6 Tutorial must not force riddles when Riddles are OFF');
+
+    // Walk up to the Cricket -> Step 4 must show calm no-riddle text and catch directly into Step 5 Portal escort!
+    env.dev.setPlayer({ x: 2.2, y: 0, heading: 90 });
+    assert.equal(env.dev.getState().tutorialStep, 4);
+    assert.ok(!doc.getElementById('tutorialText').textContent.toLowerCase().includes('riddle'), 'Under-6 Step 4 copy must not mention riddles');
+
+    doc.getElementById('btnInteract').click();
+    assert.equal(env.dev.getState().activeRiddle, null, 'Under-6 Tutorial catch must NOT open a riddle');
+    assert.equal(env.dev.getState().tutorialStep, 5, 'Under-6 Tutorial must advance directly to Step 5 Portal');
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+
+    // Tapping Send Home via Portal finishes Tutorial cleanly
+    doc.getElementById('btnDeliverPortal').click();
+    env.dev.advanceTime(2800);
+    assert.equal(env.dev.getState().tutorialStep, 0);
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+
+    // 2. Toggling Portal OFF mid-Step 5 finishes tutorial cleanly instead of stranding the player
+    doc.getElementById('btnTutorial').click();
+    env.dev.setPlayer({ x: 2.2, y: 0, heading: 90 });
+    doc.getElementById('btnInteract').click();
+    assert.equal(env.dev.getState().tutorialStep, 5);
+    doc.getElementById('chkHomePortal').click();
+    assert.equal(env.dev.getState().tutorialStep, 0, 'Turning Portal OFF during Step 5 must finish tutorial cleanly');
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+
+    // 3. Re-starting Tutorial with Portal OFF uses 4 steps (Step 1 / 4)
+    doc.getElementById('btnTutorial').click();
+    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 4');
+    env.cleanup();
+  });
+
+  it('M3: unlocks Fairytale Storybook chapters, persists portal deliveries, verifies 15 Gemini TTS story clips, and cleans up 3D chorus on tab switch', async () => {
+    // 1. Verify all 15 Fairytale Storybook chapter clips exist in audio_bundle.json
+    const raw = loadAudioBundle();
+    for (const lang of ['is', 'en', 'da']) {
+      for (const ch of ['ch1', 'ch2', 'ch3', 'ch4', 'ch5']) {
+        assert.ok(raw.tts[`${lang}|story|${ch}`], `Missing storybook clip ${lang}|story|${ch}`);
+      }
+    }
+
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+    // 2. Initially 0 rescues -> Chorus button disabled, 0 unlocked chapters
+    env.dev.actions.switchTab('collection');
+    assert.equal(doc.getElementById('btnFairytaleChorus').disabled, true);
+    assert.equal(doc.getElementById('storybookGrid').querySelectorAll('.unlocked').length, 0);
+
+    // 3. Rescue 1 creature and deliver through Fairytale Portal -> unlocks Chapter 1, persists portalDelivered=1, enables Chorus!
+    env.dev.actions.switchTab('play');
+    await env.dev.actions.enableIndoor(true);
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    env.dev.actions.deliverPortal();
+
+    env.dev.actions.switchTab('collection');
+    assert.equal(doc.getElementById('btnFairytaleChorus').disabled, false);
+    assert.ok(doc.getElementById('collectionStats').textContent.includes('Through Portal: 1'));
+    const unlockedChs = doc.getElementById('storybookGrid').querySelectorAll('.unlocked');
+    assert.equal(unlockedChs.length, 1, '1 rescue must unlock Chapter 1');
+
+    // Read Chapter 1 plays audio cleanly, and Visit Fairytale Land chorus stops cleanly on tab switch
+    const readBtn = unlockedChs[0].querySelector('button');
+    assert.ok(readBtn, 'Unlocked chapter must have a Read Chapter button');
+    readBtn.click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const chorusBtn = doc.getElementById('btnFairytaleChorus');
+    chorusBtn.click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(chorusBtn.getAttribute('aria-pressed'), 'true');
+
+    env.dev.actions.switchTab('play');
+    assert.equal(chorusBtn.getAttribute('aria-pressed'), 'false', 'Leaving Collection tab must stop Fairytale Land 3D chorus');
+
+    // Persists portalDelivered across reload
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    reloaded.document.getElementById('langSelect').value = 'en';
+    reloaded.document.getElementById('langSelect').dispatchEvent({ type: 'change', target: reloaded.document.getElementById('langSelect') });
+    reloaded.dev.actions.switchTab('collection');
+    assert.ok(reloaded.document.getElementById('collectionStats').textContent.includes('Through Portal: 1'));
+    assert.equal(reloaded.document.getElementById('storybookGrid').querySelectorAll('.unlocked').length, 1);
+    reloaded.cleanup();
+  });
+
+  it('M4: moves High Contrast Sunlight toggle to Quick Settings, provides pure-black CVI Focus View, and auto-hides 2.5s Radar Peek', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+
+    // 1. High Contrast / Sunlight & CVI Focus live inside Quick Settings (1 tap from Home) with zero duplicates
+    const drawer = doc.getElementById('quickSettingsDrawer');
+    assert.equal(drawer.contains(doc.getElementById('chkHighContrast')), true);
+    assert.equal(drawer.contains(doc.getElementById('chkCviFocus')), true);
+
+    // 2. 2.5-second Radar Peek shows #radarCard briefly in Simple mode and auto-hides after 2500ms
+    assert.equal(doc.getElementById('radarCard').classList.contains('hidden'), true);
+    assert.equal(doc.getElementById('btnRadarPeek').classList.contains('hidden'), false);
+    doc.getElementById('btnRadarPeek').click();
+    assert.equal(env.dev.getState().radarPeekActive, true);
+    assert.equal(doc.getElementById('radarCard').classList.contains('hidden'), false);
+    env.dev.advanceTime(2600);
+    assert.equal(env.dev.getState().radarPeekActive, false);
+    assert.equal(doc.getElementById('radarCard').classList.contains('hidden'), true);
+
+    // Pausing or switching tabs cancels an active Radar Peek cleanly
+    await env.dev.actions.enableIndoor(true);
+    doc.getElementById('btnRadarPeek').click();
+    assert.equal(env.dev.getState().radarPeekActive, true);
+    env.dev.actions.pause();
+    assert.equal(env.dev.getState().radarPeekActive, false);
+    assert.equal(doc.getElementById('radarCard').classList.contains('hidden'), true);
+
+    // 3. CVI Focus View shows single glowing target during active play, updates glyph for Portal escort, and exits cleanly with focus restoration
+    doc.getElementById('chkCviFocus').click();
+    assert.equal(env.dev.getState().cviFocus, true);
+    assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), true, 'CVI Focus stays hidden while paused');
+
+    env.dev.actions.start();
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.5, bearingRelDeg: 0 });
+    assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('btnCviAction').disabled, false);
+
+    // Exit CVI Focus while focused on #btnCviExit restores focus cleanly to Play controls
+    const exitBtn = doc.getElementById('btnCviExit');
+    exitBtn.focus();
+    exitBtn.click();
+    assert.equal(env.dev.getState().cviFocus, false);
+    assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), true);
+    assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'));
+
+    // Re-enable CVI Focus and verify persistence across reload
+    doc.getElementById('chkCviFocus').click();
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().cviFocus, true);
+    assert.equal(reloaded.document.getElementById('chkCviFocus').checked, true);
+    reloaded.cleanup();
+  });
+
+  it('M5: protects Adult turn challenges from white-cane wobble (75 deg threshold + 2.5s settle grace) and persists optional Explorer tone', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+
+    const ageSel = doc.getElementById('ageProfileSelect');
+    ageSel.value = 'adult';
+    ageSel.dispatchEvent({ type: 'change', target: ageSel });
+
+    // 1. Wrong-direction 80 deg wobble during initial 2.5s cane-settle grace does NOT scurry adult!
+    env.dev.sensors.setCompass(0);
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.startMovementChallenge('mv_h_l1'); // turn_left
+    env.dev.advanceTime(800);
+    env.dev.sensors.setCompass(80); // +80 deg right during settle grace
+    assert.ok(env.dev.getState().activeMovement, 'Wrong-direction wobble during 2.5s cane-settle grace must not scurry adult');
+
+    // 2. After 2.5s settle grace, a 65 deg wobble (< 75 deg threshold) STILL does not scurry adult!
+    env.dev.advanceTime(2000);
+    env.dev.sensors.setCompass(145); // +65 deg from 80 -> below 75 deg threshold
+    assert.ok(env.dev.getState().activeMovement, '65 deg wrong-direction cane adjustment must not scurry adult');
+
+    // 3. Deliberate +80 deg wrong turn after settle grace DOES scurry cleanly
+    env.dev.advanceTime(500);
+    env.dev.sensors.setCompass(225); // +80 deg from 145
+    assert.equal(env.dev.getState().activeMovement, null, 'Deliberate 80 deg wrong turn after grace must scurry adult');
+
+    // 4. Optional Explorer Tone swaps UI copy across is/en/da and persists across reload
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    const toneSel = doc.getElementById('toneStyleSelect');
+    assert.equal(toneSel.value, 'fairytale');
+    toneSel.value = 'explorer';
+    toneSel.dispatchEvent({ type: 'change', target: toneSel });
+    assert.equal(env.dev.getState().toneStyle, 'explorer');
+    assert.ok(doc.getElementById('uiSubtitle').textContent.includes('Orientation & Mobility'));
+    assert.ok(doc.getElementById('lblHomePortal').textContent.includes('Home Base'));
+    assert.ok(doc.getElementById('collectionHeading').textContent.includes('Acoustic Log'));
+
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().toneStyle, 'explorer');
+    assert.equal(reloaded.document.getElementById('toneStyleSelect').value, 'explorer');
+    reloaded.cleanup();
+  });
+
+  it('M6: tracks Outdoor Walk Goals (3/5/8 rescues), speaks O&M trip summary on completion and via Speak O&M button, and persists preference', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+
+    // Disable movement challenges & riddles so 3 outdoor rescues complete deterministically
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    if (doc.getElementById('chkRiddlesEnabled').checked) doc.getElementById('chkRiddlesEnabled').click();
+
+    // 1. Set Walk Goal to 3 rescues
+    const goalSel = doc.getElementById('walkGoalSelect');
+    goalSel.value = '3';
+    goalSel.dispatchEvent({ type: 'change', target: goalSel });
+    assert.equal(env.dev.getState().walkGoalCount, 3);
+    assert.equal(env.dev.getState().walkGoalProgress, 0);
+
+    env.dev.actions.start();
+    // 2. Complete 2 rescues -> progress = 2
+    for (let i = 0; i < 2; i++) {
+      env.dev.spawnEncounter({ creatureId: 'owl', distM: 1.0, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+    }
+    assert.equal(env.dev.getState().walkGoalProgress, 2);
+
+    // 3. 3rd rescue completes Walk Goal (resets progress to 0 and logs/speaks O&M summary!)
+    doc.getElementById('chkSrMode').click();
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 1.0, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    if (env.dev.getState().activeRiddle) env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    assert.equal(env.dev.getState().walkGoalProgress, 0, 'Completing Walk Goal must reset progress for next walk');
+    assert.ok(doc.getElementById('srLive').textContent.includes('Walk Goal of 3 rescues'), `Expected Walk Goal O&M summary in #srLive, got: ${doc.getElementById('srLive').textContent}`);
+
+    // 4. Tapping Speak O&M Summary button in Settings announces full O&M metrics cleanly
+    doc.getElementById('btnSpeakOm').click();
+    assert.ok(doc.getElementById('srLive').textContent.includes('O and M summary: 3 rescues'), `Expected spoken O&M summary, got: ${doc.getElementById('srLive').textContent}`);
+
+    // 5. Persists walkGoalCount across reload
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().walkGoalCount, 3);
+    assert.equal(reloaded.document.getElementById('walkGoalSelect').value, '3');
+    reloaded.cleanup();
   });
 });
 

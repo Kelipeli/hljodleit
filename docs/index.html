@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.7.3" />
+  <meta name="app-version" content="v1.8.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -223,6 +223,84 @@
     .collection-item.unlocked {
       border-color: rgba(34, 197, 94, 0.55);
       background: rgba(34, 197, 94, 0.08);
+    }
+
+    .storybook-grid {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .story-chapter {
+      background: #0f172a;
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .story-chapter.unlocked {
+      border-color: rgba(250, 204, 21, 0.55);
+      background: linear-gradient(145deg, rgba(250, 204, 21, 0.08), rgba(15, 23, 42, 0.92));
+    }
+
+    body.high-contrast .story-chapter.unlocked {
+      background: #000000;
+      border: 2px solid #fde047;
+    }
+
+    .cvi-focus-card {
+      background: #000000;
+      border: 3px solid #fde047;
+      border-radius: var(--radius);
+      padding: 24px 16px;
+      margin-bottom: 14px;
+      display: grid;
+      justify-items: center;
+      gap: 18px;
+      text-align: center;
+    }
+
+    .cvi-focus-ring {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      border: 6px solid #fde047;
+      background: #000000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 36px rgba(253, 224, 71, 0.45);
+      transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+
+    .cvi-focus-glyph {
+      font-size: 5.2rem;
+      line-height: 1;
+      color: #fde047;
+      user-select: none;
+    }
+
+    .cvi-focus-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+    }
+
+    .cvi-focus-actions button {
+      min-height: 58px;
+      font-size: 1.05rem;
+      background: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+    }
+
+    .cvi-focus-actions button.primary {
+      border: 3px solid #fde047;
+      color: #fde047;
+      background: #000000;
     }
 
     .route-list {
@@ -829,9 +907,77 @@
 
     .mode-switch-bar {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: 2fr 1fr;
       gap: 8px;
       margin: 10px 0 6px;
+    }
+
+    .mode-radio-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .welcome-card {
+      background: linear-gradient(145deg, rgba(14, 116, 144, 0.28), rgba(15, 23, 42, 0.94));
+      border: 2px solid rgba(56, 189, 248, 0.65);
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .welcome-row {
+      display: grid;
+      gap: 6px;
+    }
+
+    .welcome-row-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #bae6fd;
+    }
+
+    .welcome-pills {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .welcome-pill {
+      min-height: 44px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.8);
+      color: #e2e8f0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .welcome-pill[aria-pressed="true"] {
+      background: rgba(34, 197, 94, 0.24);
+      border-color: #4ade80;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.28);
+    }
+
+    body.high-contrast .welcome-card {
+      background: #000000;
+      border: 3px solid #fde047;
+    }
+
+    body.high-contrast .welcome-pill {
+      background: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+    }
+
+    body.high-contrast .welcome-pill[aria-pressed="true"] {
+      border: 3px solid #fde047;
+      color: #fde047;
     }
 
     .quick-settings-btn {
@@ -945,7 +1091,7 @@
       min-width: 0;
     }
 
-    .mode-chk-pill input[type="checkbox"] {
+    .mode-chk-pill input[type="radio"] {
       width: 18px;
       height: 18px;
       margin: 0;
@@ -1214,24 +1360,26 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.7.3</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.8.0</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
     </header>
 
-    <!-- Top Mode Bar: Indoor (Default), Outdoor & Mode-Aware Quick Settings -->
-    <div class="mode-switch-bar" id="modeSwitchBar" role="group" aria-label="Leikhamur">
-      <label class="mode-chk-pill active" id="pillModeIndoor">
-        <input type="checkbox" id="chkModeIndoor" checked />
-        <span id="lblModeChkIndoor">Innanhúss</span>
-        <span aria-hidden="true">🏠</span>
-      </label>
-      <label class="mode-chk-pill" id="pillModeOutdoor">
-        <input type="checkbox" id="chkModeOutdoor" />
-        <span id="lblModeChkOutdoor">Utandyra</span>
-        <span aria-hidden="true">🌍</span>
-      </label>
+    <!-- Top Mode Bar: Indoor (Default), Outdoor Radio Group & Mode-Aware Quick Settings -->
+    <div class="mode-switch-bar" id="modeSwitchBar">
+      <div class="mode-radio-group" id="modeRadioGroup" role="radiogroup" aria-label="Leikhamur">
+        <label class="mode-chk-pill active" id="pillModeIndoor">
+          <input type="radio" name="playMode" id="chkModeIndoor" checked />
+          <span id="lblModeChkIndoor">Innanhúss</span>
+          <span aria-hidden="true">🏠</span>
+        </label>
+        <label class="mode-chk-pill" id="pillModeOutdoor">
+          <input type="radio" name="playMode" id="chkModeOutdoor" />
+          <span id="lblModeChkOutdoor">Utandyra</span>
+          <span aria-hidden="true">🌍</span>
+        </label>
+      </div>
       <button id="btnQuickSettings" class="quick-settings-btn" type="button" aria-expanded="false" aria-controls="quickSettingsDrawer">
         <span id="lblQuickSettingsBtn">Stilla</span>
         <span aria-hidden="true">⚙️</span>
@@ -1245,28 +1393,14 @@
         <button id="btnCloseQuickSettings" class="small" type="button">Loka ✕</button>
       </div>
 
-      <!-- Indoor Quick Pane (shown when Indoor mode is checked) -->
+      <!-- Indoor Quick Pane (shown when Indoor mode is selected) -->
       <div id="quickIndoorPane" class="settings-group">
         <div class="inline-range-row">
           <label for="indoorRadiusSlider" id="lblIndoorRadius">Innanhúss radíus (frá miðju):</label>
           <input id="indoorRadiusSlider" type="range" min="2" max="20" step="0.5" value="5" />
           <span id="indoorRadiusVal">5.0 m</span>
         </div>
-        <div>
-          <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
-          <select id="stepSensSelect">
-            <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
-            <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
-            <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
-            <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
-          </select>
-        </div>
         <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
-        <div class="inline-range-row">
-          <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
-          <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
-          <span id="jumpLureVal">50 cm</span>
-        </div>
         <div class="btn-row">
           <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
           <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
@@ -1274,7 +1408,7 @@
         </div>
       </div>
 
-      <!-- Outdoor Quick Pane (shown when Outdoor mode is checked) -->
+      <!-- Outdoor Quick Pane (shown when Outdoor mode is selected) -->
       <div id="quickOutdoorPane" class="settings-group hidden">
         <div>
           <label for="outdoorAreaModeSelect" id="lblOutdoorAreaMode" style="display:block; font-weight:600; margin-bottom:4px;">Útisvæðishamur:</label>
@@ -1282,6 +1416,15 @@
             <option value="radius" selected id="optOutdoorRadius">Radíus (hringur um upphafspunkt)</option>
             <option value="area" id="optOutdoorArea">Svæði (OpenStreetMap garður/svæði)</option>
             <option value="linear" id="optOutdoorLinear">Gönguleið (línuleg — framundan á stígum)</option>
+          </select>
+        </div>
+        <div>
+          <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
+          <select id="walkGoalSelect">
+            <option value="0" selected id="optWalkGoalOff">Slökkt (endalaust ævintýri)</option>
+            <option value="3" id="optWalkGoal3">3 bjarganir — stutt ganga</option>
+            <option value="5" id="optWalkGoal5">5 bjarganir — miðlungsganga</option>
+            <option value="8" id="optWalkGoal8">8 bjarganir — löng ganga</option>
           </select>
         </div>
         <div>
@@ -1306,17 +1449,6 @@
           </div>
           <p class="hint-text" style="text-align:left;" id="lblRadiusHint"></p>
           <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpreadInfo"></p>
-        </div>
-        <div class="osm-row">
-          <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
-          <select id="osmPresetSelect">
-            <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
-            <option value="klambratun">Klambratún (Reykjavík)</option>
-            <option value="laugardalur">Laugardalur (Reykjavík)</option>
-            <option value="tjornin">Hljómskálagarður / Tjörnin</option>
-            <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
-          </select>
-          <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
         </div>
         <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
         <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
@@ -1357,6 +1489,8 @@
           <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
           <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
           <label><input type="checkbox" id="chkHomePortal" checked /> <span id="lblHomePortal">Ævintýrahlið á heimareit (fylgdu verum heim — sjálfgefið innanhúss)</span></label>
+          <label><input type="checkbox" id="chkHighContrast" /> <span id="lblHighContrast">Skýr birtuskil / Sólskinshamur</span></label>
+          <label><input type="checkbox" id="chkCviFocus" /> <span id="lblCviFocus">CVI einfaldur fókus (svartur skjár, eitt skýrt tákn)</span></label>
         </div>
       </div>
     </section>
@@ -1376,6 +1510,36 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
+        <!-- First-Run 3-Tap Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
+        <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
+          <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
+            <h2 id="welcomeTitle" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
+          </div>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Veldu tungumál, aldurshóp og skjálesara áður en ævintýrið hefst.</p>
+          <div class="welcome-row">
+            <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
+            <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
+              <button id="btnWelcomeLangIs" class="welcome-pill" type="button" aria-pressed="true">Íslenska</button>
+              <button id="btnWelcomeLangEn" class="welcome-pill" type="button" aria-pressed="false">English</button>
+              <button id="btnWelcomeLangDa" class="welcome-pill" type="button" aria-pressed="false">Dansk</button>
+            </div>
+          </div>
+          <div class="welcome-row">
+            <span class="welcome-row-label" id="lblWelcomeAge">Hver er að spila?</span>
+            <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeAge">
+              <button id="btnWelcomeAgeUnder6" class="welcome-pill" type="button" aria-pressed="false">Yngri en 6</button>
+              <button id="btnWelcomeAge6to12" class="welcome-pill" type="button" aria-pressed="true">6–12 ára</button>
+              <button id="btnWelcomeAgeAdult" class="welcome-pill" type="button" aria-pressed="false">Fullorðinn</button>
+            </div>
+          </div>
+          <div class="welcome-row">
+            <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
+          </div>
+        </section>
+
         <!-- Playable Guided Tutorial Card -->
         <section class="card tutorial-card hidden" id="tutorialCard" aria-label="Kennsla" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
@@ -1435,6 +1599,18 @@
             <button id="btnDeliverPortal" class="small primary" type="button">Opna Ævintýrahliðið</button>
           </div>
           <p class="portal-banner-sub" id="portalBannerSub"></p>
+        </section>
+
+        <!-- Pure-Black Single-Focus CVI View (shown during active play when CVI Focus is enabled) -->
+        <section class="cvi-focus-card hidden" id="cviFocusCard" role="region" aria-label="CVI einfaldur fókus">
+          <div class="cvi-focus-ring" id="cviFocusRing" aria-hidden="true">
+            <span class="cvi-focus-glyph" id="cviFocusGlyph">✦</span>
+          </div>
+          <div class="cvi-focus-actions">
+            <button id="btnCviHint" type="button">Hvar er hún?</button>
+            <button id="btnCviAction" class="primary" type="button" disabled>Bjarga</button>
+          </div>
+          <button id="btnCviExit" class="small" type="button">Loka CVI fókus</button>
         </section>
 
         <!-- Super-Simple Main Play Card -->
@@ -1501,6 +1677,7 @@
             <button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button>
             <button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button>
             <button id="btnCallHome" class="small" type="button">Heimakall 🏠</button>
+            <button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button>
             <button id="btnTutorial" class="small" type="button">Kennsla 🎓</button>
           </div>
 
@@ -1535,12 +1712,18 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- TAB 2: COLLECTION ("Hljóðsafn")                                     -->
+    <!-- TAB 2: COLLECTION ("Hljóðsafn" & Living Fairytale Storybook)        -->
     <!-- =================================================================== -->
     <div id="panelCollection" class="tab-panel" role="tabpanel" aria-labelledby="tabCollection" hidden>
       <section class="card">
         <h2 id="collectionHeading" style="margin-top:0;">Hljóðsafn 📚</h2>
-        <div class="summary-box" id="collectionStats" style="margin-bottom:12px;">Fundnar verur alls: 0</div>
+        <div class="summary-box" id="collectionStats" style="margin-bottom:10px;">Fundnar verur alls: 0</div>
+        <div class="btn-row" style="margin-bottom:14px;">
+          <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland 🎵</button>
+        </div>
+        <h3 id="storybookHeading" class="group-heading" style="margin-bottom:8px;">Ævintýrabókin</h3>
+        <div class="storybook-grid" id="storybookGrid"></div>
+        <h3 id="collectionCreaturesHeading" class="group-heading" style="margin-bottom:8px;">Töfraverur</h3>
         <div class="collection-grid" id="collectionGrid"></div>
       </section>
     </div>
@@ -1639,6 +1822,20 @@
                 <span id="strideVal">0.52 m</span>
               </div>
               <div>
+                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
+                <select id="stepSensSelect">
+                  <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
+                  <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
+                  <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
+                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
+                </select>
+              </div>
+              <div class="inline-range-row">
+                <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
+                <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
+                <span id="jumpLureVal">50 cm</span>
+              </div>
+              <div>
                 <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
                 <select id="indoorHeadingSelect">
                   <option value="compass" selected id="optIndoorCompass">Sjálfvirkur áttaviti / CoreMotion (mælt með)</option>
@@ -1697,6 +1894,18 @@
                 <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
               </div>
 
+              <div class="osm-row">
+                <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
+                <select id="osmPresetSelect">
+                  <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
+                  <option value="klambratun">Klambratún (Reykjavík)</option>
+                  <option value="laugardalur">Laugardalur (Reykjavík)</option>
+                  <option value="tjornin">Hljómskálagarður / Tjörnin</option>
+                  <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
+                </select>
+                <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
+              </div>
+
               <div class="route-save-row">
                 <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar leiðar" placeholder="Heiti leiðar (t.d. Skólalóð)..." />
                 <button id="btnSaveRoute" class="small primary" type="button">Vista leið <span aria-hidden="true">💾</span></button>
@@ -1739,7 +1948,6 @@
               <h3 class="group-heading" id="grpGeneralA11y">Aðgengi og skjár</h3>
               <div class="toggle-list">
                 <label><input type="checkbox" id="chkSpeech" checked /> <span id="lblSpeech">Tal-tilkynningar</span></label>
-                <label><input type="checkbox" id="chkHighContrast" /> <span id="lblHighContrast">Skýr birtuskil og stærra letur</span></label>
               </div>
 
               <div>
@@ -1777,6 +1985,14 @@
                   <option value="3" id="optCount3">3 verur í einu</option>
                   <option value="4" id="optCount4">4 verur í einu</option>
                   <option value="5" id="optCount5">5 verur í einu</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="toneStyleSelect" id="lblToneStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Tónn og stílbragð:</label>
+                <select id="toneStyleSelect">
+                  <option value="fairytale" selected id="optToneFairytale">Ævintýraland (töfraverur og Ævintýrahlið — sjálfgefið)</option>
+                  <option value="explorer" id="optToneExplorer">Landkönnuður (hljóðvitar og heimareitur — fyrir unglinga og fullorðna)</option>
                 </select>
               </div>
 
@@ -1840,6 +2056,7 @@
                     <h4 id="lblSummaryGroup" style="margin:6px 0 6px; font-size:0.92rem;">O&amp;M yfirlit</h4>
                     <div class="summary-box" id="omSummaryBox">—</div>
                     <div class="btn-row" style="margin-top:8px;">
+                      <button id="btnSpeakOm" class="small primary" type="button">Lesa O&amp;M yfirlit 🔊</button>
                       <button id="btnCopyOm" class="small" type="button">Afrita O&amp;M skýrslu 📋</button>
                       <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
                       <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
@@ -1975,10 +2192,17 @@
           locale: 'is-IS',
           title: 'Hljóðleit',
           subtitle: 'Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!',
-          collectionTitle: 'Hljóðsafn 📚',
-          collectionStats: (foundUnique, total, discoveries) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries}`,
+          collectionTitle: 'Hljóðsafn og Ævintýrabók 📚',
+          collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries} • Um Ævintýrahliðið: ${portalCount}`,
           collectionLocked: 'Ekki fundin enn — hlustaðu eftir henni í garðinum!',
           playSoundBtn: 'Spila hljóð 🔊',
+          storybookHeading: 'Ævintýrabókin',
+          collectionCreaturesHeading: 'Töfraverur',
+          btnFairytaleChorus: 'Heimsækja Ævintýraland 🎵',
+          btnStopChorus: 'Stöðva Ævintýraland ⏹️',
+          readChapterBtn: 'Lesa kafla 🔊',
+          chapterLocked: (need) => `Opnast eftir ${need} bjarganir.`,
+          chorusPlayingMsg: 'Velkomin í Ævintýraland! Hlustaðu á vinina syngja saman í þrívídd.',
           saveRouteBtn: 'Vista leið 💾',
           loadRouteBtn: 'Hlaða',
           deleteRouteBtn: 'Eyða',
@@ -1994,11 +2218,13 @@
           tutorialBtn: 'Kennsla 🎓',
           skipTutorial: 'Sleppa kennslu',
           tutorialTitle: 'Kennsla',
-          tutStepBadge: (n) => `Skref ${n} / 4`,
+          tutStepBadge: (n, total = 4) => `Skref ${n} / ${total}`,
           tutStep1: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Snúðu þér rólega til hægri þar til mjúkur tónn hljómar.',
           tutStep2: 'Frábært, þú snýrð beint að henni! Skref 2 — Vísbending: Ýttu á "Hvar er hún?" hnappinn til að heyra stefnu og vegalengd. Þú getur líka alltaf notað Heimakall til að finna miðjuna aftur.',
           tutStep3: 'Vel gert! Skref 3 — Ganga nær: Gakktu rólega áfram og hlustaðu á hljóðið verða hærra þar til þú kemst alveg að verunni.',
           tutStep4: 'Þú ert komin! Skref 4 — Bjarga verunni: Ýttu á Bjarga takkann, hristu símann eða smelltu á heyrnartólin — og veldu svo rétta svarið við gátunni.',
+          tutStep4NoRiddle: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Bjarga takkann (eða hristu símann) til að grípa engisprettuna!',
+          tutStep5Portal: 'Frábært! Skref 5 — Ævintýrahliðið: Engisprettan er í lófa þínum! Hlustaðu eftir glitrandi hörputóninum á heimareit og gakktu til baka (eða ýttu á Sendu heim um hliðið) til að hleypa henni heim í Ævintýraland.',
           tutDone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í garðinum.',
           diffGroup: 'Erfiðleikastig',
           diffEasy: 'Auðvelt — einfaldar gátur, kyrrar verur',
@@ -2170,7 +2396,33 @@
           headsetMetaPortal: (carried, cap, dist, dir) => `Ævintýrahlið (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Rólegur gönguhamur (O&M — engar flóttatímamælingar, bónus fyrir beina leið)',
           focusDuckOpt: 'Dempa önnur hljóð þegar snúið er að næstu veru (hjálpar með einbeitingu)',
-          highContrastOpt: 'Skýr birtuskil og stærra letur (High Contrast)',
+          highContrastOpt: 'Skýr birtuskil / Sólskinshamur',
+          cviFocusOpt: 'CVI einfaldur fókus (svartur skjár, eitt skýrt tákn)',
+          cviFocusAria: 'CVI einfaldur fókus',
+          cviExitBtn: 'Loka CVI fókus',
+          radarPeekBtn: 'Kíkja á kort 👁️',
+          msgRadarPeek: 'Kort sýnt í 2,5 sekúndur.',
+          lblToneStyle: 'Tónn og stílbragð:',
+          optToneFairytale: 'Ævintýraland (töfraverur og Ævintýrahlið — sjálfgefið)',
+          optToneExplorer: 'Landkönnuður (hljóðvitar og heimareitur — fyrir unglinga og fullorðna)',
+          explorerSubtitle: '3D hljóðþjálfun í rýmisskynjun — fylgdu hljóðvitum og skilaðu heim á heimareit.',
+          explorerStartBtn: 'Byrja hljóðleið ▶️',
+          explorerPortalOpt: 'Heimareitur virkur (skilaðu hljóðvitum heim — sjálfgefið innanhúss)',
+          explorerPortalBannerTitle: (n, cap) => `Heimareitur tilbúinn (${n} / ${cap}) 📍`,
+          explorerPortalDeliverBtn: 'Skrá inn á heimareit 📍',
+          explorerCollectionTitle: 'Hljóðskrá og leiðarbók 🧭',
+          explorerStorybookHeading: 'Áfangar á gönguleið',
+          explorerCreaturesHeading: 'Hljóðvitar',
+          explorerChorusBtn: 'Spila 3D hljóðsvið 🎵',
+          lblWalkGoal: 'Göngumarkmið úti:',
+          optWalkGoalOff: 'Slökkt (endalaust ævintýri)',
+          optWalkGoal3: '3 bjarganir — stutt ganga',
+          optWalkGoal5: '5 bjarganir — miðlungsganga',
+          optWalkGoal8: '8 bjarganir — löng ganga',
+          speakOmBtn: 'Lesa O&M yfirlit 🔊',
+          walkGoalDoneToast: (n) => `Göngumarkmiði náð (${n} bjarganir)! 🏆`,
+          spokenOmSummary: (catches, meters, effPct, leftStr, rightStr, goalCount) =>
+            `${goalCount > 0 ? `Til hamingju, þú náðir göngumarkmiðinu (${goalCount} bjarganir)! ` : ''}O&M yfirlit: ${catches} bjarganir, ${meters} metrar gengnir, ${effPct} prósenta beinlínunýting. Vinstri meðaltími: ${leftStr}. Hægri meðaltími: ${rightStr}.`,
           copyOmBtn: 'Afrita O&M skýrslu 📋',
           exportOmBtn: 'Sækja CSV ⬇️',
           omCopied: 'O&M skýrsla afrituð á klippiborð!',
@@ -2352,6 +2604,17 @@
           quickDrawerTitleIndoor: 'Flýtistillingar — Innanhúss 🏠',
           quickDrawerTitleOutdoor: 'Flýtistillingar — Utandyra 🌍',
           quickCloseBtn: 'Loka ✕',
+          welcomeCardAria: 'Flýtiuppsetning',
+          welcomeTitle: 'Velkomin í Hljóðleit!',
+          welcomeSub: 'Veldu tungumál, aldurshóp og skjálesara áður en ævintýrið hefst.',
+          lblWelcomeLang: 'Tungumál',
+          lblWelcomeAge: 'Hver er að spila?',
+          welcomeAgeUnder6: 'Yngri en 6',
+          welcomeAge6to12: '6–12 ára',
+          welcomeAgeAdult: 'Fullorðinn',
+          welcomeSrOn: 'VoiceOver / Skjálesari: Kveikt',
+          welcomeSrOff: 'VoiceOver / Skjálesari: Slökkt',
+          welcomeDoneBtn: 'Tilbúin að spila',
           grpQuickShared: 'Vísbendingar og rödd',
           grpAgeProfile: 'Leikmannasnið eftir aldri',
           lblAgeProfile: 'Aldurshópur leikmanns:',
@@ -2391,10 +2654,17 @@
           locale: 'en-US',
           title: 'SoundSeekers',
           subtitle: 'Put on headphones, follow the sounds, and solve the riddles!',
-          collectionTitle: 'Sound Collection 📚',
-          collectionStats: (foundUnique, total, discoveries) => `Species discovered: ${foundUnique} / ${total} • Total finds: ${discoveries}`,
+          collectionTitle: 'Fairytale Storybook & Sounds 📚',
+          collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Species discovered: ${foundUnique} / ${total} • Total rescues: ${discoveries} • Through Portal: ${portalCount}`,
           collectionLocked: 'Not discovered yet — listen for it in the park!',
           playSoundBtn: 'Play Sound 🔊',
+          storybookHeading: 'Fairytale Storybook',
+          collectionCreaturesHeading: 'Magical Creatures',
+          btnFairytaleChorus: 'Visit Fairytale Land 🎵',
+          btnStopChorus: 'Stop Fairytale Land ⏹️',
+          readChapterBtn: 'Read Chapter 🔊',
+          chapterLocked: (need) => `Unlocks after ${need} rescues.`,
+          chorusPlayingMsg: 'Welcome to Fairytale Land! Listen to your rescued friends singing together in 3D.',
           saveRouteBtn: 'Save Route 💾',
           loadRouteBtn: 'Load',
           deleteRouteBtn: 'Delete',
@@ -2410,11 +2680,13 @@
           tutorialBtn: 'Tutorial 🎓',
           skipTutorial: 'Skip Tutorial',
           tutorialTitle: 'Tutorial',
-          tutStepBadge: (n) => `Step ${n} / 4`,
+          tutStepBadge: (n, total = 4) => `Step ${n} / ${total}`,
           tutStep1: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn slowly right until you hear the chime.',
           tutStep2: 'Great, you are facing it! Step 2 — Hint: Tap the "Where is it?" Hint button to hear direction and distance. Remember you can always tap Call Home to find your way back to center.',
           tutStep3: 'Nice! Step 3 — Walk Closer: Walk calmly forward, listening as the sound grows louder and clearer until you reach the cricket.',
           tutStep4: 'You made it! Step 4 — Rescue & Riddle: Tap the Rescue button, shake your phone, or click your headset — then listen to the creature\'s riddle and pick the right answer.',
+          tutStep4NoRiddle: 'You made it! Step 4 — Greet the Cricket: Tap the Rescue button (or shake your phone) to welcome the cricket!',
+          tutStep5Portal: 'Awesome! Step 5 — The Fairytale Portal: You are carrying the cricket! Follow the shimmering harp sound back to Home Base (or tap Send Home via Portal) to open the Fairytale Portal.',
           tutDone: 'Awesome! You finished the tutorial! Starting your real park adventure now.',
           diffGroup: 'Difficulty',
           diffEasy: 'Easy — simple riddles, stationary creatures',
@@ -2586,7 +2858,33 @@
           headsetMetaPortal: (carried, cap, dist, dir) => `Fairytale Portal (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Calm Cane-Safe Mode (O&M — no escape timers, straight-path efficiency bonus)',
           focusDuckOpt: 'Focus-nearest ducking (soften other sounds when facing target)',
-          highContrastOpt: 'High-Contrast & Large Text theme',
+          highContrastOpt: 'High Contrast / Sunlight Mode',
+          cviFocusOpt: 'CVI Simple Focus (pure black, one glowing target)',
+          cviFocusAria: 'CVI Simple Focus',
+          cviExitBtn: 'Exit CVI Focus',
+          radarPeekBtn: 'Peek Map 👁️',
+          msgRadarPeek: 'Showing radar map for 2.5 seconds.',
+          lblToneStyle: 'Theme & tone:',
+          optToneFairytale: 'Fairytale Land (magical creatures & Fairytale Portal — default)',
+          optToneExplorer: 'Explorer (acoustic beacons & Home Base — teens & adults)',
+          explorerSubtitle: '3D acoustic Orientation & Mobility trainer — locate sound beacons and check in at Home Base.',
+          explorerStartBtn: 'Start Sound Trail ▶️',
+          explorerPortalOpt: 'Home Base check-in (return located beacons to center — default indoors)',
+          explorerPortalBannerTitle: (n, cap) => `Home Base Check-In (${n} / ${cap}) 📍`,
+          explorerPortalDeliverBtn: 'Check In at Home Base 📍',
+          explorerCollectionTitle: 'Acoustic Log & Milestones 🧭',
+          explorerStorybookHeading: 'Field Milestones',
+          explorerCreaturesHeading: 'Acoustic Beacons',
+          explorerChorusBtn: 'Play 3D Soundscape 🎵',
+          lblWalkGoal: 'Outdoor Walk Goal:',
+          optWalkGoalOff: 'Off (open-ended adventure)',
+          optWalkGoal3: '3 rescues — short walk',
+          optWalkGoal5: '5 rescues — medium walk',
+          optWalkGoal8: '8 rescues — long walk',
+          speakOmBtn: 'Speak O&M Summary 🔊',
+          walkGoalDoneToast: (n) => `Walk Goal Complete (${n} rescues)! 🏆`,
+          spokenOmSummary: (catches, meters, effPct, leftStr, rightStr, goalCount) =>
+            `${goalCount > 0 ? `Congratulations, you reached your Walk Goal of ${goalCount} rescues! ` : ''}O and M summary: ${catches} rescues, ${meters} meters walked, ${effPct} percent path efficiency. Left average: ${leftStr}. Right average: ${rightStr}.`,
           copyOmBtn: 'Copy O&M Report 📋',
           exportOmBtn: 'Download CSV ⬇️',
           omCopied: 'O&M report copied to clipboard!',
@@ -2768,6 +3066,17 @@
           quickDrawerTitleIndoor: 'Quick Setup — Indoor 🏠',
           quickDrawerTitleOutdoor: 'Quick Setup — Outdoor 🌍',
           quickCloseBtn: 'Close ✕',
+          welcomeCardAria: 'Quick setup',
+          welcomeTitle: 'Welcome to SoundSeekers!',
+          welcomeSub: 'Pick language, age group, and screen reader before starting.',
+          lblWelcomeLang: 'Language',
+          lblWelcomeAge: 'Who is playing?',
+          welcomeAgeUnder6: 'Under 6',
+          welcomeAge6to12: '6–12 yrs',
+          welcomeAgeAdult: 'Adult',
+          welcomeSrOn: 'VoiceOver / Screen Reader: On',
+          welcomeSrOff: 'VoiceOver / Screen Reader: Off',
+          welcomeDoneBtn: 'Ready to play',
           grpQuickShared: 'Cues & voice',
           grpAgeProfile: 'Player age profile',
           lblAgeProfile: 'Player age group:',
@@ -2807,10 +3116,17 @@
           locale: 'da-DK',
           title: 'Lydjagt',
           subtitle: 'Tag hovedtelefoner på, følg lydene og løs gåderne!',
-          collectionTitle: 'Lydsamling 📚',
-          collectionStats: (foundUnique, total, discoveries) => `Arter fundet: ${foundUnique} / ${total} • Fund i alt: ${discoveries}`,
+          collectionTitle: 'Eventyrbog og lydsamling 📚',
+          collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Arter fundet: ${foundUnique} / ${total} • Redninger i alt: ${discoveries} • Gennem portalen: ${portalCount}`,
           collectionLocked: 'Ikke fundet endnu — lyt efter den i parken!',
           playSoundBtn: 'Afspil lyd 🔊',
+          storybookHeading: 'Eventyrbogen',
+          collectionCreaturesHeading: 'Magiske væsner',
+          btnFairytaleChorus: 'Besøg Eventyrland 🎵',
+          btnStopChorus: 'Stop Eventyrland ⏹️',
+          readChapterBtn: 'Læs kapitel 🔊',
+          chapterLocked: (need) => `Låses op efter ${need} redninger.`,
+          chorusPlayingMsg: 'Velkommen til Eventyrland! Lyt til dine reddede venner synge sammen i 3D.',
           saveRouteBtn: 'Gem rute 💾',
           loadRouteBtn: 'Indlæs',
           deleteRouteBtn: 'Slet',
@@ -2826,11 +3142,13 @@
           tutorialBtn: 'Vejledning 🎓',
           skipTutorial: 'Spring over',
           tutorialTitle: 'Vejledning',
-          tutStepBadge: (n) => `Trin ${n} / 4`,
+          tutStepBadge: (n, total = 4) => `Trin ${n} / ${total}`,
           tutStep1: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej roligt til højre indtil den bløde tone lyder.',
           tutStep2: 'Flot, du peger direkte mod den! Trin 2 — Hint: Tryk på "Hvor er den?"-knappen for at høre retning og afstand. Du kan også altid bruge Kald hjem for at finde midten igen.',
           tutStep3: 'Godt gået! Trin 3 — Gå tættere på: Gå roligt fremad og lyt til lyden blive højere indtil du når græshoppen.',
           tutStep4: 'Du er fremme! Trin 4 — Red væsnet: Tryk på Red-knappen, ryst telefonen eller klik på hovedtelefonerne — og vælg det rigtige svar på gåden.',
+          tutStep4NoRiddle: 'Du er fremme! Trin 4 — Hils på græshoppen: Tryk på Red-knappen (eller ryst telefonen) for at fange græshoppen!',
+          tutStep5Portal: 'Flot! Trin 5 — Eventyrportalen: Du bærer nu græshoppen! Følg den glitrende harpetone tilbage til hjemmebasen (eller tryk på Send hjem gennem portalen) for at sende den hjem til Eventyrland.',
           tutDone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige eventyr i parken.',
           diffGroup: 'Sværhedsgrad',
           diffEasy: 'Let — enkle gåder, stille væsner',
@@ -3002,7 +3320,33 @@
           headsetMetaPortal: (carried, cap, dist, dir) => `Eventyrport (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Rolig stokke-tilstand (O&M — ingen flugt-tid, bonus for lige rute)',
           focusDuckOpt: 'Dæmp andre lyde når du peger mod nærmeste væsen',
-          highContrastOpt: 'Høj kontrast og større tekst',
+          highContrastOpt: 'Høj kontrast / Sollystilstand',
+          cviFocusOpt: 'CVI enkelt fokus (sort skærm, ét tydeligt symbol)',
+          cviFocusAria: 'CVI enkelt fokus',
+          cviExitBtn: 'Luk CVI-fokus',
+          radarPeekBtn: 'Kig på kort 👁️',
+          msgRadarPeek: 'Viser radarkort i 2,5 sekunder.',
+          lblToneStyle: 'Tema og tone:',
+          optToneFairytale: 'Eventyrland (magiske væsner og Eventyrport — standard)',
+          optToneExplorer: 'Stifinder (lydfyr og hjemmebase — unge og voksne)',
+          explorerSubtitle: '3D akustisk orienterings- og mobilitetstræning — find lydfyr og meld tilbage ved hjemmebasen.',
+          explorerStartBtn: 'Start lydrute ▶️',
+          explorerPortalOpt: 'Hjemmebase-tjek ind (aflever fundne lydfyr i midten — standard indendørs)',
+          explorerPortalBannerTitle: (n, cap) => `Hjemmebase klar (${n} / ${cap}) 📍`,
+          explorerPortalDeliverBtn: 'Tjek ind ved hjemmebase 📍',
+          explorerCollectionTitle: 'Lydlog og milepæle 🧭',
+          explorerStorybookHeading: 'Rutemilepæle',
+          explorerCreaturesHeading: 'Lydfyr',
+          explorerChorusBtn: 'Afspil 3D-lydbillede 🎵',
+          lblWalkGoal: 'Gåmål udendørs:',
+          optWalkGoalOff: 'Fra (uendeligt eventyr)',
+          optWalkGoal3: '3 redninger — kort gåtur',
+          optWalkGoal5: '5 redninger — mellem gåtur',
+          optWalkGoal8: '8 redninger — lang gåtur',
+          speakOmBtn: 'Oplæs O&M-oversigt 🔊',
+          walkGoalDoneToast: (n) => `Gåmål nået (${n} redninger)! 🏆`,
+          spokenOmSummary: (catches, meters, effPct, leftStr, rightStr, goalCount) =>
+            `${goalCount > 0 ? `Tillykke, du nåede dit gåmål på ${goalCount} redninger! ` : ''}O og M oversigt: ${catches} redninger, ${meters} meter gået, ${effPct} procent lige-rute-effektivitet. Venstre gennemsnit: ${leftStr}. Højre gennemsnit: ${rightStr}.`,
           copyOmBtn: 'Kopiér O&M-rapport 📋',
           exportOmBtn: 'Hent CSV ⬇️',
           omCopied: 'O&M-rapport kopieret!',
@@ -3184,6 +3528,17 @@
           quickDrawerTitleIndoor: 'Hurtig opsætning — Indendørs 🏠',
           quickDrawerTitleOutdoor: 'Hurtig opsætning — Udendørs 🌍',
           quickCloseBtn: 'Luk ✕',
+          welcomeCardAria: 'Hurtig opsætning',
+          welcomeTitle: 'Velkommen til Lydjagt!',
+          welcomeSub: 'Vælg sprog, aldersgruppe og skærmlæser før du starter.',
+          lblWelcomeLang: 'Sprog',
+          lblWelcomeAge: 'Hvem spiller?',
+          welcomeAgeUnder6: 'Under 6',
+          welcomeAge6to12: '6–12 år',
+          welcomeAgeAdult: 'Voksen',
+          welcomeSrOn: 'VoiceOver / Skærmlæser: Til',
+          welcomeSrOff: 'VoiceOver / Skærmlæser: Fra',
+          welcomeDoneBtn: 'Klar til at spille',
           grpQuickShared: 'Beskeder og stemme',
           grpAgeProfile: 'Spillerprofil efter alder',
           lblAgeProfile: 'Spillerens aldersgruppe:',
@@ -4143,7 +4498,10 @@
       }
 
       function isRiddlesActive() {
-        if (state.tutorialStep > 0) return true;
+        if (state.tutorialStep > 0) {
+          if (state.ageProfile === 'under6' && !chkRiddlesEnabled.checked) return false;
+          return true;
+        }
         return !!chkRiddlesEnabled.checked;
       }
 
@@ -4567,6 +4925,8 @@
         outdoorAreaMode: 'radius', // 'radius' | 'area' | 'linear'
         outdoorSpawnMinM: 15,
         outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
+        walkGoalCount: 0, // 0 = off | 3 | 5 | 8 outdoor rescues
+        walkGoalProgress: 0,
         gpsOrigin: null,
         gpsOriginAccuracy: Infinity,
         gpsAccuracy: null,
@@ -4612,6 +4972,9 @@
         riddleAudioTimerId: null,
         collectionPreviewTimerId: null,
         collectionPreviewPlaying: false,
+        collectionChorusPlaying: false,
+        collectionChorusTimers: [],
+        collectionChorusNodes: [],
         activeCountPref: 'auto', // 'auto' | '1'..'5'
         dirStyle: 'clock',       // 'clock' | 'simple'
         distStyle: 'meters',     // 'meters' | 'words'
@@ -4644,7 +5007,12 @@
           events: []
         },
         settingsOpen: false,
-        collectionOpen: false
+        collectionOpen: false,
+        onboardingDone: false,
+        cviFocus: false,
+        toneStyle: 'fairytale', // 'fairytale' | 'explorer'
+        radarPeekActive: false,
+        radarPeekTimerId: null
       };
 
       let audioCtx = null;
@@ -4681,18 +5049,36 @@
       const btnPlayAgain = $('btnPlayAgain');
       const btnVictoryCollection = $('btnVictoryCollection');
       const btnCallHome = $('btnCallHome');
+      const btnRadarPeek = $('btnRadarPeek');
       const btnBeckon = $('btnBeckon');
       const btnHomeCheckInPlay = $('btnHomeCheckInPlay');
-      const modeSwitchBar = $('modeSwitchBar');
+      const chkCviFocus = $('chkCviFocus');
+      const cviFocusCard = $('cviFocusCard');
+      const cviFocusRing = $('cviFocusRing');
+      const cviFocusGlyph = $('cviFocusGlyph');
+      const btnCviHint = $('btnCviHint');
+      const btnCviAction = $('btnCviAction');
+      const btnCviExit = $('btnCviExit');
       const chkModeIndoor = $('chkModeIndoor');
       const chkModeOutdoor = $('chkModeOutdoor');
       const pillModeIndoor = $('pillModeIndoor');
       const pillModeOutdoor = $('pillModeOutdoor');
+      const welcomeCard = $('welcomeCard');
+      const btnWelcomeLangIs = $('btnWelcomeLangIs');
+      const btnWelcomeLangEn = $('btnWelcomeLangEn');
+      const btnWelcomeLangDa = $('btnWelcomeLangDa');
+      const btnWelcomeAgeUnder6 = $('btnWelcomeAgeUnder6');
+      const btnWelcomeAge6to12 = $('btnWelcomeAge6to12');
+      const btnWelcomeAgeAdult = $('btnWelcomeAgeAdult');
+      const btnWelcomeSr = $('btnWelcomeSr');
+      const btnWelcomeDone = $('btnWelcomeDone');
       const chkComputerControls = $('chkComputerControls');
       const strideProfileSelect = $('strideProfileSelect');
       const chkAdaptiveStride = $('chkAdaptiveStride');
       const collectionStats = $('collectionStats');
       const collectionGrid = $('collectionGrid');
+      const storybookGrid = $('storybookGrid');
+      const btnFairytaleChorus = $('btnFairytaleChorus');
       const btnTutorial = $('btnTutorial');
       const tutorialCard = $('tutorialCard');
       const tutorialStepBadge = $('tutorialStepBadge');
@@ -4740,6 +5126,7 @@
       const btnCheckUpdate = $('btnCheckUpdate');
       const langSelect = $('langSelect');
       const diffSelect = $('diffSelect');
+      const toneStyleSelect = $('toneStyleSelect');
       const activeCountSelect = $('activeCountSelect');
       const dirStyleSelect = $('dirStyleSelect');
       const distStyleSelect = $('distStyleSelect');
@@ -4781,8 +5168,10 @@
       const levelRulesList = $('levelRulesList');
       const routeList = $('routeList');
       const omSummaryBox = $('omSummaryBox');
+      const btnSpeakOm = $('btnSpeakOm');
       const btnCopyOm = $('btnCopyOm');
       const btnExportOm = $('btnExportOm');
+      const walkGoalSelect = $('walkGoalSelect');
       const btnAnnounce = $('btnAnnounce');
       const btnInteract = $('btnInteract');
       const modePill = $('modePill');
@@ -5515,6 +5904,7 @@
         const wasOpen = Boolean(state.quickDrawerOpen);
         const wasFocusedInside = !nextOpen && isFocusInside(quickSettingsDrawer);
         state.quickDrawerOpen = nextOpen;
+        if (nextOpen && cviFocusCard) cviFocusCard.classList.add('hidden');
         syncQuickDrawerMode(nextOpen && !wasOpen);
         if (wasFocusedInside && restoreTarget !== 'none') {
           if (restoreTarget === 'button' && btnQuickSettings) focusSafely(btnQuickSettings);
@@ -5522,6 +5912,46 @@
         }
         if (!nextOpen && wasOpen && state.activeTab === 'play' && typeof renderUI === 'function') {
           renderUI(undefined, true);
+        }
+      }
+
+      function syncWelcomeCard() {
+        if (!welcomeCard) return;
+        const show = !state.onboardingDone && state.tutorialStep === 0 && !state.running;
+        welcomeCard.classList.toggle('hidden', !show);
+        if (!show) return;
+        const L = t();
+        setAttrIfChanged(welcomeCard, 'aria-label', L.welcomeCardAria);
+        setTextIfChanged($('welcomeTitle'), L.welcomeTitle);
+        setTextIfChanged($('welcomeSub'), L.welcomeSub);
+        setTextIfChanged($('lblWelcomeLang'), L.lblWelcomeLang);
+        setTextIfChanged($('lblWelcomeAge'), L.lblWelcomeAge);
+        setTextIfChanged(btnWelcomeAgeUnder6, L.welcomeAgeUnder6);
+        setTextIfChanged(btnWelcomeAge6to12, L.welcomeAge6to12);
+        setTextIfChanged(btnWelcomeAgeAdult, L.welcomeAgeAdult);
+        setTextIfChanged(btnWelcomeDone, L.welcomeDoneBtn);
+        if (btnWelcomeLangIs) setAttrIfChanged(btnWelcomeLangIs, 'aria-pressed', state.lang === 'is' ? 'true' : 'false');
+        if (btnWelcomeLangEn) setAttrIfChanged(btnWelcomeLangEn, 'aria-pressed', state.lang === 'en' ? 'true' : 'false');
+        if (btnWelcomeLangDa) setAttrIfChanged(btnWelcomeLangDa, 'aria-pressed', state.lang === 'da' ? 'true' : 'false');
+        if (btnWelcomeAgeUnder6) setAttrIfChanged(btnWelcomeAgeUnder6, 'aria-pressed', state.ageProfile === 'under6' ? 'true' : 'false');
+        if (btnWelcomeAge6to12) setAttrIfChanged(btnWelcomeAge6to12, 'aria-pressed', state.ageProfile === 'age6to12' ? 'true' : 'false');
+        if (btnWelcomeAgeAdult) setAttrIfChanged(btnWelcomeAgeAdult, 'aria-pressed', state.ageProfile === 'adult' ? 'true' : 'false');
+        const srOn = !!(chkSrMode && chkSrMode.checked);
+        if (btnWelcomeSr) {
+          setTextIfChanged(btnWelcomeSr, srOn ? L.welcomeSrOn : L.welcomeSrOff);
+          setAttrIfChanged(btnWelcomeSr, 'aria-pressed', srOn ? 'true' : 'false');
+        }
+      }
+
+      function dismissWelcomeCard(restoreFocus = false) {
+        const wasFocusedInside = isFocusInside(welcomeCard);
+        if (!state.onboardingDone) {
+          state.onboardingDone = true;
+          if (typeof savePrefs === 'function') savePrefs();
+        }
+        if (welcomeCard) welcomeCard.classList.add('hidden');
+        if (restoreFocus && wasFocusedInside && btnStart) {
+          focusSafely(btnStart);
         }
       }
 
@@ -5579,6 +6009,7 @@
         if (stepSensSelect) stepSensSelect.value = state.indoorStepSens;
 
         updateAgeProfileSummary();
+        if (typeof syncWelcomeCard === 'function') syncWelcomeCard();
         if (typeof syncSliderAria === 'function') syncSliderAria();
         if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
         if (typeof renderUI === 'function') renderUI(undefined, true);
@@ -5595,10 +6026,37 @@
         syncQuickDrawerMode();
       }
 
+      function cancelRadarPeek() {
+        if (state.radarPeekTimerId) {
+          clearSchedTimeout(state.radarPeekTimerId);
+          state.radarPeekTimerId = null;
+        }
+        if (state.radarPeekActive) {
+          state.radarPeekActive = false;
+          if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
+        }
+      }
+
+      function triggerRadarPeek() {
+        if (state.showRadar) return;
+        if (state.radarPeekTimerId) clearSchedTimeout(state.radarPeekTimerId);
+        state.radarPeekActive = true;
+        if (radarCard) radarCard.classList.remove('hidden');
+        if (typeof drawRadar === 'function') drawRadar();
+        announceSR(t().msgRadarPeek);
+        state.radarPeekTimerId = schedTimeout(() => {
+          state.radarPeekTimerId = null;
+          state.radarPeekActive = false;
+          if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
+        }, 2500);
+      }
+
       function applyDisplayVisibility() {
+        if (state.showRadar) cancelRadarPeek();
         const showPhonePad = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls && !state.showComputerControls);
         const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls);
-        if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
+        if (radarCard) radarCard.classList.toggle('hidden', !(state.showRadar || state.radarPeekActive));
+        if (btnRadarPeek) btnRadarPeek.classList.toggle('hidden', !!state.showRadar);
         if (levelHud) levelHud.classList.toggle('hidden', !state.showHud);
         if (statsGrid) statsGrid.classList.toggle('hidden', !state.showStats);
         if (creatureList) creatureList.classList.toggle('hidden', !state.showCreatures);
@@ -5612,6 +6070,7 @@
         if (chkShowHud) chkShowHud.checked = !!state.showHud;
         if (chkShowStats) chkShowStats.checked = !!state.showStats;
         if (chkShowCreatures) chkShowCreatures.checked = !!state.showCreatures;
+        if (chkCviFocus) chkCviFocus.checked = !!state.cviFocus;
         syncModeCheckboxes();
         if (typeof applyThemeFlags === 'function') applyThemeFlags();
       }
@@ -5625,6 +6084,7 @@
         state.settingsOpen = (target === 'settings');
         state.collectionOpen = (target === 'collection');
         if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
+        if (target !== 'play') cancelRadarPeek();
 
         if (leavingCollection || target !== 'collection') {
           if (state.collectionPreviewTimerId) {
@@ -5634,6 +6094,7 @@
           if (state.collectionPreviewPlaying) {
             stopAllVoice();
           }
+          if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
         }
 
         const pairs = [
@@ -5759,6 +6220,7 @@
             outdoorAreaMode: state.outdoorAreaMode,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
+            walkGoalCount: state.walkGoalCount,
             activeCountPref: state.activeCountPref,
             dirStyle: state.dirStyle,
             distStyle: state.distStyle,
@@ -5770,6 +6232,8 @@
             calmMode: chkCalmMode.checked,
             focusDuck: chkFocusDuck.checked,
             highContrast: chkHighContrast.checked,
+            cviFocus: !!state.cviFocus,
+            toneStyle: state.toneStyle,
             volume: parseFloat(volSlider.value),
             srMode: chkSrMode.checked,
             homeAnchor: chkHomeAnchor.checked,
@@ -5799,7 +6263,8 @@
             safeSpots: state.safeSpots,
             osmMode: state.osm.mode,
             avoidStairs: state.osm.avoidStairs,
-            osmPreset: state.osm.preset
+            osmPreset: state.osm.preset,
+            onboardingDone: !!state.onboardingDone
           }));
         } catch (_) {}
       }
@@ -5829,6 +6294,10 @@
           if (typeof p.outdoorSpawnMaxM === 'number' && Number.isFinite(p.outdoorSpawnMaxM)) {
             state.outdoorSpawnMaxM = Math.min(200, Math.max(0, Math.round(p.outdoorSpawnMaxM)));
             if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
+          }
+          if ([0, 3, 5, 8].includes(Number(p.walkGoalCount))) {
+            state.walkGoalCount = Number(p.walkGoalCount);
+            if (walkGoalSelect) walkGoalSelect.value = String(state.walkGoalCount);
           }
           if (p.activeCountPref && ['auto', '1', '2', '3', '4', '5'].includes(String(p.activeCountPref))) {
             state.activeCountPref = String(p.activeCountPref);
@@ -5876,6 +6345,14 @@
           if (typeof p.calmMode === 'boolean') chkCalmMode.checked = p.calmMode;
           if (typeof p.focusDuck === 'boolean') chkFocusDuck.checked = p.focusDuck;
           if (typeof p.highContrast === 'boolean') chkHighContrast.checked = p.highContrast;
+          if (typeof p.cviFocus === 'boolean') {
+            state.cviFocus = p.cviFocus;
+            if (chkCviFocus) chkCviFocus.checked = p.cviFocus;
+          }
+          if (p.toneStyle === 'fairytale' || p.toneStyle === 'explorer') {
+            state.toneStyle = p.toneStyle;
+            if (toneStyleSelect) toneStyleSelect.value = p.toneStyle;
+          }
           if (typeof p.volume === 'number' && Number.isFinite(p.volume)) {
             const clampedVol = Math.min(1, Math.max(0, p.volume));
             volSlider.value = String(clampedVol);
@@ -5974,6 +6451,11 @@
             state.osm.avoidStairs = p.avoidStairs;
             if (chkAvoidStairs) chkAvoidStairs.checked = p.avoidStairs;
           }
+          if (typeof p.onboardingDone === 'boolean') {
+            state.onboardingDone = p.onboardingDone;
+          } else {
+            state.onboardingDone = true;
+          }
           if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed'].includes(p.osmPreset)) {
             state.osm.preset = p.osmPreset;
             osmPresetSelect.value = p.osmPreset;
@@ -5985,10 +6467,63 @@
         } catch (_) {}
       }
 
+      const STORYBOOK_CHAPTERS = [
+        {
+          id: 'ch1',
+          need: 1,
+          title: { is: '1. kafli — Hvíslhliðið', en: 'Chapter 1 — The Whispering Portal', da: 'Kapitel 1 — Den hviskende portal' },
+          text: {
+            is: 'Þegar fyrsti vinurinn þinn komst heim um Ævintýrahliðið kviknaði hlý ljóskerjalukt við stíginn inn í Ævintýraland.',
+            en: 'When your very first friend crossed the Fairytale Portal, a warm golden lantern flickered to life along the meadow path.',
+            da: 'Da din allerførste ven kom hjem gennem Eventyrporten, tændtes en varm gylden lanterne langs stien ind i Eventyrland.'
+          }
+        },
+        {
+          id: 'ch2',
+          need: 3,
+          title: { is: '2. kafli — Sönglækurinn', en: 'Chapter 2 — The Singing Brook', da: 'Kapitel 2 — Den syngende bæk' },
+          text: {
+            is: 'Með þrjá vini heima í dalnum byrjaði lækurinn aftur að syngja mjúkt lag sem vísar týndum verum heim.',
+            en: 'With three friends safely home in the valley, the willow brook began to hum again, guiding lost creatures from afar.',
+            da: 'Med tre venner trygt hjemme i dalen begyndte bækken igen at nynne en blid melodi, der viser vej hjem.'
+          }
+        },
+        {
+          id: 'ch3',
+          need: 5,
+          title: { is: '3. kafli — Ljóskerjalundurinn', en: 'Chapter 3 — The Lantern Grove', da: 'Kapitel 3 — Lanternelunden' },
+          text: {
+            is: 'Fimm vinir safnast saman undir glóandi birkitrjánum og segja sögur af hugrökku hlustandanum sem fann þá.',
+            en: 'Five rescued companions gathered beneath the glowing birch trees, sharing stories of the brave listener who found them.',
+            da: 'Fem reddede venner samledes under de lysende birketræer og fortalte historier om den modige lytter, der fandt dem.'
+          }
+        },
+        {
+          id: 'ch4',
+          need: 8,
+          title: { is: '4. kafli — Stjörnubrúin', en: 'Chapter 4 — The Starlight Bridge', da: 'Kapitel 4 — Stjernebroen' },
+          text: {
+            is: 'Átta töfraverur byggja brú úr gullnum bjöllum yfir Ævintýradalinn svo allar raddir rati heim.',
+            en: 'Eight magical friends built a bridge of golden chimes across Fairytale Valley so every voice could find its way home.',
+            da: 'Otte magiske venner byggede en bro af gyldne klokker over Eventyrdalen, så hver eneste stemme kan finde hjem.'
+          }
+        },
+        {
+          id: 'ch5',
+          need: 12,
+          title: { is: '5. kafli — Stóri kórinn í Ævintýralandi', en: 'Chapter 5 — The Grand Chorus', da: 'Kapitel 5 — Det store kor i Eventyrland' },
+          text: {
+            is: 'Tólf bjarganir hafa fullkomnað hringinn! Allar verurnar syngja saman í þakklæti til meistarans í Hljóðleit.',
+            en: 'Twelve rescues completed the circle! All the creatures sang together in harmony, thanking their master SoundSeeker.',
+            da: 'Tolv redninger fuldendte cirklen! Alle væsnerne sang sammen i harmoni som tak til mesteren i Lydjagt.'
+          }
+        }
+      ];
+
       function loadCollection() {
         try {
-          const parsed = JSON.parse(localStorage.getItem(COLLECTION_KEY) || '{"counts":{},"total":0}');
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { counts: {}, total: 0 };
+          const parsed = JSON.parse(localStorage.getItem(COLLECTION_KEY) || '{"counts":{},"total":0,"portalDelivered":0}');
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { counts: {}, total: 0, portalDelivered: 0 };
           const rawCounts = (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) ? parsed.counts : {};
           const counts = {};
           for (const [k, v] of Object.entries(rawCounts)) {
@@ -5997,9 +6532,12 @@
           const total = (typeof parsed.total === 'number' && Number.isFinite(parsed.total) && parsed.total >= 0)
             ? Math.floor(parsed.total)
             : Object.values(counts).reduce((a, b) => a + b, 0);
-          return { counts, total };
+          const portalDelivered = (typeof parsed.portalDelivered === 'number' && Number.isFinite(parsed.portalDelivered) && parsed.portalDelivered >= 0)
+            ? Math.floor(parsed.portalDelivered)
+            : 0;
+          return { counts, total, portalDelivered };
         } catch (_) {
-          return { counts: {}, total: 0 };
+          return { counts: {}, total: 0, portalDelivered: 0 };
         }
       }
 
@@ -6010,15 +6548,134 @@
         try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(col)); } catch (_) {}
       }
 
+      function recordPortalDelivery(count = 1) {
+        const col = loadCollection();
+        col.portalDelivered = (col.portalDelivered || 0) + Math.max(0, Math.floor(count));
+        try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(col)); } catch (_) {}
+      }
+
+      function stopFairytaleChorus() {
+        if (Array.isArray(state.collectionChorusTimers)) {
+          state.collectionChorusTimers.forEach((tid) => clearSchedTimeout(tid));
+          state.collectionChorusTimers = [];
+        }
+        if (Array.isArray(state.collectionChorusNodes)) {
+          state.collectionChorusNodes.forEach((n) => {
+            try { if (n.src) n.src.stop(); } catch (_) {}
+            try { if (n.panner) n.panner.disconnect(); } catch (_) {}
+          });
+          state.collectionChorusNodes = [];
+        }
+        state.collectionChorusPlaying = false;
+        if (btnFairytaleChorus) {
+          setLabelWithIcon(btnFairytaleChorus, state.toneStyle === 'explorer' ? t().explorerChorusBtn : t().btnFairytaleChorus);
+          setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'false');
+        }
+      }
+
+      async function toggleFairytaleChorus() {
+        if (state.collectionChorusPlaying) {
+          stopFairytaleChorus();
+          return;
+        }
+        const col = loadCollection();
+        const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0);
+        if (!unlocked.length) return;
+        initAudio();
+        await ensureAudioRunning();
+        await loadEmbeddedSfx();
+        if (!state.collectionOpen || !audioCtx) return;
+
+        state.collectionChorusPlaying = true;
+        const L = t();
+        if (btnFairytaleChorus) {
+          setLabelWithIcon(btnFairytaleChorus, L.btnStopChorus);
+          setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'true');
+        }
+        announceSR(L.chorusPlayingMsg);
+        if (typeof playFairytalePortalBeacon === 'function' && sfxBus) {
+          playFairytalePortalBeacon(sfxBus);
+        }
+
+        const cast = unlocked.slice(0, 4);
+        const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -22, 22, 65]));
+        cast.forEach((c, idx) => {
+          const tid = schedTimeout(() => {
+            if (!state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
+            const buf = sfxBuffers[c.id];
+            if (!buf) return;
+            const panner = createSpatialPanner(audioCtx);
+            panner.update(2.4, angles[idx], 8, chkHeadShadow.checked);
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            const g = audioCtx.createGain();
+            g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.75;
+            src.connect(g);
+            g.connect(panner.input);
+            src.start();
+            state.collectionChorusNodes.push({ src, panner });
+          }, 250 + idx * 650);
+          state.collectionChorusTimers.push(tid);
+        });
+        const endTid = schedTimeout(() => {
+          stopFairytaleChorus();
+        }, 4200);
+        state.collectionChorusTimers.push(endTid);
+      }
+
       let lastCollectionSig = '';
       function renderCollection() {
         const L = t();
         const col = loadCollection();
         const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
-        setTextIfChanged(collectionStats, L.collectionStats(uniqueFound, CREATURES.length, col.total || 0));
-        const sig = `${state.lang}|${col.total || 0}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+        const storyProgress = Math.max(col.total || 0, col.portalDelivered || 0);
+        setTextIfChanged(collectionStats, L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, col.portalDelivered || 0));
+        if (btnFairytaleChorus) {
+          btnFairytaleChorus.disabled = uniqueFound === 0;
+          const chorusIdleLbl = state.toneStyle === 'explorer' ? L.explorerChorusBtn : L.btnFairytaleChorus;
+          setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
+          setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', state.collectionChorusPlaying ? 'true' : 'false');
+        }
+        const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
         if (sig === lastCollectionSig) return;
         lastCollectionSig = sig;
+
+        if (storybookGrid) {
+          storybookGrid.innerHTML = '';
+          STORYBOOK_CHAPTERS.forEach((ch) => {
+            const unlocked = storyProgress >= ch.need;
+            const card = document.createElement('div');
+            card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
+            const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
+            card.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong>${ch.title[state.lang]}</strong>
+                <span class="badge ${unlocked ? 'found' : ''}">${badgeHtml}</span>
+              </div>
+              <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${unlocked ? ch.text[state.lang] : L.chapterLocked(ch.need)}</div>
+            `;
+            if (unlocked) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'small';
+              setLabelWithIcon(btn, L.readChapterBtn);
+              btn.setAttribute('aria-label', `${stripTrailingIcon(L.readChapterBtn)}: ${ch.title[state.lang]}`);
+              btn.addEventListener('click', async () => {
+                stopFairytaleChorus();
+                initAudio();
+                await ensureAudioRunning();
+                if (!state.collectionOpen) return;
+                const chapterText = ch.text[state.lang];
+                announceSR(chapterText);
+                state.collectionPreviewPlaying = true;
+                playPiperClip('story', ch.id, chapterText, () => { state.collectionPreviewPlaying = false; });
+              });
+              card.appendChild(btn);
+            }
+            storybookGrid.appendChild(card);
+          });
+        }
+
         collectionGrid.innerHTML = '';
 
         CREATURES.forEach((c) => {
@@ -6041,8 +6698,10 @@
             setLabelWithIcon(btn, L.playSoundBtn);
             btn.setAttribute('aria-label', `${stripTrailingIcon(L.playSoundBtn)}: ${c.names[state.lang]}`);
             btn.addEventListener('click', async () => {
+              stopFairytaleChorus();
               initAudio();
               await loadEmbeddedSfx();
+              if (!state.collectionOpen) return;
               const buf = sfxBuffers[c.id];
               if (buf && audioCtx) {
                 const src = audioCtx.createBufferSource();
@@ -6226,6 +6885,16 @@
         if (!state.om.efficiencies.length) return 100;
         const sum = state.om.efficiencies.reduce((a, b) => a + b, 0);
         return Math.round((sum / state.om.efficiencies.length) * 100);
+      }
+
+      function buildSpokenOmSummary(goalCount = 0) {
+        const L = t();
+        const meters = Math.round(state.om.walkedMetersTotal || 0);
+        const effPct = avgEfficiencyPct();
+        const noneLabel = state.lang === 'is' ? 'ekkert enn' : (state.lang === 'da' ? 'ingen endnu' : 'none yet');
+        const leftStr = state.om.leftCatches ? `${(state.om.leftSecSum / state.om.leftCatches).toFixed(1)} s` : noneLabel;
+        const rightStr = state.om.rightCatches ? `${(state.om.rightSecSum / state.om.rightCatches).toFixed(1)} s` : noneLabel;
+        return L.spokenOmSummary(state.catchesTotal, meters, effPct, leftStr, rightStr, goalCount);
       }
 
       function updateSummaryBox() {
@@ -7456,20 +8125,26 @@
       // =========================================================================
       // 6b. Playable 4-Step Interactive Tutorial (Works in Indoor Mode & Phone Mode!)
       // =========================================================================
+      function tutorialTotalSteps() {
+        return isHomePortalActive() ? 5 : 4;
+      }
+
       function getTutorialStepText(step) {
         const L = t();
+        const noRiddle = !isRiddlesActive();
+        if (step === 5) return L.tutStep5Portal;
         if (state.mode === 'gps') {
           if (step === 1) return L.tutStep1Outdoor || L.tutStep1;
           if (step === 2) return L.tutStep2Outdoor || L.tutStep2;
           if (step === 3) return L.tutStep3Outdoor || L.tutStep3;
-          if (step === 4) return L.tutStep4Outdoor || L.tutStep4;
+          if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4Outdoor) : (L.tutStep4Outdoor || L.tutStep4);
           return '';
         }
         const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
         if (step === 1) return isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1);
         if (step === 2) return L.tutStep2;
         if (step === 3) return isIndoor ? (L.tutStep3Indoor || L.tutStep3) : (L.tutStep3Phone || L.tutStep3);
-        if (step === 4) return L.tutStep4;
+        if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4) : L.tutStep4;
         return '';
       }
 
@@ -7487,7 +8162,7 @@
         }
         const L = t();
         tutorialCard.classList.remove('hidden');
-        tutorialStepBadge.textContent = L.tutStepBadge(step);
+        tutorialStepBadge.textContent = L.tutStepBadge(step, tutorialTotalSteps());
         tutorialTitle.textContent = L.tutorialTitle;
         const msg = getTutorialStepText(step);
         tutorialText.textContent = msg;
@@ -7507,6 +8182,7 @@
       function startTutorial() {
         ensureAudioRunning();
         setQuickDrawerOpen(false);
+        dismissWelcomeCard(false);
         switchTab('play');
         if (state.tutorialTimerId) {
           clearSchedTimeout(state.tutorialTimerId);
@@ -7595,6 +8271,10 @@
         state.tutorialPendingAction = null;
         state.tutorialStep = 0;
         tutorialCard.classList.add('hidden');
+        state.carriedCreatures = [];
+        state.portalAnnouncedNear = false;
+        state.deferredPortalRespawn = null;
+        if (portalBanner) portalBanner.classList.add('hidden');
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
@@ -8202,13 +8882,23 @@
         const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
         mv.lastHeadingDeg = newHeadingDeg;
         if (Math.abs(delta) < 1.5 || Math.abs(delta) > 120) return;
+        // Adult cane-wobble grace: require a deliberate 75° wrong turn AND ignore wrong-turn wobble during the first 2.5s settle window
+        const isAdult = state.ageProfile === 'adult';
+        const wantLeft = mv.challenge.action === 'turn_left';
+        const wantRight = mv.challenge.action === 'turn_right';
+        const inAdultSettleGrace = isAdult && (now - (state.movementOpenedAt || 0) < 2500);
+        if (inAdultSettleGrace && ((wantLeft && delta > 0) || (wantRight && delta < 0))) return;
         mv.turnAccumDeg = (mv.turnAccumDeg || 0) + delta;
         if (now - (mv.lastTurnAt || 0) < 450) return;
-        if (mv.turnAccumDeg <= -60) {
+
+        const leftThresh = (isAdult && wantRight) ? 75 : 60;
+        const rightThresh = (isAdult && wantLeft) ? 75 : 60;
+
+        if (mv.turnAccumDeg <= -leftThresh) {
           mv.turnAccumDeg = 0;
           mv.lastTurnAt = now;
           recordMovementAction('turn_left', false);
-        } else if (mv.turnAccumDeg >= 60) {
+        } else if (mv.turnAccumDeg >= rightThresh) {
           mv.turnAccumDeg = 0;
           mv.lastTurnAt = now;
           recordMovementAction('turn_right', false);
@@ -8219,14 +8909,13 @@
       // 7c. Fairytale Portal Home Base (Escort Rescued Creatures Home + Drift Reset)
       // =========================================================================
       function isHomePortalActive() {
-        if (state.tutorialStep > 0) return false;
         if (state.homePortalOverride === 'on') return true;
         if (state.homePortalOverride === 'off') return false;
         return state.mode === 'indoor';
       }
 
       function getPortalCarryCapacity() {
-        if (state.mode === 'indoor' || state.ageProfile === 'under6') return 1;
+        if (state.tutorialStep > 0 || state.mode === 'indoor' || state.ageProfile === 'under6') return 1;
         return 3;
       }
 
@@ -8340,13 +9029,9 @@
         const count = carried.length;
         state.carriedCreatures = [];
         state.portalAnnouncedNear = false;
-        state.portalDeliveredTotal += count;
 
         const firstArch = CREATURES.find((c) => c.id === carried[0].id);
         const firstName = firstArch ? firstArch.names[state.lang] : '';
-        const bonus = count * 50;
-        state.score += bonus;
-        saveScoreRecord(state.score, state.level);
 
         // RouteCraft Reset Point: stepping through the Fairytale Portal indoors silently zeroes PDR step drift!
         if (state.mode === 'indoor') {
@@ -8356,12 +9041,37 @@
           if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
         }
 
+        if (portalBanner) portalBanner.classList.add('hidden');
+        if (hadPortalFocus) restorePlayFocus();
+
+        // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
+        if (state.tutorialStep > 0) {
+          playFairytalePortalOpenFanfare();
+          haptic([40, 35, 60, 35, 90]);
+          const doneMsg = getTutorialDoneText();
+          announceSR(doneMsg);
+          playPiperClip('portal', 'delivered_1', doneMsg, null, true);
+          if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
+          state.tutorialPendingAction = 'finish';
+          state.tutorialTimerId = schedTimeout(() => {
+            state.tutorialTimerId = null;
+            state.tutorialPendingAction = null;
+            endTutorial(true);
+          }, 2600);
+          updateSummaryBox();
+          renderUI(undefined, true);
+          return true;
+        }
+
+        state.portalDeliveredTotal += count;
+        recordPortalDelivery(count);
+        const bonus = count * 50;
+        state.score += bonus;
+        saveScoreRecord(state.score, state.level);
+
         state.hudFlashText = L.portalBonusToast(count, bonus);
         state.hudFlashType = 'flash';
         state.hudFlashUntil = nowPerf() + 5000;
-
-        if (portalBanner) portalBanner.classList.add('hidden');
-        if (hadPortalFocus) restorePlayFocus();
 
         const msg = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
         const def = state.deferredPortalRespawn;
@@ -8430,6 +9140,20 @@
 
         if (state.tutorialStep > 0) {
           playCelebrationFanfare();
+          if (isHomePortalActive()) {
+            const homeDistNow = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+            state.carriedCreatures.push({
+              id: target.arch.id,
+              icon: target.arch.icon || '✨',
+              caughtAt: nowPerf(),
+              caughtDistFromHome: homeDistNow
+            });
+            state.portalAnnouncedNear = false;
+            setTutorialStep(5);
+            updateSummaryBox();
+            renderUI(undefined, true);
+            return;
+          }
           playPiperClip(target.arch.id, 'win', getTutorialDoneText());
           if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
           state.tutorialPendingAction = 'finish';
@@ -8464,6 +9188,14 @@
         state.levelCatches++;
         state.hintsSinceLastCatch = 0;
         state.om.walkedSinceCatch = 0;
+        let walkGoalCompletedNow = 0;
+        if (state.mode === 'gps' && state.walkGoalCount > 0) {
+          state.walkGoalProgress++;
+          if (state.walkGoalProgress >= state.walkGoalCount) {
+            walkGoalCompletedNow = state.walkGoalCount;
+            state.walkGoalProgress = 0;
+          }
+        }
 
         state.om.events.push({
           time: new Date(nowEpoch()).toISOString().slice(11, 19),
@@ -8504,17 +9236,23 @@
           if (portalBagFull) {
             state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec, spawnFullWave: true };
           }
+          const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
+            speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+          } : null;
           triggerLevelUp(newLevel, {
             deferSpawn: portalBagFull,
-            leadToast: L.catchToast(res),
+            leadToast: walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${L.catchToast(res)}` : L.catchToast(res),
             afterLevelVoice: portalBagFull ? () => {
               if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
               const carriedCount = state.carriedCreatures.length;
               const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
               const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-              playPiperClip('portal', pKey, pMsg, null, true);
-            } : null
+              playPiperClip('portal', pKey, pMsg, speakWalkGoalDone, true);
+            } : speakWalkGoalDone
           });
+          if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
+            speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+          }
           focusGameStage();
           return;
         }
@@ -8535,13 +9273,25 @@
           : L.msgCaughtNoRiddle(name, res.total, state.score, curCfg.nextPoints);
         announceSR(winMsg);
         const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
+        const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
+          speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+        } : null;
         const afterWin = portalBagFull ? () => {
           if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
           const carriedCount = state.carriedCreatures.length;
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
           const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-          playPiperClip('portal', pKey, pMsg, null, true);
-        } : null;
+          playPiperClip('portal', pKey, pMsg, speakWalkGoalDone, true);
+        } : speakWalkGoalDone;
+        if (walkGoalCompletedNow > 0) {
+          state.hudFlashText = L.walkGoalDoneToast(walkGoalCompletedNow);
+          state.hudFlashType = 'flash';
+          state.hudFlashUntil = nowPerf() + 6500;
+          playLevelUpFanfare();
+          if (chkSrMode.checked) {
+            speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+          }
+        }
         playPiperClip(target.arch.id, winKey, winMsg, afterWin);
         updateSummaryBox();
         renderUI(undefined, true);
@@ -9044,17 +9794,19 @@
         const setAria = (id, val) => { const el = $(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); };
         if (document.documentElement.lang !== state.lang) document.documentElement.lang = state.lang;
         if (document.title !== L.title) document.title = L.title;
+        const isExp = state.toneStyle === 'explorer';
         setTxt('uiTitle', L.title);
-        setTxt('uiSubtitle', L.subtitle);
+        setTxt('uiSubtitle', isExp ? L.explorerSubtitle : L.subtitle);
         if (tabPlay) setLabelWithIcon(tabPlay, L.tabPlay);
         if (tabCollection) setLabelWithIcon(tabCollection, L.tabCollection);
         if (tabSettings) setLabelWithIcon(tabSettings, L.tabSettings);
-        setAria('modeSwitchBar', L.modeBarAria);
+        setAria('modeRadioGroup', L.modeBarAria);
         setTxt('lblModeChkIndoor', L.modeChkIndoor);
         setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
         setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
         setAria('quickSettingsDrawer', L.quickDrawerAria);
         setLabelWithIcon(btnCloseQuickSettings, L.quickCloseBtn);
+        syncWelcomeCard();
         setTxt('grpQuickShared', L.grpQuickShared);
         setTxt('grpAgeProfile', L.grpAgeProfile);
         setTxt('lblAgeProfile', L.lblAgeProfile);
@@ -9147,7 +9899,13 @@
         setTxt('optIndoorCompass', L.indoorHeadingCompass);
         if (btnCalibrateHeadingIndoor) setLabelWithIcon(btnCalibrateHeadingIndoor, L.calibrateBtn);
         if (btnCheckUpdate) setLabelWithIcon(btnCheckUpdate, L.checkUpdateBtn);
-        setRich('collectionHeading', L.collectionTitle);
+        setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
+        setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
+        setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
+        if (btnFairytaleChorus) {
+          const chorusIdleLbl = isExp ? L.explorerChorusBtn : L.btnFairytaleChorus;
+          setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
+        }
         setLabelWithIcon(btnSaveRoute, L.saveRouteBtn);
         setTxt('lblHomeAnchor', L.homeAnchorOpt);
         setTxt('lblStepSounds', L.stepSoundsOpt);
@@ -9156,7 +9914,7 @@
         if (btnRepeatTutorial) setLabelWithIcon(btnRepeatTutorial, L.repeatTutorialBtn);
         btnSkipTutorial.textContent = L.skipTutorial;
         tutorialTitle.textContent = L.tutorialTitle;
-        tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, state.tutorialStep));
+        tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, state.tutorialStep), tutorialTotalSteps());
         if (state.tutorialStep > 0) {
           tutorialText.textContent = getTutorialStepText(state.tutorialStep);
         }
@@ -9184,6 +9942,11 @@
         setTxt('optOutdoorRadius', L.optOutdoorRadius);
         setTxt('optOutdoorArea', L.optOutdoorArea);
         setTxt('optOutdoorLinear', L.optOutdoorLinear);
+        setTxt('lblWalkGoal', L.lblWalkGoal);
+        setTxt('optWalkGoalOff', L.optWalkGoalOff);
+        setTxt('optWalkGoal3', L.optWalkGoal3);
+        setTxt('optWalkGoal5', L.optWalkGoal5);
+        setTxt('optWalkGoal8', L.optWalkGoal8);
         setTxt('lblSpawnDistGroup', L.spawnDistGroup);
         setTxt('lblSpawnMin', L.spawnMinLabel);
         setTxt('lblSpawnMax', L.spawnMaxLabel);
@@ -9196,14 +9959,22 @@
         setTxt('lblHeadsetHint', L.headsetHint);
         setLabelWithIcon(btnCalibrateHeading, L.calibrateBtn);
         if (routeNameInput) routeNameInput.placeholder = L.routePlaceholder;
+        setTxt('lblToneStyle', L.lblToneStyle);
+        setTxt('optToneFairytale', L.optToneFairytale);
+        setTxt('optToneExplorer', L.optToneExplorer);
         setTxt('lblRiddlesEnabled', L.riddlesEnabledOpt);
         setTxt('lblMovementChallenges', L.movementEnabledOpt);
-        setTxt('lblHomePortal', L.homePortalOpt);
+        setTxt('lblHomePortal', isExp ? L.explorerPortalOpt : L.homePortalOpt);
         syncHomePortalCheckbox();
-        if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
+        if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
         setTxt('lblCalmMode', L.calmModeOpt);
         setTxt('lblFocusDuck', L.focusDuckOpt);
         setTxt('lblHighContrast', L.highContrastOpt);
+        setTxt('lblCviFocus', L.cviFocusOpt);
+        setAria('cviFocusCard', L.cviFocusAria);
+        setTxt('btnCviExit', L.cviExitBtn);
+        if (btnRadarPeek) setLabelWithIcon(btnRadarPeek, L.radarPeekBtn);
+        if (btnSpeakOm) setLabelWithIcon(btnSpeakOm, L.speakOmBtn);
         setLabelWithIcon(btnCopyOm, L.copyOmBtn);
         setLabelWithIcon(btnExportOm, L.exportOmBtn);
         setLabelWithIcon(btnCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
@@ -9217,7 +9988,7 @@
         setTxt('lblRulesIntro', L.rulesIntro);
         setLabelWithIcon(btnResetScore, L.resetScoreBtn);
         if ($('uiSafety')) $('uiSafety').innerHTML = L.safety;
-        setLabelWithIcon(btnStart, state.running ? L.pause : (audioCtx ? L.resume : L.start));
+        setLabelWithIcon(btnStart, state.running ? L.pause : (audioCtx ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
         setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
         if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, L.switchToIndoor);
         if (btnRecenterHome) setLabelWithIcon(btnRecenterHome, L.recenterHomeBtn);
@@ -9356,7 +10127,7 @@
 
         // Keep radar smooth when visible, and throttle non-critical DOM text updates to ~3.5 Hz for VoiceOver stability,
         // while ALWAYS updating button enabled/disabled transitions immediately on catch-range entry/exit!
-        if (state.showRadar && state.activeTab === 'play') drawRadar(nearest);
+        if ((state.showRadar || state.radarPeekActive) && state.activeTab === 'play') drawRadar(nearest);
         if (btnAnnounce && btnAnnounce.disabled !== !state.running) {
           btnAnnounce.disabled = !state.running;
         }
@@ -9382,23 +10153,59 @@
         if (interactStateChanged) {
           btnInteract.disabled = nextInteractDisabled;
         }
+        const showCviCard = !!state.cviFocus && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement;
+        const cviVisChanged = Boolean(cviFocusCard && cviFocusCard.classList.contains('hidden') === showCviCard);
+        if (cviVisChanged) {
+          const hadCviFocus = !showCviCard && isFocusInside(cviFocusCard);
+          cviFocusCard.classList.toggle('hidden', !showCviCard);
+          if (hadCviFocus) restorePlayFocus();
+        }
+        if (showCviCard) {
+          if (btnCviHint && btnCviHint.disabled !== !state.running) btnCviHint.disabled = !state.running;
+          if (btnCviAction && btnCviAction.disabled !== nextInteractDisabled) btnCviAction.disabled = nextInteractDisabled;
+        }
         const beckonMaxR = Math.max(3.5, activeR * 0.85);
         const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
         if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
           btnBeckon.disabled = nextBeckonDisabled;
         }
-        if (!force && !interactStateChanged && !portalBannerVisChanged && now - state.lastUiRenderAt < 280) return;
+        if (!force && !interactStateChanged && !portalBannerVisChanged && !cviVisChanged && now - state.lastUiRenderAt < 280) return;
         state.lastUiRenderAt = now;
 
+        if (showCviCard) {
+          const isExp = state.toneStyle === 'explorer';
+          if (btnCviHint) setTextIfChanged(btnCviHint, stripTrailingIcon(L.hintBtn));
+          if (btnCviAction) {
+            const actLbl = portalEscortFull
+              ? stripTrailingIcon(isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn)
+              : (nearest && nearest.dist <= capR ? stripTrailingIcon(L.interactReady(nearest.target.arch.names[state.lang])) : stripTrailingIcon(L.interactWait));
+            setTextIfChanged(btnCviAction, actLbl);
+          }
+          const cviColor = portalEscortFull ? '#fde047' : (nearest ? (nearest.target.arch.color || '#fde047') : '#fde047');
+          const cviIcon = portalEscortFull ? '✦' : (nearest ? (nearest.target.arch.icon || '●') : '✦');
+          const proxDist = portalEscortFull ? homeDist : (nearest ? nearest.dist : activeR);
+          const proxScale = Math.min(1.22, Math.max(0.84, 1.22 - 0.38 * Math.min(1, proxDist / Math.max(2, activeR))));
+          if (cviFocusGlyph) {
+            setTextIfChanged(cviFocusGlyph, cviIcon);
+            if (cviFocusGlyph.style.color !== cviColor) cviFocusGlyph.style.color = cviColor;
+          }
+          if (cviFocusRing) {
+            if (cviFocusRing.style.borderColor !== cviColor) cviFocusRing.style.borderColor = cviColor;
+            const nextTf = `scale(${proxScale.toFixed(2)})`;
+            if (cviFocusRing.style.transform !== nextTf) cviFocusRing.style.transform = nextTf;
+          }
+        }
+
         if (portalBanner && showPortalBanner) {
+          const isExp = state.toneStyle === 'explorer';
           const carriedNames = state.carriedCreatures.map((c) => {
             const a = CREATURES.find((x) => x.id === c.id);
             return a ? a.names[state.lang] : c.id;
           }).join(', ');
           const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
-          setLabelWithIcon(portalBannerTitle, L.portalBannerTitle(carriedCount, portalCap));
+          setLabelWithIcon(portalBannerTitle, isExp ? L.explorerPortalBannerTitle(carriedCount, portalCap) : L.portalBannerTitle(carriedCount, portalCap));
           setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
-          if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
+          if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
         }
 
         let rLabel;
@@ -10371,7 +11178,10 @@
         attachIndoorOrientationListeners();
 
         const modeChanged = state.mode !== 'indoor';
-        if (modeChanged) releasePortalQueue(false);
+        if (modeChanged) {
+          releasePortalQueue(false);
+          state.walkGoalProgress = 0;
+        }
         state.mode = 'indoor';
         state.gpsAccuracy = null;
         state.player.x = 0;
@@ -10574,7 +11384,10 @@
 
       function enableSimMode(opts = {}) {
         const wasNonSim = state.mode !== 'sim';
-        if (wasNonSim) releasePortalQueue(false);
+        if (wasNonSim) {
+          releasePortalQueue(false);
+          state.walkGoalProgress = 0;
+        }
         clearActiveGpsWatch();
         window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
         window.removeEventListener('deviceorientation', handleOrientation, true);
@@ -10624,6 +11437,7 @@
         state.callHomeActive = false;
         releasePortalQueue(false);
         state.portalDeliveredTotal = 0;
+        state.walkGoalProgress = 0;
         state.om = {
           walkedMetersTotal: 0,
           walkedSinceCatch: 0,
@@ -10696,6 +11510,22 @@
       }
 
       btnSaveRoute.addEventListener('click', saveCurrentRoute);
+
+      if (btnSpeakOm) {
+        btnSpeakOm.addEventListener('click', () => {
+          ensureAudioRunning();
+          speakSystem(buildSpokenOmSummary(0), true);
+        });
+      }
+
+      if (walkGoalSelect) {
+        walkGoalSelect.addEventListener('change', (e) => {
+          const val = Number(e.target.value);
+          state.walkGoalCount = [0, 3, 5, 8].includes(val) ? val : 0;
+          state.walkGoalProgress = 0;
+          savePrefs();
+        });
+      }
 
       btnCopyOm.addEventListener('click', async () => {
         const text = buildOmReportText();
@@ -11673,6 +12503,12 @@
           state.homePortalOverride = e.target.checked ? 'on' : 'off';
           if (!isHomePortalActive() && state.carriedCreatures.length > 0) {
             releasePortalQueue(true);
+            if (state.tutorialStep === 5) {
+              endTutorial(true);
+            }
+          }
+          if (state.tutorialStep > 0) {
+            tutorialStepBadge.textContent = t().tutStepBadge(state.tutorialStep, tutorialTotalSteps());
           }
           renderUI(undefined, true);
           savePrefs();
@@ -11801,6 +12637,7 @@
         ensureAudioRunning();
         if (shouldRun && !state.running) {
           setQuickDrawerOpen(false);
+          dismissWelcomeCard(false);
           requestMotionPermissions().then((perm) => {
             if (state.mode === 'indoor' || state.mode === 'gps') {
               attachIndoorOrientationListeners();
@@ -11857,6 +12694,7 @@
           state.running = false;
           indoorPdr.onPause();
           clearMovementHintTimer();
+          cancelRadarPeek();
           btnAnnounce.disabled = true;
           if (state.levelVoiceTimerId) {
             clearSchedTimeout(state.levelVoiceTimerId);
@@ -11987,12 +12825,77 @@
       });
       btnDropHere.addEventListener('click', () => { dropCustomTargetHere(); closeSettings(); });
 
-      if (chkSrMode) {
-        chkSrMode.addEventListener('change', () => {
-          if (chkSrMode.checked) stopAllVoice();
-          else if (srLive) srLive.textContent = '';
-          const L = t();
-          setTextIfChanged($('riddleHint'), state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
+      function handleSrModeChange() {
+        if (chkSrMode.checked) stopAllVoice();
+        else if (srLive) srLive.textContent = '';
+        const L = t();
+        setTextIfChanged($('riddleHint'), state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
+        syncWelcomeCard();
+      }
+      if (chkSrMode) chkSrMode.addEventListener('change', handleSrModeChange);
+
+      // First-Run Welcome Card controls (Language, Age Profile, Screen Reader, Ready)
+      const bindWelcomeLang = (btn, lang) => {
+        if (!btn) return;
+        btn.addEventListener('click', () => {
+          if (state.lang !== lang) {
+            state.lang = lang;
+            if (langSelect) langSelect.value = lang;
+            loadExternalAudioBundle(state.lang);
+            applyLanguage({ langChanged: true });
+            savePrefs();
+          } else {
+            syncWelcomeCard();
+          }
+        });
+      };
+      bindWelcomeLang(btnWelcomeLangIs, 'is');
+      bindWelcomeLang(btnWelcomeLangEn, 'en');
+      bindWelcomeLang(btnWelcomeLangDa, 'da');
+      if (btnWelcomeAgeUnder6) btnWelcomeAgeUnder6.addEventListener('click', () => applyAgeProfile('under6'));
+      if (btnWelcomeAge6to12) btnWelcomeAge6to12.addEventListener('click', () => applyAgeProfile('age6to12'));
+      if (btnWelcomeAgeAdult) btnWelcomeAgeAdult.addEventListener('click', () => applyAgeProfile('adult'));
+      if (btnWelcomeSr) {
+        btnWelcomeSr.addEventListener('click', () => {
+          if (!chkSrMode) return;
+          chkSrMode.checked = !chkSrMode.checked;
+          handleSrModeChange();
+          savePrefs();
+        });
+      }
+      if (btnWelcomeDone) {
+        btnWelcomeDone.addEventListener('click', () => dismissWelcomeCard(true));
+      }
+      if (btnFairytaleChorus) {
+        btnFairytaleChorus.addEventListener('click', () => toggleFairytaleChorus());
+      }
+      if (btnRadarPeek) {
+        btnRadarPeek.addEventListener('click', () => triggerRadarPeek());
+      }
+      if (chkCviFocus) {
+        chkCviFocus.addEventListener('change', (e) => {
+          state.cviFocus = !!e.target.checked;
+          applyDisplayVisibility();
+          renderUI(undefined, true);
+          savePrefs();
+        });
+      }
+      if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
+      if (btnCviAction) btnCviAction.addEventListener('click', () => interactWithNearest());
+      if (btnCviExit) {
+        btnCviExit.addEventListener('click', () => {
+          state.cviFocus = false;
+          if (chkCviFocus) chkCviFocus.checked = false;
+          renderUI(undefined, true);
+          savePrefs();
+        });
+      }
+      if (toneStyleSelect) {
+        toneStyleSelect.addEventListener('change', (e) => {
+          const v = e.target.value;
+          state.toneStyle = (v === 'explorer') ? 'explorer' : 'fairytale';
+          applyLanguage();
+          savePrefs();
         });
       }
       [chkFocusDuck, chkSrMode, chkHomeAnchor, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].forEach((chk) => {
@@ -12229,6 +13132,10 @@
             mode: state.mode,
             running: state.running,
             activeTab: state.activeTab,
+            onboardingDone: state.onboardingDone,
+            cviFocus: state.cviFocus,
+            toneStyle: state.toneStyle,
+            radarPeekActive: state.radarPeekActive,
             displayMode: state.displayMode,
             showComputerControls: state.showComputerControls,
             difficulty: state.difficulty,
@@ -12243,6 +13150,8 @@
             outdoorAreaMode: state.outdoorAreaMode,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
+            walkGoalCount: state.walkGoalCount,
+            walkGoalProgress: state.walkGoalProgress,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
             jumpLureM: state.jumpLureM,

@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 7,
-  "patch": 3,
-  "last_content_hash": "bf7be603dd1793bf0a83430d3f29ba065b3e864803b62c3f4f7e5e569ac86eb8",
-  "last_built_sha256": "d402761fe87c85c47ccb5121473b889bc8d34a8748f9409a34e43e4b7bb8c1af",
+  "minor": 8,
+  "patch": 0,
+  "last_content_hash": "817d20f5b0067beebc9f18d6d67eba4cecaad5a50d333a0968bdfc750ec59ccc",
+  "last_built_sha256": "88153e407a606a02657d37d68962915be72cb4fdb3f97225d553d6c26d824060",
   "history": [
     {
       "version": "v1.0.0",
@@ -265,6 +265,24 @@
       "sha256": "d402761fe87c85c47ccb5121473b889bc8d34a8748f9409a34e43e4b7bb8c1af",
       "content_hash": "bf7be603dd1793bf0a83430d3f29ba065b3e864803b62c3f4f7e5e569ac86eb8",
       "note": "v1.7.3: Fix all Audit #3 findings (await in-flight language packs, split-pack retry/404, GPS multipath menu guard, list render caches) — clean re-audit"
+    },
+    {
+      "version": "v1.7.4",
+      "timestamp": "2026-12-02 14:50 UTC",
+      "filename": "soundseekers-poc-v1.7.4.html",
+      "size_kb": 45682.2,
+      "sha256": "0a68d5f28ff4b3e81002c429aba6bcd21f39c927bd7c402095ca8ea0e0732e1a",
+      "content_hash": "f23b46ce7ad9e7f2f6e1209619299916f9e4d5dcfcfc81d81a4886b1de42ce25",
+      "note": ""
+    },
+    {
+      "version": "v1.8.0",
+      "timestamp": "2026-12-02 15:06 UTC",
+      "filename": "soundseekers-poc-v1.8.0.html",
+      "size_kb": 45702.4,
+      "sha256": "88153e407a606a02657d37d68962915be72cb4fdb3f97225d553d6c26d824060",
+      "content_hash": "817d20f5b0067beebc9f18d6d67eba4cecaad5a50d333a0968bdfc750ec59ccc",
+      "note": ""
     }
   ]
 }
