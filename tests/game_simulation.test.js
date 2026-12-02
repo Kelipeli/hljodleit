@@ -1682,6 +1682,46 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     await new Promise((r) => setTimeout(r, 15));
     assert.ok(requested.some((u) => u.includes('audio_en.json')), 'Switching to English must fetch audio_en.json on demand');
     env.cleanup();
+
+    // Case 2: audio_sfx.json succeeds on boot while audio_is.json drops -> tapping Start retries audio_is.json;
+    // switching to English with delayed audio_en.json -> playPiperClip awaits audio_en.json before speaking!
+    let isAttempts = 0;
+    let enResolved = false;
+    const env2 = createGameEnv({
+      withSyntheticAudio: false,
+      fetch: async (url) => {
+        const u = String(url);
+        if (u.includes('audio_sfx.json')) {
+          return { ok: true, status: 200, json: async () => ({ sfx: { cricket: validMp3B64 } }) };
+        }
+        if (u.includes('audio_is.json')) {
+          isAttempts++;
+          if (isAttempts === 1) throw new Error('Transient cellular drop on is pack');
+          return { ok: true, status: 200, json: async () => ({ tts: { 'is|sys|near': validMp3B64 } }) };
+        }
+        if (u.includes('audio_en.json')) {
+          await new Promise((r) => setTimeout(r, 25));
+          enResolved = true;
+          return { ok: true, status: 200, json: async () => ({ tts: { 'en|cricket|win': validMp3B64, 'en|cricket|win2': validMp3B64 } }) };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(isAttempts, 1);
+    env2.document.getElementById('btnStart').click();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(isAttempts, 2, 'Start must retry dropped audio_is.json even when audio_sfx.json already loaded');
+
+    // Switch to English (takes 25ms) and immediately catch a creature -> voice awaits audio_en.json!
+    const ls2 = env2.document.getElementById('langSelect');
+    ls2.value = 'en';
+    ls2.dispatchEvent({ type: 'change', target: ls2 });
+    env2.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env2.dev.actions.interact();
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(enResolved, true, 'Delayed audio_en.json must resolve cleanly for immediate playback');
+    env2.cleanup();
   });
 
   it('keeps jump-to-lure audio glitch-free (no speechSynthesis or false landing shake) and supports meters vs far/pretty close/very close distance cues', async () => {

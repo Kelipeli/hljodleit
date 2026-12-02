@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.7.2';
+const CACHE_NAME = 'hljodleit-pwa-v1.7.3';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-233fd8af46';
 const ASSETS = ['./index.html', './motion-lab.html', './manifest.json'];
 

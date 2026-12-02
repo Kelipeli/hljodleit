@@ -5001,30 +5001,33 @@
         }
 
         const tasks = [];
-        let fallbackNeeded = false;
 
         if (!hasSfx) {
           if (!externalSfxPromise) {
             externalSfxPromise = fetch('./audio_sfx.json')
               .then((res) => {
-                if (res && res.status === 404) { fallbackNeeded = true; return null; }
+                if (res && res.status === 404) return '404';
                 return res && res.ok ? res.json() : null;
               })
               .then((data) => {
+                if (data === '404') {
+                  externalSfxPromise = null;
+                  return '404';
+                }
                 if (!data || typeof data !== 'object') {
                   externalSfxPromise = null;
-                  return false;
+                  return 'err';
                 }
                 if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
                 if (audioCtx) {
                   sfxLoadPromise = null;
                   loadEmbeddedSfx();
                 }
-                return true;
+                return 'ok';
               })
               .catch(() => {
                 externalSfxPromise = null;
-                return false;
+                return 'err';
               });
           }
           tasks.push(externalSfxPromise);
@@ -5034,35 +5037,44 @@
           if (!audioLangPromises[lang]) {
             audioLangPromises[lang] = fetch(`./audio_${lang}.json`)
               .then((res) => {
-                if (res && res.status === 404) { fallbackNeeded = true; return null; }
+                if (res && res.status === 404) return '404';
                 return res && res.ok ? res.json() : null;
               })
               .then((data) => {
+                if (data === '404') {
+                  delete audioLangPromises[lang];
+                  return '404';
+                }
                 if (!data || typeof data !== 'object') {
                   delete audioLangPromises[lang];
-                  return false;
+                  return 'err';
                 }
                 if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
-                return true;
+                return 'ok';
               })
               .catch(() => {
                 delete audioLangPromises[lang];
-                return false;
+                return 'err';
               });
           }
           tasks.push(audioLangPromises[lang]);
         }
 
         return Promise.all(tasks).then((results) => {
-          if (fallbackNeeded) return fetchLegacyAudioBundle();
-          return results.every(Boolean);
+          if (results.includes('404')) return fetchLegacyAudioBundle();
+          return results.every((r) => r === 'ok');
         });
       }
 
       async function loadEmbeddedSfx() {
         if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
-        if (Object.keys(EMBEDDED_AUDIO.sfx).length === 0) {
-          await loadExternalAudioBundle();
+        const needSfx = Object.keys(EMBEDDED_AUDIO.sfx).length === 0;
+        const needLang = !hasEmbeddedLangAudio(state.lang);
+        if (needSfx) {
+          await loadExternalAudioBundle(state.lang);
+        } else if (needLang) {
+          // Ensure a previously dropped language pack retries on Start without blocking SFX decode
+          loadExternalAudioBundle(state.lang);
         }
         if (sfxLoadPromise) return sfxLoadPromise;
         sfxLoadPromise = Promise.all(
@@ -5251,8 +5263,12 @@
         currentVoiceCancel = queueSentinel;
         voiceSafetyUntil = nowPerf() + 9000;
         try {
+          const targetLang = state.lang;
           await ensureAudioRunning();
-          if (cancelled || mySeq !== state.voiceSeqId || chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
+          if (!hasEmbeddedLangAudio(targetLang)) {
+            await loadExternalAudioBundle(targetLang);
+          }
+          if (cancelled || mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
             if (!cancelled && mySeq === state.voiceSeqId && onEnded) onEnded();
             return;
           }
@@ -5320,8 +5336,15 @@
           return;
         }
 
+        const preSeq = state.voiceSeqId;
+        const targetLang = state.lang;
         await ensureAudioRunning();
-        const clipId = `${state.lang}|${creatureId}|${lineKey}`;
+        if (preSeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
+        const clipId = `${targetLang}|${creatureId}|${lineKey}`;
+        if (!(EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId]) && !hasEmbeddedLangAudio(targetLang)) {
+          await loadExternalAudioBundle(targetLang);
+          if (preSeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
+        }
         const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
         if (b64) {
           if (interrupt) {
@@ -5478,8 +5501,12 @@
         if (btnMode) {
           setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
         }
-        if (drawerJustOpened && state.quickDrawerOpen && isIndoor && typeof updateIndoorSensorStatus === 'function') {
-          updateIndoorSensorStatus(true);
+        if (drawerJustOpened && state.quickDrawerOpen) {
+          if (isIndoor && typeof updateIndoorSensorStatus === 'function') {
+            updateIndoorSensorStatus(true);
+          } else if (!isIndoor && typeof updateGpsStatusUI === 'function') {
+            updateGpsStatusUI();
+          }
         }
       }
 
@@ -5983,11 +6010,15 @@
         try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(col)); } catch (_) {}
       }
 
+      let lastCollectionSig = '';
       function renderCollection() {
         const L = t();
         const col = loadCollection();
         const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
-        collectionStats.textContent = L.collectionStats(uniqueFound, CREATURES.length, col.total || 0);
+        setTextIfChanged(collectionStats, L.collectionStats(uniqueFound, CREATURES.length, col.total || 0));
+        const sig = `${state.lang}|${col.total || 0}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+        if (sig === lastCollectionSig) return;
+        lastCollectionSig = sig;
         collectionGrid.innerHTML = '';
 
         CREATURES.forEach((c) => {
@@ -6058,9 +6089,13 @@
         }
       }
 
+      let lastRoutesSig = '';
       function renderRoutes() {
         const L = t();
         const routes = loadSavedRoutes();
+        const sig = `${state.lang}|${JSON.stringify(routes.map((r) => [r.name, r.radius, r.targets.map((pt) => [pt.id, pt.x, pt.y])]))}`;
+        if (sig === lastRoutesSig) return;
+        lastRoutesSig = sig;
         routeList.innerHTML = '';
         routes.forEach((rt, idx) => {
           const row = document.createElement('div');
@@ -6837,9 +6872,13 @@
         }
       }
 
+      let lastSafeSpotsSig = '';
       function renderSafeSpots() {
         if (!safeSpotList) return;
         const L = t();
+        const sig = `${state.lang}|${JSON.stringify(state.safeSpots.map((s) => [s.id, s.name, s.radius]))}`;
+        if (sig === lastSafeSpotsSig) return;
+        lastSafeSpotsSig = sig;
         safeSpotList.innerHTML = '';
         if (!state.safeSpots.length) {
           const empty = document.createElement('div');
@@ -10455,8 +10494,10 @@
               const jump = Math.hypot(p.x - prevX, p.y - prevY);
               // Reject wild multipath GPS teleports when satellite accuracy is degraded (>12m)
               if (acc > 12 && jump > Math.max(35, acc * 2.5)) {
-                updateGpsStatusUI();
-                renderUI(undefined, true);
+                if (!isBrowsingMenus()) {
+                  updateGpsStatusUI();
+                  renderUI(undefined, true);
+                }
                 return;
               }
               const minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
@@ -11481,7 +11522,7 @@
       if (indoorRadiusSlider) {
         indoorRadiusSlider.addEventListener('input', (e) => {
           state.indoorRadiusM = Math.min(20, Math.max(2, parseFloat(e.target.value) || 5));
-          if (indoorRadiusVal) indoorRadiusVal.textContent = `${state.indoorRadiusM.toFixed(1)} m`;
+          if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
           syncSliderAria();
         });
         indoorRadiusSlider.addEventListener('change', () => {
@@ -11493,7 +11534,7 @@
       if (indoorCatchSlider) {
         indoorCatchSlider.addEventListener('input', (e) => {
           state.indoorCatchRadiusM = Math.min(1.5, Math.max(0.8, parseFloat(e.target.value) || 1.0));
-          if (indoorCatchVal) indoorCatchVal.textContent = `${state.indoorCatchRadiusM.toFixed(1)} m`;
+          if (indoorCatchVal) setTextIfChanged(indoorCatchVal, `${state.indoorCatchRadiusM.toFixed(1)} m`);
           syncSliderAria();
         });
         indoorCatchSlider.addEventListener('change', () => {
@@ -11505,7 +11546,7 @@
         jumpLureSlider.addEventListener('input', (e) => {
           const raw = parseFloat(e.target.value);
           state.jumpLureM = Math.min(1.5, Math.max(0.2, Number.isFinite(raw) ? Math.round(raw * 20) / 20 : 0.5));
-          if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
+          if (jumpLureVal) setTextIfChanged(jumpLureVal, formatLureDist(state.jumpLureM));
           syncSliderAria();
         });
         jumpLureSlider.addEventListener('change', () => {

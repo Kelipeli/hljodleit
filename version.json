@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 7,
-  "patch": 2,
-  "last_content_hash": "9a39708d24d83ce17ae5ac4b2aac3f3882c7f7e131c09c6fa7ec19f5da320227",
-  "last_built_sha256": "a733ece17c61a356bd8db98c9faf9b13eaa91c53aaae0873c008cefc1eda6911",
+  "patch": 3,
+  "last_content_hash": "bf7be603dd1793bf0a83430d3f29ba065b3e864803b62c3f4f7e5e569ac86eb8",
+  "last_built_sha256": "d402761fe87c85c47ccb5121473b889bc8d34a8748f9409a34e43e4b7bb8c1af",
   "history": [
     {
       "version": "v1.0.0",
@@ -256,6 +256,15 @@
       "sha256": "a733ece17c61a356bd8db98c9faf9b13eaa91c53aaae0873c008cefc1eda6911",
       "content_hash": "9a39708d24d83ce17ae5ac4b2aac3f3882c7f7e131c09c6fa7ec19f5da320227",
       "note": "v1.7.2: Eliminate erratic VoiceOver/screen-reader focus jumps in Quick Settings and Settings menus (diff-guarded DOM, paused background tick/GPS churn, keep-tab top toggles)"
+    },
+    {
+      "version": "v1.7.3",
+      "timestamp": "2026-12-02 13:52 UTC",
+      "filename": "soundseekers-poc-v1.7.3.html",
+      "size_kb": 44476.8,
+      "sha256": "d402761fe87c85c47ccb5121473b889bc8d34a8748f9409a34e43e4b7bb8c1af",
+      "content_hash": "bf7be603dd1793bf0a83430d3f29ba065b3e864803b62c3f4f7e5e569ac86eb8",
+      "note": "v1.7.3: Fix all Audit #3 findings (await in-flight language packs, split-pack retry/404, GPS multipath menu guard, list render caches) — clean re-audit"
     }
   ]
 }
