@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 6,
+  "minor": 7,
   "patch": 0,
-  "last_content_hash": "642947d18194b69d68009922433d2c59548248a0990481500eb59e3ed51c2455",
-  "last_built_sha256": "0e5e60bdd5a624b358b11d48a8b5702ce062616b0b6f219f151931c8287003cc",
+  "last_content_hash": "3e1ca481a1ad33fa2aadd5730739244f45a747267539fe3cb81d362656cc2433",
+  "last_built_sha256": "2ec6b70bb750adbe422f1c8c804e2cb146d87bea97a65c9ef7df62613fd0fe73",
   "history": [
     {
       "version": "v1.0.0",
@@ -229,6 +229,15 @@
       "sha256": "0e5e60bdd5a624b358b11d48a8b5702ce062616b0b6f219f151931c8287003cc",
       "content_hash": "642947d18194b69d68009922433d2c59548248a0990481500eb59e3ed51c2455",
       "note": "v1.6.0: Add 90 trilingual Movement Challenges + 10 retry hints (300 Gemini 3.8 TTS clips), Age-Profile hint tiers (3/1/0), Calm filter & real-time jump/step/turn sensors"
+    },
+    {
+      "version": "v1.7.0",
+      "timestamp": "2026-12-02 11:46 UTC",
+      "filename": "soundseekers-poc-v1.7.0.html",
+      "size_kb": 44467.8,
+      "sha256": "2ec6b70bb750adbe422f1c8c804e2cb146d87bea97a65c9ef7df62613fd0fe73",
+      "content_hash": "3e1ca481a1ad33fa2aadd5730739244f45a747267539fe3cb81d362656cc2433",
+      "note": "v1.7.0: Add Fairytale Portal Home Base (ON by default indoors with toggle), 3D music-box beacon, automatic indoor drift reset & 18 Gemini TTS clips"
     }
   ]
 }

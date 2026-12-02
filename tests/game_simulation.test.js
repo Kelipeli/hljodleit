@@ -970,6 +970,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     assert.equal(doc.activeElement, doc.getElementById('btnAnnounce'), 'Closing Riddle must restore focus to Play Hint button');
 
     // 4. Dismissing Level-Up banner while focused on #btnPlayAgain restores focus to Play controls
+    if (doc.getElementById('chkHomePortal').checked) doc.getElementById('chkHomePortal').click();
     while (env.dev.getState().level < 2) {
       env.dev.spawnEncounter({ creatureId: 'frog', distM: 1.0, bearingRelDeg: 0 });
       env.dev.actions.interact();
@@ -1807,6 +1808,9 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     if (doc.getElementById('chkMovementChallenges').checked) {
       doc.getElementById('chkMovementChallenges').click();
     }
+    if (doc.getElementById('chkHomePortal').checked) {
+      doc.getElementById('chkHomePortal').click();
+    }
 
     // Open 27 consecutive non-sound-match riddles for frog -> must see all 27 unique keys (spilling from easy -> medium -> hard) with 0 repeats!
     const seen = [];
@@ -1942,6 +1946,8 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.5, bearingRelDeg: 0 });
     env.dev.actions.interact();
     assert.equal(env.dev.getState().activeRiddle, null, 'Under-6 must catch without a riddle while Riddles are OFF');
+    // Deliver rescued bee through Fairytale Portal so next encounter can start
+    env.dev.actions.deliverPortal();
 
     // Parent/teacher can still toggle Riddles back ON manually while staying on Under-6!
     doc.getElementById('chkRiddlesEnabled').click();
@@ -2277,6 +2283,7 @@ describe('14. Movement Challenges (Gemini Audio, Age-Profile Hints 3/1/0, Calm F
     env.dev.actions.interact();
     assert.equal(env.dev.getState().activeMovement, null, 'First catch must be instant joy');
     assert.equal(env.dev.getState().catchesTotal, 1);
+    env.dev.actions.deliverPortal();
 
     // Catch #2 (Level 1, Riddles OFF): triggers Movement Challenge automatically!
     env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
@@ -2395,6 +2402,142 @@ describe('14. Movement Challenges (Gemini Audio, Age-Profile Hints 3/1/0, Calm F
     env.cleanup();
   });
 });
+
+describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, Auto-Delivery & Drift Reset)', () => {
+  it('embeds all 18 Fairytale Portal audio clips (is/en/da x 6), defaults ON indoors & OFF outdoors, and persists toggle override', async () => {
+    const raw = loadAudioBundle();
+    const keys = ['carry_1', 'bag_full', 'delivered_1', 'delivered_many', 'near', 'hint'];
+    for (const lang of ['is', 'en', 'da']) {
+      for (const k of keys) {
+        const clipId = `${lang}|portal|${k}`;
+        assert.ok(raw.tts[clipId] && raw.tts[clipId].length > 100, `Missing Fairytale Portal clip: ${clipId}`);
+      }
+    }
+
+    const env = createGameEnv();
+    const doc = env.document;
+    const chk = doc.getElementById('chkHomePortal');
+
+    // Default Indoor: ON
+    assert.equal(env.dev.getState().mode, 'indoor');
+    assert.equal(env.dev.getState().homePortalActive, true, 'Fairytale Portal must be ON by default in Indoor Mode');
+    assert.equal(chk.checked, true);
+
+    // Default Outdoor (without explicit override): OFF
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    await env.dev.actions.enableGps();
+    assert.equal(env.dev.getState().homePortalActive, false, 'Fairytale Portal must default OFF in Outdoor Mode');
+    assert.equal(chk.checked, false);
+
+    // Explicit toggle ON in Outdoor Mode works and persists across reload!
+    chk.click();
+    assert.equal(env.dev.getState().homePortalActive, true);
+    assert.equal(env.dev.getState().homePortalOverride, 'on');
+    assert.equal(env.dev.getState().portalCarryCap, 3, 'Outdoor Fairytale Portal carry capacity must be 3');
+
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().homePortalOverride, 'on');
+    assert.equal(reloaded.document.getElementById('chkHomePortal').checked, true);
+    reloaded.cleanup();
+  });
+
+  it('escorts rescued indoor creatures back to Fairytale Portal with auto-delivery, +50 bonus, drift reset, and clean mid-escort toggle OFF', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+
+    // Walk out 3.2m from Home Base and catch a creature -> carried (1/1), Portal Banner appears!
+    env.dev.setPlayer({ x: 0, y: 3.2, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+
+    const st1 = env.dev.getState();
+    assert.equal(st1.carriedCreatures.length, 1, 'Rescued indoor creature must be carried back to Fairytale Portal');
+    assert.equal(st1.portalDeliveredTotal, 0);
+    assert.equal(doc.getElementById('portalBanner').classList.contains('hidden'), false, 'Portal banner must be visible while carrying');
+    const scoreBeforeDelivery = st1.score;
+
+    // Asking for a hint while carrying at capacity announces direction to Fairytale Portal
+    env.dev.actions.hint();
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('ævintýrahlið') || env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('portal'));
+
+    // Walk back into Home Base portal radius -> auto-delivers, awards +50 bonus, AND zeroes indoor drift to (0, 0)!
+    env.dev.setPlayer({ x: 0.35, y: 0.45, heading: 180 });
+    env.dev.advanceTime(200);
+    const st2 = env.dev.getState();
+    assert.equal(st2.carriedCreatures.length, 0, 'Walking back to Home Base must auto-deliver carried creature through portal');
+    assert.equal(st2.portalDeliveredTotal, 1);
+    assert.equal(st2.score, scoreBeforeDelivery + 50, 'Delivering 1 creature must award +50 Portal Bonus');
+    assert.equal(st2.player.x, 0, 'Indoor Portal delivery must reset X drift to 0');
+    assert.equal(st2.player.y, 0, 'Indoor Portal delivery must reset Y drift to 0');
+    assert.equal(doc.getElementById('portalBanner').classList.contains('hidden'), true);
+
+    // Manual Home Check-In while drifted 3m away delivers carried friend AND resets drift!
+    env.dev.setPlayer({ x: 2.8, y: 1.5, heading: 90 });
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    env.dev.actions.checkInHome(false);
+    const st3 = env.dev.getState();
+    assert.equal(st3.carriedCreatures.length, 0, 'Home Check-In while carrying must deliver through Fairytale Portal');
+    assert.equal(st3.portalDeliveredTotal, 2);
+    assert.equal(st3.player.x, 0);
+    assert.equal(st3.player.y, 0);
+
+    // Toggling Fairytale Portal OFF mid-escort cleanly releases carried creatures without stranding the player
+    env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    if (env.dev.getState().activeRiddle) {
+      env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    }
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    doc.getElementById('chkHomePortal').click();
+    assert.equal(env.dev.getState().homePortalActive, false);
+    assert.equal(env.dev.getState().carriedCreatures.length, 0, 'Turning Fairytale Portal OFF must release carried queue cleanly');
+    assert.equal(doc.getElementById('portalBanner').classList.contains('hidden'), true);
+    env.cleanup();
+  });
+
+  it('supports carrying up to 3 friends in Outdoor Mode when Fairytale Portal is toggled ON and awards +150 batch bonus', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    await env.dev.actions.enableGps();
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+    env.dev.actions.start();
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    doc.getElementById('chkHomePortal').click(); // Turn Fairytale Portal ON outdoors!
+
+    // Rescue 3 creatures at 20m away -> carry 1/3, 2/3, 3/3 (solving riddle if Level 2 auto-unlocks)!
+    env.dev.setPlayer({ x: 0, y: 20, heading: 0 });
+    for (const cid of ['cricket', 'frog', 'bee']) {
+      env.dev.spawnEncounter({ creatureId: cid, distM: 1.0, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      if (env.dev.getState().activeRiddle) {
+        env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+      }
+    }
+    assert.equal(env.dev.getState().carriedCreatures.length, 3, 'Outdoor Portal must hold up to 3 creatures before full');
+    const beforeBonus = env.dev.getState().score;
+
+    // Walk back to Outdoor Home Base (0, 0) -> auto-delivers all 3 with +150 bonus!
+    env.dev.setPlayer({ x: 0, y: 1.5, heading: 180 });
+    env.dev.advanceTime(200);
+    const after = env.dev.getState();
+    assert.equal(after.carriedCreatures.length, 0);
+    assert.equal(after.portalDeliveredTotal, 3);
+    assert.equal(after.score, beforeBonus + 150, 'Delivering 3 creatures must award +150 Portal Bonus');
+    env.cleanup();
+  });
+});
+
 
 
 

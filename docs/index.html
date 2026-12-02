@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.6.0" />
+  <meta name="app-version" content="v1.7.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -131,6 +131,35 @@
 
     .movement-actions button {
       flex: 1 1 150px;
+    }
+
+    .portal-banner {
+      background: linear-gradient(145deg, #1e1b4b, #064e3b);
+      border: 2px solid #fbbf24;
+      box-shadow: 0 0 24px rgba(251, 191, 36, 0.24);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .portal-banner-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .portal-banner-title {
+      font-weight: 700;
+      font-size: 1rem;
+      color: #fde68a;
+    }
+
+    .portal-banner-sub {
+      margin: 0;
+      font-size: 0.88rem;
+      color: #e2e8f0;
     }
 
     .tutorial-card {
@@ -684,6 +713,7 @@
 
     body.high-contrast .riddle-card,
     body.high-contrast .movement-card,
+    body.high-contrast .portal-banner,
     body.high-contrast .victory-card,
     body.high-contrast .tutorial-card,
     body.high-contrast .eyes-free-pad {
@@ -1184,7 +1214,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.6.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.7.0</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1326,6 +1356,7 @@
         <div class="toggle-list">
           <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
           <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
+          <label><input type="checkbox" id="chkHomePortal" checked /> <span id="lblHomePortal">Ævintýrahlið á heimareit (fylgdu verum heim — sjálfgefið innanhúss)</span></label>
         </div>
       </div>
     </section>
@@ -1395,6 +1426,15 @@
             <button id="btnMovementSkip" class="small" type="button">Sleppa þraut</button>
           </div>
           <p class="hint-text" id="movementHint"></p>
+        </section>
+
+        <!-- Fairytale Portal Escort Banner (shown while carrying rescued creatures back to Home Base) -->
+        <section class="card portal-banner hidden" id="portalBanner" aria-label="Ævintýrahlið" style="margin-bottom: 14px;">
+          <div class="portal-banner-row">
+            <span class="portal-banner-title" id="portalBannerTitle">Ævintýrahliðið opið</span>
+            <button id="btnDeliverPortal" class="small primary" type="button">Opna Ævintýrahliðið</button>
+          </div>
+          <p class="portal-banner-sub" id="portalBannerSub"></p>
         </section>
 
         <!-- Super-Simple Main Play Card -->
@@ -2088,6 +2128,20 @@
           movementHintIdle: (action) => action === 'jump' ? 'Hoppaðu með símann — eða notaðu hnappinn hér að ofan!' : action === 'steps' ? 'Taktu skref (eða stígðu á staðnum) — eða notaðu hnappinn!' : 'Snúðu líkamanum rólega í rétta átt — eða notaðu hnappinn!',
           msgMovementSkipped: (name) => `${name} hló og færði sig aðeins til — þú getur prófað aftur!`,
           headsetMetaMovement: (done, total, text) => `Hreyfiþraut (${done}/${total}): ${text}`,
+          homePortalOpt: 'Ævintýrahlið á heimareit (fylgdu verum heim í Ævintýraland — sjálfgefið innanhúss)',
+          portalBannerTitle: (carried, cap) => `Ævintýrahliðið (${carried}/${cap}) ✨`,
+          portalBannerSub: (names, distStr, dirStr) => `${names} bíða eftir að komast heim! Hliðið er ${dirStr}, um ${distStr}.`,
+          portalDeliverBtn: 'Hjálpa heim um Ævintýrahliðið ✨',
+          portalInteractWalkBtn: (distStr) => `Fylgdu Ævintýrahliðinu heim (${distStr}) ✨`,
+          portalAnnounceBtn: 'Hvar er Ævintýrahliðið? 🧭',
+          msgPortalCarry1: (name) => `Frábært! ${name} er nú hjá þér. Fylgdu töfratónlistinni til baka að Ævintýrahliðinu!`,
+          msgPortalBagFull: (count) => `Töfrapokinn er fullur (${count})! Fylgdu Ævintýrahliðinu til að hjálpa vinum þínum heim!`,
+          msgPortalDelivered1: (name, bonus) => `Ævintýrahliðið opnast! ${name} komst heil heim í Ævintýraland! +${bonus} hliðarbónus!`,
+          msgPortalDeliveredMany: (count, bonus) => `Ævintýrahliðið ljómar! Allir ${count} vinir þínir komust heilir heim í Ævintýraland! +${bonus} hliðarbónus!`,
+          msgPortalNear: 'Þú ert komin að Ævintýrahliðinu! Hjálpaðu verunni heim!',
+          msgPortalHint: (dirStr, distStr) => `Ævintýrahliðið er ${dirStr}, um ${distStr}. Hlustaðu eftir töfrabjöllunum!`,
+          portalBonusToast: (count, bonus) => `Ævintýrahlið: ${count} heim (+${bonus} stig) ✨`,
+          headsetMetaPortal: (carried, cap, dist, dir) => `Ævintýrahlið (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Rólegur gönguhamur (O&M — engar flóttatímamælingar, bónus fyrir beina leið)',
           focusDuckOpt: 'Dempa önnur hljóð þegar snúið er að næstu veru (hjálpar með einbeitingu)',
           highContrastOpt: 'Skýr birtuskil og stærra letur (High Contrast)',
@@ -2490,6 +2544,20 @@
           movementHintIdle: (action) => action === 'jump' ? 'Jump while holding your phone — or tap the button above!' : action === 'steps' ? 'Take steps (or march in place) — or tap the button above!' : 'Turn your body smoothly in the right direction — or tap the button above!',
           msgMovementSkipped: (name) => `${name} giggled and hopped aside — you can try again!`,
           headsetMetaMovement: (done, total, text) => `Movement (${done}/${total}): ${text}`,
+          homePortalOpt: 'Fairytale Portal at Home Base (escort creatures home to Fairytale Land — ON indoors by default)',
+          portalBannerTitle: (carried, cap) => `Fairytale Portal (${carried}/${cap}) ✨`,
+          portalBannerSub: (names, distStr, dirStr) => `${names} ready to go home! Portal is ${dirStr}, about ${distStr}.`,
+          portalDeliverBtn: 'Send Home via Portal ✨',
+          portalInteractWalkBtn: (distStr) => `Follow Fairytale Portal Home (${distStr}) ✨`,
+          portalAnnounceBtn: 'Where is the Fairytale Portal? 🧭',
+          msgPortalCarry1: (name) => `Awesome! ${name} is with you. Follow the shimmering music back to the Fairytale Portal!`,
+          msgPortalBagFull: (count) => `Your magic satchel is full (${count})! Follow the Fairytale Portal to help your friends get home!`,
+          msgPortalDelivered1: (name, bonus) => `The Fairytale Portal opens! ${name} is safely home in Fairytale Land! +${bonus} portal bonus!`,
+          msgPortalDeliveredMany: (count, bonus) => `The Fairytale Portal glows! All ${count} friends are safely home in Fairytale Land! +${bonus} portal bonus!`,
+          msgPortalNear: 'You reached the Fairytale Portal! Send your friend home!',
+          msgPortalHint: (dirStr, distStr) => `The Fairytale Portal is ${dirStr}, about ${distStr}. Listen for the magic chimes!`,
+          portalBonusToast: (count, bonus) => `Fairytale Portal: ${count} home (+${bonus} pts) ✨`,
+          headsetMetaPortal: (carried, cap, dist, dir) => `Fairytale Portal (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Calm Cane-Safe Mode (O&M — no escape timers, straight-path efficiency bonus)',
           focusDuckOpt: 'Focus-nearest ducking (soften other sounds when facing target)',
           highContrastOpt: 'High-Contrast & Large Text theme',
@@ -2892,6 +2960,20 @@
           movementHintIdle: (action) => action === 'jump' ? 'Hop med telefonen — eller tryk på knappen ovenfor!' : action === 'steps' ? 'Tag skridt (eller marchér på stedet) — eller tryk på knappen ovenfor!' : 'Drej kroppen roligt i den rigtige retning — eller tryk på knappen ovenfor!',
           msgMovementSkipped: (name) => `${name} fniste og hoppede lidt væk — du kan prøve igen!`,
           headsetMetaMovement: (done, total, text) => `Bevægelse (${done}/${total}): ${text}`,
+          homePortalOpt: 'Eventyrport ved hjemmebase (følg væsner hjem til Eventyrland — TIL indendørs som standard)',
+          portalBannerTitle: (carried, cap) => `Eventyrport (${carried}/${cap}) ✨`,
+          portalBannerSub: (names, distStr, dirStr) => `${names} klar til at komme hjem! Porten er ${dirStr}, cirka ${distStr}.`,
+          portalDeliverBtn: 'Send hjem gennem porten ✨',
+          portalInteractWalkBtn: (distStr) => `Følg Eventyrporten hjem (${distStr}) ✨`,
+          portalAnnounceBtn: 'Hvor er Eventyrporten? 🧭',
+          msgPortalCarry1: (name) => `Flot! ${name} er med dig. Følg den magiske musik tilbage til Eventyrporten!`,
+          msgPortalBagFull: (count) => `Din magiske taske er fuld (${count})! Følg Eventyrporten for at hjælpe dine venner hjem!`,
+          msgPortalDelivered1: (name, bonus) => `Eventyrporten åbner sig! ${name} er trygt hjemme i Eventyrland! +${bonus} portbonus!`,
+          msgPortalDeliveredMany: (count, bonus) => `Eventyrporten lyser op! Alle ${count} venner er trygt hjemme i Eventyrland! +${bonus} portbonus!`,
+          msgPortalNear: 'Du er ved Eventyrporten! Send din ven hjem!',
+          msgPortalHint: (dirStr, distStr) => `Eventyrporten er ${dirStr}, cirka ${distStr}. Lyt efter de magiske klokker!`,
+          portalBonusToast: (count, bonus) => `Eventyrport: ${count} hjemme (+${bonus} point) ✨`,
+          headsetMetaPortal: (carried, cap, dist, dir) => `Eventyrport (${carried}/${cap}) — ${dist} m (${dir}) ✨`,
           calmModeOpt: 'Rolig stokke-tilstand (O&M — ingen flugt-tid, bonus for lige rute)',
           focusDuckOpt: 'Dæmp andre lyde når du peger mod nærmeste væsen',
           highContrastOpt: 'Høj kontrast og større tekst',
@@ -4518,6 +4600,13 @@
         usedRiddleKeys: {},
         callHomeActive: false,
         lastCallHomePulseAt: 0,
+        homePortalOverride: null, // null (auto: ON Indoor, OFF Outdoor/Sim) | 'on' | 'off'
+        carriedCreatures: [],
+        portalDeliveredTotal: 0,
+        portalAnnouncedNear: false,
+        lastPortalBeaconAt: 0,
+        deferredPortalRespawn: null,
+        portalVoiceTimerId: null,
         voiceSeqId: 0,
         om: {
           walkedMetersTotal: 0,
@@ -4685,6 +4774,7 @@
       const volVal = $('volVal');
       const chkRiddlesEnabled = $('chkRiddlesEnabled');
       const chkMovementChallenges = $('chkMovementChallenges');
+      const chkHomePortal = $('chkHomePortal');
       const chkCalmMode = $('chkCalmMode');
       const chkFocusDuck = $('chkFocusDuck');
       const chkHighContrast = $('chkHighContrast');
@@ -4709,6 +4799,10 @@
       const btnRepeatMovement = $('btnRepeatMovement');
       const btnMovementStep = $('btnMovementStep');
       const btnMovementSkip = $('btnMovementSkip');
+      const portalBanner = $('portalBanner');
+      const portalBannerTitle = $('portalBannerTitle');
+      const portalBannerSub = $('portalBannerSub');
+      const btnDeliverPortal = $('btnDeliverPortal');
 
       function getOutdoorSpawnRange() {
         const minM = Math.max(5, Math.min(120, Number(state.outdoorSpawnMinM) || 15));
@@ -4971,6 +5065,26 @@
         const now = audioCtx.currentTime;
         playKalimbaNote(audioCtx, pannerInput, 587.33, now, 0.35, 0.38);
         playKalimbaNote(audioCtx, pannerInput, 880.0, now + 0.14, 0.45, 0.34);
+      }
+
+      // Shimmering 3D Fairytale Portal music-box / harp beacon panned toward Home Base
+      function playFairytalePortalBeacon(pannerInput) {
+        if (!audioCtx || !pannerInput) return;
+        const now = audioCtx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+        notes.forEach((hz, idx) => {
+          playKalimbaNote(audioCtx, pannerInput, hz, now + idx * 0.085, 0.34, 0.28 - idx * 0.025);
+        });
+      }
+
+      // Magical crystalline glissando when creatures step home through the Fairytale Portal
+      function playFairytalePortalOpenFanfare() {
+        if (!audioCtx || !voiceBus) return;
+        const now = audioCtx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+        notes.forEach((hz, idx) => {
+          playKalimbaNote(audioCtx, voiceBus, hz, now + idx * 0.075, 0.42, 0.22);
+        });
       }
 
       function playHeadsetAck(kind) {
@@ -5517,6 +5631,7 @@
             headsetMode: state.headsetMode,
             riddlesUserOverride: state.riddlesUserOverride,
             movementChallengesEnabled: state.movementChallengesEnabled,
+            homePortalOverride: state.homePortalOverride,
             calmMode: chkCalmMode.checked,
             focusDuck: chkFocusDuck.checked,
             highContrast: chkHighContrast.checked,
@@ -5617,6 +5732,12 @@
             state.movementChallengesEnabled = true;
             if (chkMovementChallenges) chkMovementChallenges.checked = true;
           }
+          if (p.homePortalOverride === 'on' || p.homePortalOverride === 'off') {
+            state.homePortalOverride = p.homePortalOverride;
+          } else {
+            state.homePortalOverride = null;
+          }
+          if (typeof syncHomePortalCheckbox === 'function') syncHomePortalCheckbox();
           if (typeof p.calmMode === 'boolean') chkCalmMode.checked = p.calmMode;
           if (typeof p.focusDuck === 'boolean') chkFocusDuck.checked = p.focusDuck;
           if (typeof p.highContrast === 'boolean') chkHighContrast.checked = p.highContrast;
@@ -7017,9 +7138,9 @@
           state.levelBannerOpen = false;
           victoryCard.classList.add('hidden');
         }
-        const baseX = state.player.x;
-        const baseY = state.player.y;
-        state.parkCenter = { x: baseX, y: baseY };
+        if (!opts.keepParkCenter) {
+          state.parkCenter = { x: state.player.x, y: state.player.y };
+        }
 
         const rules = getActiveLevelRules();
         const ROUND_SIZE = Math.min(rules.maxActive, CREATURES.length);
@@ -7244,6 +7365,7 @@
         state.activeRiddle = null;
         riddleCard.classList.add('hidden');
         if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
+        if (typeof releasePortalQueue === 'function') releasePortalQueue(false);
         // Separate tutorials for Indoor, Outdoor GPS, and Phone Mode!
         if (state.mode === 'gps') {
           attachIndoorOrientationListeners();
@@ -7942,8 +8064,134 @@
         }
       }
 
+      // =========================================================================
+      // 7c. Fairytale Portal Home Base (Escort Rescued Creatures Home + Drift Reset)
+      // =========================================================================
+      function isHomePortalActive() {
+        if (state.tutorialStep > 0) return false;
+        if (state.homePortalOverride === 'on') return true;
+        if (state.homePortalOverride === 'off') return false;
+        return state.mode === 'indoor';
+      }
+
+      function getPortalCarryCapacity() {
+        if (state.mode === 'indoor' || state.ageProfile === 'under6') return 1;
+        return 3;
+      }
+
+      function portalRadiusM() {
+        return state.mode === 'indoor' ? Math.max(1.15, state.indoorCatchRadiusM || 1.0) : 4.5;
+      }
+
+      function isPortalDeliveryPending() {
+        return isHomePortalActive() && state.carriedCreatures.length >= getPortalCarryCapacity();
+      }
+
+      function syncHomePortalCheckbox() {
+        if (chkHomePortal) chkHomePortal.checked = isHomePortalActive();
+      }
+
+      function clearPortalVoiceTimer() {
+        if (state.portalVoiceTimerId) {
+          clearSchedTimeout(state.portalVoiceTimerId);
+          state.portalVoiceTimerId = null;
+        }
+      }
+
+      function releasePortalQueue(respawnIfNeeded = true) {
+        clearPortalVoiceTimer();
+        state.carriedCreatures = [];
+        state.portalAnnouncedNear = false;
+        const def = state.deferredPortalRespawn;
+        state.deferredPortalRespawn = null;
+        if (respawnIfNeeded && def && state.tutorialStep === 0) {
+          const activeLeft = state.targets.filter((tg) => !tg.found).length;
+          if (activeLeft === 0 && state.pendingRespawns.length === 0) {
+            scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
+          }
+        }
+      }
+
+      function announcePortalDirection() {
+        const L = t();
+        const hdx = state.parkCenter.x - state.player.x;
+        const hdy = state.parkCenter.y - state.player.y;
+        const dist = Math.hypot(hdx, hdy);
+        const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
+        const dirText = directionPhrase(rel);
+        const distText = distancePhrase(dist);
+        if (dist <= portalRadiusM()) {
+          announceSR(L.msgPortalNear);
+          playPiperClip('portal', 'near', L.msgPortalNear, null, true);
+        } else {
+          const msg = L.msgPortalHint(dirText, distText);
+          announceSR(msg);
+          speakSystem(msg, true, ['home_beacon', directionSysKey(rel), distanceSysKey(dist)]);
+        }
+      }
+
+      function deliverCarriedToPortal(opts = {}) {
+        if (!state.carriedCreatures.length) return false;
+        clearPortalVoiceTimer();
+        const L = t();
+        const carried = state.carriedCreatures.slice();
+        const count = carried.length;
+        state.carriedCreatures = [];
+        state.portalAnnouncedNear = false;
+        state.portalDeliveredTotal += count;
+
+        const firstArch = CREATURES.find((c) => c.id === carried[0].id);
+        const firstName = firstArch ? firstArch.names[state.lang] : '';
+        const bonus = count * 50;
+        state.score += bonus;
+        saveScoreRecord(state.score, state.level);
+
+        // RouteCraft Reset Point: stepping through the Fairytale Portal indoors silently zeroes PDR step drift!
+        if (state.mode === 'indoor') {
+          state.player.x = 0;
+          state.player.y = 0;
+          state.parkCenter = { x: 0, y: 0 };
+          if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
+        }
+
+        state.hudFlashText = L.portalBonusToast(count, bonus);
+        state.hudFlashType = 'flash';
+        state.hudFlashUntil = nowPerf() + 5000;
+
+        playFairytalePortalOpenFanfare();
+        haptic([40, 35, 60, 35, 90]);
+
+        const msg = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
+        announceSR(msg);
+        playPiperClip('portal', count > 1 ? 'delivered_many' : 'delivered_1', msg, null, true);
+
+        const def = state.deferredPortalRespawn;
+        state.deferredPortalRespawn = null;
+        const activeLeft = state.targets.filter((tg) => !tg.found).length;
+        if (def) {
+          scheduleRespawn(Math.min(1.8, def.delaySec || 1.8), 'catch', def.avoidArchId);
+        } else if (activeLeft === 0 && state.pendingRespawns.length === 0) {
+          spawnParkTargets(false);
+        }
+
+        updateSummaryBox();
+        renderUI(undefined, true);
+        updateMediaMetadata(true);
+        if (!opts.silentFocus) focusGameStage();
+        return true;
+      }
+
       function interactWithNearest() {
         if (!state.running || state.activeRiddle || state.activeMovement) return;
+        if (isPortalDeliveryPending()) {
+          const homeDist = Math.hypot(state.parkCenter.x - state.player.x, state.parkCenter.y - state.player.y);
+          if (homeDist <= portalRadiusM()) {
+            deliverCarriedToPortal();
+          } else {
+            announcePortalDirection();
+          }
+          return;
+        }
         const nearest = getNearestUnfound();
         if (nearest && nearest.dist <= captureRadius()) {
           if (shouldTriggerMovementChallenge(nearest.target)) startMovementChallenge(nearest.target);
@@ -8022,6 +8270,19 @@
         state.hudFlashType = 'flash';
         state.hudFlashUntil = nowPerf() + 5500;
 
+        let portalBagFull = false;
+        if (isHomePortalActive()) {
+          const homeDistNow = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+          state.carriedCreatures.push({
+            id: target.arch.id,
+            icon: target.arch.icon || '✨',
+            caughtAt: nowPerf(),
+            caughtDistFromHome: homeDistNow
+          });
+          state.portalAnnouncedNear = false;
+          portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
+        }
+
         const newLevel = getLevelForScore(state.score);
         if (newLevel > state.level) {
           state.level = newLevel;
@@ -8048,7 +8309,7 @@
           const snapAttempts = state.roundAttempts;
           const snapEscapes = state.roundEscapes;
 
-          spawnParkTargets(false, { keepBanner: true });
+          spawnParkTargets(false, { keepBanner: true, keepParkCenter: isHomePortalActive() });
           state.levelBannerOpen = true;
           state.levelBannerAutoCloseAt = nowPerf() + 8000;
           setLabelWithIcon(victoryTitle, L.levelUpTitle(newLevel, lvlName));
@@ -8083,7 +8344,12 @@
         playCelebrationFanfare();
         haptic([40, 50, 80]);
         refreshActiveTimersOnCatch(rules);
-        scheduleRespawn(rules.respawnDelaySec, 'catch', target.arch.id);
+
+        if (portalBagFull) {
+          state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec };
+        } else {
+          scheduleRespawn(rules.respawnDelaySec, 'catch', target.arch.id);
+        }
 
         const curCfg = getLevelConfig(state.level);
         const winMsg = rules.riddlesActive
@@ -8091,9 +8357,16 @@
           : L.msgCaughtNoRiddle(name, res.total, state.score, curCfg.nextPoints);
         announceSR(winMsg);
         const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
-        playPiperClip(target.arch.id, winKey, winMsg);
+        const afterWin = portalBagFull ? () => {
+          if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
+          const carriedCount = state.carriedCreatures.length;
+          const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
+          const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
+          playPiperClip('portal', pKey, pMsg, null, true);
+        } : null;
+        playPiperClip(target.arch.id, winKey, winMsg, afterWin);
         updateSummaryBox();
-        renderUI();
+        renderUI(undefined, true);
         updateMediaMetadata(true);
         focusGameStage();
       }
@@ -8223,6 +8496,10 @@
         state.roundHints++;
         if (state.tutorialStep === 0) state.hintsSinceLastCatch++;
         updateSummaryBox();
+        if (isPortalDeliveryPending()) {
+          announcePortalDirection();
+          return;
+        }
         const nearest = getNearestUnfound();
         if (!nearest) {
           speakSystem(state.pendingRespawns.length > 0 ? t().respawningBadge : t().msgAllFound);
@@ -8273,8 +8550,9 @@
         const wanderSpeed = creatureWanderSpeed();
         const activeR = activePlayRadiusM();
         const maxParkR = activeR * 0.92;
+        const portalEscortFull = isPortalDeliveryPending();
         const timersActive = state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
-          && !state.settingsOpen && !state.collectionOpen && !state.levelBannerOpen && !state.callHomeActive;
+          && !state.settingsOpen && !state.collectionOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
 
         // Per-level Respawn Protocol & Catch-Speed Timers (paused during riddles/modals/call-home)
         if (timersActive) {
@@ -8427,6 +8705,7 @@
               tg.lastPlayedAt = now;
               const duckFactor = state.mode === 'indoor' ? 0.72 : 0.48;
               let duckGain = (chkFocusDuck.checked && facingNearest && nearest.target !== tg) ? duckFactor : 1.0;
+              if (portalEscortFull) duckGain *= 0.25;
               if (isVoiceSpeaking()) duckGain *= 0.25;
               playCreatureSfx(tg, duckGain);
             }
@@ -8466,10 +8745,29 @@
               state.lastCallHomePulseAt = now;
               playCallHomeBeacon(homePanner.input);
             }
+          } else if (isHomePortalActive() && state.carriedCreatures.length > 0 && homePanner) {
+            if (now - state.lastPortalBeaconAt > 1350) {
+              state.lastPortalBeaconAt = now;
+              playFairytalePortalBeacon(homePanner.input);
+            }
           } else if (chkHomeAnchor.checked && homePanner && homeDist > 2.5) {
             if (now - state.lastHomePulseAt > 1900) {
               state.lastHomePulseAt = now;
               playHomeBrookPulse(homePanner.input);
+            }
+          }
+
+          // Fairytale Portal arrival detection (auto-delivers when player returns to Home Base from outside)
+          if (isHomePortalActive() && state.carriedCreatures.length > 0) {
+            const pRad = portalRadiusM();
+            const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
+            if (homeDist <= pRad && anyFromOutside) {
+              deliverCarriedToPortal({ silentFocus: true });
+            } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside) {
+              state.portalAnnouncedNear = true;
+              haptic([25, 35, 25]);
+              announceSR(t().msgPortalNear);
+              playPiperClip('portal', 'near', t().msgPortalNear, null, true);
             }
           }
 
@@ -8725,6 +9023,9 @@
         if (routeNameInput) routeNameInput.placeholder = L.routePlaceholder;
         setTxt('lblRiddlesEnabled', L.riddlesEnabledOpt);
         setTxt('lblMovementChallenges', L.movementEnabledOpt);
+        setTxt('lblHomePortal', L.homePortalOpt);
+        syncHomePortalCheckbox();
+        if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
         setTxt('lblCalmMode', L.calmModeOpt);
         setTxt('lblFocusDuck', L.focusDuckOpt);
         setTxt('lblHighContrast', L.highContrastOpt);
@@ -8887,7 +9188,33 @@
         if (btnAnnounce && btnAnnounce.disabled !== !state.running) {
           btnAnnounce.disabled = !state.running;
         }
-        const nextInteractDisabled = !nearest || !state.running || nearest.dist > capR || !!state.activeRiddle || !!state.activeMovement;
+        const portalActive = isHomePortalActive();
+        const carriedCount = state.carriedCreatures.length;
+        const portalCap = getPortalCarryCapacity();
+        const portalEscortFull = portalActive && carriedCount >= portalCap;
+        const homeDx = state.parkCenter.x - state.player.x;
+        const homeDy = state.parkCenter.y - state.player.y;
+        const homeDist = Math.hypot(homeDx, homeDy);
+        const atPortal = homeDist <= portalRadiusM();
+
+        if (portalBanner) {
+          const showPortalBanner = portalActive && carriedCount > 0 && !state.activeRiddle && !state.activeMovement;
+          portalBanner.classList.toggle('hidden', !showPortalBanner);
+          if (showPortalBanner) {
+            const carriedNames = state.carriedCreatures.map((c) => {
+              const a = CREATURES.find((x) => x.id === c.id);
+              return a ? a.names[state.lang] : c.id;
+            }).join(', ');
+            const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
+            setLabelWithIcon(portalBannerTitle, L.portalBannerTitle(carriedCount, portalCap));
+            setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
+            if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, L.portalDeliverBtn);
+          }
+        }
+
+        const nextInteractDisabled = portalEscortFull
+          ? (!state.running || !!state.activeRiddle || !!state.activeMovement)
+          : (!nearest || !state.running || nearest.dist > capR || !!state.activeRiddle || !!state.activeMovement);
         const interactStateChanged = Boolean(btnInteract && btnInteract.disabled !== nextInteractDisabled);
         if (interactStateChanged) {
           btnInteract.disabled = nextInteractDisabled;
@@ -8956,7 +9283,18 @@
         setLabelWithIcon(btnCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
         btnCallHome.classList.toggle('active', !!state.callHomeActive);
 
-        if (nearest) {
+        if (portalEscortFull) {
+          if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.portalAnnounceBtn);
+          if (btnInteract) {
+            const dis = !state.running || !!state.activeRiddle || !!state.activeMovement;
+            if (btnInteract.disabled !== dis) btnInteract.disabled = dis;
+            setLabelWithIcon(btnInteract, atPortal ? L.portalDeliverBtn : L.portalInteractWalkBtn(distancePhrase(homeDist)));
+          }
+        } else {
+          if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.announceBtn);
+        }
+
+        if (!portalEscortFull && nearest) {
           const rel = relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading);
           const clock = clockFaceFromRelDeg(rel);
           const name = nearest.target.arch.names[state.lang];
@@ -8971,7 +9309,7 @@
           setTextIfChanged(btnInteract, nearest.dist <= capR
             ? (isRiddlesActive() ? L.interactReady(name) : L.interactGreetNoRiddle(name))
             : L.interactFar(state.mode === 'indoor' ? Number(nearest.dist.toFixed(1)) : Math.round(nearest.dist)));
-        } else {
+        } else if (!portalEscortFull) {
           if (state.showStats || force) {
             setTextIfChanged(statNearest, state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundStat);
           }
@@ -9096,7 +9434,24 @@
         radarCtx.stroke();
         radarCtx.setLineDash([]);
 
-        if (chkHomeAnchor.checked) {
+        if (isHomePortalActive()) {
+          const carrying = state.carriedCreatures.length > 0;
+          const pR = Math.max(8, portalRadiusM() * scale);
+          const pulse = carrying ? (0.55 + 0.35 * Math.sin(now / 260)) : 0.35;
+          radarCtx.save();
+          radarCtx.fillStyle = `rgba(251, 191, 36, ${carrying ? 0.24 : 0.12})`;
+          radarCtx.strokeStyle = `rgba(251, 191, 36, ${pulse})`;
+          radarCtx.lineWidth = carrying ? 2.5 : 1.5;
+          radarCtx.beginPath();
+          radarCtx.arc(homePx, homePy, pR, 0, Math.PI * 2);
+          radarCtx.fill();
+          radarCtx.stroke();
+          radarCtx.fillStyle = '#fde68a';
+          radarCtx.font = 'bold 13px system-ui';
+          radarCtx.textAlign = 'center';
+          radarCtx.fillText('✦', homePx, homePy + 5);
+          radarCtx.restore();
+        } else if (chkHomeAnchor.checked) {
           radarCtx.fillStyle = '#38bdf8';
           radarCtx.font = 'bold 14px system-ui';
           radarCtx.textAlign = 'center';
@@ -9458,6 +9813,12 @@
         } else if (state.activeRiddle) {
           const sel = state.activeRiddle.selectedIdx || 0;
           title = L.headsetMetaRiddle(sel + 1, state.activeRiddle.riddle.choices[sel] || '');
+        } else if (isPortalDeliveryPending()) {
+          const hdx = state.parkCenter.x - state.player.x;
+          const hdy = state.parkCenter.y - state.player.y;
+          const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
+          const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
+          title = L.headsetMetaPortal(state.carriedCreatures.length, getPortalCarryCapacity(), dist, directionPhrase(rel));
         } else {
           const nearest = getNearestUnfound();
           if (nearest) {
@@ -9772,6 +10133,15 @@
       // Non-destructive Home-Base Check-In: clears accumulated position drift at (0, 0) while keeping active creatures in place!
       function recenterIndoorHome(silent = false, resetHeadingToo = false) {
         const driftM = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+        if (isHomePortalActive() && state.carriedCreatures.length > 0) {
+          if (resetHeadingToo) {
+            state.indoorOriginDeg = state.lastRawCompassDeg || null;
+            state.player.heading = 0;
+            if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = 0;
+          }
+          deliverCarriedToPortal({ manualCheckIn: true });
+          return driftM;
+        }
         state.player.x = 0;
         state.player.y = 0;
         state.parkCenter = { x: 0, y: 0 };
@@ -11112,6 +11482,23 @@
         });
       }
 
+      if (chkHomePortal) {
+        chkHomePortal.addEventListener('change', (e) => {
+          state.homePortalOverride = e.target.checked ? 'on' : 'off';
+          if (!isHomePortalActive() && state.carriedCreatures.length > 0) {
+            releasePortalQueue(true);
+          }
+          renderUI(undefined, true);
+          savePrefs();
+        });
+      }
+
+      if (btnDeliverPortal) {
+        btnDeliverPortal.addEventListener('click', () => {
+          deliverCarriedToPortal({ manualCheckIn: true });
+        });
+      }
+
       chkCalmMode.addEventListener('change', () => {
         applyDisplayVisibility();
         renderUI();
@@ -11280,6 +11667,7 @@
           state.running = false;
           indoorPdr.onPause();
           clearMovementHintTimer();
+          clearPortalVoiceTimer();
           btnAnnounce.disabled = true;
           if (state.levelVoiceTimerId) {
             clearSchedTimeout(state.levelVoiceTimerId);
@@ -11678,6 +12066,11 @@
             riddlesActive: isRiddlesActive(),
             movementChallengesEnabled: state.movementChallengesEnabled,
             movementChallengesActive: isMovementChallengesActive(),
+            homePortalActive: isHomePortalActive(),
+            homePortalOverride: state.homePortalOverride,
+            portalCarryCap: getPortalCarryCapacity(),
+            portalDeliveredTotal: state.portalDeliveredTotal,
+            carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
             activeMovement: state.activeMovement ? {
               creatureId: state.activeMovement.target.arch.id,
               id: state.activeMovement.challenge.id,
@@ -12220,6 +12613,7 @@
             },
             movementStep: () => state.activeMovement ? recordMovementAction(state.activeMovement.challenge.action, true) : false,
             skipMovement: () => skipMovementChallenge(),
+            deliverPortal: () => deliverCarriedToPortal({ manualCheckIn: true }),
             startTutorial: () => startTutorial(),
             repeatTutorial: () => repeatTutorialInstruction(),
             skipTutorial: () => endTutorial(false),
