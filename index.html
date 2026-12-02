@@ -303,6 +303,30 @@
       background: #000000;
     }
 
+    .custom-zone-box {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .custom-zone-home-step {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 2px solid rgba(250, 204, 21, 0.65);
+      background: rgba(250, 204, 21, 0.08);
+    }
+
+    body.high-contrast .custom-zone-box,
+    body.high-contrast .custom-zone-home-step {
+      background: #000000;
+      border: 2px solid #fde047;
+    }
+
     .route-list {
       display: grid;
       gap: 6px;
@@ -1416,8 +1440,32 @@
           <select id="outdoorAreaModeSelect">
             <option value="radius" selected id="optOutdoorRadius">Radíus (hringur um upphafspunkt)</option>
             <option value="area" id="optOutdoorArea">Svæði (OpenStreetMap garður/svæði)</option>
+            <option value="custom" id="optOutdoorCustom">Gengið svæði (GPS horn — sérsniðið svæði)</option>
             <option value="linear" id="optOutdoorLinear">Gönguleið (línuleg — framundan á stígum)</option>
           </select>
+        </div>
+        <div id="outdoorCustomZoneWrap" class="custom-zone-box hidden">
+          <div class="summary-box" id="customZoneStatus" aria-live="off">Ekkert gengið svæði valið enn.</div>
+          <div class="btn-row" id="customZoneIdleRow">
+            <button id="btnZoneStart" class="small primary" type="button">Ganga nýtt svæði 📍</button>
+            <span id="customZoneMoveHomeWrap" class="hidden"><button id="btnZoneMoveHome" class="small" type="button">Færa heimareit hingað 🏠</button></span>
+          </div>
+          <div class="btn-row hidden" id="customZoneRecordRow">
+            <button id="btnZoneMarkCorner" class="small primary" type="button">Merkja horn 📍</button>
+            <button id="btnZoneUndoCorner" class="small" type="button">Afturkalla horn ↩️</button>
+            <button id="btnZoneFinishCorners" class="small" type="button" disabled>Ljúka svæði ✅</button>
+            <button id="btnZoneCancelRecord" class="small warn" type="button">Hætta við</button>
+          </div>
+          <div id="customZoneHomeStep" class="custom-zone-home-step hidden">
+            <p id="customZoneHomePrompt" style="margin:0; font-size:0.9rem; font-weight:600; color:#fef08a;">Veldu heimareit til að skila verum heim:</p>
+            <input id="customZoneNameInput" type="text" maxlength="32" aria-label="Heiti sérsniðins svæðis" placeholder="Heiti svæðis (t.d. Skólalóð)..." />
+            <div class="btn-row">
+              <button id="btnZoneHomeHere" class="small primary" type="button">Heimareitur þar sem ég stend 📍</button>
+              <button id="btnZoneHomeCenter" class="small" type="button">Nota miðju svæðis 🎯</button>
+              <button id="btnZoneCancelHome" class="small warn" type="button">Hætta við</button>
+            </div>
+          </div>
+          <div class="route-list" id="customZoneList"></div>
         </div>
         <div>
           <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
@@ -2358,7 +2406,43 @@
           outdoorAreaModeLabel: 'Útisvæðishamur:',
           optOutdoorRadius: 'Radíus (hringur um upphafspunkt)',
           optOutdoorArea: 'Svæði (OpenStreetMap garður/svæði)',
+          optOutdoorCustom: 'Gengið svæði (GPS horn — sérsniðið svæði)',
           optOutdoorLinear: 'Gönguleið (línuleg — framundan á stígum)',
+          gpsZoneCustom: (name, w, h) => `${name} (${w}×${h} m)`,
+          customZoneEmpty: 'Ekkert gengið svæði skráð. Ýttu á Ganga nýtt svæði og merktu 3 til 8 horn.',
+          customZoneRecordingStatus: (n, lastM) => n === 0
+            ? 'Skráning virk: gakktu að horni 1 og ýttu á Merkja horn (eða 1 heyrnartólasmellur).'
+            : `Skráning virk: ${n} horn merkt${lastM > 0 ? ` (síðasta hlið ${lastM} m)` : ''}. Merktu næsta horn eða ljúktu svæði.`,
+          customZoneActiveStatus: (name, n, w, h, area, homeLbl) => `Virkt svæði: ${name} • ${n} horn • ${w}×${h} m (${area} m²) • Heimareitur: ${homeLbl}`,
+          customZoneHomeHereLbl: 'valinn staður',
+          customZoneHomeCenterLbl: 'miðja svæðis',
+          btnZoneStart: 'Ganga nýtt svæði 📍',
+          btnZoneMarkCorner: 'Merkja horn 📍',
+          btnZoneUndoCorner: 'Afturkalla horn ↩️',
+          btnZoneFinishCorners: 'Ljúka svæði ✅',
+          btnZoneCancelRecord: 'Hætta við',
+          btnZoneMoveHome: 'Færa heimareit hingað 🏠',
+          btnZoneHomeHere: 'Heimareitur þar sem ég stend 📍',
+          btnZoneHomeCenter: 'Nota miðju svæðis 🎯',
+          customZoneNamePlaceholder: 'Heiti svæðis (t.d. Skólalóð)...',
+          customZoneNameAria: 'Heiti sérsniðins svæðis',
+          customZoneDefaultName: (n) => `Svæði ${n}`,
+          customZoneHomePromptPortal: 'Svæði tilbúið! Veldu nú heimareit til að skila verum heim um Ævintýrahliðið: gakktu að upphafsstað og ýttu á Heimareitur þar sem ég stend, eða notaðu miðju svæðisins.',
+          customZoneHomePromptBase: 'Svæði tilbúið! Veldu heimareit fyrir svæðið: þar sem þú stendur eða í miðju svæðisins.',
+          msgZoneStart: 'Skráning á göngusvæði hafin. Gakktu að fyrsta horni og ýttu á Merkja horn. Þú getur merkt 3 til 8 horn.',
+          msgZoneCornerMarked: (n, distM, accM) => `Horn ${n} merkt${distM > 0 ? `, ${distM} metrar frá síðasta horni` : ''}${accM !== null ? `, GPS nákvæmni ${accM} metrar` : ''}.`,
+          msgZoneCornerTooClose: 'Þú ert of nálægt síðasta horni. Gakktu lengra að næsta horni áður en þú merkir.',
+          msgZoneMaxCorners: 'Hámarksfjölda 8 horna náð. Ýttu á Ljúka svæði til að klára.',
+          msgZoneCornerUndone: (n) => `Síðasta horn afturkallað. Nú eru ${n} horn merkt.`,
+          msgZoneNeed3: 'Merktu að minnsta kosti 3 horn áður en þú lýkur svæðinu.',
+          msgZoneCrossed: 'Línur svæðisins skerast. Afturkallaðu síðasta horn eða gakktu í réttri röð í kringum jaðarinn.',
+          msgZoneTooSmall: 'Svæðið er of lítið fyrir GPS (undir 25 fermetrum). Gakktu stærra svæði eða notaðu Innanhúss ham.',
+          msgZoneNarrowWarn: 'Athugið: svæðið er mjótt miðað við GPS nákvæmni, en virkar samt.',
+          msgZoneReady: (name, n, w, h, homeLbl, portalOn) => `${name} tilbúið: ${n} horn, ${w} sinnum ${h} metrar. Heimareitur er ${homeLbl}.${portalOn ? ' Verur skila sér þangað um Ævintýrahliðið.' : ''}`,
+          msgZoneHomeMoved: 'Heimareitur svæðisins færður hingað og vistaður.',
+          msgZoneLoaded: (name, w, h) => `Hlaðið svæði: ${name}, ${w} sinnum ${h} metrar.`,
+          msgZoneDeleted: 'Sérsniðnu svæði eytt.',
+          msgZoneCancelled: 'Hætt við skráningu á svæði.',
           spawnDistGroup: 'Fjarlægð vera frá þér (m)',
           spawnMinLabel: 'Lágmark (m)',
           spawnMaxLabel: 'Hámark (0 = nákvæmt)',
@@ -2646,7 +2730,7 @@
           manSumIndoor: 'Innanhúss hamur 🏠',
           manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
           manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
           manSumGame: 'Gátur, Ævintýrabók, stig og kennaratól 🏆',
@@ -2825,7 +2909,43 @@
           outdoorAreaModeLabel: 'Outdoor play mode:',
           optOutdoorRadius: 'Radius (circle around start)',
           optOutdoorArea: 'Area (OpenStreetMap park/zone)',
+          optOutdoorCustom: 'Walked Boundary (GPS corners — custom zone)',
           optOutdoorLinear: 'Trail / Linear (spawns ahead along paths)',
+          gpsZoneCustom: (name, w, h) => `${name} (${w}×${h} m)`,
+          customZoneEmpty: 'No walked boundary yet. Tap Walk New Boundary and mark 3 to 8 corners.',
+          customZoneRecordingStatus: (n, lastM) => n === 0
+            ? 'Recording: walk to Corner 1 and tap Mark Corner (or 1 headset click).'
+            : `Recording: ${n} corners marked${lastM > 0 ? ` (last side ${lastM} m)` : ''}. Mark next corner or Finish Boundary.`,
+          customZoneActiveStatus: (name, n, w, h, area, homeLbl) => `Active zone: ${name} • ${n} corners • ${w}×${h} m (${area} m²) • Home Base: ${homeLbl}`,
+          customZoneHomeHereLbl: 'chosen spot',
+          customZoneHomeCenterLbl: 'zone center',
+          btnZoneStart: 'Walk New Boundary 📍',
+          btnZoneMarkCorner: 'Mark Corner 📍',
+          btnZoneUndoCorner: 'Undo Corner ↩️',
+          btnZoneFinishCorners: 'Finish Boundary ✅',
+          btnZoneCancelRecord: 'Cancel',
+          btnZoneMoveHome: 'Move Home Base Here 🏠',
+          btnZoneHomeHere: 'Set Home Base Where I Stand 📍',
+          btnZoneHomeCenter: 'Use Zone Center 🎯',
+          customZoneNamePlaceholder: 'Zone name (e.g. Schoolyard)...',
+          customZoneNameAria: 'Custom zone name',
+          customZoneDefaultName: (n) => `Zone ${n}`,
+          customZoneHomePromptPortal: 'Boundary ready! Now choose your Home Base for returning creatures: walk to your starting spot and tap Set Home Base Where I Stand, or tap Use Zone Center.',
+          customZoneHomePromptBase: 'Boundary ready! Choose Home Base for this zone: where you stand or zone center.',
+          msgZoneStart: 'Boundary recording started. Walk to your first corner and tap Mark Corner. You can mark 3 to 8 corners.',
+          msgZoneCornerMarked: (n, distM, accM) => `Corner ${n} marked${distM > 0 ? `, ${distM} meters from previous corner` : ''}${accM !== null ? `, GPS accuracy ${accM} meters` : ''}.`,
+          msgZoneCornerTooClose: 'Too close to the last corner. Walk farther to the next corner before marking.',
+          msgZoneMaxCorners: 'Maximum 8 corners reached. Tap Finish Boundary to complete.',
+          msgZoneCornerUndone: (n) => `Last corner undone. ${n} corners marked.`,
+          msgZoneNeed3: 'Mark at least 3 corners before finishing the boundary.',
+          msgZoneCrossed: 'Boundary lines cross each other. Undo the last corner or walk corners in order around the edge.',
+          msgZoneTooSmall: 'Area is too small for GPS (under 25 square meters). Walk a larger area or use Indoor Mode.',
+          msgZoneNarrowWarn: 'Note: this zone is narrow for GPS accuracy, but it will still work.',
+          msgZoneReady: (name, n, w, h, homeLbl, portalOn) => `${name} ready: ${n} corners, ${w} by ${h} meters. Home Base set to ${homeLbl}.${portalOn ? ' Rescued creatures will return there.' : ''}`,
+          msgZoneHomeMoved: 'Zone Home Base moved here and saved.',
+          msgZoneLoaded: (name, w, h) => `Loaded zone: ${name}, ${w} by ${h} meters.`,
+          msgZoneDeleted: 'Custom zone deleted.',
+          msgZoneCancelled: 'Boundary recording cancelled.',
           spawnDistGroup: 'Creature spawn distance from you (m)',
           spawnMinLabel: 'Min (m)',
           spawnMaxLabel: 'Max (0 = exact)',
@@ -3113,7 +3233,7 @@
           manSumIndoor: 'Indoor Mode 🏠',
           manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), or Trail / Linear (spawns creatures ahead along walkways as you walk) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (spawns creatures ahead along walkways as you walk) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
           manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
           manSumGame: 'Riddles, Storybook & Teacher Tools 🏆',
@@ -3292,7 +3412,43 @@
           outdoorAreaModeLabel: 'Udendørs spiltilstand:',
           optOutdoorRadius: 'Radius (cirkel omkring start)',
           optOutdoorArea: 'Område (OpenStreetMap park/zone)',
+          optOutdoorCustom: 'Gået område (GPS-hjørner — tilpasset zone)',
           optOutdoorLinear: 'Sti / Lineær (dukker op foran langs stier)',
+          gpsZoneCustom: (name, w, h) => `${name} (${w}×${h} m)`,
+          customZoneEmpty: 'Intet gået område endnu. Tryk på Gå nyt område og markér 3 til 8 hjørner.',
+          customZoneRecordingStatus: (n, lastM) => n === 0
+            ? 'Optager: gå til hjørne 1 og tryk på Markér hjørne (eller 1 klik på hovedtelefoner).'
+            : `Optager: ${n} hjørner markeret${lastM > 0 ? ` (sidste side ${lastM} m)` : ''}. Markér næste hjørne eller Afslut område.`,
+          customZoneActiveStatus: (name, n, w, h, area, homeLbl) => `Aktiv zone: ${name} • ${n} hjørner • ${w}×${h} m (${area} m²) • Hjemmebase: ${homeLbl}`,
+          customZoneHomeHereLbl: 'valgt punkt',
+          customZoneHomeCenterLbl: 'zonens midte',
+          btnZoneStart: 'Gå nyt område 📍',
+          btnZoneMarkCorner: 'Markér hjørne 📍',
+          btnZoneUndoCorner: 'Fortryd hjørne ↩️',
+          btnZoneFinishCorners: 'Afslut område ✅',
+          btnZoneCancelRecord: 'Annuller',
+          btnZoneMoveHome: 'Flyt hjemmebase hertil 🏠',
+          btnZoneHomeHere: 'Sæt hjemmebase hvor jeg står 📍',
+          btnZoneHomeCenter: 'Brug zonens midte 🎯',
+          customZoneNamePlaceholder: 'Navn på område (f.eks. Skolegård)...',
+          customZoneNameAria: 'Navn på tilpasset område',
+          customZoneDefaultName: (n) => `Område ${n}`,
+          customZoneHomePromptPortal: 'Område klar! Vælg nu din hjemmebase til at sende væsner hjem: gå til startpunktet og tryk på Sæt hjemmebase hvor jeg står, eller vælg zonens midte.',
+          customZoneHomePromptBase: 'Område klar! Vælg hjemmebase for området: hvor du står eller zonens midte.',
+          msgZoneStart: 'Optagelse af område startet. Gå til første hjørne og tryk på Markér hjørne. Du kan markere 3 til 8 hjørner.',
+          msgZoneCornerMarked: (n, distM, accM) => `Hjørne ${n} markeret${distM > 0 ? `, ${distM} meter fra forrige hjørne` : ''}${accM !== null ? `, GPS-nøjagtighed ${accM} meter` : ''}.`,
+          msgZoneCornerTooClose: 'For tæt på det forrige hjørne. Gå længere til næste hjørne før du markerer.',
+          msgZoneMaxCorners: 'Maksimum 8 hjørner nået. Tryk på Afslut område for at fuldføre.',
+          msgZoneCornerUndone: (n) => `Sidste hjørne fortrudt. ${n} hjørner markeret.`,
+          msgZoneNeed3: 'Markér mindst 3 hjørner før du afslutter området.',
+          msgZoneCrossed: 'Områdets linjer krydser hinanden. Fortryd sidste hjørne eller gå rundt langs kanten i rækkefølge.',
+          msgZoneTooSmall: 'Området er for lille til GPS (under 25 kvadratmeter). Gå et større område eller brug Indendørs tilstand.',
+          msgZoneNarrowWarn: 'Bemærk: området er smalt i forhold til GPS-nøjagtighed, men virker stadig.',
+          msgZoneReady: (name, n, w, h, homeLbl, portalOn) => `${name} klar: ${n} hjørner, ${w} gange ${h} meter. Hjemmebase sat ved ${homeLbl}.${portalOn ? ' Reddede væsner vender tilbage dertil.' : ''}`,
+          msgZoneHomeMoved: 'Områdets hjemmebase flyttet hertil og gemt.',
+          msgZoneLoaded: (name, w, h) => `Indlæste område: ${name}, ${w} gange ${h} meter.`,
+          msgZoneDeleted: 'Tilpasset område slettet.',
+          msgZoneCancelled: 'Optagelse af område annulleret.',
           spawnDistGroup: 'Afstand til væsner fra dig (m)',
           spawnMinLabel: 'Min. (m)',
           spawnMaxLabel: 'Maks. (0 = nøjagtig)',
@@ -3580,7 +3736,7 @@
           manSumIndoor: 'Indendørs tilstand 🏠',
           manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park) eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
           manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
           manSumGame: 'Gåder, Eventyrbog og lærerværktøjer 🏆',
@@ -4941,7 +5097,7 @@
           fetchedRadiusM: 120,
           lastAutoFetchAt: 0
         },
-        outdoorAreaMode: 'radius', // 'radius' | 'area' | 'linear'
+        outdoorAreaMode: 'radius', // 'radius' | 'area' | 'custom' | 'linear'
         outdoorSpawnMinM: 15,
         outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
         walkGoalCount: 0, // 0 = off | 3 | 5 | 8 outdoor rescues
@@ -4949,6 +5105,16 @@
         gpsOrigin: null,
         gpsOriginAccuracy: Infinity,
         gpsAccuracy: null,
+        gpsLatestLatLon: null,
+        customZone: {
+          phase: 'idle', // 'idle' | 'recording' | 'choose_home'
+          draftCorners: [], // [{ lat, lon, acc }]
+          draftMetrics: null,
+          activeZoneId: null,
+          activeZone: null, // { id, name, corners, home, homeMode, widthM, heightM, areaM2 }
+          localPoly: [],    // [{ x, y }] projected in state.gpsOrigin
+          metrics: null
+        },
         gpsWatchId: null,
         gpsStarting: false,
         gpsSignalLost: false,
@@ -5193,6 +5359,24 @@
       const btnCopyOm = $('btnCopyOm');
       const btnExportOm = $('btnExportOm');
       const walkGoalSelect = $('walkGoalSelect');
+      const outdoorCustomZoneWrap = $('outdoorCustomZoneWrap');
+      const customZoneStatus = $('customZoneStatus');
+      const customZoneIdleRow = $('customZoneIdleRow');
+      const customZoneRecordRow = $('customZoneRecordRow');
+      const customZoneMoveHomeWrap = $('customZoneMoveHomeWrap');
+      const btnZoneStart = $('btnZoneStart');
+      const btnZoneMarkCorner = $('btnZoneMarkCorner');
+      const btnZoneUndoCorner = $('btnZoneUndoCorner');
+      const btnZoneFinishCorners = $('btnZoneFinishCorners');
+      const btnZoneCancelRecord = $('btnZoneCancelRecord');
+      const btnZoneCancelHome = $('btnZoneCancelHome');
+      const btnZoneMoveHome = $('btnZoneMoveHome');
+      const customZoneHomeStep = $('customZoneHomeStep');
+      const customZoneHomePrompt = $('customZoneHomePrompt');
+      const customZoneNameInput = $('customZoneNameInput');
+      const btnZoneHomeHere = $('btnZoneHomeHere');
+      const btnZoneHomeCenter = $('btnZoneHomeCenter');
+      const customZoneList = $('customZoneList');
       const btnAnnounce = $('btnAnnounce');
       const btnInteract = $('btnInteract');
       const modePill = $('modePill');
@@ -5247,7 +5431,11 @@
       }
 
       function activePlayRadiusM() {
-        return state.mode === 'indoor' ? (state.indoorRadiusM || 5.0) : (state.playRadiusM || 35);
+        if (state.mode === 'indoor') return state.indoorRadiusM || 5.0;
+        if (state.outdoorAreaMode === 'custom' && state.customZone && state.customZone.metrics && state.customZone.metrics.equivRadiusM > 4) {
+          return Math.min(250, Math.max(12, state.customZone.metrics.equivRadiusM));
+        }
+        return state.playRadiusM || 35;
       }
 
       function captureRadius() {
@@ -6164,6 +6352,7 @@
       // =========================================================================
       const COLLECTION_KEY = 'soundseekers_collection_v1';
       const ROUTES_KEY = 'soundseekers_routes_v1';
+      const CUSTOM_ZONES_KEY = 'soundseekers_custom_zones_v1';
       const PREFS_KEY = 'soundseekers_prefs_v1';
       const SCORE_KEY = 'soundseekers_score_v1';
       const OSM_CACHE_KEY = 'soundseekers_osm_cache_v1';
@@ -6242,6 +6431,7 @@
             difficulty: state.difficulty,
             playRadiusM: state.playRadiusM,
             outdoorAreaMode: state.outdoorAreaMode,
+            activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             walkGoalCount: state.walkGoalCount,
@@ -6307,9 +6497,12 @@
           if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
           if (p.difficulty && ['easy', 'medium', 'hard'].includes(p.difficulty)) { state.difficulty = p.difficulty; diffSelect.value = p.difficulty; }
           if (typeof p.playRadiusM === 'number' && Number.isFinite(p.playRadiusM)) { state.playRadiusM = Math.min(250, Math.max(12, Math.round(p.playRadiusM))); radiusSlider.value = String(state.playRadiusM); }
-          if (p.outdoorAreaMode && ['radius', 'area', 'linear'].includes(p.outdoorAreaMode)) {
+          if (p.outdoorAreaMode && ['radius', 'area', 'custom', 'linear'].includes(p.outdoorAreaMode)) {
             state.outdoorAreaMode = p.outdoorAreaMode;
             if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = p.outdoorAreaMode;
+          }
+          if (typeof p.activeCustomZoneId === 'string' && p.activeCustomZoneId) {
+            state.customZone.activeZoneId = p.activeCustomZoneId;
           }
           if (typeof p.outdoorSpawnMinM === 'number' && Number.isFinite(p.outdoorSpawnMinM)) {
             state.outdoorSpawnMinM = Math.min(120, Math.max(5, Math.round(p.outdoorSpawnMinM)));
@@ -7116,6 +7309,485 @@
         };
       }
 
+      function metersOffsetToLatLon(x, y, origin) {
+        const ref = origin || OSM_PRESETS.klambratun;
+        const cosLat = Math.max(0.05, Math.cos((ref.lat * Math.PI) / 180));
+        return {
+          lat: ref.lat + (y / 111320),
+          lon: ref.lon + (x / (111320 * cosLat))
+        };
+      }
+
+      function getCurrentEarthLatLon() {
+        if (state.gpsLatestLatLon && Number.isFinite(state.gpsLatestLatLon.lat) && Number.isFinite(state.gpsLatestLatLon.lon)) {
+          return { ...state.gpsLatestLatLon };
+        }
+        const ref = state.gpsOrigin || OSM_PRESETS.klambratun;
+        const ll = metersOffsetToLatLon(state.player.x || 0, state.player.y || 0, ref);
+        return { lat: ll.lat, lon: ll.lon, acc: state.gpsAccuracy };
+      }
+
+      function distToPolygonEdge(x, y, poly) {
+        if (!Array.isArray(poly) || poly.length < 2) return Infinity;
+        let minD = Infinity;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const d = pointToSegmentDist(x, y, a.x, a.y, b.x, b.y);
+          if (d < minD) minD = d;
+        }
+        return minD;
+      }
+
+      function segmentsProperlyIntersect(a, b, c, d) {
+        const ccw = (p1, p2, p3) => (p3.y - p1.y) * (p2.x - p1.x) - (p2.y - p1.y) * (p3.x - p1.x);
+        const d1 = ccw(a, b, c);
+        const d2 = ccw(a, b, d);
+        const d3 = ccw(c, d, a);
+        const d4 = ccw(c, d, b);
+        return ((d1 > 1e-6 && d2 < -1e-6) || (d1 < -1e-6 && d2 > 1e-6)) &&
+          ((d3 > 1e-6 && d4 < -1e-6) || (d3 < -1e-6 && d4 > 1e-6));
+      }
+
+      function isPolygonSelfIntersecting(poly) {
+        const n = Array.isArray(poly) ? poly.length : 0;
+        if (n < 4) return false;
+        for (let i = 0; i < n; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % n];
+          for (let j = i + 2; j < n; j++) {
+            if (i === 0 && j === n - 1) continue; // adjacent closing edge
+            if (segmentsProperlyIntersect(a, b, poly[j], poly[(j + 1) % n])) return true;
+          }
+        }
+        return false;
+      }
+
+      function computePolygonMetrics(poly, homePt = null) {
+        if (!Array.isArray(poly) || poly.length < 3) return null;
+        let area2 = 0;
+        let cxSum = 0;
+        let cySum = 0;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const cross = a.x * b.y - b.x * a.y;
+          area2 += cross;
+          cxSum += (a.x + b.x) * cross;
+          cySum += (a.y + b.y) * cross;
+        }
+        const areaM2 = Math.abs(area2) * 0.5;
+        let centroid;
+        if (Math.abs(area2) > 1e-4) {
+          centroid = { x: cxSum / (3 * area2), y: cySum / (3 * area2) };
+        } else {
+          centroid = {
+            x: poly.reduce((s, p) => s + p.x, 0) / poly.length,
+            y: poly.reduce((s, p) => s + p.y, 0) / poly.length
+          };
+        }
+        // Oriented bounding dimensions aligned with the polygon's longest edge (accurate for tilted rectangles!)
+        let bestLen = 0;
+        let ux = 1;
+        let uy = 0;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (len > bestLen) {
+            bestLen = len;
+            ux = (b.x - a.x) / len;
+            uy = (b.y - a.y) / len;
+          }
+        }
+        const vx = -uy;
+        const vy = ux;
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (const p of poly) {
+          const pu = p.x * ux + p.y * uy;
+          const pv = p.x * vx + p.y * vy;
+          if (pu < minU) minU = pu;
+          if (pu > maxU) maxU = pu;
+          if (pv < minV) minV = pv;
+          if (pv > maxV) maxV = pv;
+        }
+        const spanA = Math.max(1, maxU - minU);
+        const spanB = Math.max(1, maxV - minV);
+        const widthM = Math.round(Math.max(spanA, spanB));
+        const heightM = Math.round(Math.min(spanA, spanB));
+        const minDim = Math.min(spanA, spanB);
+        const safeInsetM = Math.min(2.5, Math.max(0.5, minDim * 0.14));
+        const ref = homePt || centroid;
+        const equivRadiusM = Math.max(12, Math.round(poly.reduce((m, p) => Math.max(m, Math.hypot(p.x - ref.x, p.y - ref.y)), 0)));
+        return { areaM2: Math.round(areaM2), centroid, widthM, heightM, minDim, safeInsetM, equivRadiusM };
+      }
+
+      function hasActiveCustomZone() {
+        return Boolean(state.customZone && state.customZone.activeZone && Array.isArray(state.customZone.localPoly) && state.customZone.localPoly.length >= 3);
+      }
+
+      function isInsideCustomZone(x, y, insetM = 0) {
+        if (!hasActiveCustomZone()) return false;
+        const poly = state.customZone.localPoly;
+        if (!pointInPolygon(x, y, poly)) return false;
+        if (insetM > 0 && distToPolygonEdge(x, y, poly) < insetM) return false;
+        return true;
+      }
+
+      function loadSavedCustomZones() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CUSTOM_ZONES_KEY) || '[]');
+          if (!Array.isArray(parsed)) return [];
+          return parsed
+            .filter((z) => z && typeof z === 'object' && Array.isArray(z.corners) && z.corners.length >= 3 && z.home && Number.isFinite(z.home.lat) && Number.isFinite(z.home.lon))
+            .map((z, idx) => ({
+              id: String(z.id || `cz-${idx}`),
+              name: String(z.name || t().customZoneDefaultName(idx + 1)),
+              corners: z.corners.filter((c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon)).map((c) => ({ lat: c.lat, lon: c.lon })),
+              home: { lat: z.home.lat, lon: z.home.lon },
+              homeMode: z.homeMode === 'here' ? 'here' : 'center',
+              widthM: Number.isFinite(z.widthM) ? Math.round(z.widthM) : 20,
+              heightM: Number.isFinite(z.heightM) ? Math.round(z.heightM) : 20,
+              areaM2: Number.isFinite(z.areaM2) ? Math.round(z.areaM2) : 400
+            }))
+            .filter((z) => z.corners.length >= 3)
+            .slice(0, 12);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveCustomZoneRecord(zone) {
+        const zones = loadSavedCustomZones().filter((z) => z.id !== zone.id);
+        zones.unshift(zone);
+        try { localStorage.setItem(CUSTOM_ZONES_KEY, JSON.stringify(zones.slice(0, 12))); } catch (_) {}
+      }
+
+      function reprojectActiveCustomZone() {
+        const cz = state.customZone;
+        if (!cz || !cz.activeZone || !Array.isArray(cz.activeZone.corners) || cz.activeZone.corners.length < 3) {
+          if (cz) { cz.localPoly = []; cz.metrics = null; }
+          return false;
+        }
+        if (!state.gpsOrigin) {
+          state.gpsOrigin = { lat: cz.activeZone.home.lat, lon: cz.activeZone.home.lon };
+        }
+        const origin = state.gpsOrigin;
+        const localPoly = cz.activeZone.corners.map((c) => gpsToMeters(c.lat, c.lon, origin));
+        const localHome = gpsToMeters(cz.activeZone.home.lat, cz.activeZone.home.lon, origin);
+        cz.localPoly = localPoly;
+        cz.metrics = computePolygonMetrics(localPoly, localHome);
+        if (state.mode !== 'indoor' && state.outdoorAreaMode === 'custom') {
+          state.parkCenter = { x: localHome.x, y: localHome.y };
+        }
+        return true;
+      }
+
+      let lastCustomZonesSig = '';
+      function renderCustomZoneUI() {
+        const L = t();
+        const cz = state.customZone;
+        const phase = cz.phase || 'idle';
+        const isRec = phase === 'recording';
+        const isHome = phase === 'choose_home';
+        const hasActive = hasActiveCustomZone();
+
+        if (customZoneIdleRow) customZoneIdleRow.classList.toggle('hidden', isRec || isHome);
+        if (customZoneRecordRow) customZoneRecordRow.classList.toggle('hidden', !isRec);
+        if (customZoneMoveHomeWrap) customZoneMoveHomeWrap.classList.toggle('hidden', !hasActive);
+        if (btnZoneStart) setLabelWithIcon(btnZoneStart, L.btnZoneStart);
+        if (btnZoneMarkCorner) setLabelWithIcon(btnZoneMarkCorner, L.btnZoneMarkCorner);
+        if (btnZoneUndoCorner) {
+          btnZoneUndoCorner.disabled = cz.draftCorners.length === 0;
+          setLabelWithIcon(btnZoneUndoCorner, L.btnZoneUndoCorner);
+        }
+        if (btnZoneFinishCorners) {
+          btnZoneFinishCorners.disabled = cz.draftCorners.length < 3;
+          setLabelWithIcon(btnZoneFinishCorners, L.btnZoneFinishCorners);
+        }
+        if (btnZoneCancelRecord) setTextIfChanged(btnZoneCancelRecord, L.btnZoneCancelRecord);
+        if (btnZoneCancelHome) setTextIfChanged(btnZoneCancelHome, L.btnZoneCancelRecord);
+        if (btnZoneMoveHome) setLabelWithIcon(btnZoneMoveHome, L.btnZoneMoveHome);
+        if (customZoneHomeStep) {
+          customZoneHomeStep.classList.toggle('hidden', !isHome);
+        }
+        if (customZoneHomePrompt && isHome) {
+          setTextIfChanged(customZoneHomePrompt, isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase);
+        }
+        if (customZoneNameInput) {
+          if (customZoneNameInput.placeholder !== L.customZoneNamePlaceholder) customZoneNameInput.placeholder = L.customZoneNamePlaceholder;
+          setAttrIfChanged(customZoneNameInput, 'aria-label', L.customZoneNameAria);
+        }
+        if (btnZoneHomeHere) setLabelWithIcon(btnZoneHomeHere, L.btnZoneHomeHere);
+        if (btnZoneHomeCenter) setLabelWithIcon(btnZoneHomeCenter, L.btnZoneHomeCenter);
+
+        if (customZoneStatus) {
+          let txt;
+          if (isRec) {
+            let lastM = 0;
+            if (cz.draftCorners.length >= 2) {
+              const prev = cz.draftCorners[cz.draftCorners.length - 2];
+              const cur = cz.draftCorners[cz.draftCorners.length - 1];
+              const d = gpsToMeters(cur.lat, cur.lon, prev);
+              lastM = Math.round(Math.hypot(d.x, d.y));
+            }
+            txt = L.customZoneRecordingStatus(cz.draftCorners.length, lastM);
+          } else if (isHome) {
+            txt = isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase;
+          } else if (hasActive) {
+            const z = cz.activeZone;
+            const m = cz.metrics || z;
+            const homeLbl = z.homeMode === 'here' ? L.customZoneHomeHereLbl : L.customZoneHomeCenterLbl;
+            txt = L.customZoneActiveStatus(z.name, z.corners.length, m.widthM, m.heightM, m.areaM2, homeLbl);
+          } else {
+            txt = L.customZoneEmpty;
+          }
+          setTextIfChanged(customZoneStatus, txt);
+        }
+
+        if (customZoneList) {
+          const zones = loadSavedCustomZones();
+          const sig = `${state.lang}|${cz.activeZoneId || ''}|${zones.map((z) => `${z.id}:${z.name}:${z.widthM}x${z.heightM}:${z.homeMode}`).join('|')}`;
+          if (sig !== lastCustomZonesSig) {
+            lastCustomZonesSig = sig;
+            customZoneList.innerHTML = '';
+            zones.forEach((z) => {
+              const row = document.createElement('div');
+              row.className = 'route-row';
+              const isCur = cz.activeZoneId === z.id;
+              const info = document.createElement('span');
+              info.textContent = `${isCur ? '● ' : ''}${z.name} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
+              const actions = document.createElement('div');
+              actions.style.display = 'flex';
+              actions.style.gap = '6px';
+              const btnLoad = document.createElement('button');
+              btnLoad.type = 'button';
+              btnLoad.className = 'small';
+              btnLoad.textContent = L.loadRouteBtn;
+              btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${z.name}`);
+              btnLoad.addEventListener('click', () => loadCustomZoneById(z.id));
+              const btnDel = document.createElement('button');
+              btnDel.type = 'button';
+              btnDel.className = 'small warn';
+              btnDel.textContent = L.deleteRouteBtn;
+              btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${z.name}`);
+              btnDel.addEventListener('click', () => deleteCustomZoneById(z.id));
+              actions.appendChild(btnLoad);
+              actions.appendChild(btnDel);
+              row.appendChild(info);
+              row.appendChild(actions);
+              customZoneList.appendChild(row);
+            });
+          }
+        }
+      }
+
+      function startCustomZoneRecording() {
+        if (state.running) setGameRunning(false, false);
+        state.customZone.phase = 'recording';
+        state.customZone.draftCorners = [];
+        state.customZone.draftMetrics = null;
+        renderCustomZoneUI();
+        speakSystem(t().msgZoneStart, true);
+        if (btnZoneMarkCorner) focusSafely(btnZoneMarkCorner);
+      }
+
+      function cancelCustomZoneRecording() {
+        const hadFocus = isFocusInside(customZoneHomeStep) || isFocusInside($('customZoneRecordRow'));
+        state.customZone.phase = 'idle';
+        state.customZone.draftCorners = [];
+        state.customZone.draftMetrics = null;
+        renderCustomZoneUI();
+        speakSystem(t().msgZoneCancelled, true);
+        if (hadFocus && btnZoneStart) focusSafely(btnZoneStart);
+      }
+
+      function markCustomZoneCorner() {
+        const cz = state.customZone;
+        if (cz.phase !== 'recording') return false;
+        const L = t();
+        if (cz.draftCorners.length >= 8) {
+          speakSystem(L.msgZoneMaxCorners, true);
+          return false;
+        }
+        const pt = getCurrentEarthLatLon();
+        let distFromPrev = 0;
+        if (cz.draftCorners.length > 0) {
+          const prev = cz.draftCorners[cz.draftCorners.length - 1];
+          const delta = gpsToMeters(pt.lat, pt.lon, prev);
+          distFromPrev = Math.hypot(delta.x, delta.y);
+          if (distFromPrev < 2.5) {
+            speakSystem(L.msgZoneCornerTooClose, true);
+            return false;
+          }
+        }
+        cz.draftCorners.push({ lat: pt.lat, lon: pt.lon, acc: pt.acc });
+        haptic(30);
+        const accM = (typeof pt.acc === 'number' && Number.isFinite(pt.acc)) ? Math.round(pt.acc) : null;
+        speakSystem(L.msgZoneCornerMarked(cz.draftCorners.length, Math.round(distFromPrev), accM), true);
+        renderCustomZoneUI();
+        if (state.showRadar || state.radarPeekActive) drawRadar();
+        return true;
+      }
+
+      function undoCustomZoneCorner() {
+        const cz = state.customZone;
+        if (cz.phase !== 'recording' || !cz.draftCorners.length) return false;
+        cz.draftCorners.pop();
+        speakSystem(t().msgZoneCornerUndone(cz.draftCorners.length), true);
+        renderCustomZoneUI();
+        if (state.showRadar || state.radarPeekActive) drawRadar();
+        return true;
+      }
+
+      function finishCustomZoneCorners() {
+        const cz = state.customZone;
+        const L = t();
+        if (cz.phase !== 'recording') return false;
+        if (cz.draftCorners.length < 3) {
+          speakSystem(L.msgZoneNeed3, true);
+          return false;
+        }
+        const ref = cz.draftCorners[0];
+        const localDraft = cz.draftCorners.map((c) => gpsToMeters(c.lat, c.lon, ref));
+        if (isPolygonSelfIntersecting(localDraft)) {
+          speakSystem(L.msgZoneCrossed, true);
+          return false;
+        }
+        const metrics = computePolygonMetrics(localDraft);
+        if (!metrics || metrics.areaM2 < 25) {
+          speakSystem(L.msgZoneTooSmall, true);
+          return false;
+        }
+        cz.draftMetrics = metrics;
+        const narrowNote = metrics.minDim < 10 ? ` ${L.msgZoneNarrowWarn}` : '';
+        // When returning creatures to Home Base (Fairytale Portal) is ON outdoors, always prompt user to choose Home Base!
+        if (isHomePortalActive()) {
+          cz.phase = 'choose_home';
+          renderCustomZoneUI();
+          speakSystem(`${L.customZoneHomePromptPortal}${narrowNote}`, true);
+          if (btnZoneHomeHere) focusSafely(btnZoneHomeHere);
+          return true;
+        }
+        // When Home Base creature return is OFF outdoors, finalize directly with zone center (still movable anytime via Move Home Base Here!)
+        if (narrowNote) addLog(L.msgZoneNarrowWarn);
+        return finalizeCustomZoneHome('center');
+      }
+
+      function finalizeCustomZoneHome(homeMode = 'center') {
+        const cz = state.customZone;
+        const L = t();
+        if (!cz.draftCorners || cz.draftCorners.length < 3) return false;
+        const ref = cz.draftCorners[0];
+        const localDraft = cz.draftCorners.map((c) => gpsToMeters(c.lat, c.lon, ref));
+        const metrics = cz.draftMetrics || computePolygonMetrics(localDraft);
+        if (!metrics || metrics.areaM2 < 25) return false;
+
+        let homeLL;
+        let finalHomeMode = homeMode === 'here' ? 'here' : 'center';
+        if (finalHomeMode === 'here') {
+          const cur = getCurrentEarthLatLon();
+          homeLL = { lat: cur.lat, lon: cur.lon };
+        } else {
+          homeLL = metersOffsetToLatLon(metrics.centroid.x, metrics.centroid.y, ref);
+        }
+
+        const existingCount = loadSavedCustomZones().length;
+        const rawName = customZoneNameInput ? customZoneNameInput.value.trim() : '';
+        const name = rawName || L.customZoneDefaultName(existingCount + 1);
+        const zone = {
+          id: `cz-${nowEpoch()}`,
+          name,
+          corners: cz.draftCorners.map((c) => ({ lat: c.lat, lon: c.lon })),
+          home: homeLL,
+          homeMode: finalHomeMode,
+          widthM: metrics.widthM,
+          heightM: metrics.heightM,
+          areaM2: metrics.areaM2,
+          createdAt: nowEpoch()
+        };
+
+        const hadFocusInside = isFocusInside(customZoneHomeStep);
+        saveCustomZoneRecord(zone);
+        cz.phase = 'idle';
+        cz.draftCorners = [];
+        cz.draftMetrics = null;
+        cz.activeZoneId = zone.id;
+        cz.activeZone = zone;
+        if (customZoneNameInput) customZoneNameInput.value = '';
+
+        reprojectActiveCustomZone();
+        state.outdoorAreaMode = 'custom';
+        syncOutdoorModeUI();
+        savePrefs();
+        if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+          spawnParkTargets(false, { keepParkCenter: true });
+        }
+        renderCustomZoneUI();
+        renderUI(undefined, true);
+        const homeLbl = finalHomeMode === 'here' ? L.customZoneHomeHereLbl : L.customZoneHomeCenterLbl;
+        speakSystem(L.msgZoneReady(zone.name, zone.corners.length, zone.widthM, zone.heightM, homeLbl, isHomePortalActive()), true);
+        if (hadFocusInside && btnZoneStart) focusSafely(btnZoneStart);
+        return true;
+      }
+
+      function moveCustomZoneHomeHere() {
+        const cz = state.customZone;
+        if (!hasActiveCustomZone()) return false;
+        const cur = getCurrentEarthLatLon();
+        cz.activeZone.home = { lat: cur.lat, lon: cur.lon };
+        cz.activeZone.homeMode = 'here';
+        saveCustomZoneRecord(cz.activeZone);
+        reprojectActiveCustomZone();
+        renderCustomZoneUI();
+        renderUI(undefined, true);
+        speakSystem(t().msgZoneHomeMoved, true);
+        return true;
+      }
+
+      function loadCustomZoneById(id, opts = {}) {
+        const zones = loadSavedCustomZones();
+        const found = zones.find((z) => z.id === id);
+        if (!found) return false;
+        state.customZone.phase = 'idle';
+        state.customZone.draftCorners = [];
+        state.customZone.draftMetrics = null;
+        state.customZone.activeZoneId = found.id;
+        state.customZone.activeZone = found;
+        reprojectActiveCustomZone();
+        if (!opts.silent) {
+          state.outdoorAreaMode = 'custom';
+          syncOutdoorModeUI();
+          savePrefs();
+          if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+            spawnParkTargets(false, { keepParkCenter: true });
+          }
+          speakSystem(t().msgZoneLoaded(found.name, found.widthM, found.heightM), true);
+        }
+        renderCustomZoneUI();
+        renderUI(undefined, true);
+        return true;
+      }
+
+      function deleteCustomZoneById(id) {
+        const hadFocus = isFocusInside(customZoneList);
+        const zones = loadSavedCustomZones().filter((z) => z.id !== id);
+        try { localStorage.setItem(CUSTOM_ZONES_KEY, JSON.stringify(zones)); } catch (_) {}
+        if (state.customZone.activeZoneId === id) {
+          state.customZone.activeZoneId = null;
+          state.customZone.activeZone = null;
+          state.customZone.localPoly = [];
+          state.customZone.metrics = null;
+          savePrefs();
+        }
+        lastCustomZonesSig = '';
+        renderCustomZoneUI();
+        updateGpsStatusUI();
+        renderUI(undefined, true);
+        speakSystem(t().msgZoneDeleted, true);
+        if (hadFocus && btnZoneStart) focusSafely(btnZoneStart);
+      }
+
       function clearTargets() {
         if (state.levelVoiceTimerId) {
           clearSchedTimeout(state.levelVoiceTimerId);
@@ -7422,11 +8094,18 @@
       function updateGpsStatusUI() {
         if (!gpsStatusText) return;
         const L = t();
-        const zone = state.outdoorAreaMode === 'linear'
-          ? L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0)
-          : (state.outdoorAreaMode === 'area' && state.osm && state.osm.active
-            ? L.gpsZoneArea((state.osm.counts && state.osm.counts.parks) || 0, (state.osm.counts && state.osm.counts.paths) || 0)
-            : L.gpsZoneRadius(state.playRadiusM));
+        let zone;
+        if (state.outdoorAreaMode === 'linear') {
+          zone = L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0);
+        } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+          const z = state.customZone.activeZone;
+          const m = state.customZone.metrics || z;
+          zone = L.gpsZoneCustom(z.name, m.widthM, m.heightM);
+        } else if (state.outdoorAreaMode === 'area' && state.osm && state.osm.active) {
+          zone = L.gpsZoneArea((state.osm.counts && state.osm.counts.parks) || 0, (state.osm.counts && state.osm.counts.paths) || 0);
+        } else {
+          zone = L.gpsZoneRadius(state.playRadiusM);
+        }
         const nextText = (typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
           ? L.gpsStatusLocked(state.gpsAccuracy, zone)
           : `${L.gpsStatusWaiting} • ${zone}`;
@@ -7439,6 +8118,10 @@
         if (outdoorRadiusWrap) {
           outdoorRadiusWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'radius');
         }
+        if (outdoorCustomZoneWrap) {
+          outdoorCustomZoneWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'custom');
+        }
+        if (state.outdoorAreaMode === 'custom') renderCustomZoneUI();
         setValIfChanged(spawnMinInput, state.outdoorSpawnMinM);
         setValIfChanged(spawnMaxInput, state.outdoorSpawnMaxM);
         const infoEl = $('lblSpawnDistInfo');
@@ -7757,6 +8440,51 @@
           return best || fallback || { x: anchor.x + Math.sin((state.player.heading * Math.PI) / 180) * effMin, y: anchor.y + Math.cos((state.player.heading * Math.PI) / 180) * effMin };
         }
 
+        // 1b. CUSTOM WALKED BOUNDARY MODE: spawn strictly inside the walked GPS polygon with an inner safety inset!
+        if (mode === 'custom' && hasActiveCustomZone()) {
+          const poly = state.customZone.localPoly;
+          const metrics = state.customZone.metrics || computePolygonMetrics(poly);
+          const safeInset = metrics ? metrics.safeInsetM : 1.5;
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const p of poly) {
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          }
+          let best = null;
+          let bestScore = -Infinity;
+          // Pass 1: sample at player's [effMin, effMax] around anchor strictly inside polygon + safety inset
+          for (let s = 0; s < 64; s++) {
+            const ang = rand() * Math.PI * 2;
+            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
+            const cx = anchor.x + Math.sin(ang) * d;
+            const cy = anchor.y + Math.cos(ang) * d;
+            if (!isInsideCustomZone(cx, cy, safeInset) || !isPointSafe(cx, cy, true)) continue;
+            const sc = scoreCandidate(cx, cy, 80 + rand() * 25);
+            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+          }
+          // Pass 2: uniform rejection sampling across the full rectangular/polygon interior (covers long narrow yards!)
+          for (const inset of [safeInset, 0.4, 0]) {
+            if (best) break;
+            for (let s = 0; s < 90; s++) {
+              const cx = minX + rand() * (maxX - minX);
+              const cy = minY + rand() * (maxY - minY);
+              if (!isInsideCustomZone(cx, cy, inset)) continue;
+              if (inset > 0 && !isPointSafe(cx, cy, true)) continue;
+              const d = Math.hypot(cx - anchor.x, cy - anchor.y);
+              if (d < capR + 0.5 && s < 70) continue;
+              const sc = scoreCandidate(cx, cy, rand() * 25);
+              if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+            }
+          }
+          if (best) return best;
+          if (metrics && metrics.centroid && pointInPolygon(metrics.centroid.x, metrics.centroid.y, poly)) {
+            return { x: metrics.centroid.x, y: metrics.centroid.y };
+          }
+          return { x: poly[0].x, y: poly[0].y };
+        }
+
         // 2. AREA MODE: spawn strictly inside OSM park polygons / walkways at [effMin, effMax] from player
         if (mode === 'area' && hasOsmArea) {
           let best = null;
@@ -7982,7 +8710,7 @@
           state.levelBannerOpen = false;
           victoryCard.classList.add('hidden');
         }
-        if (!opts.keepParkCenter) {
+        if (!opts.keepParkCenter && !(state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone())) {
           state.parkCenter = { x: state.player.x, y: state.player.y };
         }
 
@@ -9738,12 +10466,15 @@
             outOfBounds = homeDist > boundaryThresh;
           } else if (state.outdoorAreaMode === 'linear') {
             outOfBounds = false; // Trail / Linear mode follows paths without circular boundary alarms
+          } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+            const poly = state.customZone.localPoly;
+            outOfBounds = !pointInPolygon(state.player.x, state.player.y, poly) && distToPolygonEdge(state.player.x, state.player.y, poly) > 3.0;
           } else if (state.outdoorAreaMode === 'area' && state.osm && state.osm.active && (state.osm.parks.length > 0 || state.osm.paths.length > 0)) {
             outOfBounds = !isInsideOsmArea(state.player.x, state.player.y);
           } else {
             outOfBounds = homeDist > boundaryThresh;
           }
-          if (state.tutorialStep === 0 && !state.callHomeActive && outOfBounds && now - state.lastBoundaryWarnAt > 8000) {
+          if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && outOfBounds && now - state.lastBoundaryWarnAt > 8000) {
             state.lastBoundaryWarnAt = now;
             playBoundaryRustle();
             haptic([40, 60, 40]);
@@ -9974,6 +10705,7 @@
         setTxt('lblOutdoorAreaMode', L.outdoorAreaModeLabel);
         setTxt('optOutdoorRadius', L.optOutdoorRadius);
         setTxt('optOutdoorArea', L.optOutdoorArea);
+        setTxt('optOutdoorCustom', L.optOutdoorCustom);
         setTxt('optOutdoorLinear', L.optOutdoorLinear);
         setTxt('lblWalkGoal', L.lblWalkGoal);
         setTxt('optWalkGoalOff', L.optWalkGoalOff);
@@ -9985,6 +10717,7 @@
         setTxt('lblSpawnMax', L.spawnMaxLabel);
         if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
         syncOutdoorModeUI();
+        renderCustomZoneUI();
         setTxt('lblHeadsetMode', L.headsetModeLabel);
         setTxt('optHeadsetHandsFree', L.headsetHandsFree);
         setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
@@ -10252,6 +10985,10 @@
           const sp = getOutdoorSpawnRange();
           const spTxt = sp.exact ? `${sp.minM} m` : `${sp.minM}–${sp.maxM} m`;
           if (state.outdoorAreaMode === 'linear') rLabel = `${L.optOutdoorLinear.split(' ')[0]} ${spTxt}`;
+          else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+            const m = state.customZone.metrics || state.customZone.activeZone;
+            rLabel = `${state.customZone.activeZone.name} ${m.widthM}×${m.heightM} m`;
+          }
           else if (state.outdoorAreaMode === 'area') rLabel = `${L.optOutdoorArea.split(' ')[0]} ${spTxt}`;
           else rLabel = `${Math.round(activeR)} m (${spTxt})`;
         }
@@ -10446,12 +11183,51 @@
         // True park boundary & Home-Base Anchor marker centered at parkCenter
         const homePx = cx + (state.parkCenter.x - state.player.x) * scale;
         const homePy = cy - (state.parkCenter.y - state.player.y) * scale;
-        radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-        radarCtx.setLineDash([5, 5]);
-        radarCtx.beginPath();
-        radarCtx.arc(homePx, homePy, activeR * scale, 0, Math.PI * 2);
-        radarCtx.stroke();
-        radarCtx.setLineDash([]);
+        const drawCustomPoly = state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && (hasActiveCustomZone() || (state.customZone && state.customZone.draftCorners.length >= 2));
+        if (drawCustomPoly) {
+          const isDraft = state.customZone.phase === 'recording' && state.customZone.draftCorners.length >= 2;
+          const refOrig = state.gpsOrigin || state.customZone.draftCorners[0] || (state.customZone.activeZone && state.customZone.activeZone.home);
+          const pts = isDraft
+            ? state.customZone.draftCorners.map((c) => gpsToMeters(c.lat, c.lon, refOrig))
+            : state.customZone.localPoly;
+          if (pts && pts.length >= 2) {
+            radarCtx.save();
+            radarCtx.strokeStyle = isDraft ? '#fbbf24' : '#34d399';
+            radarCtx.fillStyle = isDraft ? 'rgba(251, 191, 36, 0.10)' : 'rgba(52, 211, 153, 0.14)';
+            radarCtx.lineWidth = 2;
+            radarCtx.setLineDash([6, 4]);
+            radarCtx.beginPath();
+            radarCtx.moveTo(cx + (pts[0].x - state.player.x) * scale, cy - (pts[0].y - state.player.y) * scale);
+            for (let i = 1; i < pts.length; i++) {
+              radarCtx.lineTo(cx + (pts[i].x - state.player.x) * scale, cy - (pts[i].y - state.player.y) * scale);
+            }
+            if (!isDraft && pts.length >= 3) {
+              radarCtx.closePath();
+              radarCtx.fill();
+            }
+            radarCtx.stroke();
+            radarCtx.setLineDash([]);
+            pts.forEach((pt, idx) => {
+              const px = cx + (pt.x - state.player.x) * scale;
+              const py = cy - (pt.y - state.player.y) * scale;
+              radarCtx.fillStyle = isDraft ? '#fbbf24' : '#34d399';
+              radarCtx.beginPath();
+              radarCtx.arc(px, py, 3.5, 0, Math.PI * 2);
+              radarCtx.fill();
+              radarCtx.font = 'bold 9px system-ui';
+              radarCtx.textAlign = 'center';
+              radarCtx.fillText(String(idx + 1), px, py - 6);
+            });
+            radarCtx.restore();
+          }
+        } else {
+          radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          radarCtx.setLineDash([5, 5]);
+          radarCtx.beginPath();
+          radarCtx.arc(homePx, homePy, activeR * scale, 0, Math.PI * 2);
+          radarCtx.stroke();
+          radarCtx.setLineDash([]);
+        }
 
         if (isHomePortalActive()) {
           const carrying = state.carriedCreatures.length > 0;
@@ -10889,6 +11665,14 @@
         if (now - state.lastHeadsetActionAt < 450) return false;
         state.lastHeadsetActionAt = now;
 
+        // Hands-free eyes-free corner & Home Base marking while walking a Custom GPS Boundary!
+        if (state.customZone && state.customZone.phase === 'recording' && gesture === 'single') {
+          return markCustomZoneCorner();
+        }
+        if (state.customZone && state.customZone.phase === 'choose_home' && gesture === 'single') {
+          return finalizeCustomZoneHome('here');
+        }
+
         if (!state.running) {
           if (gesture === 'single' && (state.headsetMode === 'pausesafe' || sourceAction === 'play' || sourceAction === 'key')) {
             setGameRunning(true, true);
@@ -11309,6 +12093,7 @@
             }
             const acc = (typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0) ? accuracy : 999;
             state.gpsAccuracy = Number.isFinite(acc) ? Math.round(acc) : null;
+            state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc };
             const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
 
             if (!state.gpsOrigin) {
@@ -11317,6 +12102,7 @@
               state.gpsOriginAccuracy = acc;
               state.player.x = 0;
               state.player.y = 0;
+              reprojectActiveCustomZone();
               if (state.tutorialStep === 0) spawnParkTargets(true);
               addLog(`GPS lock (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset && !autoFetchedOsmForOrigin) {
@@ -11329,6 +12115,7 @@
               state.gpsOriginAccuracy = acc;
               state.player.x = 0;
               state.player.y = 0;
+              reprojectActiveCustomZone();
               spawnParkTargets(false);
               addLog(`GPS refined (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset) {
@@ -12576,7 +13363,14 @@
       if (outdoorAreaModeSelect) {
         outdoorAreaModeSelect.addEventListener('change', (e) => {
           const v = e.target.value;
-          state.outdoorAreaMode = ['radius', 'area', 'linear'].includes(v) ? v : 'radius';
+          state.outdoorAreaMode = ['radius', 'area', 'custom', 'linear'].includes(v) ? v : 'radius';
+          if (state.outdoorAreaMode === 'custom') {
+            if (!hasActiveCustomZone() && state.customZone.activeZoneId) {
+              loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
+            } else {
+              reprojectActiveCustomZone();
+            }
+          }
           syncOutdoorModeUI();
           savePrefs();
           if (state.mode !== 'indoor') {
@@ -12590,6 +13384,15 @@
           }
         });
       }
+      if (btnZoneStart) btnZoneStart.addEventListener('click', () => startCustomZoneRecording());
+      if (btnZoneMarkCorner) btnZoneMarkCorner.addEventListener('click', () => markCustomZoneCorner());
+      if (btnZoneUndoCorner) btnZoneUndoCorner.addEventListener('click', () => undoCustomZoneCorner());
+      if (btnZoneFinishCorners) btnZoneFinishCorners.addEventListener('click', () => finishCustomZoneCorners());
+      if (btnZoneCancelRecord) btnZoneCancelRecord.addEventListener('click', () => cancelCustomZoneRecording());
+      if (btnZoneCancelHome) btnZoneCancelHome.addEventListener('click', () => cancelCustomZoneRecording());
+      if (btnZoneMoveHome) btnZoneMoveHome.addEventListener('click', () => moveCustomZoneHomeHere());
+      if (btnZoneHomeHere) btnZoneHomeHere.addEventListener('click', () => finalizeCustomZoneHome('here'));
+      if (btnZoneHomeCenter) btnZoneHomeCenter.addEventListener('click', () => finalizeCustomZoneHome('center'));
 
       if (spawnMinInput) {
         const applyMin = (respawn) => {
@@ -12627,6 +13430,10 @@
 
       if (btnOutdoorRecenter) {
         btnOutdoorRecenter.addEventListener('click', () => {
+          if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+            moveCustomZoneHomeHere();
+            return;
+          }
           state.parkCenter = { x: state.player.x, y: state.player.y };
           if (state.mode === 'gps' && state.gpsOrigin && state.osm.mode !== 'off' && !state.osm.preset) {
             const lat = state.gpsOrigin.lat + state.player.y / 111320;
@@ -13187,6 +13994,7 @@
             roundAttempts: state.roundAttempts,
             playRadiusM: state.playRadiusM,
             outdoorAreaMode: state.outdoorAreaMode,
+            activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             walkGoalCount: state.walkGoalCount,
@@ -13232,6 +14040,14 @@
             player: { ...state.player },
             parkCenter: { ...state.parkCenter },
             safeSpots: state.safeSpots.map((s) => ({ ...s })),
+            customZone: {
+              phase: state.customZone.phase,
+              draftCount: state.customZone.draftCorners.length,
+              activeZoneId: state.customZone.activeZoneId,
+              activeZone: state.customZone.activeZone ? { ...state.customZone.activeZone } : null,
+              localPoly: state.customZone.localPoly.map((p) => ({ ...p })),
+              metrics: state.customZone.metrics ? { ...state.customZone.metrics } : null
+            },
             osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, counts: { ...state.osm.counts } },
             pendingRespawns: state.pendingRespawns.map((r) => ({ ...r })),
             activeRiddle: state.activeRiddle ? {
@@ -13773,6 +14589,9 @@
       state.usedRiddleKeys = loadUsedRiddleKeys();
       state.usedMovementIds = loadUsedMovementIds();
       loadPrefs();
+      if (state.customZone.activeZoneId) {
+        loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
+      }
       loadExternalAudioBundle(state.lang);
       if (state.mode === 'indoor') attachIndoorOrientationListeners();
       spawnParkTargets(false);

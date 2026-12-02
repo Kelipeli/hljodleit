@@ -3163,6 +3163,157 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
   });
 });
 
+describe('17. Custom Walked GPS Boundary (Perimeter Mode) & Outdoor Home Base Selection', () => {
+  it('walks a 50m x 18m rectangular GPS perimeter, guards close/crossed corners, ends with Home Base selection when Portal is ON, and keeps spawns & scurries strictly inside', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(env.dev.getState().mode, 'gps');
+
+    // Turn Outdoor Fairytale Portal (Home Base Return) ON so perimeter setup ends with Home Base selection!
+    if (!doc.getElementById('chkHomePortal').checked) doc.getElementById('chkHomePortal').click();
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    if (doc.getElementById('chkRiddlesEnabled').checked) doc.getElementById('chkRiddlesEnabled').click();
+
+    // Switch Outdoor Area Mode to 'custom' (Walked Boundary)
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'custom';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    assert.equal(doc.getElementById('outdoorCustomZoneWrap').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('outdoorRadiusWrap').classList.contains('hidden'), true);
+
+    // Emit initial GPS lock at Corner 1 (0, 0)
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+    doc.getElementById('btnZoneStart').click();
+    assert.equal(env.dev.getState().customZone.phase, 'recording');
+
+    // Mark Corner 1 via hands-free headset single click!
+    env.dev.actions.headset('single', 'media');
+    assert.equal(env.dev.getState().customZone.draftCount, 1);
+
+    // Duplicate mark < 2.5m from Corner 1 must be rejected cleanly
+    env.dev.gps.emitLocalMeters({ x: 1.0, y: 0.5, accuracy: 5 });
+    doc.getElementById('btnZoneMarkCorner').click();
+    assert.equal(env.dev.getState().customZone.draftCount, 1, 'Corner within 2.5m of previous corner must be rejected');
+
+    // Walk along 50m x 18m rectangle: Corner 2 (50, 0), Corner 3 (50, 18)
+    env.dev.gps.emitLocalMeters({ x: 50, y: 0, accuracy: 5 });
+    doc.getElementById('btnZoneMarkCorner').click();
+    env.dev.gps.emitLocalMeters({ x: 50, y: 18, accuracy: 5 });
+    doc.getElementById('btnZoneMarkCorner').click();
+
+    // Test self-intersecting bowtie rejection: drop a crossed Corner 4 at (25, -10) -> must refuse Finish Boundary!
+    env.dev.gps.emitLocalMeters({ x: 25, y: -10, accuracy: 5 });
+    doc.getElementById('btnZoneMarkCorner').click();
+    assert.equal(env.dev.getState().customZone.draftCount, 4);
+    doc.getElementById('btnZoneFinishCorners').click();
+    assert.equal(env.dev.getState().customZone.phase, 'recording', 'Self-intersecting bowtie boundary must be rejected');
+
+    // Undo crossed Corner 4 and mark true Corner 4 at (0, 18) -> Finish Boundary enters Step 2: Choose Home Base!
+    doc.getElementById('btnZoneUndoCorner').click();
+    assert.equal(env.dev.getState().customZone.draftCount, 3);
+    env.dev.gps.emitLocalMeters({ x: 0, y: 18, accuracy: 5 });
+    doc.getElementById('btnZoneMarkCorner').click();
+    assert.equal(env.dev.getState().customZone.draftCount, 4);
+
+    doc.getElementById('btnZoneFinishCorners').click();
+    assert.equal(env.dev.getState().customZone.phase, 'choose_home', 'With Outdoor Portal ON, finishing corners must open Home Base choice step');
+    assert.equal(doc.getElementById('customZoneHomeStep').classList.contains('hidden'), false);
+
+    // Walk to the schoolyard gate at (2, 9), name the zone, and choose "Set Home Base Where I Stand"!
+    env.dev.gps.emitLocalMeters({ x: 2, y: 9, accuracy: 5 });
+    doc.getElementById('customZoneNameInput').value = 'Schoolyard North';
+    doc.getElementById('btnZoneHomeHere').click();
+
+    const st = env.dev.getState();
+    assert.equal(st.customZone.phase, 'idle');
+    assert.equal(st.customZone.activeZone.name, 'Schoolyard North');
+    assert.equal(st.customZone.activeZone.homeMode, 'here');
+    assert.ok(Math.abs(st.customZone.metrics.widthM - 50) <= 2, `Expected ~50m length, got ${st.customZone.metrics.widthM}`);
+    assert.ok(Math.abs(st.customZone.metrics.heightM - 18) <= 2, `Expected ~18m width, got ${st.customZone.metrics.heightM}`);
+    assert.ok(Math.hypot(st.parkCenter.x - 2, st.parkCenter.y - 9) < 0.5, `Expected Home Base at gate (2,9), got (${st.parkCenter.x.toFixed(1)}, ${st.parkCenter.y.toFixed(1)})`);
+
+    // Verify all spawned creatures stay strictly inside the 50m x 18m rectangle with inner safety margin!
+    env.dev.actions.start();
+    assert.ok(st.targets.length > 0);
+    for (const tg of st.targets) {
+      assert.ok(tg.x >= 0.5 && tg.x <= 49.5, `Target x=${tg.x.toFixed(1)} escaped 0..50m rectangle`);
+      assert.ok(tg.y >= 0.5 && tg.y <= 17.5, `Target y=${tg.y.toFixed(1)} escaped 0..18m rectangle`);
+    }
+
+    // Verify 3m out-of-bounds hysteresis: 1.5m outside edge does NOT warn, 5m outside DOES warn!
+    env.dev.setPlayer({ x: 25, y: 19.5, heading: 0 });
+    const warnBefore = env.dev.audio.inspect().lastSpokenText;
+    env.dev.advanceTime(150);
+    assert.equal(env.dev.audio.inspect().lastSpokenText, warnBefore, '1.5m GPS wobble past edge must not trigger boundary alarm');
+
+    env.dev.advanceTime(9000);
+    env.dev.setPlayer({ x: 25, y: 23.5, heading: 0 }); // 5.5m outside edge -> warns!
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside'), `Expected out-of-bounds warning at 5.5m past fence, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+    // Verify Peek Map radar renders walked polygon without errors
+    doc.getElementById('btnRadarPeek').click();
+    env.dev.advanceTime(100);
+
+    // Reload persistence: saved lat/lon zone survives reload and stays selected
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().outdoorAreaMode, 'custom');
+    assert.equal(reloaded.dev.getState().customZone.activeZone.name, 'Schoolyard North');
+    assert.equal(reloaded.dev.getState().customZone.localPoly.length, 4);
+    reloaded.cleanup();
+  });
+
+  it('auto-finalizes with zone center when Outdoor Portal is OFF, supports Move Home Base Here, and cleans up on zone delete', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Outdoor Portal is OFF by default -> Finish Boundary finalizes directly to centroid without extra step!
+    assert.equal(env.dev.getState().homePortalActive, false);
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'custom';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnZoneStart').click();
+    for (const pt of [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 20 }, { x: 0, y: 20 }]) {
+      env.dev.gps.emitLocalMeters({ x: pt.x, y: pt.y, accuracy: 4 });
+      doc.getElementById('btnZoneMarkCorner').click();
+    }
+    doc.getElementById('btnZoneFinishCorners').click();
+    assert.equal(env.dev.getState().customZone.phase, 'idle');
+    assert.equal(env.dev.getState().customZone.activeZone.homeMode, 'center');
+    assert.ok(Math.hypot(env.dev.getState().parkCenter.x - 20, env.dev.getState().parkCenter.y - 10) < 0.5, 'Centroid Home Base must be at (20, 10)');
+
+    // Move Home Base Here updates Home Base to (5, 10) and persists
+    env.dev.gps.emitLocalMeters({ x: 5, y: 10, accuracy: 4 });
+    doc.getElementById('btnZoneMoveHome').click();
+    assert.equal(env.dev.getState().customZone.activeZone.homeMode, 'here');
+    assert.ok(Math.hypot(env.dev.getState().parkCenter.x - 5, env.dev.getState().parkCenter.y - 10) < 0.5);
+
+    // Deleting the saved zone while focused inside #customZoneList clears active zone and restores focus to #btnZoneStart
+    const delBtn = doc.getElementById('customZoneList').querySelectorAll('button')[1];
+    assert.ok(delBtn);
+    delBtn.focus();
+    delBtn.click();
+    assert.equal(env.dev.getState().customZone.activeZone, null);
+    assert.equal(doc.activeElement, doc.getElementById('btnZoneStart'));
+    env.cleanup();
+  });
+});
+
 
 
 
