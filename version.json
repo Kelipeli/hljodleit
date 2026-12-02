@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 5,
-  "patch": 3,
-  "last_content_hash": "8a934ce49d8b43fc1cd2bec9a8a051832ff0fe7befbfa3f967ee8fe12cda5511",
-  "last_built_sha256": "5e02a293a49afdfdf01bc9a1236a747772067311ae1e3a9eda2edaae576e4093",
+  "patch": 4,
+  "last_content_hash": "137df42feb549267b5991b5618ab5db49e01539140f57b54bf5d4e4fc6635b9b",
+  "last_built_sha256": "aac2d386d20e9b8dc4d1b16955eda8de78627c53c6536c5f7953cf4175eb3d33",
   "history": [
     {
       "version": "v1.0.0",
@@ -211,6 +211,15 @@
       "sha256": "5e02a293a49afdfdf01bc9a1236a747772067311ae1e3a9eda2edaae576e4093",
       "content_hash": "8a934ce49d8b43fc1cd2bec9a8a051832ff0fe7befbfa3f967ee8fe12cda5511",
       "note": "v1.5.3: iOS-compatible 12s MediaSession anchor with Hands-Free ON by default, Quick-Settings headset control, outdoor multipath GPS spike filter, instant GPS tick & outdoor HUD/audio tightening"
+    },
+    {
+      "version": "v1.5.4",
+      "timestamp": "2026-12-02 11:15 UTC",
+      "filename": "soundseekers-poc-v1.5.4.html",
+      "size_kb": 36749.5,
+      "sha256": "aac2d386d20e9b8dc4d1b16955eda8de78627c53c6536c5f7953cf4175eb3d33",
+      "content_hash": "2fb19d3117bdfc3d6332b7cea88de9c8e0343973a1330df448422cb1d155980f",
+      "note": "v1.5.4: Remove leftover keyboard & simulator mentions across IS/EN/DA and regenerate offline near audio clips"
     }
   ]
 }
