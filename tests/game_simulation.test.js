@@ -3112,6 +3112,55 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(reloaded.document.getElementById('walkGoalSelect').value, '3');
     reloaded.cleanup();
   });
+
+  it('v1.8.1 polish: hides mainPlayCard under CVI Focus (with Pause), displays Walk Goal progress on modePill, speaks neutral Explorer check-in, and syncs manuals', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+    // 1. Full-hide CVI Focus hides #mainPlayCard during active play and restores it cleanly via #btnCviPause
+    await env.dev.actions.enableIndoor(true);
+    doc.getElementById('chkCviFocus').click();
+    assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), false);
+    assert.equal(doc.getElementById('mainPlayCard').classList.contains('hidden'), true, 'CVI Focus must hide #mainPlayCard completely');
+    const cviPause = doc.getElementById('btnCviPause');
+    cviPause.focus();
+    cviPause.click();
+    assert.equal(env.dev.getState().running, false);
+    assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), true);
+    assert.equal(doc.getElementById('mainPlayCard').classList.contains('hidden'), false, 'Pausing from CVI Focus must restore #mainPlayCard');
+    assert.equal(doc.activeElement, doc.getElementById('btnStart'), 'Pausing from CVI Focus must restore focus to Start');
+    doc.getElementById('chkCviFocus').click(); // turn back off
+
+    // 2. Neutral Explorer spoken check-in uses Home Base phrasing instead of Fairytale Portal MP3
+    doc.getElementById('toneStyleSelect').value = 'explorer';
+    doc.getElementById('toneStyleSelect').dispatchEvent({ type: 'change', target: doc.getElementById('toneStyleSelect') });
+    doc.getElementById('chkSrMode').click();
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+    env.dev.actions.start();
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    env.dev.actions.deliverPortal();
+    assert.ok(doc.getElementById('srLive').textContent.includes('Home Base check-in complete'), `Expected Explorer Home Base check-in, got: ${doc.getElementById('srLive').textContent}`);
+
+    // 3. Walk Goal progress renders live on #modePill in Outdoor Mode
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    const goalSel = doc.getElementById('walkGoalSelect');
+    goalSel.value = '5';
+    goalSel.dispatchEvent({ type: 'change', target: goalSel });
+    env.dev.actions.start();
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 1.0, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.ok(doc.getElementById('modePill').textContent.includes('1/5'), `Expected live 1/5 Walk Goal tag on #modePill, got: ${doc.getElementById('modePill').textContent}`);
+
+    // 4. Built-in Indoor Manual accurately points Step Sensitivity to Settings -> Indoor Mode
+    assert.ok(doc.getElementById('manBodyIndoor').textContent.includes('Settings → Indoor Mode'));
+    env.cleanup();
+  });
 });
 
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.8.0" />
+  <meta name="app-version" content="v1.8.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -693,7 +693,8 @@
 
     .slider-row input[type="range"],
     .inline-range-row input[type="range"] { flex: 1 1 110px; min-width: 0; max-width: 100%; accent-color: var(--accent); }
-    .slider-val { min-width: 54px; text-align: right; font-weight: 700; color: var(--accent); }
+    .slider-val { min-width: 58px; text-align: right; font-size: 1.05rem; font-weight: 700; color: var(--accent); }
+    .inline-range-row > span { font-size: 1.05rem; font-weight: 700; min-width: 58px; color: var(--accent); }
 
     .toggle-list { display: grid; gap: 9px; font-size: 0.92rem; }
     .toggle-list label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
@@ -1360,7 +1361,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.8.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.8.1</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1610,7 +1611,10 @@
             <button id="btnCviHint" type="button">Hvar er hún?</button>
             <button id="btnCviAction" class="primary" type="button" disabled>Bjarga</button>
           </div>
-          <button id="btnCviExit" class="small" type="button">Loka CVI fókus</button>
+          <div class="btn-row">
+            <button id="btnCviPause" class="small" type="button">Pása hljóð</button>
+            <button id="btnCviExit" class="small" type="button">Loka CVI fókus</button>
+          </div>
         </section>
 
         <!-- Super-Simple Main Play Card -->
@@ -2414,6 +2418,11 @@
           explorerStorybookHeading: 'Áfangar á gönguleið',
           explorerCreaturesHeading: 'Hljóðvitar',
           explorerChorusBtn: 'Spila 3D hljóðsvið 🎵',
+          explorerMsgCarry1: (name) => `${name} staðsett. Fylgdu hljóðmerkinu til baka á heimareit til innritunar.`,
+          explorerMsgBagFull: (n) => `${n} hljóðvitar skráðir. Fylgdu hljóðmerkinu til baka á heimareit til innritunar.`,
+          explorerMsgDelivered1: (name, pts) => `Innritun á heimareit lokið fyrir ${name}. Plús ${pts} bónusstig.`,
+          explorerMsgDeliveredMany: (n, pts) => `Innritun á heimareit lokið fyrir ${n} hljóðvita. Plús ${pts} bónusstig.`,
+          explorerMsgNear: 'Þú ert á heimareit. Veldu Skrá inn til að ljúka innritun.',
           lblWalkGoal: 'Göngumarkmið úti:',
           optWalkGoalOff: 'Slökkt (endalaust ævintýri)',
           optWalkGoal3: '3 bjarganir — stutt ganga',
@@ -2628,20 +2637,20 @@
           grpQuickStart: 'Flýtileiðarvísir (30 sekúndur)',
           quickStartItems: [
             'Settu á þig opin heyrnartól (eða beinaleiðsluheyrnartól) svo þú heyrir bæði 3D hljóð leiksins og raunverulegt umhverfi.',
-            'Veldu Innanhúss 🏠 (í herbergi) eða Utandyra 🌍 (á opnu svæði eða í garði) efst á skjánum.',
-            'Ýttu á Stilla ⚙️ við hliðina á leikhamnum til að stilla stærð svæðis, skrefnæmi, vegalengdarorð eða VoiceOver.',
-            'Veldu aldurshóp hér í Stillingum (< 6 ára, 6–12 ára eða Fullorðinn) til að fá tilbúið snið með einum smelli.',
-            'Ýttu á Byrja hljóðævintýri, snúðu þér í átt að hljóðinu, gakktu (eða hoppaðu inni til að lokka nær!) og ýttu á Bjarga.'
+            'Á fyrstu heimsókn geturðu valið tungumál, aldurshóp (< 6 ára, 6–12 ára eða Fullorðinn) og skjálesara beint á upphafskortinu.',
+            'Veldu Innanhúss 🏠 (í herbergi) eða Utandyra 🌍 (á opnu svæði eða gönguleið) efst á skjánum.',
+            'Ýttu á Stilla ⚙️ til að breyta stærð svæðis, göngumarkmiði úti, Ævintýrahliði, Sólskinsham (skýrum birtuskilum), CVI fókus eða VoiceOver.',
+            'Ýttu á Byrja hljóðævintýri, eltu hljóðið, bjargaðu verunni og fylgdu henni heim um Ævintýrahliðið til að opna kafla í Ævintýrabókinni!'
           ],
           grpUserManual: 'Notendahandbók',
           manSumIndoor: 'Innanhúss hamur 🏠',
-          manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu lækka skrefnæmi í Létt eða Mjög létt og fylgjast með Skref-teljaranum. Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Ýttu á Á heimareit 📍 ef þú gengur til baka í miðjuna til að hreinsa skekkju.',
+          manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
           manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
-          manSumGame: 'Gátur, stig, borð og kennaratól 🏆',
-          manBodyGame: 'Sjö töfraverur fela sig með samtals 189 mismunandi gátum sem vistast í minni svo þær endurtaki sig ekki. Fyrir yngri en 6 ára eru gátur sjálfkrafa af en auðvelt að kveikja á þeim í Almennum stillingum. Rólegur gönguhamur (O&M) fjarlægir tímamörk svo börn geti farið rólega með hvítan staf. Kennarar geta bætt við Öruggum svæðum, vistað leiðir og sótt O&M CSV-skýrslu (gengnir metrar, beinlínunýting og viðbragðstími vinstri/hægri) í Ítarlegum stillingum.',
+          manSumGame: 'Gátur, Ævintýrabók, stig og kennaratól 🏆',
+          manBodyGame: 'Sjö töfraverur fela sig með 189 einstökum gátum, 90 hreyfiþrautum og 5 upplestnum köflum í Ævintýrabókinni í Hljóðsafni (auk 3D heimsóknar í Ævintýraland). Fyrir yngri en 6 ára eru gátur sjálfkrafa af en auðvelt að kveikja á þeim. Rólegur gönguhamur (O&M) fjarlægir tímamörk og hopp fyrir örugga göngu með hvítan staf. Kennarar geta bætt við Öruggum svæðum, vistað leiðir, látið lesa upp O&M yfirlit og sótt CSV-skýrslu í Ítarlegum stillingum.',
           sensorSrcFallback: 'Hnappar',
           sensorSrcGyro: '3D Snúningsnemi',
           sensorSrcCompass: 'Áttaviti',
@@ -2876,6 +2885,11 @@
           explorerStorybookHeading: 'Field Milestones',
           explorerCreaturesHeading: 'Acoustic Beacons',
           explorerChorusBtn: 'Play 3D Soundscape 🎵',
+          explorerMsgCarry1: (name) => `${name} located. Follow the homing chime back to Home Base to check in.`,
+          explorerMsgBagFull: (n) => `${n} beacons logged. Follow the homing chime back to Home Base to check in.`,
+          explorerMsgDelivered1: (name, pts) => `Home Base check-in complete for ${name}. Plus ${pts} bonus points.`,
+          explorerMsgDeliveredMany: (n, pts) => `Home Base check-in complete for ${n} beacons. Plus ${pts} bonus points.`,
+          explorerMsgNear: 'You reached Home Base. Tap Check In to complete.',
           lblWalkGoal: 'Outdoor Walk Goal:',
           optWalkGoalOff: 'Off (open-ended adventure)',
           optWalkGoal3: '3 rescues — short walk',
@@ -3090,20 +3104,20 @@
           grpQuickStart: 'Quick Start Guide (30 seconds)',
           quickStartItems: [
             'Put on open-ear or bone-conduction headphones so you hear both the 3D game sounds and real-world surroundings.',
-            'Choose Indoor 🏠 (room/hallway) or Outdoor 🌍 (open park/yard) at the top of the screen.',
-            'Tap Setup ⚙️ next to Indoor/Outdoor to adjust room or park size, step sensitivity, distance words, or Screen Reader mode.',
-            'Pick a Player Age Profile here in Settings (Under 6, 6–12, or Adult) for instant one-tap defaults.',
-            'Tap Start Sound Adventure, turn toward the sound, walk (or hop indoors to lure creatures closer!), and tap Rescue.'
+            'On your first visit, choose Language, Age Profile (Under 6, 6–12, or Adult), and Screen Reader right on the Welcome Card.',
+            'Choose Indoor 🏠 (room/hallway) or Outdoor 🌍 (open park/trail) at the top of the screen.',
+            'Tap Setup ⚙️ to adjust room or park size, Outdoor Walk Goals, Fairytale Portal, Sunlight High Contrast, CVI Focus, or Screen Reader mode.',
+            'Tap Start Audio Adventure, follow the sound, rescue your friend, and escort them through the Fairytale Portal to unlock Storybook chapters!'
           ],
           grpUserManual: 'User Manual',
           manSumIndoor: 'Indoor Mode 🏠',
-          manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, switch Step Sensitivity to Light or Very Light while watching the live step counter. If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Tap At Home Base 📍 when back at center to clear drift.',
+          manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), or Trail / Linear (spawns creatures ahead along walkways as you walk). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), or Trail / Linear (spawns creatures ahead along walkways as you walk) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
           manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
-          manSumGame: 'Riddles, Levels & Teacher Tools 🏆',
-          manBodyGame: 'Seven magical creatures share 189 unique riddles saved in memory so solved riddles do not repeat. For Under 6, riddles default OFF for pure joyful sound-hunting, and can be toggled ON anytime in General Settings. Calm Cane-Safe Mode removes escape timers for relaxed white-cane practice. O&M teachers can mark Safe Spots, save reusable park routes, and export CSV efficiency reports (distance walked, straight-path %, left/right response time) under Advanced Settings.',
+          manSumGame: 'Riddles, Storybook & Teacher Tools 🏆',
+          manBodyGame: 'Seven magical creatures share 189 unique riddles, 90 movement challenges, and 5 narrated Fairytale Storybook chapters inside Collection (plus a 3D Fairytale Land chorus). For Under 6, riddles default OFF for pure joyful sound-hunting, and can be toggled ON anytime in General Settings. Calm Cane-Safe Mode removes escape timers and jump prompts for relaxed white-cane practice. O&M teachers can mark Safe Spots, save reusable routes, hear a Spoken O&M Summary, and export CSV reports under Advanced Settings.',
           sensorSrcFallback: 'Buttons',
           sensorSrcGyro: '3D Gyro',
           sensorSrcCompass: 'Compass',
@@ -3338,6 +3352,11 @@
           explorerStorybookHeading: 'Rutemilepæle',
           explorerCreaturesHeading: 'Lydfyr',
           explorerChorusBtn: 'Afspil 3D-lydbillede 🎵',
+          explorerMsgCarry1: (name) => `${name} fundet. Følg hjemmetonen tilbage til hjemmebasen for at tjekke ind.`,
+          explorerMsgBagFull: (n) => `${n} lydfyr registreret. Følg hjemmetonen tilbage til hjemmebasen for at tjekke ind.`,
+          explorerMsgDelivered1: (name, pts) => `Tjek ind ved hjemmebasen fuldført for ${name}. Plus ${pts} bonuspoint.`,
+          explorerMsgDeliveredMany: (n, pts) => `Tjek ind ved hjemmebasen fuldført for ${n} lydfyr. Plus ${pts} bonuspoint.`,
+          explorerMsgNear: 'Du er ved hjemmebasen. Tryk på Tjek ind for at afslutte.',
           lblWalkGoal: 'Gåmål udendørs:',
           optWalkGoalOff: 'Fra (uendeligt eventyr)',
           optWalkGoal3: '3 redninger — kort gåtur',
@@ -3552,20 +3571,20 @@
           grpQuickStart: 'Hurtig guide (30 sekunder)',
           quickStartItems: [
             'Tag åbne hovedtelefoner på (eller knogleledning), så du både hører 3D-lydene og dine omgivelser.',
-            'Vælg Indendørs 🏠 (i et rum) eller Udendørs 🌍 (åben park/gård) øverst på skærmen.',
-            'Tryk på Tilpas ⚙️ ved siden af Indendørs/Udendørs for at ændre områdestørrelse, skridtfølsomhed, afstandsord eller Skærmlæser.',
-            'Vælg aldersprofil her i Indstillinger (Under 6 år, 6–12 år eller Voksen) for færdige indstillinger med ét tryk.',
-            'Tryk på Start lydeventyr, drej mod lyden, gå (eller hop indendørs for at lokke tættere på!) og tryk på Red.'
+            'Ved første besøg vælger du sprog, aldersprofil (Under 6 år, 6–12 år eller Voksen) og skærmlæser direkte på velkomstkortet.',
+            'Vælg Indendørs 🏠 (i et rum) eller Udendørs 🌍 (åben park/sti) øverst på skærmen.',
+            'Tryk på Tilpas ⚙️ for at ændre områdestørrelse, udendørs gåmål, Eventyrport, Sollystilstand (høj kontrast), CVI-fokus eller Skærmlæser.',
+            'Tryk på Start lydeventyr, følg lyden, red væsnet og følg det hjem gennem Eventyrporten for at låse op for kapitler i Eventyrbogen!'
           ],
           grpUserManual: 'Brugervejledning',
           manSumIndoor: 'Indendørs tilstand 🏠',
-          manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let mens du følger skridttælleren. Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere) for at kalde væsnet nærmere. Tryk Ved hjemmebase 📍 i midten for at nulstille afvigelse.',
+          manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park) eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park) eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
           manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
-          manSumGame: 'Gåder, niveauer og lærerværktøjer 🏆',
-          manBodyGame: 'Syv magiske væsner deler 189 unikke gåder som huskes automatisk, så løste gåder ikke gentages. For Under 6 år er gåder slået fra som standard, men kan slås til under Generelle indstillinger. Rolig stokke-tilstand fjerner tidsgrænser, så børn kan gå roligt med hvid stok. Undervisere kan oprette Sikre steder, gemme ruter og eksportere O&M CSV-rapporter (gåede meter, lige-rute-procent og venstre/højre responstid) under Avancerede indstillinger.',
+          manSumGame: 'Gåder, Eventyrbog og lærerværktøjer 🏆',
+          manBodyGame: 'Syv magiske væsner deler 189 unikke gåder, 90 bevægelsesudfordringer og 5 indtalte kapitler i Eventyrbogen i Samling (samt 3D-besøg i Eventyrland). For Under 6 år er gåder slået fra som standard, men kan slås til under Generelle indstillinger. Rolig stokke-tilstand fjerner tidsgrænser og hop for tryg træning med hvid stok. Undervisere kan oprette Sikre steder, gemme ruter, få oplæst en O&M-oversigt og eksportere CSV-rapporter under Avancerede indstillinger.',
           sensorSrcFallback: 'Knapper',
           sensorSrcGyro: '3D-gyroskop',
           sensorSrcCompass: 'Kompas',
@@ -5053,11 +5072,13 @@
       const btnBeckon = $('btnBeckon');
       const btnHomeCheckInPlay = $('btnHomeCheckInPlay');
       const chkCviFocus = $('chkCviFocus');
+      const mainPlayCard = $('mainPlayCard');
       const cviFocusCard = $('cviFocusCard');
       const cviFocusRing = $('cviFocusRing');
       const cviFocusGlyph = $('cviFocusGlyph');
       const btnCviHint = $('btnCviHint');
       const btnCviAction = $('btnCviAction');
+      const btnCviPause = $('btnCviPause');
       const btnCviExit = $('btnCviExit');
       const chkModeIndoor = $('chkModeIndoor');
       const chkModeOutdoor = $('chkModeOutdoor');
@@ -5904,7 +5925,10 @@
         const wasOpen = Boolean(state.quickDrawerOpen);
         const wasFocusedInside = !nextOpen && isFocusInside(quickSettingsDrawer);
         state.quickDrawerOpen = nextOpen;
-        if (nextOpen && cviFocusCard) cviFocusCard.classList.add('hidden');
+        if (nextOpen) {
+          if (cviFocusCard) cviFocusCard.classList.add('hidden');
+          if (mainPlayCard) mainPlayCard.classList.remove('hidden');
+        }
         syncQuickDrawerMode(nextOpen && !wasOpen);
         if (wasFocusedInside && restoreTarget !== 'none') {
           if (restoreTarget === 'button' && btnQuickSettings) focusSafely(btnQuickSettings);
@@ -8946,6 +8970,17 @@
         }
       }
 
+      function playPortalVoice(clipKey, fairytaleMsg, explorerMsg, onDone = null, announce = true) {
+        if (state.toneStyle === 'explorer' && explorerMsg) {
+          if (chkSrMode && chkSrMode.checked && !announce) return;
+          speakSystem(explorerMsg, false, null, !announce);
+          if (typeof onDone === 'function') onDone();
+          return;
+        }
+        if (announce && fairytaleMsg) announceSR(fairytaleMsg);
+        playPiperClip('portal', clipKey, fairytaleMsg, onDone, true);
+      }
+
       function announcePortalDirection() {
         const L = t();
         const hdx = state.parkCenter.x - state.player.x;
@@ -8955,11 +8990,9 @@
         const dirText = directionPhrase(rel);
         const distText = distancePhrase(dist);
         if (dist <= portalRadiusM()) {
-          announceSR(L.msgPortalNear);
-          playPiperClip('portal', 'near', L.msgPortalNear, null, true);
+          playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, null, true);
         } else {
           const msg = L.msgPortalHint(dirText, distText);
-          announceSR(msg);
           speakSystem(msg, true, ['home_beacon', directionSysKey(rel), distanceSysKey(dist)]);
         }
       }
@@ -9049,8 +9082,7 @@
           playFairytalePortalOpenFanfare();
           haptic([40, 35, 60, 35, 90]);
           const doneMsg = getTutorialDoneText();
-          announceSR(doneMsg);
-          playPiperClip('portal', 'delivered_1', doneMsg, null, true);
+          playPortalVoice('delivered_1', doneMsg, doneMsg, null, true);
           if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
           state.tutorialPendingAction = 'finish';
           state.tutorialTimerId = schedTimeout(() => {
@@ -9074,20 +9106,20 @@
         state.hudFlashUntil = nowPerf() + 5000;
 
         const msg = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
+        const expMsg = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
         const def = state.deferredPortalRespawn;
         state.deferredPortalRespawn = null;
 
         const newLevel = getLevelForScore(state.score);
         if (newLevel > state.level) {
-          playPiperClip('portal', count > 1 ? 'delivered_many' : 'delivered_1', msg, null, true);
+          playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, null, false);
           triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus) });
           return true;
         }
 
         playFairytalePortalOpenFanfare();
         haptic([40, 35, 60, 35, 90]);
-        announceSR(msg);
-        playPiperClip('portal', count > 1 ? 'delivered_many' : 'delivered_1', msg, null, true);
+        playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, null, true);
 
         const activeLeft = state.targets.filter((tg) => !tg.found).length;
         if (def && def.spawnFullWave) {
@@ -9247,7 +9279,8 @@
               const carriedCount = state.carriedCreatures.length;
               const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
               const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-              playPiperClip('portal', pKey, pMsg, speakWalkGoalDone, true);
+              const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
+              playPortalVoice(pKey, pMsg, eMsg, speakWalkGoalDone, false);
             } : speakWalkGoalDone
           });
           if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
@@ -9281,7 +9314,8 @@
           const carriedCount = state.carriedCreatures.length;
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
           const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-          playPiperClip('portal', pKey, pMsg, speakWalkGoalDone, true);
+          const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
+          playPortalVoice(pKey, pMsg, eMsg, speakWalkGoalDone, false);
         } : speakWalkGoalDone;
         if (walkGoalCompletedNow > 0) {
           state.hudFlashText = L.walkGoalDoneToast(walkGoalCompletedNow);
@@ -9694,8 +9728,7 @@
             } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside) {
               state.portalAnnouncedNear = true;
               haptic([25, 35, 25]);
-              announceSR(t().msgPortalNear);
-              playPiperClip('portal', 'near', t().msgPortalNear, null, true);
+              playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
             }
           }
 
@@ -9972,6 +10005,7 @@
         setTxt('lblHighContrast', L.highContrastOpt);
         setTxt('lblCviFocus', L.cviFocusOpt);
         setAria('cviFocusCard', L.cviFocusAria);
+        if (btnCviPause) setTextIfChanged(btnCviPause, stripTrailingIcon(L.pause));
         setTxt('btnCviExit', L.cviExitBtn);
         if (btnRadarPeek) setLabelWithIcon(btnRadarPeek, L.radarPeekBtn);
         if (btnSpeakOm) setLabelWithIcon(btnSpeakOm, L.speakOmBtn);
@@ -10140,7 +10174,8 @@
         const homeDist = Math.hypot(homeDx, homeDy);
         const atPortal = homeDist <= portalRadiusM();
 
-        const showPortalBanner = portalActive && carriedCount > 0 && !state.activeRiddle && !state.activeMovement;
+        const showCviCard = !!state.cviFocus && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement;
+        const showPortalBanner = !showCviCard && portalActive && carriedCount > 0 && !state.activeRiddle && !state.activeMovement;
         const portalBannerVisChanged = Boolean(portalBanner && portalBanner.classList.contains('hidden') === showPortalBanner);
         if (portalBannerVisChanged) {
           portalBanner.classList.toggle('hidden', !showPortalBanner);
@@ -10153,12 +10188,14 @@
         if (interactStateChanged) {
           btnInteract.disabled = nextInteractDisabled;
         }
-        const showCviCard = !!state.cviFocus && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement;
         const cviVisChanged = Boolean(cviFocusCard && cviFocusCard.classList.contains('hidden') === showCviCard);
         if (cviVisChanged) {
           const hadCviFocus = !showCviCard && isFocusInside(cviFocusCard);
           cviFocusCard.classList.toggle('hidden', !showCviCard);
+          if (mainPlayCard) mainPlayCard.classList.toggle('hidden', showCviCard);
           if (hadCviFocus) restorePlayFocus();
+        } else if (mainPlayCard && mainPlayCard.classList.contains('hidden') !== showCviCard) {
+          mainPlayCard.classList.toggle('hidden', showCviCard);
         }
         if (showCviCard) {
           if (btnCviHint && btnCviHint.disabled !== !state.running) btnCviHint.disabled = !state.running;
@@ -10218,7 +10255,8 @@
           else if (state.outdoorAreaMode === 'area') rLabel = `${L.optOutdoorArea.split(' ')[0]} ${spTxt}`;
           else rLabel = `${Math.round(activeR)} m (${spTxt})`;
         }
-        setTextIfChanged(modePill, `${formatModeLabel(L)} • ${rLabel} • ${L.diffShort[state.difficulty]} • L${state.level}`);
+        const goalTag = (state.mode === 'gps' && state.walkGoalCount > 0) ? ` • ${state.walkGoalProgress}/${state.walkGoalCount}` : '';
+        setTextIfChanged(modePill, `${formatModeLabel(L)} • ${rLabel} • ${L.diffShort[state.difficulty]} • L${state.level}${goalTag}`);
         setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
         setTextIfChanged($('lblSpreadInfo'), L.spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, rules.maxActive)).minCreatureSep)));
 
@@ -12882,6 +12920,7 @@
       }
       if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
       if (btnCviAction) btnCviAction.addEventListener('click', () => interactWithNearest());
+      if (btnCviPause) btnCviPause.addEventListener('click', () => setGameRunning(false, false));
       if (btnCviExit) {
         btnCviExit.addEventListener('click', () => {
           state.cviFocus = false;
