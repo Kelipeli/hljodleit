@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.9.0" />
+  <meta name="app-version" content="v1.10.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1385,7 +1385,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.9.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.10.0</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -1466,6 +1466,31 @@
             </div>
           </div>
           <div class="route-list" id="customZoneList"></div>
+        </div>
+        <div id="outdoorLinearRouteWrap" class="custom-zone-box hidden">
+          <div class="summary-box" id="linearRouteStatus" aria-live="off">Engin tekin gönguleið valin — notar OpenStreetMap stíga.</div>
+          <div>
+            <label for="linearTurnAngleSelect" id="lblLinearTurnAngle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Beygjuskynjun við skráningu:</label>
+            <select id="linearTurnAngleSelect">
+              <option value="25" selected id="optLinearTurn25">25° (nákvæmar beygjur — sjálfgefið)</option>
+              <option value="45" id="optLinearTurn45">45° (venjuleg gönguleið)</option>
+              <option value="90" id="optLinearTurn90">90° (aðeins skörp horn / gatnamót)</option>
+            </select>
+          </div>
+          <div class="btn-row" id="linearRouteIdleRow">
+            <button id="btnLinearStart" class="small primary" type="button">Taka upp gönguleið 🧭</button>
+            <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota OSM stíga 🌍</button></span>
+          </div>
+          <div id="linearRouteNameRow" class="hidden">
+            <input id="linearRouteNameInput" type="text" maxlength="32" aria-label="Heiti gönguleiðar" placeholder="Heiti leiðar (t.d. Í skólann)..." />
+          </div>
+          <div class="btn-row hidden" id="linearRouteRecordRow">
+            <button id="btnLinearMarkPt" class="small primary" type="button">Merkja punkt 📍</button>
+            <button id="btnLinearUndoPt" class="small" type="button">Afturkalla punkt ↩️</button>
+            <button id="btnLinearFinish" class="small" type="button" disabled>Vista leið ✅</button>
+            <button id="btnLinearCancel" class="small warn" type="button">Hætta við</button>
+          </div>
+          <div class="route-list" id="linearRouteList"></div>
         </div>
         <div>
           <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
@@ -2443,6 +2468,34 @@
           msgZoneLoaded: (name, w, h) => `Hlaðið svæði: ${name}, ${w} sinnum ${h} metrar.`,
           msgZoneDeleted: 'Sérsniðnu svæði eytt.',
           msgZoneCancelled: 'Hætt við skráningu á svæði.',
+          gpsZoneLinearSaved: (name, m) => `${name} (${m} m)`,
+          lblLinearTurnAngle: 'Beygjuskynjun við upptöku leiðar:',
+          optLinearTurn25: '25° (nákvæmar beygjur — sjálfgefið)',
+          optLinearTurn45: '45° (venjuleg gönguleið)',
+          optLinearTurn90: '90° (aðeins skörp horn / gatnamót)',
+          linearRouteEmpty: 'Engin tekin gönguleið virk — notar sjálfvirka OpenStreetMap stíga.',
+          linearRouteRecordingStatus: (pts, lenM, deg) => `Upptaka virk (${deg}° beygjur): ${pts} punktar • ${lenM} m gengnir.`,
+          linearRouteActiveStatus: (name, pts, lenM, deg) => `Virk gönguleið: ${name} • ${pts} punktar • ${lenM} m (${deg}° beygjuskynjun)`,
+          btnLinearStart: 'Taka upp gönguleið 🧭',
+          btnLinearUseOsm: 'Nota OSM stíga 🌍',
+          btnLinearMarkPt: 'Merkja punkt 📍',
+          btnLinearUndoPt: 'Afturkalla punkt ↩️',
+          btnLinearFinish: 'Vista leið ✅',
+          btnLinearCancel: 'Hætta við',
+          linearRouteNamePlaceholder: 'Heiti gönguleiðar (t.d. Í skólann)...',
+          linearRouteNameAria: 'Heiti gönguleiðar',
+          linearRouteDefaultName: (n) => `Gönguleið ${n}`,
+          msgLinearStart: (deg) => `Upptaka á gönguleið hafin. Gakktu leiðina og forritið skráir sjálfkrafa punkta við ${deg} gráðu beygjur. Þú getur líka merkt punkt handvirkt.`,
+          msgLinearAutoTurn: (n, deg) => `Beygjupunktur ${n} skráður, ${deg} gráður.`,
+          msgLinearManualPt: (n, lenM) => `Punktur ${n} merktur, samtals ${lenM} metrar.`,
+          msgLinearTooClose: 'Þú ert of nálægt síðasta punkti. Gakktu lengra áður en þú merkir.',
+          msgLinearUndone: (n) => `Síðasti punktur afturkallaður. Nú eru ${n} punktar.`,
+          msgLinearTooShort: 'Leiðin er of stutt (undir 10 metrum). Gakktu lengra áður en þú vistar.',
+          msgLinearSaved: (name, pts, lenM) => `Gönguleið vistuð: ${name}, ${pts} punktar, ${lenM} metrar.`,
+          msgLinearLoaded: (name, lenM) => `Hlaðin gönguleið: ${name}, ${lenM} metrar.`,
+          msgLinearUseOsm: 'Skipt aftur yfir í sjálfvirka OpenStreetMap stíga.',
+          msgLinearDeleted: 'Gönguleið eytt.',
+          msgLinearCancelled: 'Hætt við upptöku gönguleiðar.',
           spawnDistGroup: 'Fjarlægð vera frá þér (m)',
           spawnMinLabel: 'Lágmark (m)',
           spawnMaxLabel: 'Hámark (0 = nákvæmt)',
@@ -2730,7 +2783,7 @@
           manSumIndoor: 'Innanhúss hamur 🏠',
           manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
           manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
           manSumGame: 'Gátur, Ævintýrabók, stig og kennaratól 🏆',
@@ -2946,6 +2999,34 @@
           msgZoneLoaded: (name, w, h) => `Loaded zone: ${name}, ${w} by ${h} meters.`,
           msgZoneDeleted: 'Custom zone deleted.',
           msgZoneCancelled: 'Boundary recording cancelled.',
+          gpsZoneLinearSaved: (name, m) => `${name} (${m} m)`,
+          lblLinearTurnAngle: 'Auto turn-point detection:',
+          optLinearTurn25: '25° (precise curves — default)',
+          optLinearTurn45: '45° (standard trail bends)',
+          optLinearTurn90: '90° (sharp corners & intersections only)',
+          linearRouteEmpty: 'No recorded route active — using automatic OpenStreetMap paths.',
+          linearRouteRecordingStatus: (pts, lenM, deg) => `Recording (${deg}° turns): ${pts} points • ${lenM} m walked.`,
+          linearRouteActiveStatus: (name, pts, lenM, deg) => `Active trail: ${name} • ${pts} points • ${lenM} m (${deg}° turn detection)`,
+          btnLinearStart: 'Record Trail Route 🧭',
+          btnLinearUseOsm: 'Use OSM Paths 🌍',
+          btnLinearMarkPt: 'Mark Point 📍',
+          btnLinearUndoPt: 'Undo Point ↩️',
+          btnLinearFinish: 'Save Route ✅',
+          btnLinearCancel: 'Cancel',
+          linearRouteNamePlaceholder: 'Trail name (e.g. Walk to School)...',
+          linearRouteNameAria: 'Recorded trail name',
+          linearRouteDefaultName: (n) => `Trail ${n}`,
+          msgLinearStart: (deg) => `Trail recording started. Walk your route and points will be added automatically on turns of ${deg} degrees or more. You can also mark points manually.`,
+          msgLinearAutoTurn: (n, deg) => `Turn point ${n} recorded, ${deg} degrees.`,
+          msgLinearManualPt: (n, lenM) => `Point ${n} marked, ${lenM} meters total.`,
+          msgLinearTooClose: 'Too close to the last point. Walk farther before marking.',
+          msgLinearUndone: (n) => `Last point undone. ${n} points recorded.`,
+          msgLinearTooShort: 'Route is too short (under 10 meters). Walk farther before saving.',
+          msgLinearSaved: (name, pts, lenM) => `Trail route saved: ${name}, ${pts} points, ${lenM} meters.`,
+          msgLinearLoaded: (name, lenM) => `Loaded trail route: ${name}, ${lenM} meters.`,
+          msgLinearUseOsm: 'Switched back to automatic OpenStreetMap paths.',
+          msgLinearDeleted: 'Trail route deleted.',
+          msgLinearCancelled: 'Trail recording cancelled.',
           spawnDistGroup: 'Creature spawn distance from you (m)',
           spawnMinLabel: 'Min (m)',
           spawnMaxLabel: 'Max (0 = exact)',
@@ -3233,7 +3314,7 @@
           manSumIndoor: 'Indoor Mode 🏠',
           manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (spawns creatures ahead along walkways as you walk) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
           manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
           manSumGame: 'Riddles, Storybook & Teacher Tools 🏆',
@@ -3449,6 +3530,34 @@
           msgZoneLoaded: (name, w, h) => `Indlæste område: ${name}, ${w} gange ${h} meter.`,
           msgZoneDeleted: 'Tilpasset område slettet.',
           msgZoneCancelled: 'Optagelse af område annulleret.',
+          gpsZoneLinearSaved: (name, m) => `${name} (${m} m)`,
+          lblLinearTurnAngle: 'Automatisk drejningsregistrering:',
+          optLinearTurn25: '25° (præcise sving — standard)',
+          optLinearTurn45: '45° (almindelige stisving)',
+          optLinearTurn90: '90° (kun skarpe hjørner / kryds)',
+          linearRouteEmpty: 'Ingen optaget rute aktiv — bruger automatiske OpenStreetMap-stier.',
+          linearRouteRecordingStatus: (pts, lenM, deg) => `Optager (${deg}° sving): ${pts} punkter • ${lenM} m gået.`,
+          linearRouteActiveStatus: (name, pts, lenM, deg) => `Aktiv rute: ${name} • ${pts} punkter • ${lenM} m (${deg}° svingregistrering)`,
+          btnLinearStart: 'Optag gangrute 🧭',
+          btnLinearUseOsm: 'Brug OSM-stier 🌍',
+          btnLinearMarkPt: 'Markér punkt 📍',
+          btnLinearUndoPt: 'Fortryd punkt ↩️',
+          btnLinearFinish: 'Gem rute ✅',
+          btnLinearCancel: 'Annuller',
+          linearRouteNamePlaceholder: 'Navn på rute (f.eks. Skolevej)...',
+          linearRouteNameAria: 'Navn på optaget gangrute',
+          linearRouteDefaultName: (n) => `Rute ${n}`,
+          msgLinearStart: (deg) => `Ruteoptagelse startet. Gå ruten, så sættes der automatisk punkter ved sving på mindst ${deg} grader. Du kan også markere punkter manuelt.`,
+          msgLinearAutoTurn: (n, deg) => `Svingpunkt ${n} gemt, ${deg} grader.`,
+          msgLinearManualPt: (n, lenM) => `Punkt ${n} markeret, ${lenM} meter i alt.`,
+          msgLinearTooClose: 'For tæt på det forrige punkt. Gå længere før du markerer.',
+          msgLinearUndone: (n) => `Sidste punkt fortrudt. ${n} punkter gemt.`,
+          msgLinearTooShort: 'Ruten er for kort (under 10 meter). Gå længere før du gemmer.',
+          msgLinearSaved: (name, pts, lenM) => `Gangrute gemt: ${name}, ${pts} punkter, ${lenM} meter.`,
+          msgLinearLoaded: (name, lenM) => `Indlæste gangrute: ${name}, ${lenM} meter.`,
+          msgLinearUseOsm: 'Skiftede tilbage til automatiske OpenStreetMap-stier.',
+          msgLinearDeleted: 'Gangrute slettet.',
+          msgLinearCancelled: 'Ruteoptagelse annulleret.',
           spawnDistGroup: 'Afstand til væsner fra dig (m)',
           spawnMinLabel: 'Min. (m)',
           spawnMaxLabel: 'Maks. (0 = nøjagtig)',
@@ -3736,7 +3845,7 @@
           manSumIndoor: 'Indendørs tilstand 🏠',
           manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
           manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
           manSumGame: 'Gåder, Eventyrbog og lærerværktøjer 🏆',
@@ -5115,6 +5224,16 @@
           localPoly: [],    // [{ x, y }] projected in state.gpsOrigin
           metrics: null
         },
+        linearRoute: {
+          recording: false,
+          turnAngleDeg: 25, // 25 | 45 | 90
+          draftPoints: [],  // [{ lat, lon, acc, auto }]
+          refBearingDeg: null,
+          prevLegPt: null,  // trailing ~6m point used to detect clean turn apexes
+          activeRouteId: null,
+          activeRoute: null, // { id, name, points, turnAngleDeg, lengthM }
+          localLine: []      // [{ x, y }] projected in state.gpsOrigin
+        },
         gpsWatchId: null,
         gpsStarting: false,
         gpsSignalLost: false,
@@ -5377,6 +5496,21 @@
       const btnZoneHomeHere = $('btnZoneHomeHere');
       const btnZoneHomeCenter = $('btnZoneHomeCenter');
       const customZoneList = $('customZoneList');
+      const outdoorLinearRouteWrap = $('outdoorLinearRouteWrap');
+      const linearRouteStatus = $('linearRouteStatus');
+      const linearTurnAngleSelect = $('linearTurnAngleSelect');
+      const linearRouteIdleRow = $('linearRouteIdleRow');
+      const linearClearActiveWrap = $('linearClearActiveWrap');
+      const btnLinearStart = $('btnLinearStart');
+      const btnLinearUseOsm = $('btnLinearUseOsm');
+      const linearRouteNameRow = $('linearRouteNameRow');
+      const linearRouteNameInput = $('linearRouteNameInput');
+      const linearRouteRecordRow = $('linearRouteRecordRow');
+      const btnLinearMarkPt = $('btnLinearMarkPt');
+      const btnLinearUndoPt = $('btnLinearUndoPt');
+      const btnLinearFinish = $('btnLinearFinish');
+      const btnLinearCancel = $('btnLinearCancel');
+      const linearRouteList = $('linearRouteList');
       const btnAnnounce = $('btnAnnounce');
       const btnInteract = $('btnInteract');
       const modePill = $('modePill');
@@ -6353,6 +6487,7 @@
       const COLLECTION_KEY = 'soundseekers_collection_v1';
       const ROUTES_KEY = 'soundseekers_routes_v1';
       const CUSTOM_ZONES_KEY = 'soundseekers_custom_zones_v1';
+      const LINEAR_ROUTES_KEY = 'soundseekers_linear_routes_v1';
       const PREFS_KEY = 'soundseekers_prefs_v1';
       const SCORE_KEY = 'soundseekers_score_v1';
       const OSM_CACHE_KEY = 'soundseekers_osm_cache_v1';
@@ -6432,6 +6567,8 @@
             playRadiusM: state.playRadiusM,
             outdoorAreaMode: state.outdoorAreaMode,
             activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
+            activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
+            linearTurnAngleDeg: state.linearRoute ? state.linearRoute.turnAngleDeg : 25,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             walkGoalCount: state.walkGoalCount,
@@ -6503,6 +6640,13 @@
           }
           if (typeof p.activeCustomZoneId === 'string' && p.activeCustomZoneId) {
             state.customZone.activeZoneId = p.activeCustomZoneId;
+          }
+          if (typeof p.activeLinearRouteId === 'string' && p.activeLinearRouteId) {
+            state.linearRoute.activeRouteId = p.activeLinearRouteId;
+          }
+          if ([25, 45, 90].includes(Number(p.linearTurnAngleDeg))) {
+            state.linearRoute.turnAngleDeg = Number(p.linearTurnAngleDeg);
+            if (linearTurnAngleSelect) linearTurnAngleSelect.value = String(state.linearRoute.turnAngleDeg);
           }
           if (typeof p.outdoorSpawnMinM === 'number' && Number.isFinite(p.outdoorSpawnMinM)) {
             state.outdoorSpawnMinM = Math.min(120, Math.max(5, Math.round(p.outdoorSpawnMinM)));
@@ -7582,8 +7726,17 @@
         }
       }
 
+      function resetCustomZoneDraft() {
+        if (!state.customZone || state.customZone.phase === 'idle') return;
+        state.customZone.phase = 'idle';
+        state.customZone.draftCorners = [];
+        state.customZone.draftMetrics = null;
+        renderCustomZoneUI();
+      }
+
       function startCustomZoneRecording() {
         if (state.running) setGameRunning(false, false);
+        if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
         state.customZone.phase = 'recording';
         state.customZone.draftCorners = [];
         state.customZone.draftMetrics = null;
@@ -7786,6 +7939,423 @@
         renderUI(undefined, true);
         speakSystem(t().msgZoneDeleted, true);
         if (hadFocus && btnZoneStart) focusSafely(btnZoneStart);
+      }
+
+      // =========================================================================
+      // Linear / Trail Mode: Recorded GPS Routes with Auto Turn Detection (25/45/90 deg)
+      // =========================================================================
+      function hasActiveLinearRoute() {
+        return Boolean(state.linearRoute && state.linearRoute.activeRoute && Array.isArray(state.linearRoute.localLine) && state.linearRoute.localLine.length >= 2);
+      }
+
+      function computeLatLonPathMeters(pts) {
+        if (!Array.isArray(pts) || pts.length < 2) return 0;
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const d = gpsToMeters(pts[i].lat, pts[i].lon, pts[i - 1]);
+          total += Math.hypot(d.x, d.y);
+        }
+        return total;
+      }
+
+      function loadSavedLinearRoutes() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(LINEAR_ROUTES_KEY) || '[]');
+          if (!Array.isArray(parsed)) return [];
+          return parsed
+            .filter((rt) => rt && typeof rt === 'object' && Array.isArray(rt.points) && rt.points.length >= 2)
+            .map((rt, idx) => {
+              const points = rt.points
+                .filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon))
+                .map((p) => ({ lat: p.lat, lon: p.lon }));
+              return {
+                id: String(rt.id || `lr-${idx}`),
+                name: String(rt.name || t().linearRouteDefaultName(idx + 1)),
+                points,
+                turnAngleDeg: [25, 45, 90].includes(Number(rt.turnAngleDeg)) ? Number(rt.turnAngleDeg) : 25,
+                lengthM: Number.isFinite(rt.lengthM) ? Math.round(rt.lengthM) : Math.round(computeLatLonPathMeters(points))
+              };
+            })
+            .filter((rt) => rt.points.length >= 2)
+            .slice(0, 12);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveLinearRouteRecord(route) {
+        const list = loadSavedLinearRoutes().filter((r) => r.id !== route.id);
+        list.unshift(route);
+        try { localStorage.setItem(LINEAR_ROUTES_KEY, JSON.stringify(list.slice(0, 12))); } catch (_) {}
+      }
+
+      function reprojectActiveLinearRoute() {
+        const lr = state.linearRoute;
+        if (!lr || !lr.activeRoute || !Array.isArray(lr.activeRoute.points) || lr.activeRoute.points.length < 2) {
+          if (lr) lr.localLine = [];
+          return false;
+        }
+        if (!state.gpsOrigin) {
+          state.gpsOrigin = { lat: lr.activeRoute.points[0].lat, lon: lr.activeRoute.points[0].lon };
+        }
+        lr.localLine = lr.activeRoute.points.map((p) => gpsToMeters(p.lat, p.lon, state.gpsOrigin));
+        return true;
+      }
+
+      let lastLinearRoutesSig = '';
+      function renderLinearRouteUI() {
+        const L = t();
+        const lr = state.linearRoute;
+        const isRec = !!lr.recording;
+        const hasActive = hasActiveLinearRoute();
+
+        if (linearTurnAngleSelect) setValIfChanged(linearTurnAngleSelect, String(lr.turnAngleDeg));
+        if (linearRouteIdleRow) linearRouteIdleRow.classList.toggle('hidden', isRec);
+        if (linearClearActiveWrap) linearClearActiveWrap.classList.toggle('hidden', !hasActive);
+        if (linearRouteNameRow) linearRouteNameRow.classList.toggle('hidden', !isRec);
+        if (linearRouteRecordRow) linearRouteRecordRow.classList.toggle('hidden', !isRec);
+
+        if (btnLinearStart) setLabelWithIcon(btnLinearStart, L.btnLinearStart);
+        if (btnLinearUseOsm) setLabelWithIcon(btnLinearUseOsm, L.btnLinearUseOsm);
+        if (btnLinearMarkPt) setLabelWithIcon(btnLinearMarkPt, L.btnLinearMarkPt);
+        if (btnLinearUndoPt) {
+          const disUndo = lr.draftPoints.length <= 1;
+          if (btnLinearUndoPt.disabled !== disUndo) btnLinearUndoPt.disabled = disUndo;
+          setLabelWithIcon(btnLinearUndoPt, L.btnLinearUndoPt);
+        }
+        if (btnLinearFinish) {
+          const curPt = getCurrentEarthLatLon();
+          const previewPts = lr.draftPoints.length ? [...lr.draftPoints, curPt] : [];
+          const disFinish = computeLatLonPathMeters(previewPts) < 10;
+          if (btnLinearFinish.disabled !== disFinish) btnLinearFinish.disabled = disFinish;
+          setLabelWithIcon(btnLinearFinish, L.btnLinearFinish);
+        }
+        if (btnLinearCancel) setTextIfChanged(btnLinearCancel, L.btnLinearCancel);
+        if (linearRouteNameInput) {
+          if (linearRouteNameInput.placeholder !== L.linearRouteNamePlaceholder) linearRouteNameInput.placeholder = L.linearRouteNamePlaceholder;
+          setAttrIfChanged(linearRouteNameInput, 'aria-label', L.linearRouteNameAria);
+        }
+
+        if (linearRouteStatus) {
+          let txt;
+          if (isRec) {
+            const curPt = getCurrentEarthLatLon();
+            const previewPts = lr.draftPoints.length ? [...lr.draftPoints, curPt] : [];
+            const lenM = Math.round(computeLatLonPathMeters(previewPts));
+            txt = L.linearRouteRecordingStatus(lr.draftPoints.length, lenM, lr.turnAngleDeg);
+          } else if (hasActive) {
+            const rt = lr.activeRoute;
+            txt = L.linearRouteActiveStatus(rt.name, rt.points.length, rt.lengthM, rt.turnAngleDeg);
+          } else {
+            txt = L.linearRouteEmpty;
+          }
+          setTextIfChanged(linearRouteStatus, txt);
+        }
+
+        if (linearRouteList) {
+          const routes = loadSavedLinearRoutes();
+          const sig = `${state.lang}|${lr.activeRouteId || ''}|${routes.map((r) => `${r.id}:${r.name}:${r.lengthM}:${r.points.length}`).join('|')}`;
+          if (sig !== lastLinearRoutesSig) {
+            lastLinearRoutesSig = sig;
+            linearRouteList.innerHTML = '';
+            routes.forEach((rt) => {
+              const row = document.createElement('div');
+              row.className = 'route-row';
+              const isCur = lr.activeRouteId === rt.id;
+              const info = document.createElement('span');
+              info.textContent = `${isCur ? '● ' : ''}${rt.name} (${rt.points.length} • ${rt.lengthM} m)`;
+              const actions = document.createElement('div');
+              actions.style.display = 'flex';
+              actions.style.gap = '6px';
+              const btnLoad = document.createElement('button');
+              btnLoad.type = 'button';
+              btnLoad.className = 'small';
+              btnLoad.textContent = L.loadRouteBtn;
+              btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
+              btnLoad.addEventListener('click', () => loadLinearRouteById(rt.id));
+              const btnDel = document.createElement('button');
+              btnDel.type = 'button';
+              btnDel.className = 'small warn';
+              btnDel.textContent = L.deleteRouteBtn;
+              btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
+              btnDel.addEventListener('click', () => deleteLinearRouteById(rt.id));
+              actions.appendChild(btnLoad);
+              actions.appendChild(btnDel);
+              row.appendChild(info);
+              row.appendChild(actions);
+              linearRouteList.appendChild(row);
+            });
+          }
+        }
+      }
+
+      function resetLinearRouteDraft() {
+        const lr = state.linearRoute;
+        if (!lr || !lr.recording) return;
+        lr.recording = false;
+        lr.draftPoints = [];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = null;
+        renderLinearRouteUI();
+      }
+
+      function startLinearRouteRecording() {
+        if (state.running) setGameRunning(false, false);
+        if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
+        const lr = state.linearRoute;
+        const startPt = getCurrentEarthLatLon();
+        lr.recording = true;
+        lr.draftPoints = [{ lat: startPt.lat, lon: startPt.lon, acc: startPt.acc, auto: false, hasRealGps: !!state.gpsLatestLatLon }];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = { lat: startPt.lat, lon: startPt.lon };
+        renderLinearRouteUI();
+        speakSystem(t().msgLinearStart(lr.turnAngleDeg), true);
+        if (btnLinearMarkPt) focusSafely(btnLinearMarkPt);
+      }
+
+      function cancelLinearRouteRecording() {
+        const hadFocus = isFocusInside(linearRouteRecordRow) || isFocusInside(linearRouteNameRow);
+        const lr = state.linearRoute;
+        lr.recording = false;
+        lr.draftPoints = [];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = null;
+        renderLinearRouteUI();
+        speakSystem(t().msgLinearCancelled, true);
+        if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
+      }
+
+      function markLinearRoutePoint(isManual = true) {
+        const lr = state.linearRoute;
+        if (!lr.recording) return false;
+        const L = t();
+        const cur = getCurrentEarthLatLon();
+        if (lr.draftPoints.length > 0) {
+          const last = lr.draftPoints[lr.draftPoints.length - 1];
+          const delta = gpsToMeters(cur.lat, cur.lon, last);
+          if (Math.hypot(delta.x, delta.y) < 2.5) {
+            if (isManual) speakSystem(L.msgLinearTooClose, true);
+            return false;
+          }
+        }
+        lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc: cur.acc, auto: !isManual });
+        lr.refBearingDeg = null;
+        lr.prevLegPt = { lat: cur.lat, lon: cur.lon };
+        haptic(25);
+        const lenM = Math.round(computeLatLonPathMeters(lr.draftPoints));
+        if (isManual) speakSystem(L.msgLinearManualPt(lr.draftPoints.length, lenM), true);
+        renderLinearRouteUI();
+        if (state.showRadar || state.radarPeekActive) drawRadar();
+        return true;
+      }
+
+      function undoLinearRoutePoint() {
+        const lr = state.linearRoute;
+        if (!lr.recording || lr.draftPoints.length <= 1) return false;
+        lr.draftPoints.pop();
+        const last = lr.draftPoints[lr.draftPoints.length - 1];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = { lat: last.lat, lon: last.lon };
+        speakSystem(t().msgLinearUndone(lr.draftPoints.length), true);
+        renderLinearRouteUI();
+        if (state.showRadar || state.radarPeekActive) drawRadar();
+        return true;
+      }
+
+      // Streaming GPS turn detector: drops the exact turn apex when heading changes by >= turnAngleDeg (25/45/90 deg)
+      function feedLinearRouteGpsPoint(lat, lon, acc = 5) {
+        const lr = state.linearRoute;
+        if (!lr || !lr.recording || !lr.draftPoints.length) return false;
+        if (typeof acc === 'number' && acc > 25) return false;
+        const cur = { lat, lon };
+        const lastSaved = lr.draftPoints[lr.draftPoints.length - 1];
+        const fromLast = gpsToMeters(cur.lat, cur.lon, lastSaved);
+        const distFromLast = Math.hypot(fromLast.x, fromLast.y);
+
+        // 1. Establish reference leg bearing once walker moves >= 6.0m from last saved point (filters GPS jitter!)
+        if (lr.refBearingDeg === null) {
+          if (distFromLast >= 6.0) {
+            lr.refBearingDeg = normalizeDeg((Math.atan2(fromLast.x, fromLast.y) * 180) / Math.PI);
+            lr.prevLegPt = cur;
+            renderLinearRouteUI();
+          }
+          return false;
+        }
+
+        const prevLeg = lr.prevLegPt || lastSaved;
+        const fromPrev = gpsToMeters(cur.lat, cur.lon, prevLeg);
+        const distFromPrev = Math.hypot(fromPrev.x, fromPrev.y);
+        if (distFromPrev < 2.0) return false;
+
+        const localBearing = normalizeDeg((Math.atan2(fromPrev.x, fromPrev.y) * 180) / Math.PI);
+        const turnDelta = Math.abs(((localBearing - lr.refBearingDeg + 540) % 360) - 180);
+
+        // Straight-line advance: smoothly slide the trailing apex anchor forward only while still heading straight!
+        if (turnDelta < 18) {
+          lr.prevLegPt = cur;
+          if (distFromLast >= 45.0) {
+            lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc, auto: true });
+            lr.refBearingDeg = localBearing;
+            renderLinearRouteUI();
+            if (state.showRadar || state.radarPeekActive) drawRadar();
+            return true;
+          }
+          renderLinearRouteUI();
+          return false;
+        }
+
+        // Potential turn: keep prevLeg locked at the corner apex until walker moves >= 6.0m past it (filters GPS jitter)
+        if (distFromPrev < 6.0) return false;
+
+        // Real-world 90-degree street corners often measure 82-90 deg due to curb radius & GPS noise
+        const effectiveThreshold = lr.turnAngleDeg === 90 ? 82 : lr.turnAngleDeg;
+        if (turnDelta >= effectiveThreshold) {
+          const apexDist = Math.hypot(gpsToMeters(prevLeg.lat, prevLeg.lon, lastSaved).x, gpsToMeters(prevLeg.lat, prevLeg.lon, lastSaved).y);
+          const turnPt = apexDist >= 4.0 ? prevLeg : cur;
+          lr.draftPoints.push({ lat: turnPt.lat, lon: turnPt.lon, acc, auto: true });
+          lr.refBearingDeg = localBearing;
+          lr.prevLegPt = cur;
+          if (audioCtx && voiceBus) {
+            playKalimbaNote(audioCtx, voiceBus, 659.25, audioCtx.currentTime, 0.14, 0.14);
+          }
+          haptic(25);
+          speakSystem(t().msgLinearAutoTurn(lr.draftPoints.length, Math.round(turnDelta)), false);
+          renderLinearRouteUI();
+          if (state.showRadar || state.radarPeekActive) drawRadar();
+          return true;
+        }
+
+        // Long gentle curve breadcrumb every 45m if bend stayed below turnAngleDeg
+        if (distFromLast >= 45.0) {
+          lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc, auto: true });
+          lr.refBearingDeg = localBearing;
+          lr.prevLegPt = cur;
+          renderLinearRouteUI();
+          if (state.showRadar || state.radarPeekActive) drawRadar();
+          return true;
+        }
+
+        renderLinearRouteUI();
+        return false;
+      }
+
+      function finishLinearRouteRecording() {
+        const lr = state.linearRoute;
+        const L = t();
+        if (!lr.recording) return false;
+        const pts = lr.draftPoints.map((p) => ({ lat: p.lat, lon: p.lon }));
+        const endPt = getCurrentEarthLatLon();
+        if (pts.length > 0) {
+          const last = pts[pts.length - 1];
+          const dEnd = gpsToMeters(endPt.lat, endPt.lon, last);
+          if (Math.hypot(dEnd.x, dEnd.y) >= 3.0) {
+            pts.push({ lat: endPt.lat, lon: endPt.lon });
+          }
+        }
+        const totalM = computeLatLonPathMeters(pts);
+        if (pts.length < 2 || totalM < 10) {
+          speakSystem(L.msgLinearTooShort, true);
+          return false;
+        }
+
+        const hadFocus = isFocusInside(linearRouteRecordRow) || isFocusInside(linearRouteNameRow);
+        const existingCount = loadSavedLinearRoutes().length;
+        const rawName = linearRouteNameInput ? linearRouteNameInput.value.trim() : '';
+        const name = rawName || L.linearRouteDefaultName(existingCount + 1);
+        const route = {
+          id: `lr-${nowEpoch()}`,
+          name,
+          points: pts,
+          turnAngleDeg: lr.turnAngleDeg,
+          lengthM: Math.round(totalM),
+          createdAt: nowEpoch()
+        };
+
+        saveLinearRouteRecord(route);
+        lr.recording = false;
+        lr.draftPoints = [];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = null;
+        lr.activeRouteId = route.id;
+        lr.activeRoute = route;
+        if (linearRouteNameInput) linearRouteNameInput.value = '';
+
+        reprojectActiveLinearRoute();
+        state.outdoorAreaMode = 'linear';
+        syncOutdoorModeUI();
+        savePrefs();
+        if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+          spawnParkTargets(false);
+        }
+        lastLinearRoutesSig = '';
+        renderLinearRouteUI();
+        renderUI(undefined, true);
+        speakSystem(L.msgLinearSaved(route.name, route.points.length, route.lengthM), true);
+        if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
+        return true;
+      }
+
+      function loadLinearRouteById(id, opts = {}) {
+        const routes = loadSavedLinearRoutes();
+        const found = routes.find((r) => r.id === id);
+        if (!found) return false;
+        const lr = state.linearRoute;
+        lr.recording = false;
+        lr.draftPoints = [];
+        lr.refBearingDeg = null;
+        lr.prevLegPt = null;
+        lr.activeRouteId = found.id;
+        lr.activeRoute = found;
+        reprojectActiveLinearRoute();
+        if (!opts.silent) {
+          state.outdoorAreaMode = 'linear';
+          syncOutdoorModeUI();
+          savePrefs();
+          if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+            spawnParkTargets(false);
+          }
+          speakSystem(t().msgLinearLoaded(found.name, found.lengthM), true);
+        }
+        lastLinearRoutesSig = '';
+        renderLinearRouteUI();
+        renderUI(undefined, true);
+        return true;
+      }
+
+      function clearActiveLinearRoute() {
+        const hadFocus = isFocusInside(linearClearActiveWrap);
+        const lr = state.linearRoute;
+        lr.activeRouteId = null;
+        lr.activeRoute = null;
+        lr.localLine = [];
+        savePrefs();
+        lastLinearRoutesSig = '';
+        renderLinearRouteUI();
+        updateGpsStatusUI();
+        if (state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0) {
+          spawnParkTargets(false);
+        }
+        renderUI(undefined, true);
+        speakSystem(t().msgLinearUseOsm, true);
+        if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
+      }
+
+      function deleteLinearRouteById(id) {
+        const hadFocus = isFocusInside(linearRouteList);
+        const routes = loadSavedLinearRoutes().filter((r) => r.id !== id);
+        try { localStorage.setItem(LINEAR_ROUTES_KEY, JSON.stringify(routes)); } catch (_) {}
+        if (state.linearRoute.activeRouteId === id) {
+          state.linearRoute.activeRouteId = null;
+          state.linearRoute.activeRoute = null;
+          state.linearRoute.localLine = [];
+          savePrefs();
+        }
+        lastLinearRoutesSig = '';
+        renderLinearRouteUI();
+        updateGpsStatusUI();
+        renderUI(undefined, true);
+        speakSystem(t().msgLinearDeleted, true);
+        if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
       }
 
       function clearTargets() {
@@ -8096,7 +8666,9 @@
         const L = t();
         let zone;
         if (state.outdoorAreaMode === 'linear') {
-          zone = L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0);
+          zone = hasActiveLinearRoute()
+            ? L.gpsZoneLinearSaved(state.linearRoute.activeRoute.name, state.linearRoute.activeRoute.lengthM)
+            : L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0);
         } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
           const z = state.customZone.activeZone;
           const m = state.customZone.metrics || z;
@@ -8121,7 +8693,11 @@
         if (outdoorCustomZoneWrap) {
           outdoorCustomZoneWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'custom');
         }
+        if (outdoorLinearRouteWrap) {
+          outdoorLinearRouteWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'linear');
+        }
         if (state.outdoorAreaMode === 'custom') renderCustomZoneUI();
+        if (state.outdoorAreaMode === 'linear') renderLinearRouteUI();
         setValIfChanged(spawnMinInput, state.outdoorSpawnMinM);
         setValIfChanged(spawnMaxInput, state.outdoorSpawnMaxM);
         const infoEl = $('lblSpawnDistInfo');
@@ -8351,22 +8927,28 @@
         return { tier, radiusM, minFromCenter, maxFromCenter, exact, minCreatureSep, repelRadius };
       }
 
+      function samplePolylinePoints(line, stepM = 3.5) {
+        const pts = [];
+        if (!Array.isArray(line) || line.length === 0) return pts;
+        pts.push({ x: line[0].x, y: line[0].y });
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1];
+          const b = line[i];
+          const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+          const steps = Math.max(1, Math.floor(segLen / stepM));
+          for (let k = 1; k <= steps; k++) {
+            const frac = k / steps;
+            pts.push({ x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac });
+          }
+        }
+        return pts;
+      }
+
       function sampleOsmPathPoints(stepM = 4.0) {
         const pts = [];
         if (!state.osm || !state.osm.active || !Array.isArray(state.osm.paths)) return pts;
         for (const line of state.osm.paths) {
-          if (!Array.isArray(line) || line.length === 0) continue;
-          pts.push({ x: line[0].x, y: line[0].y });
-          for (let i = 1; i < line.length; i++) {
-            const a = line[i - 1];
-            const b = line[i];
-            const segLen = Math.hypot(b.x - a.x, b.y - a.y);
-            const steps = Math.max(1, Math.floor(segLen / stepM));
-            for (let k = 1; k <= steps; k++) {
-              const frac = k / steps;
-              pts.push({ x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac });
-            }
-          }
+          pts.push(...samplePolylinePoints(line, stepM));
         }
         return pts;
       }
@@ -8403,10 +8985,25 @@
           return sc;
         };
 
-        // 1. LINEAR / TRAIL MODE: spawn ahead of the player along OSM footpaths/walkways (or forward cone fallback)
+        // 1. LINEAR / TRAIL MODE: spawn ahead of the player along recorded GPS route (priority, works offline!) or OSM footpaths
         if (mode === 'linear') {
           let best = null;
           let bestScore = -Infinity;
+          const recordedTrailPts = hasActiveLinearRoute() ? samplePolylinePoints(state.linearRoute.localLine, 3.0) : [];
+          if (recordedTrailPts.length >= 2) {
+            for (const maxCone of [72, 120, 180]) {
+              for (const pt of recordedTrailPts) {
+                const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+                if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
+                const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
+                if (rel > maxCone) continue;
+                const forwardBonus = (1 - rel / 180) * 190 + (rand() * 20);
+                const sc = scoreCandidate(pt.x, pt.y, forwardBonus);
+                if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+              }
+              if (best) return best;
+            }
+          }
           if (hasOsmPaths) {
             const pathPts = sampleOsmPathPoints(3.5);
             for (const maxCone of [68, 105]) {
@@ -8945,6 +9542,8 @@
         riddleCard.classList.add('hidden');
         if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
         if (typeof releasePortalQueue === 'function') releasePortalQueue(false);
+        if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
+        if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
         // Separate tutorials for Indoor, Outdoor GPS, and Phone Mode!
         if (state.mode === 'gps') {
           attachIndoorOrientationListeners();
@@ -10707,6 +11306,10 @@
         setTxt('optOutdoorArea', L.optOutdoorArea);
         setTxt('optOutdoorCustom', L.optOutdoorCustom);
         setTxt('optOutdoorLinear', L.optOutdoorLinear);
+        setTxt('lblLinearTurnAngle', L.lblLinearTurnAngle);
+        setTxt('optLinearTurn25', L.optLinearTurn25);
+        setTxt('optLinearTurn45', L.optLinearTurn45);
+        setTxt('optLinearTurn90', L.optLinearTurn90);
         setTxt('lblWalkGoal', L.lblWalkGoal);
         setTxt('optWalkGoalOff', L.optWalkGoalOff);
         setTxt('optWalkGoal3', L.optWalkGoal3);
@@ -10718,6 +11321,7 @@
         if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
         syncOutdoorModeUI();
         renderCustomZoneUI();
+        renderLinearRouteUI();
         setTxt('lblHeadsetMode', L.headsetModeLabel);
         setTxt('optHeadsetHandsFree', L.headsetHandsFree);
         setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
@@ -10984,8 +11588,11 @@
         } else {
           const sp = getOutdoorSpawnRange();
           const spTxt = sp.exact ? `${sp.minM} m` : `${sp.minM}–${sp.maxM} m`;
-          if (state.outdoorAreaMode === 'linear') rLabel = `${L.optOutdoorLinear.split(' ')[0]} ${spTxt}`;
-          else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+          if (state.outdoorAreaMode === 'linear') {
+            rLabel = hasActiveLinearRoute()
+              ? `${state.linearRoute.activeRoute.name} (${state.linearRoute.activeRoute.lengthM} m)`
+              : `${L.optOutdoorLinear.split(' ')[0]} ${spTxt}`;
+          } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
             const m = state.customZone.metrics || state.customZone.activeZone;
             rLabel = `${state.customZone.activeZone.name} ${m.widthM}×${m.heightM} m`;
           }
@@ -11178,6 +11785,40 @@
             radarCtx.fillText(sp.name, sx, sy - sr - 4);
             radarCtx.restore();
           });
+        }
+
+        // Recorded Linear Trail Route outline + turn waypoints (when in Linear Mode)
+        if (state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && (hasActiveLinearRoute() || (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2))) {
+          const isDraftLr = state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2;
+          const refOrig = state.gpsOrigin || state.linearRoute.draftPoints[0] || (state.linearRoute.activeRoute && state.linearRoute.activeRoute.points[0]);
+          const lrPts = isDraftLr
+            ? state.linearRoute.draftPoints.map((p) => gpsToMeters(p.lat, p.lon, refOrig))
+            : state.linearRoute.localLine;
+          if (lrPts && lrPts.length >= 2) {
+            radarCtx.save();
+            radarCtx.strokeStyle = isDraftLr ? '#fbbf24' : '#a78bfa';
+            radarCtx.lineWidth = 2.5;
+            radarCtx.setLineDash(isDraftLr ? [6, 4] : []);
+            radarCtx.beginPath();
+            radarCtx.moveTo(cx + (lrPts[0].x - state.player.x) * scale, cy - (lrPts[0].y - state.player.y) * scale);
+            for (let i = 1; i < lrPts.length; i++) {
+              radarCtx.lineTo(cx + (lrPts[i].x - state.player.x) * scale, cy - (lrPts[i].y - state.player.y) * scale);
+            }
+            radarCtx.stroke();
+            radarCtx.setLineDash([]);
+            lrPts.forEach((pt, idx) => {
+              const px = cx + (pt.x - state.player.x) * scale;
+              const py = cy - (pt.y - state.player.y) * scale;
+              radarCtx.fillStyle = isDraftLr ? '#fbbf24' : '#c4b5fd';
+              radarCtx.beginPath();
+              radarCtx.arc(px, py, 3.2, 0, Math.PI * 2);
+              radarCtx.fill();
+              radarCtx.font = 'bold 9px system-ui';
+              radarCtx.textAlign = 'center';
+              radarCtx.fillText(String(idx + 1), px, py - 6);
+            });
+            radarCtx.restore();
+          }
         }
 
         // True park boundary & Home-Base Anchor marker centered at parkCenter
@@ -11665,12 +12306,15 @@
         if (now - state.lastHeadsetActionAt < 450) return false;
         state.lastHeadsetActionAt = now;
 
-        // Hands-free eyes-free corner & Home Base marking while walking a Custom GPS Boundary!
+        // Hands-free eyes-free corner, Home Base & Linear Route waypoint marking!
         if (state.customZone && state.customZone.phase === 'recording' && gesture === 'single') {
           return markCustomZoneCorner();
         }
         if (state.customZone && state.customZone.phase === 'choose_home' && gesture === 'single') {
           return finalizeCustomZoneHome('here');
+        }
+        if (state.linearRoute && state.linearRoute.recording && gesture === 'single') {
+          return markLinearRoutePoint(true);
         }
 
         if (!state.running) {
@@ -12002,6 +12646,8 @@
         const modeChanged = state.mode !== 'indoor';
         if (modeChanged) {
           releasePortalQueue(false);
+          if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
+          if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
           state.walkGoalProgress = 0;
         }
         state.mode = 'indoor';
@@ -12103,6 +12749,11 @@
               state.player.x = 0;
               state.player.y = 0;
               reprojectActiveCustomZone();
+              reprojectActiveLinearRoute();
+              if (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length === 1 && !state.linearRoute.draftPoints[0].hasRealGps) {
+                state.linearRoute.draftPoints[0] = { lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true };
+                state.linearRoute.prevLegPt = { lat: latitude, lon: longitude };
+              }
               if (state.tutorialStep === 0) spawnParkTargets(true);
               addLog(`GPS lock (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset && !autoFetchedOsmForOrigin) {
@@ -12116,6 +12767,7 @@
               state.player.x = 0;
               state.player.y = 0;
               reprojectActiveCustomZone();
+              reprojectActiveLinearRoute();
               spawnParkTargets(false);
               addLog(`GPS refined (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset) {
@@ -12146,6 +12798,9 @@
                 recordPlayerMovement(prevX, prevY, nx, ny);
                 state.player.x = nx;
                 state.player.y = ny;
+                if (state.linearRoute && state.linearRoute.recording) {
+                  feedLinearRouteGpsPoint(latitude, longitude, acc);
+                }
                 if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15)) && jump >= 1.5) {
                   const courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
                   const blend = state.headingMode === 'auto' ? 0.35 : 0.45;
@@ -13364,11 +14019,19 @@
         outdoorAreaModeSelect.addEventListener('change', (e) => {
           const v = e.target.value;
           state.outdoorAreaMode = ['radius', 'area', 'custom', 'linear'].includes(v) ? v : 'radius';
+          if (state.outdoorAreaMode !== 'custom') resetCustomZoneDraft();
+          if (state.outdoorAreaMode !== 'linear') resetLinearRouteDraft();
           if (state.outdoorAreaMode === 'custom') {
             if (!hasActiveCustomZone() && state.customZone.activeZoneId) {
               loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
             } else {
               reprojectActiveCustomZone();
+            }
+          } else if (state.outdoorAreaMode === 'linear') {
+            if (!hasActiveLinearRoute() && state.linearRoute.activeRouteId) {
+              loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
+            } else {
+              reprojectActiveLinearRoute();
             }
           }
           syncOutdoorModeUI();
@@ -13393,6 +14056,20 @@
       if (btnZoneMoveHome) btnZoneMoveHome.addEventListener('click', () => moveCustomZoneHomeHere());
       if (btnZoneHomeHere) btnZoneHomeHere.addEventListener('click', () => finalizeCustomZoneHome('here'));
       if (btnZoneHomeCenter) btnZoneHomeCenter.addEventListener('click', () => finalizeCustomZoneHome('center'));
+      if (linearTurnAngleSelect) {
+        linearTurnAngleSelect.addEventListener('change', (e) => {
+          const deg = Number(e.target.value);
+          state.linearRoute.turnAngleDeg = [25, 45, 90].includes(deg) ? deg : 25;
+          renderLinearRouteUI();
+          savePrefs();
+        });
+      }
+      if (btnLinearStart) btnLinearStart.addEventListener('click', () => startLinearRouteRecording());
+      if (btnLinearUseOsm) btnLinearUseOsm.addEventListener('click', () => clearActiveLinearRoute());
+      if (btnLinearMarkPt) btnLinearMarkPt.addEventListener('click', () => markLinearRoutePoint(true));
+      if (btnLinearUndoPt) btnLinearUndoPt.addEventListener('click', () => undoLinearRoutePoint());
+      if (btnLinearFinish) btnLinearFinish.addEventListener('click', () => finishLinearRouteRecording());
+      if (btnLinearCancel) btnLinearCancel.addEventListener('click', () => cancelLinearRouteRecording());
 
       if (spawnMinInput) {
         const applyMin = (respawn) => {
@@ -13995,6 +14672,8 @@
             playRadiusM: state.playRadiusM,
             outdoorAreaMode: state.outdoorAreaMode,
             activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
+            activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
+            linearTurnAngleDeg: state.linearRoute ? state.linearRoute.turnAngleDeg : 25,
             outdoorSpawnMinM: state.outdoorSpawnMinM,
             outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             walkGoalCount: state.walkGoalCount,
@@ -14047,6 +14726,15 @@
               activeZone: state.customZone.activeZone ? { ...state.customZone.activeZone } : null,
               localPoly: state.customZone.localPoly.map((p) => ({ ...p })),
               metrics: state.customZone.metrics ? { ...state.customZone.metrics } : null
+            },
+            linearRoute: {
+              recording: !!state.linearRoute.recording,
+              turnAngleDeg: state.linearRoute.turnAngleDeg,
+              draftCount: state.linearRoute.draftPoints.length,
+              draftPoints: state.linearRoute.draftPoints.map((p) => ({ ...p })),
+              activeRouteId: state.linearRoute.activeRouteId,
+              activeRoute: state.linearRoute.activeRoute ? { ...state.linearRoute.activeRoute } : null,
+              localLine: state.linearRoute.localLine.map((p) => ({ ...p }))
             },
             osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, counts: { ...state.osm.counts } },
             pendingRespawns: state.pendingRespawns.map((r) => ({ ...r })),
@@ -14591,6 +15279,9 @@
       loadPrefs();
       if (state.customZone.activeZoneId) {
         loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
+      }
+      if (state.linearRoute.activeRouteId) {
+        loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
       }
       loadExternalAudioBundle(state.lang);
       if (state.mode === 'indoor') attachIndoorOrientationListeners();

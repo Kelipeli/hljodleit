@@ -3314,6 +3314,162 @@ describe('17. Custom Walked GPS Boundary (Perimeter Mode) & Outdoor Home Base Se
   });
 });
 
+describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detection (25 / 45 / 90 deg)', () => {
+  it('auto-detects turns according to selected threshold (25 vs 45 vs 90 deg), drops turn apexes, saves offline, and spawns creatures along the recorded route', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Switch Outdoor Mode to Linear -> Record Route panel visible, default turn angle = 25 deg
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    assert.equal(doc.getElementById('outdoorLinearRouteWrap').classList.contains('hidden'), false);
+    const turnSel = doc.getElementById('linearTurnAngleSelect');
+    assert.equal(turnSel.value, '25');
+
+    // 1. Test 45 deg threshold: a 35 deg bend does NOT drop an auto point, while a 90 deg turn DOES!
+    turnSel.value = '45';
+    turnSel.dispatchEvent({ type: 'change', target: turnSel });
+    assert.equal(env.dev.getState().linearRoute.turnAngleDeg, 45);
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    assert.equal(env.dev.getState().linearRoute.recording, true);
+    assert.equal(env.dev.getState().linearRoute.draftCount, 1);
+
+    // Walk East 20m, then bend 35 deg NE for 15m -> must stay at 1 point (35 < 45 deg)
+    env.dev.gps.walkRoute([{ x: 10, y: 0 }, { x: 20, y: 0 }], 5, 4);
+    env.dev.gps.walkRoute([{ x: 28.2, y: 5.7 }, { x: 32.3, y: 8.6 }], 5, 4);
+    assert.equal(env.dev.getState().linearRoute.draftCount, 1, '35 deg bend must not trigger 45 deg turn detector');
+    doc.getElementById('btnLinearCancel').click();
+    assert.equal(env.dev.getState().linearRoute.recording, false);
+
+    // 2. Test 25 deg threshold on the SAME 35 deg bend -> MUST auto-drop a turn point!
+    turnSel.value = '25';
+    turnSel.dispatchEvent({ type: 'change', target: turnSel });
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    env.dev.gps.walkRoute([{ x: 10, y: 0 }, { x: 20, y: 0 }], 5, 4);
+    env.dev.gps.walkRoute([{ x: 28.2, y: 5.7 }, { x: 34.0, y: 9.8 }], 5, 4);
+    assert.equal(env.dev.getState().linearRoute.draftCount, 2, '35 deg bend must auto-record a turn point at 25 deg threshold');
+    doc.getElementById('btnLinearCancel').click();
+
+    // 3. Test 90 deg threshold: a 60 deg bend does NOT trigger, while a crisp 90 deg L-shaped school walk DOES drop the exact turn apex!
+    turnSel.value = '90';
+    turnSel.dispatchEvent({ type: 'change', target: turnSel });
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    env.dev.gps.walkRoute([{ x: 10, y: 0 }, { x: 20, y: 0 }], 5, 4);
+    env.dev.gps.walkRoute([{ x: 25, y: 8.66 }, { x: 30, y: 17.32 }], 5, 4);
+    assert.equal(env.dev.getState().linearRoute.draftCount, 1, '60 deg bend must not trigger 90 deg corner detector');
+
+    // Switching Outdoor Mode away from linear while recording cleanly cancels active draft
+    modeSel.value = 'radius';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    assert.equal(env.dev.getState().linearRoute.recording, false, 'Switching away from linear mode must cancel in-progress route draft');
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    env.dev.gps.walkRoute([{ x: 10, y: 0 }, { x: 20, y: 0 }, { x: 30, y: 0 }], 5, 4);
+    env.dev.gps.walkRoute([{ x: 30, y: 10 }, { x: 30, y: 20 }, { x: 30, y: 30 }], 5, 4);
+    assert.equal(env.dev.getState().linearRoute.draftCount, 2, '90 deg corner must auto-drop exact turn apex');
+
+    doc.getElementById('linearRouteNameInput').value = 'School Trail';
+    doc.getElementById('btnLinearFinish').click();
+    const st = env.dev.getState();
+    assert.equal(st.linearRoute.recording, false);
+    assert.equal(st.linearRoute.activeRoute.name, 'School Trail');
+    assert.equal(st.linearRoute.activeRoute.points.length, 3, 'Saved L-route must have Start + 90-deg Turn Apex + End');
+    assert.ok(st.linearRoute.activeRoute.lengthM >= 55 && st.linearRoute.activeRoute.lengthM <= 65, `Expected ~60m trail, got ${st.linearRoute.activeRoute.lengthM}`);
+    assert.ok(doc.getElementById('modePill').textContent.includes('School Trail'));
+
+    // With OSM completely OFF, spawning from (0,0) facing East (90 deg) places creatures along the recorded East leg (y ~ 0, x in 10..35)!
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    doc.getElementById('spawnMinInput').value = '15';
+    doc.getElementById('spawnMinInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMinInput') });
+    doc.getElementById('spawnMaxInput').value = '25';
+    doc.getElementById('spawnMaxInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMaxInput') });
+    env.dev.actions.start();
+    const tgs = env.dev.getState().targets;
+    assert.ok(tgs.length > 0);
+    for (const tg of tgs) {
+      assert.ok(Math.abs(tg.y) <= 2.5 && tg.x >= 10 && tg.x <= 30.5, `Creature (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)}) must spawn along recorded East trail leg`);
+    }
+
+    // Verify Radar draws recorded trail without errors
+    doc.getElementById('btnRadarPeek').click();
+    env.dev.advanceTime(100);
+
+    // Reload persistence: saved route + 90 deg turn angle preference survive reload!
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().outdoorAreaMode, 'linear');
+    assert.equal(reloaded.dev.getState().linearRoute.turnAngleDeg, 90);
+    assert.equal(reloaded.dev.getState().linearRoute.activeRoute.name, 'School Trail');
+    assert.equal(reloaded.dev.getState().linearRoute.localLine.length, 3);
+    reloaded.cleanup();
+  });
+
+  it('supports manual/headset waypoint marking, Undo, Use OSM Paths toggle, and Delete with clean focus restoration', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+
+    // Mark Point via headset single click at (0, 15), then Undo, then mark again & save
+    env.dev.gps.emitLocalMeters({ x: 0, y: 15, accuracy: 4 });
+    env.dev.actions.headset('single', 'media');
+    assert.equal(env.dev.getState().linearRoute.draftCount, 2);
+    doc.getElementById('btnLinearUndoPt').click();
+    assert.equal(env.dev.getState().linearRoute.draftCount, 1);
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 20, accuracy: 4 });
+    doc.getElementById('btnLinearMarkPt').click();
+    assert.equal(env.dev.getState().linearRoute.draftCount, 2);
+    doc.getElementById('btnLinearFinish').click();
+    assert.ok(env.dev.getState().linearRoute.activeRoute);
+
+    // Switch back to OSM paths cleanly
+    const useOsmBtn = doc.getElementById('btnLinearUseOsm');
+    useOsmBtn.focus();
+    useOsmBtn.click();
+    assert.equal(env.dev.getState().linearRoute.activeRoute, null);
+    assert.equal(doc.activeElement, doc.getElementById('btnLinearStart'));
+
+    // Reload saved route from list, then delete it and verify focus restoration
+    const listBtns = doc.getElementById('linearRouteList').querySelectorAll('button');
+    assert.equal(listBtns.length, 2);
+    listBtns[0].click(); // Load
+    assert.ok(env.dev.getState().linearRoute.activeRoute);
+    const delBtn = doc.getElementById('linearRouteList').querySelectorAll('button')[1];
+    delBtn.focus();
+    delBtn.click();
+    assert.equal(env.dev.getState().linearRoute.activeRoute, null);
+    assert.equal(doc.activeElement, doc.getElementById('btnLinearStart'));
+    env.cleanup();
+  });
+});
+
 
 
 
