@@ -34,16 +34,28 @@ ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from batch_gemini_tts import (
+from build_movement_audio import (
     AUDIO_DIR,
     EXHAUSTED_MODELS,
-    MASTERS_DIR,
-    SLICED_DIR,
+    LANGS,
     detect_silences,
     get_duration,
     run_dp_cut_search,
 )
-from expand_riddles_gemini import CREATURE_ORDER, LANGS, STYLES, WAVES
+
+MASTERS_DIR = os.path.join(AUDIO_DIR, "gemini_masters")
+SLICED_DIR = os.path.join(AUDIO_DIR, "gemini_sliced")
+CREATURE_ORDER = ("cricket", "frog", "chime", "owl", "puffin", "fox", "bee")
+STYLES = {
+    "cricket": {"voice": "Puck", "style": "Cheerful playful meadow cricket voice"},
+    "frog": {"voice": "Fenrir", "style": "Goofy friendly pond frog voice"},
+    "chime": {"voice": "Aoede", "style": "Gentle magical wind-chime fairy voice"},
+    "owl": {"voice": "Charon", "style": "Cozy wise forest owl voice"},
+    "puffin": {"voice": "Kore", "style": "Plucky seaside puffin voice"},
+    "fox": {"voice": "Leda", "style": "Clever woodland fox voice"},
+    "bee": {"voice": "Zephyr", "style": "Zippy sunny garden bee voice"},
+}
+WAVES = {}
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

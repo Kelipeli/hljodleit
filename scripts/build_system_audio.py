@@ -468,4 +468,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+    argparse.ArgumentParser(description="Build offline Piper system audio clips and merge into audio_cache/audio_bundle.json.").parse_args()
     main()

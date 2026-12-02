@@ -2042,6 +2042,180 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
   });
 });
 
+describe('13. Outdoor Radius / Area / Linear Modes, Decoupled Min-Max Spawn Distance & GPS Improvements', () => {
+  it('decouples Play Radius from Creature Spawn Distance (Min..Max and Max=0 exact) for both initial spawns and respawns', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+    env.dev.actions.start();
+
+    // 1. Set big 150m Play Radius + exact 20m spawn distance (Min=20, Max=0)
+    const rad = doc.getElementById('radiusSlider');
+    rad.value = '150';
+    rad.dispatchEvent({ type: 'input', target: rad });
+    rad.dispatchEvent({ type: 'change', target: rad });
+
+    const minIn = doc.getElementById('spawnMinInput');
+    const maxIn = doc.getElementById('spawnMaxInput');
+    minIn.value = '20';
+    minIn.dispatchEvent({ type: 'input', target: minIn });
+    minIn.dispatchEvent({ type: 'change', target: minIn });
+    maxIn.value = '0';
+    maxIn.dispatchEvent({ type: 'input', target: maxIn });
+    maxIn.dispatchEvent({ type: 'change', target: maxIn });
+
+    const tg0 = env.dev.getState().targets[0];
+    assert.ok(Math.abs(tg0.dist - 20) <= 0.6, `Expected exact 20m spawn when Max=0, got ${tg0.dist}m`);
+
+    // 2. Changing Play Radius from 150m -> 80m must NOT shift creature position or spawn distance!
+    const xBefore = tg0.x;
+    const yBefore = tg0.y;
+    rad.value = '80';
+    rad.dispatchEvent({ type: 'input', target: rad });
+    rad.dispatchEvent({ type: 'change', target: rad });
+    const tgAfterRad = env.dev.getState().targets[0];
+    assert.ok(Math.abs(tgAfterRad.x - xBefore) < 0.01 && Math.abs(tgAfterRad.y - yBefore) < 0.01, 'Changing Play Radius must not move creatures already inside boundary');
+
+    // 3. Walk 40m North, catch creature, wait for respawn -> respawn MUST measure exact 20m from player's CURRENT position!
+    env.dev.setPlayer({ x: 0, y: 40 });
+    env.dev.spawnEncounter({ creatureId: 'owl', distM: 1.0, bearingRelDeg: 0 });
+    env.dev.actions.interact(); // Level 1 catch (no riddle) -> schedules respawn
+    env.dev.advanceTime(4500, 200);
+    const respawned = env.dev.getState().targets.find((t) => !t.found);
+    assert.ok(respawned, 'Expected respawned creature after catch');
+    const distFromPlayer = Math.hypot(respawned.x - 0, respawned.y - 40);
+    assert.ok(Math.abs(distFromPlayer - 20) <= 1.0, `Expected respawn ~20m from player's current (0,40) spot, got ${distFromPlayer.toFixed(1)}m`);
+
+    // 4. Switch to range 15..25m and verify persistence across reload
+    minIn.value = '15';
+    minIn.dispatchEvent({ type: 'change', target: minIn });
+    maxIn.value = '25';
+    maxIn.dispatchEvent({ type: 'change', target: maxIn });
+    const ranged = env.dev.getState().targets[0];
+    assert.ok(ranged.dist >= 14.5 && ranged.dist <= 25.5, `Expected 15..25m spawn, got ${ranged.dist}m`);
+
+    const saved = Object.fromEntries(env.storage._map.entries());
+    env.cleanup();
+    const reloaded = createGameEnv({ initialStorage: saved });
+    assert.equal(reloaded.dev.getState().outdoorSpawnMinM, 15);
+    assert.equal(reloaded.dev.getState().outdoorSpawnMaxM, 25);
+    reloaded.cleanup();
+  });
+
+  it('supports OSM Area Mode (park polygon boundary + spawns inside park) and guards Outdoor Tutorial against async OSM overwrites', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const origin = { lat: 64.14, lon: -21.92 };
+    const cosLat = Math.cos((origin.lat * Math.PI) / 180);
+    const pt = (x, y) => ({ lat: origin.lat + y / 111320, lon: origin.lon + x / (111320 * cosLat) });
+    const mockPark = {
+      elements: [
+        // Big 160m x 160m park polygon centered around (0, 40): x in [-80..80], y in [-20..120]
+        { type: 'way', id: 10, tags: { leisure: 'park' }, geometry: [pt(-80, -20), pt(80, -20), pt(80, 120), pt(-80, 120), pt(-80, -20)] },
+        // Footpath inside park
+        { type: 'way', id: 11, tags: { highway: 'footway' }, geometry: [pt(0, -10), pt(0, 110)] }
+      ]
+    };
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+    await env.dev.world.loadMockOsm(mockPark, origin);
+    env.dev.actions.start();
+
+    // Switch to Area Mode -> Play Radius slider hides cleanly
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'area';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    assert.equal(doc.getElementById('outdoorRadiusWrap').classList.contains('hidden'), true, 'Play Radius must hide in Area Mode');
+
+    // Creature spawns inside the OSM park at 15..30m from player
+    const tg = env.dev.getState().targets[0];
+    assert.ok(tg.dist >= 12 && tg.dist <= 34, `Expected Area Mode spawn within ~15..30m, got ${tg.dist}m`);
+    assert.ok(env.dev.world.isPointSafe(tg.x, tg.y, true), 'Area Mode spawn must be inside safe OSM park');
+
+    // Walking 60m North (past default 35m playRadiusM) while still inside park must NOT trigger boundary warning
+    env.dev.advanceTime(9000, 250);
+    env.dev.setPlayer({ x: 0, y: 60 });
+    env.dev.advanceTime(300);
+    assert.ok(!env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Inside OSM park must NOT fire circular boundary warning');
+
+    // Stepping outside park polygon (y = 145) triggers boundary warning
+    env.dev.setPlayer({ x: 0, y: 145 });
+    env.dev.advanceTime(300);
+    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Leaving OSM park in Area Mode must trigger boundary warning');
+
+    // Audit #1 regression: async OSM load arriving during active Outdoor Tutorial must NOT wipe tutorial cricket!
+    doc.getElementById('btnTutorial').click();
+    const tutUid = env.dev.getState().targets[0].uid;
+    await env.dev.world.loadMockOsm(mockPark, origin);
+    assert.equal(env.dev.getState().tutorialStep, 1);
+    assert.equal(env.dev.getState().targets.length, 1);
+    assert.equal(env.dev.getState().targets[0].uid, tutUid, 'Async OSM fetch must never wipe an active Outdoor Tutorial target');
+    env.cleanup();
+  });
+
+  it('supports Linear / Trail Mode: spawns ahead along OSM walkways, disables circular boundary alarms, and hops passed creatures ahead', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const origin = { lat: 64.14, lon: -21.92 };
+    const cosLat = Math.cos((origin.lat * Math.PI) / 180);
+    const pt = (x, y) => ({ lat: origin.lat + y / 111320, lon: origin.lon + x / (111320 * cosLat) });
+    const mockTrail = {
+      elements: [
+        // Straight walkway heading North from y = -10 to y = 160
+        { type: 'way', id: 20, tags: { highway: 'footway' }, geometry: [pt(0, -10), pt(0, 160)] }
+      ]
+    };
+
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+    await env.dev.world.loadMockOsm(mockTrail, origin);
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 }); // Facing North along walkway
+    env.dev.actions.start();
+
+    // Switch to Linear Mode with 15..25m spawn distance
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    const minIn = doc.getElementById('spawnMinInput');
+    const maxIn = doc.getElementById('spawnMaxInput');
+    minIn.value = '15';
+    minIn.dispatchEvent({ type: 'change', target: minIn });
+    maxIn.value = '25';
+    maxIn.dispatchEvent({ type: 'change', target: maxIn });
+
+    assert.equal(doc.getElementById('outdoorRadiusWrap').classList.contains('hidden'), true, 'Play Radius must hide in Linear Mode');
+
+    // Creature must spawn AHEAD (North, y > 10, near x = 0 walkway)
+    const tg = env.dev.getState().targets[0];
+    assert.ok(tg.y >= 12 && tg.y <= 29, `Expected Linear spawn ahead along North path (y in 12..29), got (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)})`);
+    assert.ok(Math.abs(tg.x) <= 4.0, `Expected Linear spawn to follow OSM walkway near x=0, got x=${tg.x.toFixed(1)}`);
+
+    // Walking 90m North along trail triggers ZERO circular boundary warnings AND auto-hops passed behind-you creature ahead!
+    env.dev.advanceTime(9000, 250);
+    env.dev.setPlayer({ x: 0, y: 90, heading: 0 });
+    env.dev.advanceTime(250);
+    assert.ok(!env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Linear Mode must never fire circular boundary alarms');
+    const hopped = env.dev.getState().targets[0];
+    assert.ok(hopped.y > 90, `Passed creature left behind at y=${tg.y.toFixed(1)} must automatically hop ahead of player at y=90, got y=${hopped.y.toFixed(1)}`);
+    env.cleanup();
+  });
+});
+
+
 
 
 

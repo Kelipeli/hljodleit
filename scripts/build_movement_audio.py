@@ -13,6 +13,7 @@ Usage:
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -234,7 +235,9 @@ def run_dp_cut_search(pts, gap_durs, expected_durs, enforce_bounds=True):
 
 def synthesize_batch_wav(lang, batch_idx, voice_cfg, items):
     os.makedirs(MASTERS_DIR, exist_ok=True)
-    master_wav = os.path.join(MASTERS_DIR, f"{lang}_mv_batch{batch_idx}_master.wav")
+    # Content-hash the exact ordered clip keys so resuming after a partial failure never reuses an old batch's WAV
+    batch_sig = hashlib.sha256("|".join(k for k, _ in items).encode("utf-8")).hexdigest()[:10]
+    master_wav = os.path.join(MASTERS_DIR, f"{lang}_mv_{batch_sig}_master.wav")
     if os.path.exists(master_wav) and os.path.getsize(master_wav) > 30000:
         print(f"  [Master] Reusing {master_wav} ({os.path.getsize(master_wav) / 1024:.1f} KB)", flush=True)
         return master_wav

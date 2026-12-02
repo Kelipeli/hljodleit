@@ -1111,6 +1111,31 @@
       border: 1px solid rgba(148, 163, 184, 0.18);
     }
 
+    .spawn-range-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .spawn-range-grid input[type="number"] {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0b1220;
+      color: #f8fafc;
+      font-size: 1rem;
+      font-weight: 700;
+      min-height: 44px;
+    }
+
+    body.high-contrast .spawn-range-grid input[type="number"] {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #fde047;
+    }
+
     body.high-contrast .tab-btn[aria-selected="true"],
     body.high-contrast details.settings-section,
     body.high-contrast .settings-group,
@@ -1197,6 +1222,28 @@
       <!-- Outdoor Quick Pane (shown when Outdoor mode is checked) -->
       <div id="quickOutdoorPane" class="settings-group hidden">
         <div>
+          <label for="outdoorAreaModeSelect" id="lblOutdoorAreaMode" style="display:block; font-weight:600; margin-bottom:4px;">Útisvæðishamur:</label>
+          <select id="outdoorAreaModeSelect">
+            <option value="radius" selected id="optOutdoorRadius">Radíus (hringur um upphafspunkt)</option>
+            <option value="area" id="optOutdoorArea">Svæði (OpenStreetMap garður/svæði)</option>
+            <option value="linear" id="optOutdoorLinear">Gönguleið (línuleg — framundan á stígum)</option>
+          </select>
+        </div>
+        <div>
+          <span id="lblSpawnDistGroup" style="display:block; font-weight:600; font-size:0.9rem;">Fjarlægð vera frá þér (m)</span>
+          <div class="spawn-range-grid">
+            <div>
+              <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:3px;">Lágmark (m)</label>
+              <input id="spawnMinInput" type="number" min="5" max="120" step="1" value="15" inputmode="numeric" />
+            </div>
+            <div>
+              <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:3px;">Hámark (0 = nákvæmt)</label>
+              <input id="spawnMaxInput" type="number" min="0" max="200" step="1" value="30" inputmode="numeric" />
+            </div>
+          </div>
+          <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpawnDistInfo"></p>
+        </div>
+        <div id="outdoorRadiusWrap">
           <label for="radiusSlider" id="lblRadiusGroup" style="display:block; font-weight:600; margin-bottom:4px;">Stærð útisvæðis (radíus)</label>
           <div class="slider-row">
             <input id="radiusSlider" type="range" min="12" max="250" step="1" value="35" />
@@ -1216,9 +1263,11 @@
           </select>
           <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
         </div>
+        <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
         <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         <div class="btn-row">
           <button id="btnMode" class="small primary" type="button">Skipta í GPS + áttavita 🌍</button>
+          <button id="btnOutdoorRecenter" class="small" type="button">Stilla miðju hér 📍</button>
           <button id="btnCalibrateHeading" class="small" type="button">Stilla fram 🧭</button>
         </div>
       </div>
@@ -1541,6 +1590,7 @@
                 <label for="headingModeSelect" id="lblHeadingMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stefnumæling úti:</label>
                 <select id="headingModeSelect">
                   <option value="compass" selected id="optHeadingCompass">Áttaviti í síma (síminn snýr fram)</option>
+                  <option value="auto" id="optHeadingAuto">Sjálfvirkt (áttaviti við snúning + GPS á göngu)</option>
                   <option value="course" id="optHeadingCourse">Göngustefna (GPS — þægilegt í vasa)</option>
                 </select>
               </div>
@@ -1967,7 +2017,25 @@
           distFar: 'langt í burtu',
           headingModeLabel: 'Stefnumæling úti:',
           headingCompass: 'Áttaviti í síma (síminn snýr fram)',
+          headingAuto: 'Sjálfvirkt (áttaviti við snúning + GPS á göngu)',
           headingCourse: 'Göngustefna (GPS — þægilegt í vasa)',
+          outdoorAreaModeLabel: 'Útisvæðishamur:',
+          optOutdoorRadius: 'Radíus (hringur um upphafspunkt)',
+          optOutdoorArea: 'Svæði (OpenStreetMap garður/svæði)',
+          optOutdoorLinear: 'Gönguleið (línuleg — framundan á stígum)',
+          spawnDistGroup: 'Fjarlægð vera frá þér (m)',
+          spawnMinLabel: 'Lágmark (m)',
+          spawnMaxLabel: 'Hámark (0 = nákvæmt)',
+          spawnDistSummaryRange: (a, b) => `Verur birtast ${a}–${b} m frá þér (í upphafi og eftir veiði).`,
+          spawnDistSummaryExact: (a) => `Verur birtast nákvæmlega ${a} m frá þér (í upphafi og eftir veiði).`,
+          outdoorRecenterBtn: 'Stilla miðju hér 📍',
+          msgOutdoorRecentered: 'Útimiðja endurstillt hér og kort uppfært.',
+          gpsStatusWaiting: 'GPS: bíður eftir merki',
+          gpsStatusLocked: (acc, zone) => `GPS: ±${acc} m • ${zone}`,
+          gpsZoneRadius: (r) => `Radíus (${r} m)`,
+          gpsZoneArea: (p, w) => `OSM svæði (${p} garðar, ${w} stígar)`,
+          gpsZoneLinear: (w) => `Gönguleið (${w} stígar framundan)`,
+          msgLinearAutoAhead: (name) => `${name} flutti sig fram á við á gönguleiðinni.`,
           calibrateBtn: 'Stilla fram 🧭',
           routePlaceholder: 'Heiti leiðar (t.d. Skólalóð)...',
           riddlesEnabledOpt: 'Kveikja á gátum við veiði (af á stigi 1 nema hakað sé við)',
@@ -2177,7 +2245,7 @@
           manSumIndoor: 'Innanhúss hamur 🏠',
           manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu lækka skrefnæmi í Létt eða Mjög létt og fylgjast með Skref-teljaranum. Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Ýttu á Á heimareit 📍 ef þú gengur til baka í miðjuna til að hreinsa skekkju.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍, opnaðu Stilla ⚙️ og sæktu OpenStreetMap garðkort (eða veldu prófunargarð eins og Veðurstofuhæð). Leikurinn forðast byggingar, vatn og tröppur, heldur 5 m öryggisbili frá umferðargötum og 3.2 m frá hliðargötum. Ýttu hvenær sem er á Heimakall 🏠 til að heyra bjöllu sem vísar aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður) eða Gönguleið (línuleg — verur birtast framundan á göngustígum og fylgja þér á göngunni). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
           manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
           manSumGame: 'Gátur, stig, borð og kennaratól 🏆',
@@ -2342,7 +2410,25 @@
           distFar: 'far away',
           headingModeLabel: 'Outdoor heading tracking:',
           headingCompass: 'Phone compass (hold facing forward)',
+          headingAuto: 'Auto hybrid (compass when turning + GPS while walking)',
           headingCourse: 'Walking course (GPS — great for pockets)',
+          outdoorAreaModeLabel: 'Outdoor play mode:',
+          optOutdoorRadius: 'Radius (circle around start)',
+          optOutdoorArea: 'Area (OpenStreetMap park/zone)',
+          optOutdoorLinear: 'Trail / Linear (spawns ahead along paths)',
+          spawnDistGroup: 'Creature spawn distance from you (m)',
+          spawnMinLabel: 'Min (m)',
+          spawnMaxLabel: 'Max (0 = exact)',
+          spawnDistSummaryRange: (a, b) => `Creatures spawn ${a}–${b} m from you (at start and after each catch).`,
+          spawnDistSummaryExact: (a) => `Creatures spawn at exactly ${a} m from you (at start and after each catch).`,
+          outdoorRecenterBtn: 'Recenter here 📍',
+          msgOutdoorRecentered: 'Outdoor center updated here and map refreshed.',
+          gpsStatusWaiting: 'GPS: waiting for signal',
+          gpsStatusLocked: (acc, zone) => `GPS: ±${acc} m • ${zone}`,
+          gpsZoneRadius: (r) => `Radius (${r} m)`,
+          gpsZoneArea: (p, w) => `OSM area (${p} parks, ${w} paths)`,
+          gpsZoneLinear: (w) => `Trail (${w} paths ahead)`,
+          msgLinearAutoAhead: (name) => `${name} hopped further ahead along your trail.`,
           calibrateBtn: 'Calibrate Forward 🧭',
           routePlaceholder: 'Route name (e.g. School Yard)...',
           riddlesEnabledOpt: 'Turn riddles on when catching (OFF on Level 1 unless checked)',
@@ -2552,7 +2638,7 @@
           manSumIndoor: 'Indoor Mode 🏠',
           manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, switch Step Sensitivity to Light or Very Light while watching the live step counter. If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Tap At Home Base 📍 when back at center to clear drift.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍, open Setup ⚙️, and load OpenStreetMap park data (or pick a preset park like Veðurstofuhæð). The game keeps creatures away from buildings, water, and stairs, enforcing a 5 m buffer from major roads and 3.2 m from side streets. Tap Call Home 🏠 anytime to hear a bell guiding you back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), or Trail / Linear (spawns creatures ahead along walkways as you walk). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
           manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
           manSumGame: 'Riddles, Levels & Teacher Tools 🏆',
@@ -2717,7 +2803,25 @@
           distFar: 'langt væk',
           headingModeLabel: 'Retning udendørs:',
           headingCompass: 'Telefonens kompas (peg fremad)',
+          headingAuto: 'Automatisk (kompas ved drejning + GPS under gang)',
           headingCourse: 'Gangretning (GPS — nem i lommen)',
+          outdoorAreaModeLabel: 'Udendørs spiltilstand:',
+          optOutdoorRadius: 'Radius (cirkel omkring start)',
+          optOutdoorArea: 'Område (OpenStreetMap park/zone)',
+          optOutdoorLinear: 'Sti / Lineær (dukker op foran langs stier)',
+          spawnDistGroup: 'Afstand til væsner fra dig (m)',
+          spawnMinLabel: 'Min. (m)',
+          spawnMaxLabel: 'Maks. (0 = nøjagtig)',
+          spawnDistSummaryRange: (a, b) => `Væsner dukker op ${a}–${b} m fra dig (ved start og efter fangst).`,
+          spawnDistSummaryExact: (a) => `Væsner dukker op præcis ${a} m fra dig (ved start og efter fangst).`,
+          outdoorRecenterBtn: 'Centrer her 📍',
+          msgOutdoorRecentered: 'Udendørs midtpunkt nulstillet her og kort opdateret.',
+          gpsStatusWaiting: 'GPS: venter på signal',
+          gpsStatusLocked: (acc, zone) => `GPS: ±${acc} m • ${zone}`,
+          gpsZoneRadius: (r) => `Radius (${r} m)`,
+          gpsZoneArea: (p, w) => `OSM-område (${p} parker, ${w} stier)`,
+          gpsZoneLinear: (w) => `Sti (${w} stier forude)`,
+          msgLinearAutoAhead: (name) => `${name} hoppede længere frem ad stien.`,
           calibrateBtn: 'Kalibrer frem 🧭',
           routePlaceholder: 'Rutenavn (f.eks. Skolegård)...',
           riddlesEnabledOpt: 'Slå gåder til ved fangst (FRA på niveau 1 medmindre afkrydset)',
@@ -2927,7 +3031,7 @@
           manSumIndoor: 'Indendørs tilstand 🏠',
           manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let mens du følger skridttælleren. Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere) for at kalde væsnet nærmere. Tryk Ved hjemmebase 📍 i midten for at nulstille afvigelse.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍, åbn Tilpas ⚙️ og hent OpenStreetMap-parkkort (eller vælg en testpark som Veðurstofuhæð). Spillet undgår bygninger, vand og trapper og holder 5 m sikkerhedsafstand til større veje og 3.2 m til sideveje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park) eller Sti / Lineær (væsner dukker op foran dig langs stier under gangen). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
           manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
           manSumGame: 'Gåder, niveauer og lærerværktøjer 🏆',
@@ -3904,17 +4008,18 @@
       function computeDistanceCues(distMeters, playRadiusM, isIndoor = false) {
         // Indoor: true inverse-distance curve (refDist=0.85m, exp=1.0, floor=0.055) giving >13 dB separation
         // across a typical 4m room (1m=0.85, 2m=0.43, 4m=0.21) so every step or jump-lure swells noticeably.
-        // Outdoor: balanced inverse-distance (refDist=1.8m, exp=0.82, floor=0.05) keeping clear near/mid
-        // contrast while distant park creatures (35–80m) remain audible over wind on open-ear headphones.
-        const refDist = isIndoor ? 0.85 : 1.8;
+        // Outdoor: balanced inverse-distance scaled to spawn distance (floor=0.075) keeping clear near/mid
+        // contrast while creatures at full spawn distance (15–50m) stay clearly audible over outdoor wind.
+        const targetSpan = Math.max(12, playRadiusM || 30);
+        const refDist = isIndoor ? 0.85 : Math.min(3.5, Math.max(1.8, targetSpan * 0.08));
         const d = Math.max(refDist, distMeters || 0);
         const atten = isIndoor
           ? Math.min(1.0, Math.max(0.055, refDist / d))
-          : Math.min(1.0, Math.max((playRadiusM && playRadiusM > 80) ? 0.055 : 0.050, Math.pow(refDist / d, 0.82)));
+          : Math.min(1.0, Math.max(0.075, Math.pow(refDist / d, 0.78)));
 
         const airM = Math.max(0, (distMeters || 0) - refDist);
-        const airDecay = isIndoor ? 4.5 : 12.0;
-        const wetDecay = isIndoor ? 5.5 : 16.0;
+        const airDecay = isIndoor ? 4.5 : Math.max(12.0, targetSpan * 0.55);
+        const wetDecay = isIndoor ? 5.5 : Math.max(16.0, targetSpan * 0.75);
         const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / airDecay);
 
         // Distance-coupled reverb send (dry close-up -> diffuse distant wash)
@@ -4273,8 +4378,14 @@
           barrierLines: [],
           stairPaths: [],
           counts: { parks: 0, paths: 0, hazards: 0, stairs: 0 },
-          origin: null
+          origin: null,
+          fetchedCenter: null,
+          fetchedRadiusM: 120,
+          lastAutoFetchAt: 0
         },
+        outdoorAreaMode: 'radius', // 'radius' | 'area' | 'linear'
+        outdoorSpawnMinM: 15,
+        outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
         gpsOrigin: null,
         gpsOriginAccuracy: Infinity,
         gpsAccuracy: null,
@@ -4447,6 +4558,12 @@
       const radiusVal = $('radiusVal');
       const btnStart = $('btnStart');
       const btnMode = $('btnMode');
+      const btnOutdoorRecenter = $('btnOutdoorRecenter');
+      const outdoorAreaModeSelect = $('outdoorAreaModeSelect');
+      const spawnMinInput = $('spawnMinInput');
+      const spawnMaxInput = $('spawnMaxInput');
+      const outdoorRadiusWrap = $('outdoorRadiusWrap');
+      const gpsStatusText = $('gpsStatusText');
       const btnIndoorMode = $('btnIndoorMode');
       const btnRecenterHome = $('btnRecenterHome');
       const strideSlider = $('strideSlider');
@@ -4506,6 +4623,13 @@
       const riddleChoices = $('riddleChoices');
       const btnRepeatRiddle = $('btnRepeatRiddle');
 
+      function getOutdoorSpawnRange() {
+        const minM = Math.max(5, Math.min(120, Number(state.outdoorSpawnMinM) || 15));
+        const rawMax = Number(state.outdoorSpawnMaxM);
+        const maxM = (!Number.isFinite(rawMax) || rawMax <= 0) ? minM : Math.max(minM, Math.min(200, rawMax));
+        return { minM, maxM, exact: maxM === minM };
+      }
+
       function activePlayRadiusM() {
         return state.mode === 'indoor' ? (state.indoorRadiusM || 5.0) : (state.playRadiusM || 35);
       }
@@ -4517,10 +4641,12 @@
         if (state.mode === 'indoor') {
           return Math.max(0.8, Math.min(1.8, state.indoorCatchRadiusM || 1.0));
         }
-        const base = Math.min(7.5, Math.max(4.0, state.playRadiusM * 0.08));
+        // Decoupled from playRadiusM so changing boundary size never shifts catch difficulty;
+        // dynamically padded for live GPS accuracy so tree-cover jitter never blocks a catch.
+        const base = 4.2;
         let r = Math.max(3.2, base * rules.captureScale);
         if (state.mode === 'gps' && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy)) {
-          r = Math.max(r, Math.min(11.0, state.gpsAccuracy * 0.65));
+          r = Math.max(r, Math.min(8.5, state.gpsAccuracy * 0.70));
         }
         return r;
       }
@@ -5275,6 +5401,9 @@
             lang: state.lang,
             difficulty: state.difficulty,
             playRadiusM: state.playRadiusM,
+            outdoorAreaMode: state.outdoorAreaMode,
+            outdoorSpawnMinM: state.outdoorSpawnMinM,
+            outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             activeCountPref: state.activeCountPref,
             dirStyle: state.dirStyle,
             distStyle: state.distStyle,
@@ -5332,6 +5461,18 @@
           if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
           if (p.difficulty && ['easy', 'medium', 'hard'].includes(p.difficulty)) { state.difficulty = p.difficulty; diffSelect.value = p.difficulty; }
           if (typeof p.playRadiusM === 'number' && Number.isFinite(p.playRadiusM)) { state.playRadiusM = Math.min(250, Math.max(12, Math.round(p.playRadiusM))); radiusSlider.value = String(state.playRadiusM); }
+          if (p.outdoorAreaMode && ['radius', 'area', 'linear'].includes(p.outdoorAreaMode)) {
+            state.outdoorAreaMode = p.outdoorAreaMode;
+            if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = p.outdoorAreaMode;
+          }
+          if (typeof p.outdoorSpawnMinM === 'number' && Number.isFinite(p.outdoorSpawnMinM)) {
+            state.outdoorSpawnMinM = Math.min(120, Math.max(5, Math.round(p.outdoorSpawnMinM)));
+            if (spawnMinInput) spawnMinInput.value = String(state.outdoorSpawnMinM);
+          }
+          if (typeof p.outdoorSpawnMaxM === 'number' && Number.isFinite(p.outdoorSpawnMaxM)) {
+            state.outdoorSpawnMaxM = Math.min(200, Math.max(0, Math.round(p.outdoorSpawnMaxM)));
+            if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
+          }
           if (p.activeCountPref && ['auto', '1', '2', '3', '4', '5'].includes(String(p.activeCountPref))) {
             state.activeCountPref = String(p.activeCountPref);
             activeCountSelect.value = state.activeCountPref;
@@ -5344,7 +5485,7 @@
             state.distStyle = p.distStyle;
             if (distStyleSelect) distStyleSelect.value = p.distStyle;
           }
-          if (p.headingMode && ['compass', 'course'].includes(p.headingMode)) {
+          if (p.headingMode && ['compass', 'auto', 'course'].includes(p.headingMode)) {
             state.headingMode = p.headingMode;
             headingModeSelect.value = p.headingMode;
           }
@@ -6177,7 +6318,7 @@
             }
           }
           if (forSpawn && state.osm.streetLines.length > 0) {
-            const refPt = state.parkCenter || state.player;
+            const refPt = state.mode === 'gps' ? state.player : (state.parkCenter || state.player);
             for (const road of state.osm.streetLines) {
               if (segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
             }
@@ -6202,35 +6343,74 @@
         return true;
       }
 
+      function updateGpsStatusUI() {
+        if (!gpsStatusText) return;
+        const L = t();
+        const zone = state.outdoorAreaMode === 'linear'
+          ? L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0)
+          : (state.outdoorAreaMode === 'area' && state.osm && state.osm.active
+            ? L.gpsZoneArea((state.osm.counts && state.osm.counts.parks) || 0, (state.osm.counts && state.osm.counts.paths) || 0)
+            : L.gpsZoneRadius(state.playRadiusM));
+        if (typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy)) {
+          gpsStatusText.textContent = L.gpsStatusLocked(state.gpsAccuracy, zone);
+        } else {
+          gpsStatusText.textContent = `${L.gpsStatusWaiting} • ${zone}`;
+        }
+      }
+
+      function syncOutdoorModeUI() {
+        const L = t();
+        if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = state.outdoorAreaMode;
+        if (outdoorRadiusWrap) {
+          outdoorRadiusWrap.classList.toggle('hidden', state.outdoorAreaMode !== 'radius');
+        }
+        if (spawnMinInput) spawnMinInput.value = String(state.outdoorSpawnMinM);
+        if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
+        const infoEl = $('lblSpawnDistInfo');
+        if (infoEl) {
+          const { minM, maxM, exact } = getOutdoorSpawnRange();
+          infoEl.textContent = exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM);
+        }
+        updateGpsStatusUI();
+      }
+
       function updateOsmStatusUI() {
         if (!osmStatusText) return;
         const L = t();
         if (state.osm.mode === 'off') {
           osmStatusText.textContent = L.osmFallbackNotice;
+          updateGpsStatusUI();
           return;
         }
         const entry = L[state.osm.statusKey || 'osmStatusIdle'];
         osmStatusText.textContent = typeof entry === 'function' ? entry(...(state.osm.statusArgs || [])) : (entry || L.osmStatusIdle);
+        updateGpsStatusUI();
       }
 
-      async function fetchOsmMapForOrigin(forceOrigin = null) {
-        const origin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
-        const cacheKey = `${origin.lat.toFixed(3)},${origin.lon.toFixed(3)}`;
-        const queryRadius = Math.max(70, Math.min(280, Math.round(state.playRadiusM + 40)));
+      async function fetchOsmMapForOrigin(forceOrigin = null, opts = {}) {
+        const queryOrigin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
+        const frameOrigin = (opts.useGpsFrame && state.gpsOrigin) ? state.gpsOrigin : queryOrigin;
+        const cacheKey = `${queryOrigin.lat.toFixed(3)},${queryOrigin.lon.toFixed(3)}`;
+        const spawnMax = getOutdoorSpawnRange().maxM;
+        const baseQ = state.outdoorAreaMode === 'radius' ? state.playRadiusM : Math.max(state.playRadiusM, spawnMax * 2.2, 120);
+        const queryRadius = Math.max(85, Math.min(280, Math.round(baseQ + 40)));
         const query = `[out:json][timeout:8];(` +
-          `way["leisure"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["landuse"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["natural"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["highway"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["building"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["waterway"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["barrier"](around:${queryRadius},${origin.lat},${origin.lon});` +
-          `way["amenity"="parking"](around:${queryRadius},${origin.lat},${origin.lon});` +
+          `way["leisure"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["landuse"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["natural"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["highway"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["building"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["waterway"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["barrier"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
+          `way["amenity"="parking"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
           `);(._;>;);out body;`;
 
-        state.osm.statusKey = 'osmLoading';
-        state.osm.statusArgs = [];
-        updateOsmStatusUI();
+        if (!opts.quiet) {
+          state.osm.statusKey = 'osmLoading';
+          state.osm.statusArgs = [];
+          updateOsmStatusUI();
+        }
+        state.osm.lastAutoFetchAt = nowPerf();
 
         try {
           let data;
@@ -6240,11 +6420,11 @@
           if (DEV_SIM_ENABLED && devSim.mockOsmPayload) {
             data = devSim.mockOsmPayload;
           } else {
-            const fetchWithTimeout = async (url, opts = {}, ms = 8500) => {
+            const fetchWithTimeout = async (url, reqOpts = {}, ms = 8500) => {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
               const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
               try {
-                const res = await fetch(url, { ...opts, signal: ctrl ? ctrl.signal : undefined });
+                const res = await fetch(url, { ...reqOpts, signal: ctrl ? ctrl.signal : undefined });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return await res.json();
               } finally {
@@ -6260,12 +6440,12 @@
             } catch (_) {
               // Reliable fallback to official OSM REST API v0.6 bbox when Overpass is overloaded (502/429)
               const dLat = queryRadius / 111320;
-              const dLon = queryRadius / (111320 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
-              const bbox = `${(origin.lon - dLon).toFixed(5)},${(origin.lat - dLat).toFixed(5)},${(origin.lon + dLon).toFixed(5)},${(origin.lat + dLat).toFixed(5)}`;
+              const dLon = queryRadius / (111320 * Math.max(0.2, Math.cos((queryOrigin.lat * Math.PI) / 180)));
+              const bbox = `${(queryOrigin.lon - dLon).toFixed(5)},${(queryOrigin.lat - dLat).toFixed(5)},${(queryOrigin.lon + dLon).toFixed(5)},${(queryOrigin.lat + dLat).toFixed(5)}`;
               data = await fetchWithTimeout(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, {}, 9000);
             }
           }
-          const parsed = parseOverpassToLocalMap(data, origin);
+          const parsed = parseOverpassToLocalMap(data, frameOrigin);
           try {
             const rawStore = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
             const store = (rawStore && typeof rawStore === 'object' && !Array.isArray(rawStore)) ? rawStore : {};
@@ -6278,10 +6458,12 @@
             }
             localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(store));
           } catch (_) {}
-          applyOsmDataToState(parsed, origin);
+          applyOsmDataToState(parsed, frameOrigin);
+          state.osm.fetchedCenter = { x: state.player.x, y: state.player.y };
+          state.osm.fetchedRadiusM = queryRadius;
           updateOsmStatusUI();
-          addLog(osmStatusText ? osmStatusText.textContent : 'OSM ready');
-          if (state.running && state.targets.length > 0 && state.mode !== 'indoor') {
+          if (!opts.quiet) addLog(osmStatusText ? osmStatusText.textContent : 'OSM ready');
+          if (!opts.quiet && state.tutorialStep === 0 && state.running && state.targets.length > 0 && state.mode !== 'indoor') {
             spawnParkTargets(false);
           }
           renderUI();
@@ -6291,17 +6473,19 @@
             const rawStore = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
             const store = (rawStore && typeof rawStore === 'object' && !Array.isArray(rawStore)) ? rawStore : {};
             if (store[cacheKey]) {
-              applyOsmDataToState(store[cacheKey], origin);
+              applyOsmDataToState(store[cacheKey], frameOrigin);
               updateOsmStatusUI();
               renderUI();
               return store[cacheKey];
             }
           } catch (_) {}
-          state.osm.active = false;
-          state.osm.statusKey = 'osmStatusOffline';
-          state.osm.statusArgs = [];
-          updateOsmStatusUI();
-          renderUI();
+          if (!opts.quiet) {
+            state.osm.active = false;
+            state.osm.statusKey = 'osmStatusOffline';
+            state.osm.statusArgs = [];
+            updateOsmStatusUI();
+            renderUI();
+          }
           return null;
         }
       }
@@ -6381,10 +6565,10 @@
         }
       }
 
-      // Radius-Aware Spatial Spread Protocol: handles small indoor rooms (2–12m) and outdoor parks (12–250m)
+      // Radius-Aware Spatial Spread Protocol: handles small indoor rooms (2–12m) and decoupled outdoor spawn distances
       function getSpreadProtocol(radiusM, count = CREATURES.length) {
         const capR = captureRadius();
-        if (radiusM <= 12) {
+        if (state.mode === 'indoor' || radiusM <= 12) {
           const minFromCenter = Math.max(capR + 0.45, radiusM * 0.28);
           const maxFromCenter = Math.max(minFromCenter + 0.5, radiusM * 0.90);
           const idealSep = (2 * radiusM * 0.65) / Math.sqrt(Math.max(2, count));
@@ -6392,14 +6576,163 @@
           const repelRadius = Math.max(capR * 1.25, minCreatureSep * 0.55);
           return { tier: 'indoor', radiusM, minFromCenter, maxFromCenter, minCreatureSep, repelRadius };
         }
-        const tier = radiusM <= 25 ? 'compact' : radiusM <= 75 ? 'park' : 'wide';
-        const minFromCenter = Math.max(capR + 2.5, radiusM * (tier === 'wide' ? 0.42 : tier === 'park' ? 0.36 : 0.32));
-        const maxFromCenter = Math.max(minFromCenter + 2, radiusM * 0.90);
-        const spreadFactor = tier === 'wide' ? 0.92 : tier === 'park' ? 0.80 : 0.68;
-        const idealSep = (2 * radiusM * spreadFactor) / Math.sqrt(Math.max(2, count));
-        const minCreatureSep = Math.max(capR * 1.6, Math.min(maxFromCenter * 1.25, idealSep));
-        const repelRadius = Math.max(capR * 1.8, minCreatureSep * 0.65);
-        return { tier, radiusM, minFromCenter, maxFromCenter, minCreatureSep, repelRadius };
+        const { minM, maxM, exact } = getOutdoorSpawnRange();
+        const isRadius = state.outdoorAreaMode === 'radius';
+        const boundCap = isRadius ? Math.max(capR + 1.5, radiusM * 0.94) : 250;
+        const minFromCenter = Math.min(boundCap, Math.max(capR + 1.0, minM));
+        const maxFromCenter = exact ? minFromCenter : Math.min(boundCap, Math.max(minFromCenter, maxM));
+        const span = Math.max(12, maxFromCenter);
+        const tier = span <= 25 ? 'compact' : span <= 60 ? 'park' : 'wide';
+        const idealSep = (2 * span * 0.65) / Math.sqrt(Math.max(2, count));
+        const minCreatureSep = Math.max(capR * 1.5, Math.min(maxFromCenter * 1.15, idealSep));
+        const repelRadius = Math.max(capR * 1.6, minCreatureSep * 0.6);
+        return { tier, radiusM, minFromCenter, maxFromCenter, exact, minCreatureSep, repelRadius };
+      }
+
+      function sampleOsmPathPoints(stepM = 4.0) {
+        const pts = [];
+        if (!state.osm || !state.osm.active || !Array.isArray(state.osm.paths)) return pts;
+        for (const line of state.osm.paths) {
+          if (!Array.isArray(line) || line.length === 0) continue;
+          pts.push({ x: line[0].x, y: line[0].y });
+          for (let i = 1; i < line.length; i++) {
+            const a = line[i - 1];
+            const b = line[i];
+            const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+            const steps = Math.max(1, Math.floor(segLen / stepM));
+            for (let k = 1; k <= steps; k++) {
+              const frac = k / steps;
+              pts.push({ x: a.x + (b.x - a.x) * frac, y: a.y + (b.y - a.y) * frac });
+            }
+          }
+        }
+        return pts;
+      }
+
+      function isInsideOsmArea(x, y) {
+        if (!state.osm || !state.osm.active) return false;
+        if (state.osm.parks.some((poly) => pointInPolygon(x, y, poly))) return true;
+        return state.osm.paths.some((line) => pointToPolylineDist(x, y, line) <= 12.0);
+      }
+
+      function pickOutdoorPosition(anchor, others = [], opts = {}) {
+        const { minM, maxM, exact } = getOutdoorSpawnRange();
+        const mode = state.outdoorAreaMode || 'radius';
+        const capR = captureRadius();
+        const playBound = Math.max(capR + 2, state.playRadiusM * 0.96);
+        const effMin = mode === 'radius' ? Math.min(playBound, Math.max(capR + 0.8, minM)) : Math.max(capR + 0.8, minM);
+        const effMax = mode === 'radius'
+          ? (exact ? effMin : Math.min(playBound, Math.max(effMin, maxM)))
+          : (exact ? effMin : Math.max(effMin, maxM));
+        const hasOsm = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
+        const hasOsmArea = hasOsm && (state.osm.parks.length > 0 || state.osm.paths.length > 0);
+        const hasOsmPaths = hasOsm && state.osm.paths.length > 0;
+        const tol = exact ? 2.5 : 0;
+
+        const minOtherSep = Math.max(capR * 1.4, Math.min(effMax * 0.7, 10));
+        const scoreCandidate = (cx, cy, extraBonus = 0) => {
+          const d = Math.hypot(cx - anchor.x, cy - anchor.y);
+          const distErr = d < effMin ? (effMin - d) : (d > effMax ? (d - effMax) : 0);
+          const minOther = others.length
+            ? others.reduce((m, o) => Math.min(m, Math.hypot(cx - o.x, cy - o.y)), Infinity)
+            : minOtherSep;
+          let sc = extraBonus - distErr * 35 + Math.min(minOther, minOtherSep * 1.5) * 4;
+          if (minOther >= minOtherSep) sc += 120;
+          return sc;
+        };
+
+        // 1. LINEAR / TRAIL MODE: spawn ahead of the player along OSM footpaths/walkways (or forward cone fallback)
+        if (mode === 'linear') {
+          let best = null;
+          let bestScore = -Infinity;
+          if (hasOsmPaths) {
+            const pathPts = sampleOsmPathPoints(3.5);
+            for (const maxCone of [68, 105]) {
+              for (const pt of pathPts) {
+                const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+                if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
+                const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
+                if (rel > maxCone) continue;
+                if (!isPointSafe(pt.x, pt.y, true)) continue;
+                const forwardBonus = (1 - rel / 110) * 180 + (rand() * 22);
+                const sc = scoreCandidate(pt.x, pt.y, forwardBonus);
+                if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+              }
+              if (best) return best;
+            }
+          }
+          // Fallback: sample directly ahead of player heading within forward cone at exact [effMin, effMax]
+          let fallback = null;
+          for (let s = 0; s < 36; s++) {
+            const spreadDeg = s < 24 ? 38 : 75;
+            const relAng = (rand() * 2 - 1) * spreadDeg;
+            const worldRad = (normalizeDeg(state.player.heading + relAng) * Math.PI) / 180;
+            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
+            const cx = anchor.x + Math.sin(worldRad) * d;
+            const cy = anchor.y + Math.cos(worldRad) * d;
+            if (!fallback) fallback = { x: cx, y: cy };
+            if (!isPointSafe(cx, cy, true)) continue;
+            const sc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+          }
+          return best || fallback || { x: anchor.x + Math.sin((state.player.heading * Math.PI) / 180) * effMin, y: anchor.y + Math.cos((state.player.heading * Math.PI) / 180) * effMin };
+        }
+
+        // 2. AREA MODE: spawn strictly inside OSM park polygons / walkways at [effMin, effMax] from player
+        if (mode === 'area' && hasOsmArea) {
+          let best = null;
+          let bestScore = -Infinity;
+          const pathPts = sampleOsmPathPoints(4.0);
+          for (const pt of pathPts) {
+            const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+            if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
+            if (!isPointSafe(pt.x, pt.y, true)) continue;
+            const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
+            const sc = scoreCandidate(pt.x, pt.y, (1 - rel / 180) * 60 + rand() * 35);
+            if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+          }
+          // Also sample random directions at [effMin, effMax] inside OSM park polygons
+          for (let s = 0; s < 48; s++) {
+            const ang = rand() * Math.PI * 2;
+            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
+            const cx = anchor.x + Math.sin(ang) * d;
+            const cy = anchor.y + Math.cos(ang) * d;
+            if (!isInsideOsmArea(cx, cy) || !isPointSafe(cx, cy, true)) continue;
+            const rel = Math.abs(relativeAngleDeg(cx - anchor.x, cy - anchor.y, state.player.heading));
+            const sc = scoreCandidate(cx, cy, (1 - rel / 180) * 50 + rand() * 35);
+            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+          }
+          if (best) return best;
+        }
+
+        // 3. RADIUS MODE (and graceful fallback if Area Mode has no OSM data):
+        // Spawn at [effMin, effMax] from player while staying strictly inside playRadiusM around parkCenter!
+        let best = null;
+        let bestScore = -Infinity;
+        let fallback = null;
+        const baseAng = typeof opts.sectorCenterDeg === 'number' ? opts.sectorCenterDeg : rand() * 360;
+        const sectorSpan = typeof opts.sectorSpanDeg === 'number' ? opts.sectorSpanDeg : 360;
+        for (let s = 0; s < 48; s++) {
+          const angDeg = s < 30 ? (baseAng + (rand() - 0.5) * sectorSpan) : (rand() * 360);
+          const angRad = (angDeg * Math.PI) / 180;
+          const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
+          let cx = anchor.x + Math.sin(angRad) * d;
+          let cy = anchor.y + Math.cos(angRad) * d;
+          if (mode === 'radius') {
+            const fromHome = Math.hypot(cx - state.parkCenter.x, cy - state.parkCenter.y);
+            if (fromHome > playBound) {
+              if (s < 36) continue; // First prefer directions that naturally fit inside the boundary at full distance d
+              const scale = playBound / fromHome;
+              cx = state.parkCenter.x + (cx - state.parkCenter.x) * scale;
+              cy = state.parkCenter.y + (cy - state.parkCenter.y) * scale;
+            }
+          }
+          if (!fallback) fallback = { x: cx, y: cy };
+          if (!isPointSafe(cx, cy, true)) continue;
+          const sc = scoreCandidate(cx, cy, rand() * 20);
+          if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
+        }
+        return best || fallback || { x: anchor.x + effMin, y: anchor.y };
       }
 
       function clampToRing(pt, center, minR, maxR) {
@@ -6422,6 +6755,17 @@
         const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
         const placed = [];
 
+        // Outdoor Mode (Radius / Area / Linear) uses decoupled player-relative Min/Max spawning
+        if (state.mode !== 'indoor' && !hasSafeSpots) {
+          const anchor = { x: state.player.x, y: state.player.y };
+          const sectorSpan = 360 / Math.max(1, count);
+          for (let i = 0; i < count; i++) {
+            const sectorCenterDeg = baseRotation + sectors[i] * sectorSpan;
+            placed.push(pickOutdoorPosition(anchor, placed, { sectorCenterDeg, sectorSpanDeg: sectorSpan * 0.85 }));
+          }
+          return placed;
+        }
+
         const sampleInSafeSpot = () => {
           const sp = state.safeSpots[Math.floor(rand() * state.safeSpots.length)];
           const ang = rand() * Math.PI * 2;
@@ -6437,7 +6781,7 @@
           let bestScore = -1;
           let fallbackPt = null;
 
-          const attempts = hasSafeSpots ? 36 : 36;
+          const attempts = 36;
           for (let s = 0; s < attempts; s++) {
             let cand;
             if (hasSafeSpots) {
@@ -6504,11 +6848,15 @@
       function pickScurryPosition(movingTarget, protocol) {
         const { minFromCenter, maxFromCenter, minCreatureSep } = protocol;
         const others = state.targets.filter((tg) => !tg.found && tg !== movingTarget);
-        const activeR = activePlayRadiusM();
-        const minPlayerSep = state.mode === 'indoor'
-          ? Math.max(captureRadius() + 0.6, activeR * 0.35)
-          : Math.max(captureRadius() + 4.0, activeR * 0.42);
         const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
+
+        // Outdoor Mode (Radius / Area / Linear): spawn relative to player's current position using Min/Max range
+        if (state.mode !== 'indoor' && !hasSafeSpots) {
+          return pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+        }
+
+        const activeR = activePlayRadiusM();
+        const minPlayerSep = Math.max(captureRadius() + 0.6, activeR * 0.35);
         let bestPos = null;
         let bestScore = -Infinity;
         let fallbackPos = null;
@@ -7552,10 +7900,12 @@
               tg.moveAngle += diff * Math.min(1, 3.0 * dtSec);
             }
 
-            const distFromOrigin = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-            if (distFromOrigin > maxParkR) {
-              const angleToCenter = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y);
-              tg.moveAngle = angleToCenter + (rand() - 0.5) * 0.4;
+            if (state.mode === 'indoor' || state.outdoorAreaMode === 'radius') {
+              const distFromOrigin = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
+              if (distFromOrigin > maxParkR) {
+                const angleToCenter = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y);
+                tg.moveAngle = angleToCenter + (rand() - 0.5) * 0.4;
+              }
             }
             const nx = tg.x + Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
             const ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
@@ -7570,27 +7920,49 @@
 
         const nearest = getNearestUnfound();
         const capR = captureRadius();
-        const farThresh = Math.max(capR + 1.5, Math.round(activeR * 0.58));
-        const closeThresh = Math.max(capR + (state.mode === 'indoor' ? 0.8 : 3), Math.round(activeR * 0.28));
+        const audioRangeM = state.mode === 'indoor' ? activeR : Math.max(15, getOutdoorSpawnRange().maxM);
+        const farThresh = Math.max(capR + 1.5, Math.round(audioRangeM * 0.58));
+        const closeThresh = Math.max(capR + (state.mode === 'indoor' ? 0.8 : 3), Math.round(audioRangeM * 0.28));
         const facingNearest = nearest && Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading)) <= 25;
+        const linearPassDist = Math.max(25, getOutdoorSpawnRange().maxM * 1.4);
 
         for (const tg of state.targets) {
           if (tg.found) continue;
           if (!tg.panner && audioCtx) tg.panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
 
-          const dx = tg.x - state.player.x;
-          const dy = tg.y - state.player.y;
-          const dist = Math.hypot(dx, dy);
-          const relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+          let dx = tg.x - state.player.x;
+          let dy = tg.y - state.player.y;
+          let dist = Math.hypot(dx, dy);
+          let relDeg = relativeAngleDeg(dx, dy, state.player.heading);
 
-          if (tg.panner) tg.panner.update(dist, relDeg, activeR, chkHeadShadow.checked);
+          // In Linear / Trail Mode, if the player walked well past a creature behind them, hop it ahead along the trail
+          if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125) {
+            const others = state.targets.filter((o) => !o.found && o !== tg);
+            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+            tg.x = nextPos.x;
+            tg.y = nextPos.y;
+            tg.announcedFar = false;
+            tg.announcedClose = false;
+            tg.announcedNear = false;
+            dx = tg.x - state.player.x;
+            dy = tg.y - state.player.y;
+            dist = Math.hypot(dx, dy);
+            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+            if (tg.panner && audioCtx) {
+              tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
+              playRespawnChime(tg.panner.input);
+            }
+            addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+          }
+
+          if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
 
           // Reset arrival announcement if player walked far away (supports dropped waypoints)
           if (tg.announcedNear && dist > capR + (state.mode === 'indoor' ? 1.5 : 4)) {
             tg.announcedNear = false;
           }
 
-          const speedFactor = Math.max(0.58, Math.min(1.0, dist / Math.max(2, activeR * 0.7)));
+          const speedFactor = Math.max(0.58, Math.min(1.0, dist / Math.max(2, audioRangeM * 0.7)));
           const baseMult = state.mode === 'indoor' ? 0.82 : 1.2;
           const minInt = state.mode === 'indoor' ? 1450 : 2000;
           const dynamicInterval = Math.max(minInt, tg.arch.intervalMs * baseMult * speedFactor);
@@ -7649,7 +8021,17 @@
           }
 
           const boundaryThresh = activeR * (state.mode === 'indoor' ? 1.15 : 1.05);
-          if (state.tutorialStep === 0 && !state.callHomeActive && homeDist > boundaryThresh && now - state.lastBoundaryWarnAt > 8000) {
+          let outOfBounds = false;
+          if (state.mode === 'indoor') {
+            outOfBounds = homeDist > boundaryThresh;
+          } else if (state.outdoorAreaMode === 'linear') {
+            outOfBounds = false; // Trail / Linear mode follows paths without circular boundary alarms
+          } else if (state.outdoorAreaMode === 'area' && state.osm && state.osm.active && (state.osm.parks.length > 0 || state.osm.paths.length > 0)) {
+            outOfBounds = !isInsideOsmArea(state.player.x, state.player.y);
+          } else {
+            outOfBounds = homeDist > boundaryThresh;
+          }
+          if (state.tutorialStep === 0 && !state.callHomeActive && outOfBounds && now - state.lastBoundaryWarnAt > 8000) {
             state.lastBoundaryWarnAt = now;
             playBoundaryRustle();
             haptic([40, 60, 40]);
@@ -7870,7 +8252,17 @@
         setTxt('optDistWords', L.distWordsOpt);
         setTxt('lblHeadingMode', L.headingModeLabel);
         setTxt('optHeadingCompass', L.headingCompass);
+        setTxt('optHeadingAuto', L.headingAuto);
         setTxt('optHeadingCourse', L.headingCourse);
+        setTxt('lblOutdoorAreaMode', L.outdoorAreaModeLabel);
+        setTxt('optOutdoorRadius', L.optOutdoorRadius);
+        setTxt('optOutdoorArea', L.optOutdoorArea);
+        setTxt('optOutdoorLinear', L.optOutdoorLinear);
+        setTxt('lblSpawnDistGroup', L.spawnDistGroup);
+        setTxt('lblSpawnMin', L.spawnMinLabel);
+        setTxt('lblSpawnMax', L.spawnMaxLabel);
+        if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
+        syncOutdoorModeUI();
         setTxt('lblHeadsetMode', L.headsetModeLabel);
         setTxt('optHeadsetHandsFree', L.headsetHandsFree);
         setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
@@ -8822,7 +9214,7 @@
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
             const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
             if (state.running && hDiff >= 0.8) tick();
-          } else if (state.headingMode === 'compass') {
+          } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
             state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
           }
@@ -8997,25 +9389,39 @@
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
             } else if (acc <= 50) {
-              // Smoothed GPS filter (ignores noisy >50m spikes and <0.8m standing jitter)
+              // Accuracy-weighted GPS filter: crisp response on clean satellite locks (<=10m), dampened on noisy fixes
               const p = gpsToMeters(latitude, longitude, state.gpsOrigin);
               const prevX = state.player.x;
               const prevY = state.player.y;
               const jump = Math.hypot(p.x - prevX, p.y - prevY);
-              if (jump >= 0.8) {
+              const minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
+              if (jump >= minJump) {
                 if (jump >= 2.0) dismissLevelBanner();
-                const alpha = jump > 8 ? 0.65 : 0.35;
+                const alpha = acc <= 10
+                  ? (jump > 6 ? 0.85 : 0.75)
+                  : (acc <= 20 ? (jump > 8 ? 0.65 : 0.55) : 0.35);
                 const nx = prevX + (p.x - prevX) * alpha;
                 const ny = prevY + (p.y - prevY) * alpha;
                 recordPlayerMovement(prevX, prevY, nx, ny);
                 state.player.x = nx;
                 state.player.y = ny;
-                if (state.headingMode === 'course' && jump >= 1.5) {
+                if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15)) && jump >= 1.5) {
                   const courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
-                  state.player.heading = smoothHeading(state.player.heading, courseDeg, 0.45);
+                  const blend = state.headingMode === 'auto' ? 0.35 : 0.45;
+                  state.player.heading = smoothHeading(state.player.heading, courseDeg, blend);
+                }
+                // Auto-refresh OSM data along long walks in Linear / Area mode without disturbing active creatures
+                if ((state.outdoorAreaMode === 'linear' || state.outdoorAreaMode === 'area') && state.osm.mode !== 'off' && !state.osm.preset && state.tutorialStep === 0) {
+                  const fc = state.osm.fetchedCenter || { x: 0, y: 0 };
+                  const distFromFetch = Math.hypot(nx - fc.x, ny - fc.y);
+                  const triggerM = Math.max(65, (state.osm.fetchedRadiusM || 140) * 0.65);
+                  if (distFromFetch >= triggerM && nowPerf() - (state.osm.lastAutoFetchAt || 0) >= 30000) {
+                    fetchOsmMapForOrigin({ lat: latitude, lon: longitude }, { quiet: true, useGpsFrame: true });
+                  }
                 }
               }
             }
+            updateGpsStatusUI();
             renderUI(undefined, true);
           };
 
@@ -10080,29 +10486,33 @@
                 await reg.update();
                 const pending = reg.waiting || reg.installing;
                 if (pending) {
-                  await new Promise((resolve) => {
+                  const activated = await new Promise((resolve) => {
                     let done = false;
-                    const finish = () => { if (!done) { done = true; resolve(); } };
-                    const timer = setTimeout(finish, 15000);
-                    const onCtrl = () => { clearTimeout(timer); finish(); };
+                    const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
+                    const timer = setTimeout(() => finish(false), 15000);
+                    const onCtrl = () => finish(true);
                     if (navigator.serviceWorker.addEventListener) {
                       navigator.serviceWorker.addEventListener('controllerchange', onCtrl, { once: true });
                     }
                     if (pending.state === 'installed' || pending.state === 'activated') {
                       try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
-                      if (pending.state === 'activated') onCtrl();
+                      if (pending.state === 'activated') finish(true);
                     } else if (pending.addEventListener) {
                       pending.addEventListener('statechange', () => {
                         if (pending.state === 'installed') {
                           try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
-                        } else if (pending.state === 'activated' || pending.state === 'redundant') {
-                          onCtrl();
+                        } else if (pending.state === 'activated') {
+                          finish(true);
+                        } else if (pending.state === 'redundant') {
+                          finish(false);
                         }
                       });
                     }
                   });
-                  location.reload();
-                  return;
+                  if (activated) {
+                    location.reload();
+                    return;
+                  }
                 }
               }
             }
@@ -10129,12 +10539,79 @@
         savePrefs();
       });
 
+      if (outdoorAreaModeSelect) {
+        outdoorAreaModeSelect.addEventListener('change', (e) => {
+          const v = e.target.value;
+          state.outdoorAreaMode = ['radius', 'area', 'linear'].includes(v) ? v : 'radius';
+          syncOutdoorModeUI();
+          savePrefs();
+          if (state.mode !== 'indoor') {
+            if ((state.outdoorAreaMode === 'area' || state.outdoorAreaMode === 'linear') && state.osm.mode !== 'off' && !state.osm.active) {
+              fetchOsmMapForOrigin();
+            }
+            if (state.tutorialStep === 0 && state.targets.length > 0) {
+              spawnParkTargets(false);
+            }
+            renderUI(undefined, true);
+          }
+        });
+      }
+
+      if (spawnMinInput) {
+        const applyMin = (respawn) => {
+          const parsed = parseInt(spawnMinInput.value, 10);
+          if (!Number.isFinite(parsed)) return;
+          state.outdoorSpawnMinM = Math.min(120, Math.max(5, parsed));
+          syncOutdoorModeUI();
+          if (respawn) {
+            savePrefs();
+            if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
+              spawnParkTargets(false);
+            }
+          }
+        };
+        spawnMinInput.addEventListener('input', () => applyMin(false));
+        spawnMinInput.addEventListener('change', () => applyMin(true));
+      }
+
+      if (spawnMaxInput) {
+        const applyMax = (respawn) => {
+          const parsed = parseInt(spawnMaxInput.value, 10);
+          if (!Number.isFinite(parsed)) return;
+          state.outdoorSpawnMaxM = Math.min(200, Math.max(0, parsed));
+          syncOutdoorModeUI();
+          if (respawn) {
+            savePrefs();
+            if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
+              spawnParkTargets(false);
+            }
+          }
+        };
+        spawnMaxInput.addEventListener('input', () => applyMax(false));
+        spawnMaxInput.addEventListener('change', () => applyMax(true));
+      }
+
+      if (btnOutdoorRecenter) {
+        btnOutdoorRecenter.addEventListener('click', () => {
+          state.parkCenter = { x: state.player.x, y: state.player.y };
+          if (state.mode === 'gps' && state.gpsOrigin && state.osm.mode !== 'off' && !state.osm.preset) {
+            const lat = state.gpsOrigin.lat + state.player.y / 111320;
+            const lon = state.gpsOrigin.lon + state.player.x / (111320 * Math.max(0.2, Math.cos((state.gpsOrigin.lat * Math.PI) / 180)));
+            fetchOsmMapForOrigin({ lat, lon }, { quiet: true, useGpsFrame: true });
+          }
+          updateGpsStatusUI();
+          renderUI(undefined, true);
+          speakSystem(t().msgOutdoorRecentered, true);
+        });
+      }
+
       radiusSlider.addEventListener('input', (e) => {
         const parsed = parseInt(e.target.value, 10);
         if (!Number.isFinite(parsed)) return;
         state.playRadiusM = Math.min(250, Math.max(12, parsed));
         radiusVal.textContent = `${state.playRadiusM} m`;
         syncSliderAria();
+        updateGpsStatusUI();
         $('lblSpreadInfo').textContent = t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep));
         if (state.mode !== 'indoor') {
           modePill.textContent = `${formatModeLabel(t())} • ${state.playRadiusM} m • ${t().diffShort[state.difficulty]} • L${state.level}`;
@@ -10144,12 +10621,20 @@
       radiusSlider.addEventListener('change', () => {
         savePrefs();
         addLog(t().msgRadiusSet(state.playRadiusM));
-        if (state.mode === 'indoor') return;
-        if (state.mode === 'sim') {
-          state.player.x = 0;
-          state.player.y = 0;
+        if (state.mode === 'indoor' || state.outdoorAreaMode !== 'radius') return;
+        // Decoupled from spawn distance: never move creatures that are already inside the boundary;
+        // only pull back any creature that now sits outside a newly shrunk playRadiusM circle.
+        const maxBound = Math.max(captureRadius() + 2, state.playRadiusM * 0.96);
+        for (const tg of state.targets) {
+          if (tg.found) continue;
+          const dHome = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
+          if (dHome > maxBound) {
+            const scale = maxBound / dHome;
+            tg.x = state.parkCenter.x + (tg.x - state.parkCenter.x) * scale;
+            tg.y = state.parkCenter.y + (tg.y - state.parkCenter.y) * scale;
+          }
         }
-        spawnParkTargets(false);
+        renderUI(undefined, true);
       });
 
       function setGameRunning(shouldRun, fromHeadset = false) {
@@ -10545,6 +11030,9 @@
             roundHints: state.roundHints,
             roundAttempts: state.roundAttempts,
             playRadiusM: state.playRadiusM,
+            outdoorAreaMode: state.outdoorAreaMode,
+            outdoorSpawnMinM: state.outdoorSpawnMinM,
+            outdoorSpawnMaxM: state.outdoorSpawnMaxM,
             indoorRadiusM: state.indoorRadiusM,
             indoorCatchRadiusM: state.indoorCatchRadiusM,
             jumpLureM: state.jumpLureM,

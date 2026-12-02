@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 5,
-  "patch": 1,
-  "last_content_hash": "88c07e2f717b70bf9030510fb5f7aae3fdd0ea3c416733362cddc2af51459867",
-  "last_built_sha256": "c633c2d5852df9482bf99e0ef0f5f846d089e095ff4d2c6f7195e4a153cc43aa",
+  "patch": 2,
+  "last_content_hash": "2f4a586d7acdb69951f7af1f1e274257a43a4bd7b91aaeb78f9a77678ad74433",
+  "last_built_sha256": "862d5fd1fb7e74aa1c2752b4e8d050f2600cd0c88c3f4a3b6924361024df1265",
   "history": [
     {
       "version": "v1.0.0",
@@ -193,6 +193,15 @@
       "sha256": "c633c2d5852df9482bf99e0ef0f5f846d089e095ff4d2c6f7195e4a153cc43aa",
       "content_hash": "88c07e2f717b70bf9030510fb5f7aae3fdd0ea3c416733362cddc2af51459867",
       "note": "v1.5.1: Fix all Ponytail Audit findings (Outdoor Tutorial GPS guard, split content-hashed SW audio cache, drawer symmetry, update checker, clip-duration ducking, cross-platform build, dead code & legacy scripts cleanup)"
+    },
+    {
+      "version": "v1.5.2",
+      "timestamp": "2026-12-02 07:54 UTC",
+      "filename": "soundseekers-poc-v1.5.2.html",
+      "size_kb": 36716.4,
+      "sha256": "862d5fd1fb7e74aa1c2752b4e8d050f2600cd0c88c3f4a3b6924361024df1265",
+      "content_hash": "63ffcb2c2711995eeba77ced6431d56da754e587cde9d2e25c9046ac24898443",
+      "note": "v1.5.2: Outdoor Radius/Area/Linear trail modes, decoupled Min-Max spawn distance (0=exact), OSM trail auto-refresh, crisper accuracy-weighted GPS, auto-hop passed trail creatures & audit fixes"
     }
   ]
 }

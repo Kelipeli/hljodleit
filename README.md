@@ -10,7 +10,7 @@ Serve `docs/` over HTTPS (unlocks GPS, compass, shake gestures, headset media co
 - **Hands-Free Headset Media Controls (`MediaSession`):** Catch/confirm, get clock-face or simple direction hints, cycle riddle choices, and toggle Call-Home from Bluetooth or wired headphones while your phone stays in your pocket.
 - **O&M Safety & Accessibility:** Screen-reader focus mode (`#gameStage`), Calm Cane-Safe mode, high-contrast theme, Call-Home beacon (`B`), named park routes, and CSV O&M analytics export.
 - **Point-Based Progression & Respawn Protocol:** Level 1 begins with 1 creature and no riddles; Level 2+ unlocks riddles, sound-match challenges, and faster catch windows.
-- **Offline Multi-Language Speech:** 7 creature SFX + 345 embedded neural TTS clips (`is`/`en`/`da`) with zero external runtime dependencies.
+- **Offline Multi-Language Speech:** 7 creature SFX + 894 embedded neural TTS clips (`is`/`en`/`da`) with Indoor 3D PDR, Outdoor Radius/Area/Linear GPS modes, Age Profiles, and zero external runtime dependencies.
 
 ## Building Releases
 Run:
