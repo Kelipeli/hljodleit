@@ -3292,8 +3292,12 @@ describe('17. Custom Walked GPS Boundary (Perimeter Mode) & Outdoor Home Base Se
       env.dev.gps.emitLocalMeters({ x: pt.x, y: pt.y, accuracy: 4 });
       doc.getElementById('btnZoneMarkCorner').click();
     }
+    // Name the custom boundary BEFORE finishing even while Outdoor Portal is OFF!
+    assert.equal(doc.getElementById('customZoneNameRow').classList.contains('hidden'), false, 'Zone name input must be visible while recording even when Outdoor Portal is OFF');
+    doc.getElementById('customZoneNameInput').value = 'Quiet Lawn';
     doc.getElementById('btnZoneFinishCorners').click();
     assert.equal(env.dev.getState().customZone.phase, 'idle');
+    assert.equal(env.dev.getState().customZone.activeZone.name, 'Quiet Lawn');
     assert.equal(env.dev.getState().customZone.activeZone.homeMode, 'center');
     assert.ok(Math.hypot(env.dev.getState().parkCenter.x - 20, env.dev.getState().parkCenter.y - 10) < 0.5, 'Centroid Home Base must be at (20, 10)');
 
@@ -3304,7 +3308,7 @@ describe('17. Custom Walked GPS Boundary (Perimeter Mode) & Outdoor Home Base Se
     assert.ok(Math.hypot(env.dev.getState().parkCenter.x - 5, env.dev.getState().parkCenter.y - 10) < 0.5);
 
     // Deleting the saved zone while focused inside #customZoneList clears active zone and restores focus to #btnZoneStart
-    const delBtn = doc.getElementById('customZoneList').querySelectorAll('button')[1];
+    const delBtn = doc.getElementById('customZoneList').querySelectorAll('button')[2];
     assert.ok(delBtn);
     delBtn.focus();
     delBtn.click();
@@ -3458,15 +3462,149 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
 
     // Reload saved route from list, then delete it and verify focus restoration
     const listBtns = doc.getElementById('linearRouteList').querySelectorAll('button');
-    assert.equal(listBtns.length, 2);
+    assert.equal(listBtns.length, 3);
     listBtns[0].click(); // Load
     assert.ok(env.dev.getState().linearRoute.activeRoute);
-    const delBtn = doc.getElementById('linearRouteList').querySelectorAll('button')[1];
+    const delBtn = doc.getElementById('linearRouteList').querySelectorAll('button')[2];
     delBtn.focus();
     delBtn.click();
     assert.equal(env.dev.getState().linearRoute.activeRoute, null);
     assert.equal(doc.activeElement, doc.getElementById('btnLinearStart'));
     env.cleanup();
+  });
+
+  it('keeps mediaAnchor awake while recording, guides off-trail & end-of-route turnaround, staggers trail spawns, signals Corner-1 loop close, and shares/imports zones & routes', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // 1. Custom Boundary: mediaAnchor starts while recording, Corner-1 proximity cue fires after 3+ corners, and Share link exports cleanly
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'custom';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnZoneStart').click();
+    assert.equal(env.dev.getState().recordingActive, true);
+    assert.equal(doc.getElementById('mediaAnchor').paused, false, 'mediaAnchor must play during Custom Boundary recording for iOS headset clicks');
+
+    doc.getElementById('btnZoneMarkCorner').click(); // (0,0)
+    env.dev.gps.emitLocalMeters({ x: 40, y: 0, accuracy: 4 });
+    doc.getElementById('btnZoneMarkCorner').click(); // (40,0)
+    env.dev.gps.emitLocalMeters({ x: 40, y: 20, accuracy: 4 });
+    doc.getElementById('btnZoneMarkCorner').click(); // (40,20)
+    env.dev.gps.emitLocalMeters({ x: 0, y: 20, accuracy: 4 });
+    doc.getElementById('btnZoneMarkCorner').click(); // (0,20)
+
+    // Walk back within 5m of Corner 1 -> triggers loop-close proximity hint!
+    env.dev.gps.emitLocalMeters({ x: 2, y: 1, accuracy: 4 });
+    assert.equal(env.dev.getState().customZone.announcedLoopClose, true, 'Returning within 5.5m of Corner 1 must trigger loop-close cue');
+    doc.getElementById('customZoneNameInput').value = 'Park Rect';
+    doc.getElementById('btnZoneFinishCorners').click();
+    assert.equal(env.dev.getState().recordingActive, false);
+    assert.equal(doc.getElementById('mediaAnchor').paused, true, 'mediaAnchor must pause cleanly after finishing recording while game is paused');
+
+    // Share Custom Zone -> produces compact ?share= URL
+    const zoneShareBtn = doc.getElementById('customZoneList').querySelectorAll('button')[1];
+    zoneShareBtn.click();
+    const zoneShareUrl = env.dev.getState().lastShareUrl;
+    assert.ok(zoneShareUrl.includes('?share='), `Expected share URL, got ${zoneShareUrl}`);
+
+    // 2. Linear Mode: mediaAnchor active during recording, staggered 1D spawns, off-trail drift cue, end-of-route turnaround, Portal Home Base anchor, and Share link
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    const chkPortal = doc.getElementById('chkHomePortal');
+    chkPortal.checked = true;
+    chkPortal.dispatchEvent({ type: 'change', target: chkPortal });
+
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    assert.equal(doc.getElementById('mediaAnchor').paused, false, 'mediaAnchor must play during Linear Route recording');
+    env.dev.gps.walkRoute([{ x: 30, y: 0 }, { x: 60, y: 0 }], 6, 4);
+    doc.getElementById('linearRouteNameInput').value = 'Straight Path';
+    doc.getElementById('btnLinearFinish').click();
+    assert.equal(doc.getElementById('mediaAnchor').paused, true);
+    // Outdoor Home Base anchored cleanly to route start (0, 0) when Portal is ON!
+    assert.ok(Math.hypot(env.dev.getState().parkCenter.x, env.dev.getState().parkCenter.y) < 1.0, 'Linear Home Base should anchor to route start when Portal is ON');
+
+    // Staggered 1D spawns across 15..55m for 3 simultaneous creatures: spread out along the trail instead of clumping
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    const cntSel = doc.getElementById('activeCountSelect');
+    cntSel.value = '3';
+    cntSel.dispatchEvent({ type: 'change', target: cntSel });
+    doc.getElementById('spawnMinInput').value = '15';
+    doc.getElementById('spawnMinInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMinInput') });
+    doc.getElementById('spawnMaxInput').value = '55';
+    doc.getElementById('spawnMaxInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMaxInput') });
+    env.dev.actions.start();
+    const xs = env.dev.getState().targets.map((tg) => tg.x).sort((a, b) => a - b);
+    assert.equal(xs.length, 3, 'Should spawn 3 creatures along recorded trail');
+    assert.ok((xs[2] - xs[0]) >= 22, `Creatures should stagger across 15..55m, got x=[${xs.map((v) => v.toFixed(1)).join(', ')}]`);
+
+    // Gentle off-trail drift cue when > 12m sideways off the recorded trail
+    env.dev.advanceTime(9000);
+    env.dev.setPlayer({ x: 25, y: 16, heading: 90 });
+    env.dev.advanceTime(80);
+    assert.ok(env.utterances.some((u) => /off the trail/i.test(u.text)), 'Drifting >12m sideways must speak gentle off-trail guidance');
+
+    // End-of-route turnaround callout when arriving within 8m of the far end (60, 0)
+    env.dev.advanceTime(16000);
+    env.dev.setPlayer({ x: 56, y: 0, heading: 90 });
+    env.dev.advanceTime(80);
+    assert.equal(env.dev.getState().linearRoute.lastEndpointReached, 'end');
+    assert.ok(env.utterances.some((u) => /End of Straight Path reached/i.test(u.text)), 'Reaching end of trail must announce turnaround');
+
+    // Share Linear Route link
+    env.dev.actions.pause();
+    const routeShareBtn = doc.getElementById('linearRouteList').querySelectorAll('button')[1];
+    routeShareBtn.click();
+    const routeShareUrl = env.dev.getState().lastShareUrl;
+    assert.ok(routeShareUrl.includes('?share='));
+    env.cleanup();
+
+    // 3. Fresh phone imports BOTH shared zone & shared route cleanly, and rejects garbage safely!
+    const phone2 = createGameEnv();
+    const d2 = phone2.document;
+    phone2.dev.advanceTime(10);
+    d2.getElementById('langSelect').value = 'en';
+    d2.getElementById('langSelect').dispatchEvent({ type: 'change', target: d2.getElementById('langSelect') });
+    phone2.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    d2.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Invalid code rejected gracefully
+    const m2 = d2.getElementById('outdoorAreaModeSelect');
+    m2.value = 'custom'; m2.dispatchEvent({ type: 'change', target: m2 });
+    d2.getElementById('btnZoneImportToggle').click();
+    assert.equal(d2.getElementById('outdoorImportRow').classList.contains('hidden'), false);
+    d2.getElementById('outdoorImportInput').value = 'not-a-valid-code!!!';
+    d2.getElementById('btnOutdoorImportApply').click();
+    assert.equal(phone2.dev.getState().customZone.activeZone, null);
+
+    // Valid zone share link imports & activates Park Rect
+    d2.getElementById('outdoorImportInput').value = zoneShareUrl;
+    d2.getElementById('btnOutdoorImportApply').click();
+    assert.equal(phone2.dev.getState().outdoorAreaMode, 'custom');
+    assert.equal(phone2.dev.getState().customZone.activeZone.name, 'Park Rect');
+    assert.equal(d2.getElementById('outdoorImportRow').classList.contains('hidden'), true);
+
+    // Valid route share link imports & activates Straight Path (and re-importing the same link does not duplicate it!)
+    d2.getElementById('btnZoneImportToggle').click();
+    d2.getElementById('outdoorImportInput').value = routeShareUrl;
+    d2.getElementById('btnOutdoorImportApply').click();
+    assert.equal(phone2.dev.getState().outdoorAreaMode, 'linear');
+    assert.equal(phone2.dev.getState().linearRoute.activeRoute.name, 'Straight Path');
+    assert.ok(phone2.dev.getState().linearRoute.localLine.length >= 2);
+    d2.getElementById('btnLinearImportToggle').click();
+    d2.getElementById('outdoorImportInput').value = routeShareUrl;
+    d2.getElementById('btnOutdoorImportApply').click();
+    assert.equal(d2.getElementById('linearRouteList').querySelectorAll('button').length, 3, 'Re-importing identical share link must deduplicate');
+    phone2.cleanup();
   });
 });
 

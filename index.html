@@ -1411,6 +1411,14 @@
       </button>
     </div>
 
+    <div id="shareImportBanner" class="custom-zone-home-step hidden" role="status" style="margin-bottom:10px;">
+      <p id="shareImportBannerText" style="margin:0 0 8px 0; font-size:0.94rem; font-weight:600;"></p>
+      <div class="btn-row">
+        <button id="btnShareBannerOutdoor" class="small primary" type="button">Opna útiham</button>
+        <button id="btnShareBannerClose" class="small" type="button">Loka</button>
+      </div>
+    </div>
+
     <!-- Mode-Aware Inline Quick Settings Drawer (auto-collapses on Start) -->
     <section id="quickSettingsDrawer" class="quick-drawer hidden" aria-label="Flýtistillingar">
       <div class="quick-drawer-header">
@@ -1449,6 +1457,10 @@
           <div class="btn-row" id="customZoneIdleRow">
             <button id="btnZoneStart" class="small primary" type="button">Ganga nýtt svæði 📍</button>
             <span id="customZoneMoveHomeWrap" class="hidden"><button id="btnZoneMoveHome" class="small" type="button">Færa heimareit hingað 🏠</button></span>
+            <button id="btnZoneImportToggle" class="small" type="button">Flytja inn</button>
+          </div>
+          <div id="customZoneNameRow" class="hidden">
+            <input id="customZoneNameInput" type="text" maxlength="32" aria-label="Heiti sérsniðins svæðis" placeholder="Heiti svæðis (t.d. Skólalóð)..." />
           </div>
           <div class="btn-row hidden" id="customZoneRecordRow">
             <button id="btnZoneMarkCorner" class="small primary" type="button">Merkja horn 📍</button>
@@ -1458,7 +1470,6 @@
           </div>
           <div id="customZoneHomeStep" class="custom-zone-home-step hidden">
             <p id="customZoneHomePrompt" style="margin:0; font-size:0.9rem; font-weight:600; color:#fef08a;">Veldu heimareit til að skila verum heim:</p>
-            <input id="customZoneNameInput" type="text" maxlength="32" aria-label="Heiti sérsniðins svæðis" placeholder="Heiti svæðis (t.d. Skólalóð)..." />
             <div class="btn-row">
               <button id="btnZoneHomeHere" class="small primary" type="button">Heimareitur þar sem ég stend 📍</button>
               <button id="btnZoneHomeCenter" class="small" type="button">Nota miðju svæðis 🎯</button>
@@ -1480,6 +1491,7 @@
           <div class="btn-row" id="linearRouteIdleRow">
             <button id="btnLinearStart" class="small primary" type="button">Taka upp gönguleið 🧭</button>
             <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota OSM stíga 🌍</button></span>
+            <button id="btnLinearImportToggle" class="small" type="button">Flytja inn</button>
           </div>
           <div id="linearRouteNameRow" class="hidden">
             <input id="linearRouteNameInput" type="text" maxlength="32" aria-label="Heiti gönguleiðar" placeholder="Heiti leiðar (t.d. Í skólann)..." />
@@ -1491,6 +1503,13 @@
             <button id="btnLinearCancel" class="small warn" type="button">Hætta við</button>
           </div>
           <div class="route-list" id="linearRouteList"></div>
+        </div>
+        <div id="outdoorImportRow" class="custom-zone-box hidden">
+          <input id="outdoorImportInput" type="text" aria-label="Líma deilitengil fyrir svæði eða leið" placeholder="Líma deilitengil eða kóða..." />
+          <div class="btn-row">
+            <button id="btnOutdoorImportApply" class="small primary" type="button">Hlaða inn</button>
+            <button id="btnOutdoorImportCancel" class="small" type="button">Loka</button>
+          </div>
         </div>
         <div>
           <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
@@ -1527,7 +1546,7 @@
         <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
         <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         <div class="btn-row">
-          <button id="btnMode" class="small primary" type="button">Skipta í GPS + áttavita 🌍</button>
+          <button id="btnMode" class="small" type="button">Endurræsa GPS 🌍</button>
           <button id="btnOutdoorRecenter" class="small" type="button">Stilla miðju hér 📍</button>
           <button id="btnCalibrateHeading" class="small" type="button">Stilla fram 🧭</button>
         </div>
@@ -2496,6 +2515,21 @@
           msgLinearUseOsm: 'Skipt aftur yfir í sjálfvirka OpenStreetMap stíga.',
           msgLinearDeleted: 'Gönguleið eytt.',
           msgLinearCancelled: 'Hætt við upptöku gönguleiðar.',
+          msgZoneNearStart: 'Þú ert komin aftur nálægt fyrsta horni. Þú getur nú lokið svæðinu.',
+          msgLinearEndReached: (name) => `Endi á ${name} náð. Snúðu við til að ganga til baka.`,
+          msgLinearOffTrail: (m, dir) => `Þú ert ${m} metrum utan við gönguleiðina. Farðu ${dir} til að komast aftur á stíginn.`,
+          shareItemBtn: 'Deila',
+          importItemBtn: 'Flytja inn',
+          importApplyBtn: 'Hlaða inn',
+          importCancelBtn: 'Loka',
+          importPlaceholder: 'Líma deilitengil eða kóða...',
+          importInputAria: 'Líma deilitengil fyrir svæði eða gönguleið',
+          msgShareCopied: (name) => `Deilitengill afritaður fyrir ${name}. Sendu hann á annan síma til að opna leiðina eða svæðið.`,
+          msgShareReady: (name) => `Deilitengill tilbúinn fyrir ${name}.`,
+          msgImportZoneOk: (name, w, h) => `Flutti inn sérsniðið svæði: ${name}, ${w} sinnum ${h} metrar.`,
+          msgImportRouteOk: (name, lenM) => `Flutti inn gönguleið: ${name}, ${lenM} metrar.`,
+          msgImportInvalid: 'Ekki tókst að lesa þennan deilitengil eða kóða. Athugaðu hann og reyndu aftur.',
+          btnShareBannerOutdoor: 'Opna útiham',
           spawnDistGroup: 'Fjarlægð vera frá þér (m)',
           spawnMinLabel: 'Lágmark (m)',
           spawnMaxLabel: 'Hámark (0 = nákvæmt)',
@@ -2783,7 +2817,7 @@
           manSumIndoor: 'Innanhúss hamur 🏠',
           manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun, leiðsögn ef þú víkur af stíg og viðsnúningi við endamark) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Þú getur einnig deilt eða flutt inn vistuð svæði og gönguleiðir með deilitengli milli síma. Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
           manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
           manSumGame: 'Gátur, Ævintýrabók, stig og kennaratól 🏆',
@@ -3027,6 +3061,21 @@
           msgLinearUseOsm: 'Switched back to automatic OpenStreetMap paths.',
           msgLinearDeleted: 'Trail route deleted.',
           msgLinearCancelled: 'Trail recording cancelled.',
+          msgZoneNearStart: 'You are back near corner 1. You can finish the boundary now.',
+          msgLinearEndReached: (name) => `End of ${name} reached. Turn around to walk back.`,
+          msgLinearOffTrail: (m, dir) => `You are ${m} meters off the trail. Head ${dir} to return to the route.`,
+          shareItemBtn: 'Share',
+          importItemBtn: 'Import',
+          importApplyBtn: 'Import',
+          importCancelBtn: 'Close',
+          importPlaceholder: 'Paste share link or code...',
+          importInputAria: 'Paste shared zone or route link',
+          msgShareCopied: (name) => `Share link copied for ${name}. Send it to another phone to open this zone or route.`,
+          msgShareReady: (name) => `Share link ready for ${name}.`,
+          msgImportZoneOk: (name, w, h) => `Imported custom zone: ${name}, ${w} by ${h} meters.`,
+          msgImportRouteOk: (name, lenM) => `Imported trail route: ${name}, ${lenM} meters.`,
+          msgImportInvalid: 'Could not read that share link or code. Please check it and try again.',
+          btnShareBannerOutdoor: 'Open Outdoor Mode',
           spawnDistGroup: 'Creature spawn distance from you (m)',
           spawnMinLabel: 'Min (m)',
           spawnMaxLabel: 'Max (0 = exact)',
@@ -3314,7 +3363,7 @@
           manSumIndoor: 'Indoor Mode 🏠',
           manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection) plus an optional Walk Goal (3, 5, or 8 rescues). Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection, gentle off-trail guidance, and end-of-route turnaround) plus an optional Walk Goal (3, 5, or 8 rescues). Saved boundaries and routes can be shared between phones with one tap using a Share link or Import code. Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
           manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
           manSumGame: 'Riddles, Storybook & Teacher Tools 🏆',
@@ -3558,6 +3607,21 @@
           msgLinearUseOsm: 'Skiftede tilbage til automatiske OpenStreetMap-stier.',
           msgLinearDeleted: 'Gangrute slettet.',
           msgLinearCancelled: 'Ruteoptagelse annulleret.',
+          msgZoneNearStart: 'Du er tilbage nær hjørne 1. Du kan nu afslutte området.',
+          msgLinearEndReached: (name) => `Slutningen af ${name} er nået. Vend om for at gå tilbage.`,
+          msgLinearOffTrail: (m, dir) => `Du er ${m} meter uden for ruten. Gå ${dir} for at komme tilbage på stien.`,
+          shareItemBtn: 'Del',
+          importItemBtn: 'Importér',
+          importApplyBtn: 'Indlæs',
+          importCancelBtn: 'Luk',
+          importPlaceholder: 'Indsæt delingslink eller kode...',
+          importInputAria: 'Indsæt delt område- eller rutelink',
+          msgShareCopied: (name) => `Delingslink kopieret for ${name}. Send det til en anden telefon for at åbne området eller ruten.`,
+          msgShareReady: (name) => `Delingslink klar til ${name}.`,
+          msgImportZoneOk: (name, w, h) => `Importerede tilpasset område: ${name}, ${w} gange ${h} meter.`,
+          msgImportRouteOk: (name, lenM) => `Importerede gangrute: ${name}, ${lenM} meter.`,
+          msgImportInvalid: 'Kunne ikke læse det delingslink eller den kode. Tjek det og prøv igen.',
+          btnShareBannerOutdoor: 'Åbn Udendørs tilstand',
           spawnDistGroup: 'Afstand til væsner fra dig (m)',
           spawnMinLabel: 'Min. (m)',
           spawnMaxLabel: 'Maks. (0 = nøjagtig)',
@@ -3845,7 +3909,7 @@
           manSumIndoor: 'Indendørs tilstand 🏠',
           manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering) samt et valgfrit gåmål (3, 5 eller 8 redninger). Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering, blid afvigelsesvejledning og vending ved endepunktet) samt et valgfrit gåmål (3, 5 eller 8 redninger). Gemte områder og ruter kan deles mellem telefoner med delingslink eller importkode. Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
           manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
           manSumGame: 'Gåder, Eventyrbog og lærerværktøjer 🏆',
@@ -5219,6 +5283,7 @@
           phase: 'idle', // 'idle' | 'recording' | 'choose_home'
           draftCorners: [], // [{ lat, lon, acc }]
           draftMetrics: null,
+          announcedLoopClose: false,
           activeZoneId: null,
           activeZone: null, // { id, name, corners, home, homeMode, widthM, heightM, areaM2 }
           localPoly: [],    // [{ x, y }] projected in state.gpsOrigin
@@ -5232,8 +5297,12 @@
           prevLegPt: null,  // trailing ~6m point used to detect clean turn apexes
           activeRouteId: null,
           activeRoute: null, // { id, name, points, turnAngleDeg, lengthM }
-          localLine: []      // [{ x, y }] projected in state.gpsOrigin
+          localLine: [],     // [{ x, y }] projected in state.gpsOrigin
+          lastEndpointReached: null, // 'start' | 'end' | null
+          leftStartEnough: false,
+          lastEndAnnouncedAt: 0
         },
+        lastShareUrl: '',
         gpsWatchId: null,
         gpsStarting: false,
         gpsSignalLost: false,
@@ -5492,7 +5561,9 @@
       const btnZoneMoveHome = $('btnZoneMoveHome');
       const customZoneHomeStep = $('customZoneHomeStep');
       const customZoneHomePrompt = $('customZoneHomePrompt');
+      const customZoneNameRow = $('customZoneNameRow');
       const customZoneNameInput = $('customZoneNameInput');
+      const btnZoneImportToggle = $('btnZoneImportToggle');
       const btnZoneHomeHere = $('btnZoneHomeHere');
       const btnZoneHomeCenter = $('btnZoneHomeCenter');
       const customZoneList = $('customZoneList');
@@ -5503,6 +5574,7 @@
       const linearClearActiveWrap = $('linearClearActiveWrap');
       const btnLinearStart = $('btnLinearStart');
       const btnLinearUseOsm = $('btnLinearUseOsm');
+      const btnLinearImportToggle = $('btnLinearImportToggle');
       const linearRouteNameRow = $('linearRouteNameRow');
       const linearRouteNameInput = $('linearRouteNameInput');
       const linearRouteRecordRow = $('linearRouteRecordRow');
@@ -5511,6 +5583,14 @@
       const btnLinearFinish = $('btnLinearFinish');
       const btnLinearCancel = $('btnLinearCancel');
       const linearRouteList = $('linearRouteList');
+      const outdoorImportRow = $('outdoorImportRow');
+      const outdoorImportInput = $('outdoorImportInput');
+      const btnOutdoorImportApply = $('btnOutdoorImportApply');
+      const btnOutdoorImportCancel = $('btnOutdoorImportCancel');
+      const shareImportBanner = $('shareImportBanner');
+      const shareImportBannerText = $('shareImportBannerText');
+      const btnShareBannerOutdoor = $('btnShareBannerOutdoor');
+      const btnShareBannerClose = $('btnShareBannerClose');
       const btnAnnounce = $('btnAnnounce');
       const btnInteract = $('btnInteract');
       const modePill = $('modePill');
@@ -7637,16 +7717,20 @@
         const hasActive = hasActiveCustomZone();
 
         if (customZoneIdleRow) customZoneIdleRow.classList.toggle('hidden', isRec || isHome);
+        if (customZoneNameRow) customZoneNameRow.classList.toggle('hidden', !(isRec || isHome));
         if (customZoneRecordRow) customZoneRecordRow.classList.toggle('hidden', !isRec);
         if (customZoneMoveHomeWrap) customZoneMoveHomeWrap.classList.toggle('hidden', !hasActive);
         if (btnZoneStart) setLabelWithIcon(btnZoneStart, L.btnZoneStart);
+        if (btnZoneImportToggle) setTextIfChanged(btnZoneImportToggle, L.importItemBtn);
         if (btnZoneMarkCorner) setLabelWithIcon(btnZoneMarkCorner, L.btnZoneMarkCorner);
         if (btnZoneUndoCorner) {
-          btnZoneUndoCorner.disabled = cz.draftCorners.length === 0;
+          const disUndo = cz.draftCorners.length === 0;
+          if (btnZoneUndoCorner.disabled !== disUndo) btnZoneUndoCorner.disabled = disUndo;
           setLabelWithIcon(btnZoneUndoCorner, L.btnZoneUndoCorner);
         }
         if (btnZoneFinishCorners) {
-          btnZoneFinishCorners.disabled = cz.draftCorners.length < 3;
+          const disFin = cz.draftCorners.length < 3;
+          if (btnZoneFinishCorners.disabled !== disFin) btnZoneFinishCorners.disabled = disFin;
           setLabelWithIcon(btnZoneFinishCorners, L.btnZoneFinishCorners);
         }
         if (btnZoneCancelRecord) setTextIfChanged(btnZoneCancelRecord, L.btnZoneCancelRecord);
@@ -7710,6 +7794,12 @@
               btnLoad.textContent = L.loadRouteBtn;
               btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${z.name}`);
               btnLoad.addEventListener('click', () => loadCustomZoneById(z.id));
+              const btnShare = document.createElement('button');
+              btnShare.type = 'button';
+              btnShare.className = 'small';
+              btnShare.textContent = L.shareItemBtn;
+              btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${z.name}`);
+              btnShare.addEventListener('click', () => shareCustomZoneById(z.id));
               const btnDel = document.createElement('button');
               btnDel.type = 'button';
               btnDel.className = 'small warn';
@@ -7717,6 +7807,7 @@
               btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${z.name}`);
               btnDel.addEventListener('click', () => deleteCustomZoneById(z.id));
               actions.appendChild(btnLoad);
+              actions.appendChild(btnShare);
               actions.appendChild(btnDel);
               row.appendChild(info);
               row.appendChild(actions);
@@ -7726,31 +7817,52 @@
         }
       }
 
+      function isOutdoorRecordingActive() {
+        return Boolean((state.customZone && state.customZone.phase !== 'idle') || (state.linearRoute && state.linearRoute.recording));
+      }
+
+      function syncRecordingWakeAndMedia() {
+        if (isOutdoorRecordingActive()) {
+          requestWakeLock();
+          if (state.headsetMode !== 'off') startMediaAnchor();
+        } else if (!state.running) {
+          releaseWakeLock();
+          stopMediaAnchor(state.headsetMode === 'pausesafe');
+        }
+      }
+
       function resetCustomZoneDraft() {
         if (!state.customZone || state.customZone.phase === 'idle') return;
         state.customZone.phase = 'idle';
         state.customZone.draftCorners = [];
         state.customZone.draftMetrics = null;
+        state.customZone.announcedLoopClose = false;
         renderCustomZoneUI();
+        syncRecordingWakeAndMedia();
       }
 
       function startCustomZoneRecording() {
         if (state.running) setGameRunning(false, false);
         if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
+        if (typeof closeOutdoorImport === 'function') closeOutdoorImport(false);
         state.customZone.phase = 'recording';
         state.customZone.draftCorners = [];
         state.customZone.draftMetrics = null;
+        state.customZone.announcedLoopClose = false;
         renderCustomZoneUI();
+        syncRecordingWakeAndMedia();
         speakSystem(t().msgZoneStart, true);
         if (btnZoneMarkCorner) focusSafely(btnZoneMarkCorner);
       }
 
       function cancelCustomZoneRecording() {
-        const hadFocus = isFocusInside(customZoneHomeStep) || isFocusInside($('customZoneRecordRow'));
+        const hadFocus = isFocusInside(customZoneHomeStep) || isFocusInside($('customZoneRecordRow')) || isFocusInside(customZoneNameRow);
         state.customZone.phase = 'idle';
         state.customZone.draftCorners = [];
         state.customZone.draftMetrics = null;
+        state.customZone.announcedLoopClose = false;
         renderCustomZoneUI();
+        syncRecordingWakeAndMedia();
         speakSystem(t().msgZoneCancelled, true);
         if (hadFocus && btnZoneStart) focusSafely(btnZoneStart);
       }
@@ -7860,14 +7972,16 @@
           createdAt: nowEpoch()
         };
 
-        const hadFocusInside = isFocusInside(customZoneHomeStep);
+        const hadFocusInside = isFocusInside(customZoneHomeStep) || isFocusInside($('customZoneRecordRow')) || isFocusInside(customZoneNameRow);
         saveCustomZoneRecord(zone);
         cz.phase = 'idle';
         cz.draftCorners = [];
         cz.draftMetrics = null;
+        cz.announcedLoopClose = false;
         cz.activeZoneId = zone.id;
         cz.activeZone = zone;
         if (customZoneNameInput) customZoneNameInput.value = '';
+        syncRecordingWakeAndMedia();
 
         reprojectActiveCustomZone();
         state.outdoorAreaMode = 'custom';
@@ -7989,7 +8103,7 @@
         try { localStorage.setItem(LINEAR_ROUTES_KEY, JSON.stringify(list.slice(0, 12))); } catch (_) {}
       }
 
-      function reprojectActiveLinearRoute() {
+      function reprojectActiveLinearRoute(opts = {}) {
         const lr = state.linearRoute;
         if (!lr || !lr.activeRoute || !Array.isArray(lr.activeRoute.points) || lr.activeRoute.points.length < 2) {
           if (lr) lr.localLine = [];
@@ -7999,7 +8113,35 @@
           state.gpsOrigin = { lat: lr.activeRoute.points[0].lat, lon: lr.activeRoute.points[0].lon };
         }
         lr.localLine = lr.activeRoute.points.map((p) => gpsToMeters(p.lat, p.lon, state.gpsOrigin));
+        if (opts.anchorHome && state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && isHomePortalActive() && lr.localLine.length >= 2) {
+          state.parkCenter = { x: lr.localLine[0].x, y: lr.localLine[0].y };
+        }
         return true;
+      }
+
+      function closestPointOnPolyline(x, y, line) {
+        let best = { x: 0, y: 0, dist: Infinity };
+        if (!Array.isArray(line) || line.length === 0) return best;
+        if (line.length === 1) {
+          const d = Math.hypot(x - line[0].x, y - line[0].y);
+          return { x: line[0].x, y: line[0].y, dist: d };
+        }
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1];
+          const b = line[i];
+          const abx = b.x - a.x;
+          const aby = b.y - a.y;
+          const len2 = abx * abx + aby * aby;
+          let tFrac = 0;
+          if (len2 > 1e-9) {
+            tFrac = Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby) / len2));
+          }
+          const px = a.x + abx * tFrac;
+          const py = a.y + aby * tFrac;
+          const d = Math.hypot(x - px, y - py);
+          if (d < best.dist) best = { x: px, y: py, dist: d };
+        }
+        return best;
       }
 
       let lastLinearRoutesSig = '';
@@ -8017,6 +8159,7 @@
 
         if (btnLinearStart) setLabelWithIcon(btnLinearStart, L.btnLinearStart);
         if (btnLinearUseOsm) setLabelWithIcon(btnLinearUseOsm, L.btnLinearUseOsm);
+        if (btnLinearImportToggle) setTextIfChanged(btnLinearImportToggle, L.importItemBtn);
         if (btnLinearMarkPt) setLabelWithIcon(btnLinearMarkPt, L.btnLinearMarkPt);
         if (btnLinearUndoPt) {
           const disUndo = lr.draftPoints.length <= 1;
@@ -8073,6 +8216,12 @@
               btnLoad.textContent = L.loadRouteBtn;
               btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
               btnLoad.addEventListener('click', () => loadLinearRouteById(rt.id));
+              const btnShare = document.createElement('button');
+              btnShare.type = 'button';
+              btnShare.className = 'small';
+              btnShare.textContent = L.shareItemBtn;
+              btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${rt.name}`);
+              btnShare.addEventListener('click', () => shareLinearRouteById(rt.id));
               const btnDel = document.createElement('button');
               btnDel.type = 'button';
               btnDel.className = 'small warn';
@@ -8080,6 +8229,7 @@
               btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
               btnDel.addEventListener('click', () => deleteLinearRouteById(rt.id));
               actions.appendChild(btnLoad);
+              actions.appendChild(btnShare);
               actions.appendChild(btnDel);
               row.appendChild(info);
               row.appendChild(actions);
@@ -8097,11 +8247,13 @@
         lr.refBearingDeg = null;
         lr.prevLegPt = null;
         renderLinearRouteUI();
+        syncRecordingWakeAndMedia();
       }
 
       function startLinearRouteRecording() {
         if (state.running) setGameRunning(false, false);
         if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
+        if (typeof closeOutdoorImport === 'function') closeOutdoorImport(false);
         const lr = state.linearRoute;
         const startPt = getCurrentEarthLatLon();
         lr.recording = true;
@@ -8109,6 +8261,7 @@
         lr.refBearingDeg = null;
         lr.prevLegPt = { lat: startPt.lat, lon: startPt.lon };
         renderLinearRouteUI();
+        syncRecordingWakeAndMedia();
         speakSystem(t().msgLinearStart(lr.turnAngleDeg), true);
         if (btnLinearMarkPt) focusSafely(btnLinearMarkPt);
       }
@@ -8121,6 +8274,7 @@
         lr.refBearingDeg = null;
         lr.prevLegPt = null;
         renderLinearRouteUI();
+        syncRecordingWakeAndMedia();
         speakSystem(t().msgLinearCancelled, true);
         if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
       }
@@ -8278,14 +8432,18 @@
         lr.prevLegPt = null;
         lr.activeRouteId = route.id;
         lr.activeRoute = route;
+        lr.lastEndpointReached = null;
+        lr.leftStartEnough = false;
+        lr.lastEndAnnouncedAt = 0;
         if (linearRouteNameInput) linearRouteNameInput.value = '';
+        syncRecordingWakeAndMedia();
 
-        reprojectActiveLinearRoute();
         state.outdoorAreaMode = 'linear';
+        reprojectActiveLinearRoute({ anchorHome: true });
         syncOutdoorModeUI();
         savePrefs();
         if (state.mode !== 'indoor' && state.tutorialStep === 0) {
-          spawnParkTargets(false);
+          spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
         }
         lastLinearRoutesSig = '';
         renderLinearRouteUI();
@@ -8306,13 +8464,19 @@
         lr.prevLegPt = null;
         lr.activeRouteId = found.id;
         lr.activeRoute = found;
-        reprojectActiveLinearRoute();
+        lr.lastEndpointReached = null;
+        lr.leftStartEnough = false;
+        lr.lastEndAnnouncedAt = 0;
+        syncRecordingWakeAndMedia();
         if (!opts.silent) {
           state.outdoorAreaMode = 'linear';
+        }
+        reprojectActiveLinearRoute({ anchorHome: !opts.silent || state.outdoorAreaMode === 'linear' });
+        if (!opts.silent) {
           syncOutdoorModeUI();
           savePrefs();
           if (state.mode !== 'indoor' && state.tutorialStep === 0) {
-            spawnParkTargets(false);
+            spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
           }
           speakSystem(t().msgLinearLoaded(found.name, found.lengthM), true);
         }
@@ -8328,6 +8492,8 @@
         lr.activeRouteId = null;
         lr.activeRoute = null;
         lr.localLine = [];
+        lr.lastEndpointReached = null;
+        lr.leftStartEnough = false;
         savePrefs();
         lastLinearRoutesSig = '';
         renderLinearRouteUI();
@@ -8348,6 +8514,8 @@
           state.linearRoute.activeRouteId = null;
           state.linearRoute.activeRoute = null;
           state.linearRoute.localLine = [];
+          state.linearRoute.lastEndpointReached = null;
+          state.linearRoute.leftStartEnough = false;
           savePrefs();
         }
         lastLinearRoutesSig = '';
@@ -8356,6 +8524,267 @@
         renderUI(undefined, true);
         speakSystem(t().msgLinearDeleted, true);
         if (hadFocus && btnLinearStart) focusSafely(btnLinearStart);
+      }
+
+      // =========================================================================
+      // Compact Offline-Safe Share Link & Import (Custom Boundaries & Linear Routes)
+      // =========================================================================
+      function roundCoord6(n) {
+        return Math.round(Number(n) * 1e6) / 1e6;
+      }
+
+      function encodeOutdoorSharePayload(obj) {
+        const json = JSON.stringify(obj);
+        let b64 = '';
+        if (typeof btoa === 'function') {
+          b64 = btoa(unescape(encodeURIComponent(json)));
+        } else if (typeof Buffer !== 'undefined') {
+          b64 = Buffer.from(json, 'utf8').toString('base64');
+        }
+        return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }
+
+      function decodeOutdoorSharePayload(raw) {
+        if (typeof raw !== 'string') return null;
+        let token = raw.trim();
+        if (!token) return null;
+        const m = token.match(/[?#&]share=([A-Za-z0-9_-]+)/);
+        if (m) token = m[1];
+        token = token.replace(/[^A-Za-z0-9_-]/g, '');
+        if (!token || token.length > 12000) return null;
+        try {
+          let b64 = token.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const json = typeof atob === 'function'
+            ? decodeURIComponent(escape(atob(b64)))
+            : Buffer.from(b64, 'base64').toString('utf8');
+          const parsed = JSON.parse(json);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function buildShareLink(code) {
+        try {
+          if (typeof location !== 'undefined' && location.protocol && location.protocol.startsWith('http')) {
+            const base = `${location.origin}${location.pathname}`;
+            return `${base}?share=${code}`;
+          }
+        } catch (_) {}
+        return `https://kelipeli.github.io/hljodleit/?share=${code}`;
+      }
+
+      function deliverShareLink(name, code) {
+        const url = buildShareLink(code);
+        state.lastShareUrl = url;
+        const L = t();
+        let copied = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            navigator.clipboard.writeText(url).catch(() => {});
+            copied = true;
+          } catch (_) {}
+        }
+        if (typeof navigator.share === 'function') {
+          try {
+            navigator.share({ title: name, url }).catch(() => {});
+          } catch (_) {}
+        }
+        speakSystem(copied ? L.msgShareCopied(name) : L.msgShareReady(name), true);
+        return url;
+      }
+
+      function shareCustomZoneById(id) {
+        const found = loadSavedCustomZones().find((z) => z.id === id);
+        if (!found) return null;
+        const code = encodeOutdoorSharePayload({
+          v: 1,
+          t: 'z',
+          n: String(found.name || '').slice(0, 32),
+          hm: found.homeMode === 'here' ? 'h' : 'c',
+          c: found.corners.map((p) => [roundCoord6(p.lat), roundCoord6(p.lon)]),
+          h: [roundCoord6(found.home.lat), roundCoord6(found.home.lon)]
+        });
+        return deliverShareLink(found.name, code);
+      }
+
+      function shareLinearRouteById(id) {
+        const found = loadSavedLinearRoutes().find((r) => r.id === id);
+        if (!found) return null;
+        const code = encodeOutdoorSharePayload({
+          v: 1,
+          t: 'r',
+          n: String(found.name || '').slice(0, 32),
+          a: [25, 45, 90].includes(found.turnAngleDeg) ? found.turnAngleDeg : 25,
+          p: found.points.map((pt) => [roundCoord6(pt.lat), roundCoord6(pt.lon)])
+        });
+        return deliverShareLink(found.name, code);
+      }
+
+      let outdoorImportReturnEl = null;
+      function openOutdoorImport(returnEl = null) {
+        outdoorImportReturnEl = returnEl;
+        if (outdoorImportRow) outdoorImportRow.classList.remove('hidden');
+        if (outdoorImportInput) {
+          outdoorImportInput.value = '';
+          focusSafely(outdoorImportInput);
+        }
+      }
+
+      function closeOutdoorImport(restoreFocus = true) {
+        const hadFocus = isFocusInside(outdoorImportRow);
+        if (outdoorImportRow) outdoorImportRow.classList.add('hidden');
+        if (outdoorImportInput) outdoorImportInput.value = '';
+        if (restoreFocus && hadFocus) {
+          const fallback = state.outdoorAreaMode === 'linear' ? btnLinearStart : btnZoneStart;
+          if (outdoorImportReturnEl) focusSafely(outdoorImportReturnEl);
+          else if (fallback) focusSafely(fallback);
+        }
+        outdoorImportReturnEl = null;
+      }
+
+      function importOutdoorShareString(raw, opts = {}) {
+        const L = t();
+        const data = decodeOutdoorSharePayload(raw);
+        if (!data || data.v !== 1 || (data.t !== 'z' && data.t !== 'r')) {
+          if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+          return false;
+        }
+        const safeName = String(data.n || '').trim().slice(0, 32);
+
+        if (data.t === 'z') {
+          if (!Array.isArray(data.c) || data.c.length < 3 || data.c.length > 8) {
+            if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+            return false;
+          }
+          const corners = [];
+          for (const pair of data.c) {
+            if (!Array.isArray(pair) || pair.length < 2) { if (!opts.silent) speakSystem(L.msgImportInvalid, true); return false; }
+            const lat = Number(pair[0]), lon = Number(pair[1]);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+              if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+              return false;
+            }
+            corners.push({ lat, lon });
+          }
+          const localDraft = corners.map((c) => gpsToMeters(c.lat, c.lon, corners[0]));
+          if (isPolygonSelfIntersecting(localDraft)) {
+            if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+            return false;
+          }
+          const metrics = computePolygonMetrics(localDraft);
+          if (!metrics || metrics.areaM2 < 25) {
+            if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+            return false;
+          }
+          let home = metersOffsetToLatLon(metrics.centroid.x, metrics.centroid.y, corners[0]);
+          if (Array.isArray(data.h) && data.h.length >= 2 && Number.isFinite(Number(data.h[0])) && Number.isFinite(Number(data.h[1]))) {
+            home = { lat: Number(data.h[0]), lon: Number(data.h[1]) };
+          }
+          const zoneIdHash = encodeOutdoorSharePayload(data.c).slice(0, 12);
+          const zone = {
+            id: `cz-imp-${zoneIdHash}`,
+            name: safeName || L.customZoneDefaultName(loadSavedCustomZones().length + 1),
+            corners,
+            home,
+            homeMode: data.hm === 'h' ? 'here' : 'center',
+            widthM: metrics.widthM,
+            heightM: metrics.heightM,
+            areaM2: metrics.areaM2,
+            createdAt: nowEpoch()
+          };
+          saveCustomZoneRecord(zone);
+          lastCustomZonesSig = '';
+          loadCustomZoneById(zone.id, { silent: true });
+          state.outdoorAreaMode = 'custom';
+          syncOutdoorModeUI();
+          savePrefs();
+          if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+            spawnParkTargets(false, { keepParkCenter: true });
+          }
+          closeOutdoorImport(false);
+          renderCustomZoneUI();
+          renderUI(undefined, true);
+          const okMsg = L.msgImportZoneOk(zone.name, zone.widthM, zone.heightM);
+          if (opts.showBanner) showShareImportBanner(okMsg);
+          if (!opts.silent) speakSystem(okMsg, true);
+          if (!opts.silent && !opts.showBanner && btnZoneStart) focusSafely(btnZoneStart);
+          return true;
+        }
+
+        // Linear Route import ('r')
+        if (!Array.isArray(data.p) || data.p.length < 2 || data.p.length > 200) {
+          if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+          return false;
+        }
+        const points = [];
+        for (const pair of data.p) {
+          if (!Array.isArray(pair) || pair.length < 2) { if (!opts.silent) speakSystem(L.msgImportInvalid, true); return false; }
+          const lat = Number(pair[0]), lon = Number(pair[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+            if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+            return false;
+          }
+          points.push({ lat, lon });
+        }
+        const lenM = computeLatLonPathMeters(points);
+        if (lenM < 10) {
+          if (!opts.silent) speakSystem(L.msgImportInvalid, true);
+          return false;
+        }
+        const routeIdHash = encodeOutdoorSharePayload(data.p).slice(0, 12);
+        const route = {
+          id: `lr-imp-${routeIdHash}`,
+          name: safeName || L.linearRouteDefaultName(loadSavedLinearRoutes().length + 1),
+          points,
+          turnAngleDeg: [25, 45, 90].includes(Number(data.a)) ? Number(data.a) : 25,
+          lengthM: Math.round(lenM),
+          createdAt: nowEpoch()
+        };
+        saveLinearRouteRecord(route);
+        lastLinearRoutesSig = '';
+        loadLinearRouteById(route.id, { silent: true });
+        state.outdoorAreaMode = 'linear';
+        syncOutdoorModeUI();
+        savePrefs();
+        if (state.mode !== 'indoor' && state.tutorialStep === 0) {
+          spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
+        }
+        closeOutdoorImport(false);
+        renderLinearRouteUI();
+        renderUI(undefined, true);
+        const okMsg = L.msgImportRouteOk(route.name, route.lengthM);
+        if (opts.showBanner) showShareImportBanner(okMsg);
+        if (!opts.silent) speakSystem(okMsg, true);
+        if (!opts.silent && !opts.showBanner && btnLinearStart) focusSafely(btnLinearStart);
+        return true;
+      }
+
+      function showShareImportBanner(msg) {
+        if (!shareImportBanner || !shareImportBannerText) return;
+        setTextIfChanged(shareImportBannerText, msg);
+        shareImportBanner.classList.remove('hidden');
+      }
+
+      function hideShareImportBanner(restoreFocus = false) {
+        const hadFocus = isFocusInside(shareImportBanner);
+        if (shareImportBanner) shareImportBanner.classList.add('hidden');
+        if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
+      }
+
+      function tryImportShareFromUrl() {
+        try {
+          const search = (typeof location !== 'undefined' && (location.search || location.hash)) || '';
+          if (!/[?#&]share=/.test(search)) return false;
+          const ok = importOutdoorShareString(search, { silent: false, showBanner: true });
+          if (ok && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+            try { history.replaceState(null, '', location.pathname); } catch (_) {}
+          }
+          return ok;
+        } catch (_) {
+          return false;
+        }
       }
 
       function clearTargets() {
@@ -8991,13 +9420,17 @@
           let bestScore = -Infinity;
           const recordedTrailPts = hasActiveLinearRoute() ? samplePolylinePoints(state.linearRoute.localLine, 3.0) : [];
           if (recordedTrailPts.length >= 2) {
+            const totalSlots = Math.max(1, getActiveLevelRules().maxActive || 1);
+            const slotFrac = totalSlots > 1 ? Math.min(1, others.length / (totalSlots - 1)) : 0.35;
+            const targetSlotDist = exact ? effMin : (effMin + (effMax - effMin) * slotFrac);
             for (const maxCone of [72, 120, 180]) {
               for (const pt of recordedTrailPts) {
                 const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
                 if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
                 const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
                 if (rel > maxCone) continue;
-                const forwardBonus = (1 - rel / 180) * 190 + (rand() * 20);
+                const staggerBonus = -Math.abs(d - targetSlotDist) * 14;
+                const forwardBonus = (1 - rel / 180) * 190 + staggerBonus + (rand() * 14);
                 const sc = scoreCandidate(pt.x, pt.y, forwardBonus);
                 if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
               }
@@ -11079,6 +11512,38 @@
             haptic([40, 60, 40]);
             speakSystem(t().msgBoundary(directionPhrase(homeRel)), true, ['boundary', directionSysKey(homeRel)]);
           }
+
+          // Recorded Linear Trail O&M guidance: gentle 12m off-trail drift cue + end-of-route turnaround callout
+          if (state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute() && state.tutorialStep === 0 && !state.linearRoute.recording && !state.callHomeActive) {
+            const lr = state.linearRoute;
+            const closest = closestPointOnPolyline(state.player.x, state.player.y, lr.localLine);
+            if (closest.dist > 12.0 && now - state.lastBoundaryWarnAt > 8000) {
+              state.lastBoundaryWarnAt = now;
+              const backRel = relativeAngleDeg(closest.x - state.player.x, closest.y - state.player.y, state.player.heading);
+              playBoundaryRustle();
+              haptic([40, 60, 40]);
+              speakSystem(t().msgLinearOffTrail(Math.round(closest.dist), directionPhrase(backRel)), true);
+            }
+            const startPt = lr.localLine[0];
+            const endPt = lr.localLine[lr.localLine.length - 1];
+            const dStart = Math.hypot(state.player.x - startPt.x, state.player.y - startPt.y);
+            const dEnd = Math.hypot(state.player.x - endPt.x, state.player.y - endPt.y);
+            if (dStart >= 15 && dEnd >= 15) lr.leftStartEnough = true;
+            const hitEnd = dEnd <= 8.0 && lr.lastEndpointReached !== 'end' && (lr.leftStartEnough || dStart >= 15);
+            const hitStart = dStart <= 8.0 && lr.lastEndpointReached === 'end' && lr.leftStartEnough;
+            if ((hitEnd || hitStart) && now - (lr.lastEndAnnouncedAt || 0) > 15000) {
+              lr.lastEndpointReached = hitEnd ? 'end' : 'start';
+              lr.leftStartEnough = false;
+              lr.lastEndAnnouncedAt = now;
+              if (audioCtx && voiceBus) {
+                const t0 = audioCtx.currentTime;
+                playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.14, 0.14);
+                playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.12, 0.18, 0.14);
+              }
+              haptic([35, 50, 35]);
+              speakSystem(t().msgLinearEndReached(lr.activeRoute.name), true);
+            }
+          }
         }
 
         // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
@@ -11319,6 +11784,15 @@
         setTxt('lblSpawnMin', L.spawnMinLabel);
         setTxt('lblSpawnMax', L.spawnMaxLabel);
         if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
+        if (btnMode) btnMode.classList.toggle('primary', state.mode !== 'gps');
+        if (outdoorImportInput) {
+          if (outdoorImportInput.placeholder !== L.importPlaceholder) outdoorImportInput.placeholder = L.importPlaceholder;
+          setAttrIfChanged(outdoorImportInput, 'aria-label', L.importInputAria);
+        }
+        if (btnOutdoorImportApply) setTextIfChanged(btnOutdoorImportApply, L.importApplyBtn);
+        if (btnOutdoorImportCancel) setTextIfChanged(btnOutdoorImportCancel, L.importCancelBtn);
+        if (btnShareBannerOutdoor) setTextIfChanged(btnShareBannerOutdoor, L.btnShareBannerOutdoor);
+        if (btnShareBannerClose) setTextIfChanged(btnShareBannerClose, L.importCancelBtn);
         syncOutdoorModeUI();
         renderCustomZoneUI();
         renderLinearRouteUI();
@@ -12175,10 +12649,10 @@
           }
           // iOS Safari pauses <audio> right before firing the MediaSession pause callback; retry once 120ms later
           if (mediaAnchorRetryTimer) clearTimeout(mediaAnchorRetryTimer);
-          if (state.running && state.headsetMode === 'handsfree') {
+          if ((state.running || isOutdoorRecordingActive()) && state.headsetMode === 'handsfree') {
             mediaAnchorRetryTimer = setTimeout(() => {
               mediaAnchorRetryTimer = null;
-              if (state.running && state.headsetMode === 'handsfree' && mediaAnchor && mediaAnchor.paused && typeof mediaAnchor.play === 'function') {
+              if ((state.running || isOutdoorRecordingActive()) && state.headsetMode === 'handsfree' && mediaAnchor && mediaAnchor.paused && typeof mediaAnchor.play === 'function') {
                 try {
                   const p2 = mediaAnchor.play();
                   if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
@@ -12440,7 +12914,7 @@
       }
 
       function recoverForegroundSession() {
-        if (!document.hidden && state.running) {
+        if (!document.hidden && (state.running || isOutdoorRecordingActive())) {
           ensureAudioRunning();
           requestWakeLock();
           if (state.headsetMode !== 'off') startMediaAnchor();
@@ -12722,7 +13196,7 @@
           state.parkCenter = { x: 0, y: 0 };
           simControls.classList.add('hidden');
           if (!tickTimer) tickTimer = setInterval(tick, 65);
-          if (state.running) startMediaAnchor();
+          if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
           applyLanguage();
           if (!(opts && opts.keepTab)) closeSettings();
           speakSystem(t().msgGpsWait);
@@ -12749,7 +13223,7 @@
               state.player.x = 0;
               state.player.y = 0;
               reprojectActiveCustomZone();
-              reprojectActiveLinearRoute();
+              reprojectActiveLinearRoute({ anchorHome: true });
               if (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length === 1 && !state.linearRoute.draftPoints[0].hasRealGps) {
                 state.linearRoute.draftPoints[0] = { lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true };
                 state.linearRoute.prevLegPt = { lat: latitude, lon: longitude };
@@ -12767,7 +13241,7 @@
               state.player.x = 0;
               state.player.y = 0;
               reprojectActiveCustomZone();
-              reprojectActiveLinearRoute();
+              reprojectActiveLinearRoute({ anchorHome: true });
               spawnParkTargets(false);
               addLog(`GPS refined (±${Math.round(acc)}m)`);
               if (state.osm.mode !== 'off' && !state.osm.preset) {
@@ -12800,6 +13274,18 @@
                 state.player.y = ny;
                 if (state.linearRoute && state.linearRoute.recording) {
                   feedLinearRouteGpsPoint(latitude, longitude, acc);
+                }
+                if (state.customZone && state.customZone.phase === 'recording' && state.customZone.draftCorners.length >= 3 && !state.customZone.announcedLoopClose) {
+                  const firstC = state.customZone.draftCorners[0];
+                  const dFirst = gpsToMeters(latitude, longitude, firstC);
+                  if (Math.hypot(dFirst.x, dFirst.y) <= 5.5) {
+                    state.customZone.announcedLoopClose = true;
+                    if (audioCtx && voiceBus) {
+                      playKalimbaNote(audioCtx, voiceBus, 587.33, audioCtx.currentTime, 0.14, 0.14);
+                    }
+                    haptic([25, 35, 25]);
+                    speakSystem(t().msgZoneNearStart, false);
+                  }
                 }
                 if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15)) && jump >= 1.5) {
                   const courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
@@ -13778,7 +14264,7 @@
       headsetModeSelect.addEventListener('change', (e) => {
         state.headsetMode = e.target.value;
         if (state.headsetMode === 'off') stopMediaAnchor(false);
-        else if (state.running) startMediaAnchor();
+        else if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
         else syncMediaSessionHandlers(false);
         savePrefs();
       });
@@ -14021,6 +14507,7 @@
           state.outdoorAreaMode = ['radius', 'area', 'custom', 'linear'].includes(v) ? v : 'radius';
           if (state.outdoorAreaMode !== 'custom') resetCustomZoneDraft();
           if (state.outdoorAreaMode !== 'linear') resetLinearRouteDraft();
+          closeOutdoorImport(false);
           if (state.outdoorAreaMode === 'custom') {
             if (!hasActiveCustomZone() && state.customZone.activeZoneId) {
               loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
@@ -14031,7 +14518,7 @@
             if (!hasActiveLinearRoute() && state.linearRoute.activeRouteId) {
               loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
             } else {
-              reprojectActiveLinearRoute();
+              reprojectActiveLinearRoute({ anchorHome: true });
             }
           }
           syncOutdoorModeUI();
@@ -14070,6 +14557,16 @@
       if (btnLinearUndoPt) btnLinearUndoPt.addEventListener('click', () => undoLinearRoutePoint());
       if (btnLinearFinish) btnLinearFinish.addEventListener('click', () => finishLinearRouteRecording());
       if (btnLinearCancel) btnLinearCancel.addEventListener('click', () => cancelLinearRouteRecording());
+      if (btnZoneImportToggle) btnZoneImportToggle.addEventListener('click', () => openOutdoorImport(btnZoneImportToggle));
+      if (btnLinearImportToggle) btnLinearImportToggle.addEventListener('click', () => openOutdoorImport(btnLinearImportToggle));
+      if (btnOutdoorImportApply) btnOutdoorImportApply.addEventListener('click', () => importOutdoorShareString(outdoorImportInput ? outdoorImportInput.value : ''));
+      if (btnOutdoorImportCancel) btnOutdoorImportCancel.addEventListener('click', () => closeOutdoorImport(true));
+      if (btnShareBannerOutdoor) btnShareBannerOutdoor.addEventListener('click', () => {
+        hideShareImportBanner(false);
+        enableGpsMode();
+        setQuickDrawerOpen(true, 'outdoor');
+      });
+      if (btnShareBannerClose) btnShareBannerClose.addEventListener('click', () => hideShareImportBanner(true));
 
       if (spawnMinInput) {
         const applyMin = (respawn) => {
@@ -14227,9 +14724,11 @@
             state.tutorialTimerId = null;
           }
           stopAllVoice();
-          releaseWakeLock();
-          // In Pause-Safe mode keep the 'play' handler so 1 click resumes; in Hands-Free release Now Playing cleanly while paused so Spotify/podcasts work normally.
-          stopMediaAnchor(state.headsetMode === 'pausesafe');
+          if (!isOutdoorRecordingActive()) {
+            releaseWakeLock();
+            // In Pause-Safe mode keep the 'play' handler so 1 click resumes; in Hands-Free release Now Playing cleanly while paused so Spotify/podcasts work normally.
+            stopMediaAnchor(state.headsetMode === 'pausesafe');
+          }
           btnStart.classList.remove('warn');
           btnStart.classList.add('primary');
           if (fromHeadset) {
@@ -14243,12 +14742,12 @@
       }
 
       // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext or mediaAnchor,
-      // any user touch/click while running immediately revives both inside a fresh gesture.
+      // any user touch/click while running or recording immediately revives both inside a fresh gesture.
       function resumeAudioOnGesture() {
-        if (state.running && audioCtx && audioCtx.state !== 'running') {
+        if ((state.running || isOutdoorRecordingActive()) && audioCtx && audioCtx.state !== 'running') {
           try { audioCtx.resume(); } catch (_) {}
         }
-        if (state.running && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
+        if ((state.running || isOutdoorRecordingActive()) && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
           reassertMediaAnchor();
         }
       }
@@ -14722,6 +15221,7 @@
             customZone: {
               phase: state.customZone.phase,
               draftCount: state.customZone.draftCorners.length,
+              announcedLoopClose: !!state.customZone.announcedLoopClose,
               activeZoneId: state.customZone.activeZoneId,
               activeZone: state.customZone.activeZone ? { ...state.customZone.activeZone } : null,
               localPoly: state.customZone.localPoly.map((p) => ({ ...p })),
@@ -14734,8 +15234,11 @@
               draftPoints: state.linearRoute.draftPoints.map((p) => ({ ...p })),
               activeRouteId: state.linearRoute.activeRouteId,
               activeRoute: state.linearRoute.activeRoute ? { ...state.linearRoute.activeRoute } : null,
-              localLine: state.linearRoute.localLine.map((p) => ({ ...p }))
+              localLine: state.linearRoute.localLine.map((p) => ({ ...p })),
+              lastEndpointReached: state.linearRoute.lastEndpointReached
             },
+            lastShareUrl: state.lastShareUrl,
+            recordingActive: isOutdoorRecordingActive(),
             osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, counts: { ...state.osm.counts } },
             pendingRespawns: state.pendingRespawns.map((r) => ({ ...r })),
             activeRiddle: state.activeRiddle ? {
@@ -15288,6 +15791,7 @@
       spawnParkTargets(false);
       renderRoutes();
       applyLanguage();
+      tryImportShareFromUrl();
     })();
   </script>
 </body>
