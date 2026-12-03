@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.15.0" />
+  <meta name="app-version" content="v1.15.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -18,7 +18,7 @@
       --text: #f8fafc;
       --muted: #cbd5e1;
       --accent: #38bdf8;
-      --accent-strong: #0284c7;
+      --accent-strong: #0369a1;
       --success: #22c55e;
       --warn: #f59e0b;
       --purple: #a855f7;
@@ -1377,9 +1377,9 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.0</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.1</span>
         </div>
-        <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með höfuðrakningarheyrnartólum!</p>
+        <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
     </header>
 
@@ -1571,7 +1571,7 @@
           <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
         </div>
         <div class="toggle-list">
-          <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / NVDA</span></label>
+          <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / TalkBack</span></label>
           <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
           <label><input type="checkbox" id="chkHomePortal" checked /> <span id="lblHomePortal">Ævintýrahlið á heimareit (fylgdu verum heim — sjálfgefið innanhúss)</span></label>
           <label><input type="checkbox" id="chkHighContrast" /> <span id="lblHighContrast">Skýr birtuskil / Sólskinshamur</span></label>
@@ -1600,7 +1600,7 @@
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans (best með höfuðrakningarheyrnartólum). Veldu tungumál, aldurshóp og skjálesara.</p>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Veldu tungumál, aldurshóp og skjálesara.</p>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
             <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
@@ -2282,7 +2282,7 @@
         is: {
           locale: 'is-IS',
           title: 'Hljóðleit',
-          subtitle: 'Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með höfuðrakningarheyrnartólum!',
+          subtitle: 'Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!',
           collectionTitle: 'Hljóðsafn og Ævintýrabók 📚',
           collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries} • Um Ævintýrahliðið: ${portalCount}`,
           collectionLocked: 'Ekki fundin enn — hlustaðu eftir henni í garðinum!',
@@ -2781,7 +2781,7 @@
           quickCloseBtn: 'Loka ✕',
           welcomeCardAria: 'Flýtiuppsetning',
           welcomeTitle: 'Velkomin í Hljóðleit!',
-          welcomeSub: 'Virkar vel í hátalara símans (best með höfuðrakningarheyrnartólum). Veldu tungumál, aldurshóp og skjálesara.',
+          welcomeSub: 'Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Veldu tungumál, aldurshóp og skjálesara.',
           lblWelcomeLang: 'Tungumál',
           lblWelcomeAge: 'Hver er að spila?',
           welcomeAgeUnder6: 'Yngri en 6',
@@ -2805,7 +2805,7 @@
           secGuide: 'Leiðarvísir og notendahandbók 📖',
           grpQuickStart: 'Flýtileiðarvísir (30 sekúndur)',
           quickStartItems: [
-            'Virkar vel í hátalara símans (fram-tónninn leiðir þig beint að verunni), og best með opnum eða höfuðrakningarheyrnartólum.',
+            'Virkar vel í hátalara símans (hljóðmerkið beint fram leiðir þig að verunni), og best með opnum heyrnartólum eða heyrnartólum með höfuðrakningu.',
             'Á fyrstu heimsókn geturðu valið tungumál, aldurshóp (< 6 ára, 6–12 ára eða Fullorðinn) og skjálesara beint á upphafskortinu.',
             'Veldu Innanhúss 🏠 (í herbergi) eða Utandyra 🌍 (á opnu svæði eða gönguleið) efst á skjánum.',
             'Ýttu á Stilla ⚙️ til að breyta stærð svæðis, göngumarkmiði úti, Ævintýrahliði, Sólskinsham (skýrum birtuskilum), CVI fókus eða VoiceOver.',
@@ -2815,9 +2815,9 @@
           manSumIndoor: 'Innanhúss hamur 🏠',
           manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning sjálfkrafa með 3D snúningsnema (Gyro — óháður málmi og steypu, með sjálfvirkum áttavita til vara) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
-          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun, leiðsögn ef þú víkur af stíg og viðsnúningi við endamark) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Þú getur einnig deilt eða flutt inn vistuð svæði og gönguleiðir með deilitengli milli síma. Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
+          manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði í hátalara eða með opin heyrnartól, og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun, leiðsögn ef þú víkur af stíg og viðsnúningi við endamark) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Þú getur einnig deilt eða flutt inn vistuð svæði og gönguleiðir með deilitengli milli síma. Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
-          manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack / NVDA um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
+          manBodyVoice: 'Raddirnar tvær tala aldrei ofan í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggð íslensk/ensk/dönsk leikrödd leiksins (án þess að skjálesari trufli). Þegar kveikt er á Skjálesaraham sér VoiceOver / TalkBack um allar tilkynningar og innbyggð leikrödd þagnar. Innanhúss og utandyra getur VoiceOver verið kveikt allan tímann; ef þú prófar valfrjálsan Símaham í Ítarlegum stillingum geturðu notað hreyfihnappana með VoiceOver eða Beina snertingu (Direct Touch).',
           manSumGame: 'Gátur, Ævintýrabók, stig og kennaratól 🏆',
           manBodyGame: 'Sjö töfraverur fela sig með 189 einstökum gátum, 90 hreyfiþrautum og 5 upplestnum köflum í Ævintýrabókinni í Hljóðsafni (auk 3D heimsóknar í Ævintýraland). Fyrir yngri en 6 ára eru gátur sjálfkrafa af en auðvelt að kveikja á þeim. Rólegur gönguhamur (O&M) fjarlægir tímamörk og hopp fyrir örugga göngu með hvítan staf. Kennarar geta bætt við Öruggum svæðum, vistað leiðir, látið lesa upp O&M yfirlit og sótt CSV-skýrslu í Ítarlegum stillingum.',
           sensorSrcFallback: 'Hnappar',
@@ -3364,9 +3364,9 @@
           manSumIndoor: 'Indoor Mode 🏠',
           manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its 3D Gyroscope by default (immune to concrete walls and metal, with automatic compass fallback) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
-          manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection, gentle off-trail guidance, and end-of-route turnaround) plus an optional Walk Goal (3, 5, or 8 rescues). Saved boundaries and routes can be shared between phones with one tap using a Share link or Import code. Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
+          manBodyOutdoor: 'Always play in an open, safe space using your phone speaker or open-ear headphones, with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection, gentle off-trail guidance, and end-of-route turnaround) plus an optional Walk Goal (3, 5, or 8 rescues). Saved boundaries and routes can be shared between phones with one tap using a Share link or Import code. Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
-          manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack / NVDA speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
+          manBodyVoice: 'The two voices are strictly mutually exclusive so they never talk over each other: with Screen Reader mode OFF, the game speaks with built-in offline voices while staying silent to VoiceOver. With Screen Reader mode ON, VoiceOver / TalkBack speaks all announcements and built-in game voice stays muted. Indoor and Outdoor modes work seamlessly with VoiceOver ON; in optional Phone Mode (under Advanced Settings), use the on-screen D-pad buttons or enable Direct Touch.',
           manSumGame: 'Riddles, Storybook & Teacher Tools 🏆',
           manBodyGame: 'Seven magical creatures share 189 unique riddles, 90 movement challenges, and 5 narrated Fairytale Storybook chapters inside Collection (plus a 3D Fairytale Land chorus). For Under 6, riddles default OFF for pure joyful sound-hunting, and can be toggled ON anytime in General Settings. Calm Cane-Safe Mode removes escape timers and jump prompts for relaxed white-cane practice. O&M teachers can mark Safe Spots, save reusable routes, hear a Spoken O&M Summary, and export CSV reports under Advanced Settings.',
           sensorSrcFallback: 'Buttons',
@@ -3913,9 +3913,9 @@
           manSumIndoor: 'Indendørs tilstand 🏠',
           manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med 3D-gyroskop som standard (upåvirket af beton og metal, med automatisk kompas som reserve) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
-          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering, blid afvigelsesvejledning og vending ved endepunktet) samt et valgfrit gåmål (3, 5 eller 8 redninger). Gemte områder og ruter kan deles mellem telefoner med delingslink eller importkode. Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
+          manBodyOutdoor: 'Spil altid på et åbent, sikkert område med telefonens højttaler eller åbne hovedtelefoner, og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering, blid afvigelsesvejledning og vending ved endepunktet) samt et valgfrit gåmål (3, 5 eller 8 redninger). Gemte områder og ruter kan deles mellem telefoner med delingslink eller importkode. Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
-          manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack / NVDA alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
+          manBodyVoice: 'De to stemmer taler aldrig oven i hinanden: når Skærmlæsertilstand er slået FRA, bruger spillet sin egen offline-stemme uden at forstyrre VoiceOver. Når Skærmlæsertilstand er slået TIL, overtager VoiceOver / TalkBack alle beskeder, og spillets egen stemme er helt stille. Indendørs og udendørs virker med VoiceOver slået TIL; i den valgfri Telefontilstand (under Avancerede indstillinger) bruges retningsknapperne eller Direkte berøring (Direct Touch).',
           manSumGame: 'Gåder, Eventyrbog og lærerværktøjer 🏆',
           manBodyGame: 'Syv magiske væsner deler 189 unikke gåder, 90 bevægelsesudfordringer og 5 indtalte kapitler i Eventyrbogen i Samling (samt 3D-besøg i Eventyrland). For Under 6 år er gåder slået fra som standard, men kan slås til under Generelle indstillinger. Rolig stokke-tilstand fjerner tidsgrænser og hop for tryg træning med hvid stok. Undervisere kan oprette Sikre steder, gemme ruter, få oplæst en O&M-oversigt og eksportere CSV-rapporter under Avancerede indstillinger.',
           sensorSrcFallback: 'Knapper',
