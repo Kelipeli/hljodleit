@@ -3368,13 +3368,13 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(doc.activeElement && doc.activeElement.id, 'welcomeTitle', 'Reopen Quick Setup must focus #welcomeTitle');
     doc.getElementById('btnWelcomeDone').click();
 
-    // 4. Escape closes Quick Settings Drawer and restores focus to #btnQuickSettings
+    // 4. Quick Settings Drawer focuses #quickDrawerTitle on open, and Escape closes it with focus restored to #btnQuickSettings
     const btnQs = doc.getElementById('btnQuickSettings');
     const qsDrawer = doc.getElementById('quickSettingsDrawer');
     btnQs.click();
     assert.equal(qsDrawer.classList.contains('hidden'), false, 'Quick Settings drawer must open on click');
     assert.equal(btnQs.getAttribute('aria-expanded'), 'true');
-    doc.getElementById('btnCloseQuickSettings').focus();
+    assert.equal(doc.activeElement && doc.activeElement.id, 'quickDrawerTitle', 'Opening Quick Settings must focus #quickDrawerTitle for TalkBack/VoiceOver');
     doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
     assert.equal(qsDrawer.classList.contains('hidden'), true, 'Escape key must close Quick Settings drawer');
     assert.equal(btnQs.getAttribute('aria-expanded'), 'false');

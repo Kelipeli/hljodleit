@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.15.1" />
+  <meta name="google" content="notranslate" />
+  <meta name="app-version" content="v1.15.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1377,7 +1378,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.2</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -1414,7 +1415,7 @@
     <!-- Mode-Aware Inline Quick Settings Drawer (auto-collapses on Start) -->
     <section id="quickSettingsDrawer" class="quick-drawer hidden" aria-label="Flýtistillingar">
       <div class="quick-drawer-header">
-        <h2 id="quickDrawerTitle">Stillingar innanhúss 🏠</h2>
+        <h2 id="quickDrawerTitle" tabindex="-1">Stillingar innanhúss 🏠</h2>
         <button id="btnCloseQuickSettings" class="small" type="button">Loka ✕</button>
       </div>
 
@@ -1557,8 +1558,8 @@
         <div>
           <label for="dirStyleSelect" id="lblDirStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Áttavísbendingar:</label>
           <select id="dirStyleSelect">
-            <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)</option>
-            <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri / Beint áfram)</option>
+            <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12/3/6/9)</option>
+            <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri)</option>
           </select>
         </div>
         <div>
@@ -1829,9 +1830,9 @@
           <div>
             <label for="ageProfileSelect" id="lblAgeProfile" style="display:block; font-weight:600; margin-bottom:4px;">Aldurshópur leikmanns:</label>
             <select id="ageProfileSelect">
-              <option value="under6" id="optAgeUnder6">Yngri en 6 ára — engar gátur, einföld orð, rólegur hamur</option>
-              <option value="age6to12" selected id="optAge6to12">6 til 12 ára — klukkustefna, metrar, gátur á stigi 2+</option>
-              <option value="adult" id="optAgeAdult">Fullorðinn — klukkustefna, metrar, gátur strax virkar</option>
+              <option value="under6" id="optAgeUnder6">Yngri en 6 ára (rólegur hamur)</option>
+              <option value="age6to12" selected id="optAge6to12">6 til 12 ára (sjálfgefið)</option>
+              <option value="adult" id="optAgeAdult">Fullorðinn (gátur strax)</option>
             </select>
           </div>
           <div class="summary-box" id="ageProfileSummary" style="font-size:0.84rem;">6 til 12 ára: Klukkustefna, metrar, skreflengd 0.52 m, gátur á stigi 2+.</div>
@@ -2428,8 +2429,8 @@
           countAuto: 'Sjálfvirkt eftir stigi (Stig 1 = 1 vera, upp í 5)',
           countFixed: (n) => n === 1 ? '1 vera í einu' : `${n} verur í einu`,
           dirStyleLabel: 'Áttavísbendingar:',
-          dirClock: 'Klukkustefna (kl. 12 beint áfram, kl. 3 hægri)',
-          dirSimple: 'Einfaldar áttir (Vinstri / Hægri / Beint áfram)',
+          dirClock: 'Klukkustefna (kl. 12/3/6/9)',
+          dirSimple: 'Einfaldar áttir (Vinstri / Hægri)',
           distStyleLabel: 'Vegalengdarvísbendingar:',
           distMetersOpt: 'Metrar (t.d. 3 metrar)',
           distWordsOpt: 'Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)',
@@ -2796,9 +2797,9 @@
           grpQuickShared: 'Vísbendingar og rödd',
           grpAgeProfile: 'Leikmannasnið eftir aldri',
           lblAgeProfile: 'Aldurshópur leikmanns:',
-          optAgeUnder6: 'Yngri en 6 ára — engar gátur, einföld orð, rólegur hamur',
-          optAge6to12: '6 til 12 ára — klukkustefna, metrar, gátur á stigi 2+',
-          optAgeAdult: 'Fullorðinn — klukkustefna, metrar, gátur strax virkar',
+          optAgeUnder6: 'Yngri en 6 ára (rólegur hamur)',
+          optAge6to12: '6 til 12 ára (sjálfgefið)',
+          optAgeAdult: 'Fullorðinn (gátur strax)',
           ageSummaryUnder6: 'Yngri en 6 ára: Einfaldar áttir (Vinstri/Hægri), einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt), rólegur hamur án tímamarka, létt skrefnæmi (0.38 m) og gátur af (má kveikja hvenær sem er).',
           ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.52 m) og gátur opnast á stigi 2.',
           ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
@@ -2977,8 +2978,8 @@
           countAuto: 'Auto by level (Level 1 = 1 creature, up to 5)',
           countFixed: (n) => n === 1 ? '1 creature at a time' : `${n} creatures at a time`,
           dirStyleLabel: 'Direction cues:',
-          dirClock: 'Clock-face (12 o\'clock ahead, 3 o\'clock right)',
-          dirSimple: 'Simple directions (Left / Right / Straight ahead)',
+          dirClock: 'Clock-face (12/3/6/9)',
+          dirSimple: 'Simple (Left / Right / Ahead)',
           distStyleLabel: 'Distance cues:',
           distMetersOpt: 'Meters (e.g. 3 meters)',
           distWordsOpt: 'Simple words (far / pretty close / very close)',
@@ -3345,9 +3346,9 @@
           grpQuickShared: 'Cues & voice',
           grpAgeProfile: 'Player age profile',
           lblAgeProfile: 'Player age group:',
-          optAgeUnder6: 'Under 6 years — no riddles, simple words, calm mode',
-          optAge6to12: 'Ages 6 to 12 — clock-face, meters, riddles from Level 2',
-          optAgeAdult: 'Adult — clock-face, meters, riddles enabled immediately',
+          optAgeUnder6: 'Under 6 years (calm, no riddles)',
+          optAge6to12: 'Ages 6 to 12 (default)',
+          optAgeAdult: 'Adult (riddles immediately)',
           ageSummaryUnder6: 'Under 6: Simple directions (Left/Right), simple distance words (far / pretty close / very close), Calm Mode without timers, Light step sensitivity (0.38 m), and riddles OFF (toggle ON anytime).',
           ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.52 m), and riddles unlock at Level 2.',
           ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
@@ -3526,8 +3527,8 @@
           countAuto: 'Automatisk efter niveau (Niveau 1 = 1 væsen, op til 5)',
           countFixed: (n) => n === 1 ? '1 væsen ad gangen' : `${n} væsner ad gangen`,
           dirStyleLabel: 'Retningsbeskeder:',
-          dirClock: 'Ur-retning (kl. 12 lige frem, kl. 3 højre)',
-          dirSimple: 'Enkle retninger (Venstre / Højre / Lige frem)',
+          dirClock: 'Ur-retning (kl. 12/3/6/9)',
+          dirSimple: 'Enkle (Venstre / Højre / Frem)',
           distStyleLabel: 'Afstandsbeskeder:',
           distMetersOpt: 'Meter (f.eks. 3 meter)',
           distWordsOpt: 'Enkle ord (langt væk / ret tæt på / meget tæt på)',
@@ -3894,9 +3895,9 @@
           grpQuickShared: 'Beskeder og stemme',
           grpAgeProfile: 'Spillerprofil efter alder',
           lblAgeProfile: 'Spillerens aldersgruppe:',
-          optAgeUnder6: 'Under 6 år — uden gåder, enkle ord, rolig tilstand',
-          optAge6to12: '6 til 12 år — ur-retning, meter, gåder fra niveau 2',
-          optAgeAdult: 'Voksen — ur-retning, meter, gåder aktive med det samme',
+          optAgeUnder6: 'Under 6 år (rolig, ingen gåder)',
+          optAge6to12: '6 til 12 år (standard)',
+          optAgeAdult: 'Voksen (gåder med det samme)',
           ageSummaryUnder6: 'Under 6 år: Enkle retninger (Venstre/Højre), enkle afstandsord (langt væk / ret tæt på / meget tæt på), rolig tilstand uden tidsgrænse, let skridtfølsomhed (0.38 m) og gåder slået fra (kan slås til når som helst).',
           ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.52 m) og gåder låses op på niveau 2.',
           ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
@@ -6412,6 +6413,10 @@
           if (mainPlayCard) mainPlayCard.classList.remove('hidden');
         }
         syncQuickDrawerMode(nextOpen && !wasOpen);
+        if (nextOpen && !wasOpen) {
+          const titleEl = $('quickDrawerTitle');
+          if (titleEl) focusSafely(titleEl);
+        }
         if (wasFocusedInside && restoreTarget !== 'none') {
           if (restoreTarget === 'button' && btnQuickSettings) focusSafely(btnQuickSettings);
           else restorePlayFocus();
