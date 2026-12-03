@@ -3,8 +3,8 @@
 Follow these project rules in every session inside this repository:
 
 ## 1. Communication Format
-- Always reply in strictly screen-reader-friendly plain text: **no markdown tables** and **no decorative emojis**. Use clean headings, short paragraphs, and plain bullet lists.
-- Keep responses concise, explain technical terms in plain English, include clickable `file:///` links to touched files, and end with an honest one-line `Not checked:` note when relevant.
+- Always reply in strictly screen-reader-friendly plain text: **no markdown tables**, **no decorative emojis**, and **no screenshots or image links** (the user is blind — report layout, focus, and accessibility-tree results in plain text instead). Use clean headings, short paragraphs, and plain bullet lists.
+- Keep responses concise, explain technical terms in plain English, include clickable `file:///` links to touched code files, and end with an honest one-line `Not checked:` note when relevant.
 
 ## 2. Product Identity & Hard Constraints
 - **Phone-first, zero-keyboard audio game:** Hljóðleit / SoundSeekers is played on a phone (speaker-playable thanks to the front-facing chime, and works best with head-tracking headphones). **Never mention keyboards, WASD, or desktop play** in UI copy, manuals, README, or user-facing summaries.

@@ -59,7 +59,7 @@ Do not reimplement what these installed skills already cover — invoke or read 
 ### 4. Specialist Browser, Accessibility, Memory & Device Checks (As Needed)
 - **Live Accessibility Audit:** Use `a11y-debugging` + `chrome-devtools` on a local preview or `https://kelipeli.github.io/hljodleit/` to inspect ARIA landmarks, focus states, tap target sizing, and High-Contrast / CVI colors.
 - **Long-Session Memory Check:** Use `memory-leak-debugging` after audio, Storybook, or language-switching changes to verify `ttsBuffers` (40-clip LRU) and Web Audio nodes do not accumulate.
-- **Android Hardware / Emulator Check:** When an Android device or AVD is connected, use `android-cli` / `android-device-hub` to verify layout and TalkBack behavior.
+- **Android Hardware / Emulator Check:** When an Android device or AVD is connected, use `android-cli` / `android-device-hub` (`android layout` accessibility tree and TalkBack checks) to verify layout and TalkBack focus — never link screenshots to the user; summarize findings in plain text.
 
 ### 5. Ponytail Code Review & Focus Group Gate
 - Run `ponytail-review` on the diff (or `ponytail-audit` for whole-repo passes) to check correctness, safety, memory bounds, missing tests, and dead code.
@@ -76,7 +76,7 @@ Do not reimplement what these installed skills already cover — invoke or read 
   `python embed_audio.py --bump patch` (use `minor` for new features, `major` for breaking changes).
 - Stage modified source, tests, `version.json`, and `docs/` files, commit, tag `vX.Y.Z`, and push using PowerShell-safe chaining:
   `git add ...; if ($LASTEXITCODE -eq 0) { git commit -m "vX.Y.Z: ..." }; if ($LASTEXITCODE -eq 0) { git tag vX.Y.Z }; if ($LASTEXITCODE -eq 0) { git push origin main --tags }`
-- Present results in screen-reader-friendly plain text (no markdown tables, no decorative emojis) with clickable `file:///` links, live URL `https://kelipeli.github.io/hljodleit/`, and an honest `Not checked:` line.
+- Present results in screen-reader-friendly plain text (no markdown tables, no decorative emojis, no screenshots or image links) with clickable `file:///` links to touched code files, live URL `https://kelipeli.github.io/hljodleit/`, and an honest `Not checked:` line.
 
 ## Common Mistakes
 - **Comparing `SimElement` objects in `assert.equal`:** Causes Node to hang printing circular DOM diffs. Always compare `.id` strings or use `assert.ok(a === b)`.
