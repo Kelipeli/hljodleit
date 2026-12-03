@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.15.2" />
+  <meta name="app-version" content="v1.15.3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1378,7 +1378,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.3</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -4821,16 +4821,17 @@
           return { ...base, nextPoints: next };
         }
         const extra = levelNum - 5;
-        const pointsRequired = 2450 + extra * 1000;
-        const nextPoints = 2450 + (extra + 1) * 1000;
+        const pointsRequired = 2450 + extra * 1000 + Math.round((extra * (extra - 1) / 2) * 250);
+        const nextExtra = extra + 1;
+        const nextPoints = 2450 + nextExtra * 1000 + Math.round((nextExtra * (nextExtra - 1) / 2) * 250);
         return {
           level: levelNum,
           pointsRequired,
           nextPoints,
           maxActive: 5,
           riddlesOnLevel: true,
-          basePoints: 220 + extra * 25,
-          speedBonusMax: 180 + extra * 20,
+          basePoints: Math.min(250, 220 + extra * 10),
+          speedBonusMax: Math.min(200, 180 + extra * 5),
           baseTimeSec: Math.max(12, 19 - extra * 2),
           graceSec: 0,
           latePolicy: 'escape',
@@ -5722,7 +5723,7 @@
       function computeTargetTimeLimit(rules, distFromPlayerM) {
         const d = Math.max(0, distFromPlayerM || 0);
         const travelAllowance = state.mode === 'gps'
-          ? Math.round(d / 1.05)
+          ? Math.round(d / 0.80) + 12
           : Math.round(Math.min(18, d * 0.12));
         return Math.max(10, Math.round(rules.baseTimeSec * rules.timeScale) + travelAllowance);
       }
@@ -11615,7 +11616,8 @@
 
           for (const tg of state.targets) {
             if (tg.found || tg.noTimeout) continue;
-            tg.elapsedSec += dtSec;
+            const isFocusedOutdoors = state.mode !== 'gps' || !nearestNow || nearestNow.target === tg;
+            tg.elapsedSec += isFocusedOutdoors ? dtSec : dtSec * 0.25;
 
             if (!rules.calmMode && nearestNow && nearestNow.target === tg && rules.latePolicy !== 'full') {
               const remSec = tg.timeLimitSec - tg.elapsedSec;
@@ -11675,7 +11677,11 @@
               tg.moveAngle += diff * Math.min(1, 3.0 * dtSec);
             }
 
-            if (state.mode === 'indoor' || state.outdoorAreaMode === 'radius') {
+            const useCustomBound = state.mode === 'gps' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
+            const useLinearBound = state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute();
+            const useCircleBound = state.mode === 'indoor' || state.outdoorAreaMode === 'radius';
+
+            if (useCircleBound) {
               const distFromOrigin = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
               if (distFromOrigin > maxParkR) {
                 const angleToCenter = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y);
@@ -11684,10 +11690,37 @@
             }
             const nx = tg.x + Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
             const ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
-            if (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false)) {
+
+            let insideModeBounds = true;
+            if (useCustomBound) {
+              const poly = state.customZone.localPoly;
+              const curIn = pointInPolygon(tg.x, tg.y, poly);
+              const nextIn = pointInPolygon(nx, ny, poly);
+              if (!nextIn && (curIn || Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y) >= Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y))) {
+                insideModeBounds = false;
+                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.5;
+              }
+            } else if (useLinearBound) {
+              const line = state.linearRoute.localLine;
+              const curProj = closestPointOnPolyline(tg.x, tg.y, line);
+              const nextProj = closestPointOnPolyline(nx, ny, line);
+              if (nextProj.dist > 4.5 && nextProj.dist >= curProj.dist) {
+                insideModeBounds = false;
+                tg.moveAngle = Math.atan2(curProj.x - tg.x, curProj.y - tg.y) + (rand() - 0.5) * 0.5;
+              }
+            } else if (useCircleBound) {
+              const curD = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
+              const nextD = Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y);
+              if (nextD > maxParkR && nextD >= curD) {
+                insideModeBounds = false;
+                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.4;
+              }
+            }
+
+            if (insideModeBounds && (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false))) {
               tg.x = nx;
               tg.y = ny;
-            } else {
+            } else if (insideModeBounds) {
               tg.moveAngle += Math.PI * 0.75 + (rand() - 0.5) * 0.6;
             }
           }
@@ -15452,6 +15485,8 @@
           setSeed: setSeededRng,
           clearSeed: clearSeededRng,
           advanceTime: advanceClock,
+          getLevelConfig: (lvl) => getLevelConfig(lvl),
+          getLevelForScore: (s) => getLevelForScore(s),
           getState: () => ({
             lang: state.lang,
             mode: state.mode,

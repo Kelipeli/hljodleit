@@ -3945,6 +3945,96 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     assert.ok(env.utterances.some((u) => /Right turn in \d+ meters/i.test(u.text)), `Expected 'Right turn in X meters' reverse preview cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
     env.cleanup();
   });
+
+  it('v1.15.3 long-session fixes: clamps wandering creatures inside Walked Boundary & Linear Trail, scales outdoor timers + slows distant timers, and smooths Level 5+ pacing', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      env.dev.advanceTime(10);
+      env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+      env.dev.world.setNetworkMode('offline');
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      env.dev.advanceTime(500);
+
+      // Turn on Hard difficulty so wanderSpeed >= 1.05 m/s immediately
+      doc.getElementById('diffSelect').value = 'hard';
+      doc.getElementById('diffSelect').dispatchEvent({ type: 'change', target: doc.getElementById('diffSelect') });
+
+      // 1. Walked Custom Boundary (30m x 20m): wandering for 25s must NEVER escape polygon
+      const areaSel = doc.getElementById('outdoorAreaModeSelect');
+      areaSel.value = 'custom';
+      areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      if (doc.getElementById('chkHomePortal').checked) doc.getElementById('chkHomePortal').click();
+      doc.getElementById('btnZoneStart').click();
+      for (const [x, y] of [[0, 0], [30, 0], [30, 20], [0, 20]]) {
+        env.dev.gps.emitLocalMeters({ x, y, accuracy: 4 });
+        env.dev.advanceTime(600);
+        doc.getElementById('btnZoneMarkCorner').click();
+      }
+      doc.getElementById('btnZoneFinishCorners').click();
+      env.dev.gps.emitLocalMeters({ x: 15, y: 10, accuracy: 4 });
+      env.dev.actions.start();
+      env.dev.advanceTime(25000, 250);
+      for (const tg of env.dev.getState().targets) {
+        if (tg.found) continue;
+        assert.ok(tg.x >= -0.2 && tg.x <= 30.2 && tg.y >= -0.2 && tg.y <= 20.2,
+          `Custom boundary wander escaped 30x20m fence: (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)})`);
+      }
+
+      // 2. Linear Trail (straight North 0..60m): wandering for 25s must stay within 4.6m of trail
+      env.dev.actions.pause();
+      areaSel.value = 'linear';
+      areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      doc.getElementById('btnLinearStart').click();
+      for (let y = 0; y <= 60; y += 6) {
+        env.dev.gps.emitLocalMeters({ x: 0, y, accuracy: 4 });
+        env.dev.advanceTime(800);
+      }
+      doc.getElementById('btnLinearFinish').click();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+      env.dev.actions.start();
+      env.dev.advanceTime(25000, 250);
+      for (const tg of env.dev.getState().targets) {
+        if (tg.found) continue;
+        assert.ok(Math.abs(tg.x) <= 4.7, `Linear trail wander drifted >4.5m off trail: x=${tg.x.toFixed(1)}, y=${tg.y.toFixed(1)}`);
+      }
+
+      // 3. Distance-aware outdoor timers + 0.25x background timer rate when hunting nearest creature
+      env.dev.actions.pause();
+      areaSel.value = 'radius';
+      areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      env.dev.actions.start();
+      env.dev.spawnEncounter({ creatureId: 'fox', distM: 32, bearingRelDeg: 0, noTimeout: false });
+      const nearTg = env.dev.getState().targets[0];
+      assert.ok(nearTg.timeLimitSec >= 50, `32m outdoor creature needs >=50s travel+orientation time, got ${nearTg.timeLimitSec}s`);
+
+      // Spawn 2 real outdoor targets and confirm nearest ticks ~4x faster than distant background target outdoors
+      doc.getElementById('activeCountSelect').value = '2';
+      doc.getElementById('activeCountSelect').dispatchEvent({ type: 'change', target: doc.getElementById('activeCountSelect') });
+      doc.getElementById('btnRespawn').click();
+      env.dev.advanceTime(4000, 200);
+      const tgs = env.dev.getState().targets.filter((t) => !t.found);
+      assert.equal(tgs.length, 2, 'Expected 2 active outdoor targets');
+      tgs.sort((a, b) => Math.hypot(a.x - env.dev.getState().player.x, a.y - env.dev.getState().player.y) - Math.hypot(b.x - env.dev.getState().player.x, b.y - env.dev.getState().player.y));
+      assert.ok(tgs[0].elapsedSec >= 3.0 && tgs[1].elapsedSec <= 1.8,
+        `Outdoor distant creature timer must tick at 0.25x (near=${tgs[0].elapsedSec.toFixed(2)}s, far=${tgs[1].elapsedSec.toFixed(2)}s)`);
+
+      // 4. Smooth Level 5+ progression curve (widening per-level point gaps & capped basePoints <= 250)
+      const c5 = env.dev.getLevelConfig(5);
+      const c6 = env.dev.getLevelConfig(6);
+      const c10 = env.dev.getLevelConfig(10);
+      assert.equal(c5.pointsRequired, 2450);
+      assert.equal(c5.nextPoints, 3450);
+      assert.ok((c10.nextPoints - c10.pointsRequired) > (c6.nextPoints - c6.pointsRequired),
+        `Level 10 point span (${c10.nextPoints - c10.pointsRequired}) must exceed Level 6 span (${c6.nextPoints - c6.pointsRequired})`);
+      assert.ok(c10.basePoints <= 250, `High-level basePoints must stay capped <=250, got ${c10.basePoints}`);
+      assert.ok(env.dev.getLevelForScore(12000) <= 11, `12,000 pts must land <= Level 11 (got ${env.dev.getLevelForScore(12000)})`);
+    } finally {
+      env.cleanup();
+    }
+  });
 });
 
 
