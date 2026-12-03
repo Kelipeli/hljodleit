@@ -3320,6 +3320,84 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.ok(doc.getElementById('manBodyIndoor').textContent.includes('Settings → Indoor Mode'));
     env.cleanup();
   });
+
+  it('v1.14.0 Menu & Onboarding polish: live age hint, Welcome Tutorial/3D-Test/Reopen, mode-aware Settings accordions, Escape dismissal, and clean select labels', async () => {
+    const env = createGameEnv();
+    try {
+    const doc = env.document;
+    env.dev.advanceTime(10);
+
+    // 1. Switch to English via Welcome Card pill -> verifies headphone hint, live age summary, and 0.52m stride consistency
+    doc.getElementById('btnWelcomeLangEn').click();
+    assert.ok(/headphone/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should mention headphones');
+    const ageHint = doc.getElementById('welcomeAgeHint');
+    assert.ok(ageHint.textContent.includes('0.52 m'), `Default 6-12 welcome age hint must show 0.52 m, got: ${ageHint.textContent}`);
+
+    doc.getElementById('btnWelcomeAgeUnder6').click();
+    assert.ok(/Under 6/i.test(ageHint.textContent), 'Welcome age hint must update live for Under 6');
+    doc.getElementById('btnWelcomeAge6to12').click();
+    assert.ok(Math.abs(env.dev.getState().strideM - 0.52) < 0.001, `6-12 profile strideM must match 0.52m preset, got ${env.dev.getState().strideM}`);
+    assert.ok(ageHint.textContent.includes('0.52 m'));
+
+    // 2. Test 3D Sound button on Welcome Card runs audio test without dismissing card; Start Tutorial dismisses card and starts Step 1
+    doc.getElementById('btnWelcomeTestAudio').click();
+    assert.equal(doc.getElementById('welcomeCard').classList.contains('hidden'), false, 'Test 3D Sound should keep Welcome Card open');
+    doc.getElementById('btnWelcomeTutorial').click();
+    assert.equal(doc.getElementById('welcomeCard').classList.contains('hidden'), true, 'Start Tutorial from Welcome Card must dismiss Welcome Card');
+    assert.equal(env.dev.getState().tutorialStep, 1, 'Start Tutorial from Welcome Card must enter Tutorial Step 1');
+    doc.getElementById('btnSkipTutorial').click();
+
+    // 3. Reopen Quick Setup from Settings pauses running game, switches to Play tab, re-shows Welcome Card, and focuses title
+    doc.getElementById('tabSettings').click();
+    assert.equal(doc.getElementById('btnReopenWelcome').textContent, 'Open Quick Setup');
+    assert.equal(doc.getElementById('secIndoor').open, true, 'Settings in Indoor Mode must open Indoor accordion');
+    assert.equal(doc.getElementById('secGps').open, false, 'Settings in Indoor Mode must close Outdoor accordion');
+
+    // Switching to Outdoor while on Settings flips accordions live
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(doc.getElementById('secGps').open, true, 'Switching to Outdoor on Settings must open Outdoor accordion');
+    assert.equal(doc.getElementById('secIndoor').open, false, 'Switching to Outdoor on Settings must close Indoor accordion');
+
+    // Reopen Quick Setup brings user back to Play with Welcome Card visible and focused
+    doc.getElementById('btnReopenWelcome').click();
+    assert.equal(env.dev.getState().activeTab, 'play');
+    assert.equal(doc.getElementById('welcomeCard').classList.contains('hidden'), false, 'Reopen Quick Setup must show Welcome Card');
+    assert.equal(doc.activeElement && doc.activeElement.id, 'welcomeTitle', 'Reopen Quick Setup must focus #welcomeTitle');
+    doc.getElementById('btnWelcomeDone').click();
+
+    // 4. Escape closes Quick Settings Drawer and restores focus to #btnQuickSettings
+    const btnQs = doc.getElementById('btnQuickSettings');
+    const qsDrawer = doc.getElementById('quickSettingsDrawer');
+    btnQs.click();
+    assert.equal(qsDrawer.classList.contains('hidden'), false, 'Quick Settings drawer must open on click');
+    assert.equal(btnQs.getAttribute('aria-expanded'), 'true');
+    doc.getElementById('btnCloseQuickSettings').focus();
+    doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(qsDrawer.classList.contains('hidden'), true, 'Escape key must close Quick Settings drawer');
+    assert.equal(btnQs.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement && doc.activeElement.id, 'btnQuickSettings', 'Escape closing Quick Settings must restore focus to Quick Settings button');
+
+    // 5. Escape closes Outdoor Import panel when open
+    doc.getElementById('btnZoneImportToggle').click();
+    assert.equal(doc.getElementById('outdoorImportRow').classList.contains('hidden'), false);
+    doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    assert.equal(doc.getElementById('outdoorImportRow').classList.contains('hidden'), true, 'Escape key must close Outdoor Import row');
+
+    // 6. Clean VoiceOver options: zero flag emojis in #langSelect and concise labels in #headsetModeSelect
+    const langOpts = Array.from(doc.getElementById('langSelect').children).map((o) => o.textContent);
+    for (const txt of langOpts) {
+      assert.equal(/[\u{1F1E6}-\u{1F1FF}]/u.test(txt), false, `Language option must not contain flag emoji: ${txt}`);
+    }
+    const hsOpts = Array.from(doc.getElementById('headsetModeSelect').children).map((o) => o.textContent);
+    for (const txt of hsOpts) {
+      assert.ok(txt.length > 0 && txt.length <= 40, `Headset option must be concise (<=40 chars), got (${txt.length}): ${txt}`);
+    }
+    } finally {
+      env.cleanup();
+    }
+  });
 });
 
 describe('17. Custom Walked GPS Boundary (Perimeter Mode) & Outdoor Home Base Selection', () => {

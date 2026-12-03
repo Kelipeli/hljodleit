@@ -1572,9 +1572,9 @@
         <div>
           <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar (handfrjálst):</label>
           <select id="headsetModeSelect">
-            <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (1 smellur = Bjarga/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)</option>
-            <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Bjarga/Staðfesta, 3 = Vísbending/Næsti)</option>
-            <option value="off" id="optHeadsetOff">Slökkt (venjuleg hljóðstýring)</option>
+            <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (sjálfgefið)</option>
+            <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt</option>
+            <option value="off" id="optHeadsetOff">Slökkt</option>
           </select>
           <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
         </div>
@@ -1603,12 +1603,12 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
-        <!-- First-Run 3-Tap Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
+        <!-- First-Run Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
         <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
-            <h2 id="welcomeTitle" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
+            <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Veldu tungumál, aldurshóp og skjálesara áður en ævintýrið hefst.</p>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Settu á þig opin heyrnartól og veldu tungumál, aldurshóp og skjálesara.</p>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
             <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
@@ -1624,12 +1624,15 @@
               <button id="btnWelcomeAge6to12" class="welcome-pill" type="button" aria-pressed="true">6–12 ára</button>
               <button id="btnWelcomeAgeAdult" class="welcome-pill" type="button" aria-pressed="false">Fullorðinn</button>
             </div>
+            <p id="welcomeAgeHint" class="hint-text" style="text-align:left; margin:2px 0 0; color:#bae6fd;"></p>
           </div>
           <div class="welcome-row">
             <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
           </div>
           <div class="btn-row">
             <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
+            <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
+            <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
           </div>
         </section>
 
@@ -1842,7 +1845,10 @@
               <option value="adult" id="optAgeAdult">Fullorðinn — klukkustefna, metrar, gátur strax virkar</option>
             </select>
           </div>
-          <div class="summary-box" id="ageProfileSummary" style="font-size:0.84rem;">6 til 12 ára: Klukkustefna, metrar, skreflengd 0.50 m, gátur á stigi 2+.</div>
+          <div class="summary-box" id="ageProfileSummary" style="font-size:0.84rem;">6 til 12 ára: Klukkustefna, metrar, skreflengd 0.52 m, gátur á stigi 2+.</div>
+          <div class="btn-row">
+            <button id="btnReopenWelcome" class="small" type="button">Opna flýtiuppsetningu</button>
+          </div>
         </div>
 
         <!-- 0b. QUICK START GUIDE & USER MANUAL (All 3 languages) -->
@@ -2024,9 +2030,9 @@
               <div>
                 <label for="langSelect" id="lblLangGroup" style="display:block; font-weight:600; margin-bottom:4px;">Tungumál</label>
                 <select id="langSelect">
-                  <option value="is" selected>Íslenska 🇮🇸</option>
-                  <option value="en">English 🇬🇧</option>
-                  <option value="da">Dansk 🇩🇰</option>
+                  <option value="is" selected>Íslenska</option>
+                  <option value="en">English</option>
+                  <option value="da">Dansk</option>
                 </select>
               </div>
 
@@ -2628,9 +2634,9 @@
           soundMatchTitle: 'Hljóðgáta! 🎵',
           soundMatchQuestion: 'Hlustaðu vel! Hvaða vera gefur frá sér þetta hljóð?',
           headsetModeLabel: 'Heyrnartólatakkar (handfrjálst):',
-          headsetHandsFree: 'Handfrjálst (1 smellur = Grípa/Staðfesta, 2 = Vísbending/Næsti, 3 = Heimakall/Endurtaka)',
-          headsetPauseSafe: 'Pásu-öruggt (1 smellur = Pása/Halda áfram, 2 = Grípa/Staðfesta, 3 = Vísbending/Næsti)',
-          headsetOff: 'Slökkt (venjuleg heyrnartólastjórnun)',
+          headsetHandsFree: 'Handfrjálst (sjálfgefið)',
+          headsetPauseSafe: 'Pásu-öruggt',
+          headsetOff: 'Slökkt',
           headsetHint: 'Notaðu Play/Pause og Næsta/Fyrra takka á Bluetooth eða snúruheyrnartólum á meðan síminn er í vasa.',
           headsetMetaExploring: (icon, name, dist, dir) => `${icon} ${name} — ${dist} m (${dir})`,
           headsetMetaRiddle: (idx, text) => `Gáta — Val ${idx}: ${text}`,
@@ -2787,7 +2793,7 @@
           quickCloseBtn: 'Loka ✕',
           welcomeCardAria: 'Flýtiuppsetning',
           welcomeTitle: 'Velkomin í Hljóðleit!',
-          welcomeSub: 'Veldu tungumál, aldurshóp og skjálesara áður en ævintýrið hefst.',
+          welcomeSub: 'Settu á þig opin heyrnartól og veldu tungumál, aldurshóp og skjálesara.',
           lblWelcomeLang: 'Tungumál',
           lblWelcomeAge: 'Hver er að spila?',
           welcomeAgeUnder6: 'Yngri en 6',
@@ -2796,6 +2802,9 @@
           welcomeSrOn: 'VoiceOver / Skjálesari: Kveikt',
           welcomeSrOff: 'VoiceOver / Skjálesari: Slökkt',
           welcomeDoneBtn: 'Tilbúin að spila',
+          welcomeTutorialBtn: 'Byrja kennslu',
+          welcomeTestAudioBtn: 'Prófa 3D hljóð',
+          reopenWelcomeBtn: 'Opna flýtiuppsetningu',
           grpQuickShared: 'Vísbendingar og rödd',
           grpAgeProfile: 'Leikmannasnið eftir aldri',
           lblAgeProfile: 'Aldurshópur leikmanns:',
@@ -2803,7 +2812,7 @@
           optAge6to12: '6 til 12 ára — klukkustefna, metrar, gátur á stigi 2+',
           optAgeAdult: 'Fullorðinn — klukkustefna, metrar, gátur strax virkar',
           ageSummaryUnder6: 'Yngri en 6 ára: Einfaldar áttir (Vinstri/Hægri), einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt), rólegur hamur án tímamarka, létt skrefnæmi (0.38 m) og gátur af (má kveikja hvenær sem er).',
-          ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.50 m) og gátur opnast á stigi 2.',
+          ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.52 m) og gátur opnast á stigi 2.',
           ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
           secGuide: 'Leiðarvísir og notendahandbók 📖',
           grpQuickStart: 'Flýtileiðarvísir (30 sekúndur)',
@@ -3175,9 +3184,9 @@
           soundMatchTitle: 'Sound-Match! 🎵',
           soundMatchQuestion: 'Listen closely! Which creature makes this sound?',
           headsetModeLabel: 'Headset media buttons (hands-free):',
-          headsetHandsFree: 'Hands-Free (1 click = Catch/Confirm, 2 = Hint/Next, 3 = Call-Home/Repeat)',
-          headsetPauseSafe: 'Pause-Safe (1 click = Pause/Resume, 2 = Catch/Confirm, 3 = Hint/Next)',
-          headsetOff: 'Off (standard headset behavior)',
+          headsetHandsFree: 'Hands-Free (default)',
+          headsetPauseSafe: 'Pause-Safe',
+          headsetOff: 'Off',
           headsetHint: 'Use Play/Pause and Next/Prev buttons on Bluetooth or wired headsets while your phone stays in your pocket.',
           headsetMetaExploring: (icon, name, dist, dir) => `${icon} ${name} — ${dist} m (${dir})`,
           headsetMetaRiddle: (idx, text) => `Riddle — Choice ${idx}: ${text}`,
@@ -3334,7 +3343,7 @@
           quickCloseBtn: 'Close ✕',
           welcomeCardAria: 'Quick setup',
           welcomeTitle: 'Welcome to SoundSeekers!',
-          welcomeSub: 'Pick language, age group, and screen reader before starting.',
+          welcomeSub: 'Put on open-ear headphones and pick language, age group, and screen reader.',
           lblWelcomeLang: 'Language',
           lblWelcomeAge: 'Who is playing?',
           welcomeAgeUnder6: 'Under 6',
@@ -3343,6 +3352,9 @@
           welcomeSrOn: 'VoiceOver / Screen Reader: On',
           welcomeSrOff: 'VoiceOver / Screen Reader: Off',
           welcomeDoneBtn: 'Ready to play',
+          welcomeTutorialBtn: 'Start Tutorial',
+          welcomeTestAudioBtn: 'Test 3D Sound',
+          reopenWelcomeBtn: 'Open Quick Setup',
           grpQuickShared: 'Cues & voice',
           grpAgeProfile: 'Player age profile',
           lblAgeProfile: 'Player age group:',
@@ -3350,7 +3362,7 @@
           optAge6to12: 'Ages 6 to 12 — clock-face, meters, riddles from Level 2',
           optAgeAdult: 'Adult — clock-face, meters, riddles enabled immediately',
           ageSummaryUnder6: 'Under 6: Simple directions (Left/Right), simple distance words (far / pretty close / very close), Calm Mode without timers, Light step sensitivity (0.38 m), and riddles OFF (toggle ON anytime).',
-          ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.50 m), and riddles unlock at Level 2.',
+          ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.52 m), and riddles unlock at Level 2.',
           ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
           secGuide: 'Quick Start & User Manual 📖',
           grpQuickStart: 'Quick Start Guide (30 seconds)',
@@ -3722,9 +3734,9 @@
           soundMatchTitle: 'Lydgåde! 🎵',
           soundMatchQuestion: 'Lyt godt! Hvilket væsen laver denne lyd?',
           headsetModeLabel: 'Hovedtelefon-knapper (håndfri):',
-          headsetHandsFree: 'Håndfri (1 tryk = Fang/Bekræft, 2 = Tip/Næste, 3 = Hjemme-fyr/Gentag)',
-          headsetPauseSafe: 'Pause-sikker (1 tryk = Pause/Fortsæt, 2 = Fang/Bekræft, 3 = Tip/Næste)',
-          headsetOff: 'Fra (standard hovedtelefon-styring)',
+          headsetHandsFree: 'Håndfri (standard)',
+          headsetPauseSafe: 'Pause-sikker',
+          headsetOff: 'Fra',
           headsetHint: 'Brug Play/Pause og Næste/Forrige-knapper på Bluetooth- eller kablede hovedtelefoner, mens telefonen ligger i lommen.',
           headsetMetaExploring: (icon, name, dist, dir) => `${icon} ${name} — ${dist} m (${dir})`,
           headsetMetaRiddle: (idx, text) => `Gåde — Valg ${idx}: ${text}`,
@@ -3881,7 +3893,7 @@
           quickCloseBtn: 'Luk ✕',
           welcomeCardAria: 'Hurtig opsætning',
           welcomeTitle: 'Velkommen til Lydjagt!',
-          welcomeSub: 'Vælg sprog, aldersgruppe og skærmlæser før du starter.',
+          welcomeSub: 'Tag åbne hovedtelefoner på, og vælg sprog, aldersgruppe og skærmlæser.',
           lblWelcomeLang: 'Sprog',
           lblWelcomeAge: 'Hvem spiller?',
           welcomeAgeUnder6: 'Under 6',
@@ -3890,6 +3902,9 @@
           welcomeSrOn: 'VoiceOver / Skærmlæser: Til',
           welcomeSrOff: 'VoiceOver / Skærmlæser: Fra',
           welcomeDoneBtn: 'Klar til at spille',
+          welcomeTutorialBtn: 'Start øvelse',
+          welcomeTestAudioBtn: 'Test 3D-lyd',
+          reopenWelcomeBtn: 'Åbn hurtigopsætning',
           grpQuickShared: 'Beskeder og stemme',
           grpAgeProfile: 'Spillerprofil efter alder',
           lblAgeProfile: 'Spillerens aldersgruppe:',
@@ -3897,7 +3912,7 @@
           optAge6to12: '6 til 12 år — ur-retning, meter, gåder fra niveau 2',
           optAgeAdult: 'Voksen — ur-retning, meter, gåder aktive med det samme',
           ageSummaryUnder6: 'Under 6 år: Enkle retninger (Venstre/Højre), enkle afstandsord (langt væk / ret tæt på / meget tæt på), rolig tilstand uden tidsgrænse, let skridtfølsomhed (0.38 m) og gåder slået fra (kan slås til når som helst).',
-          ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.50 m) og gåder låses op på niveau 2.',
+          ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.52 m) og gåder låses op på niveau 2.',
           ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
           secGuide: 'Hurtig guide og brugervejledning 📖',
           grpQuickStart: 'Hurtig guide (30 sekunder)',
@@ -5455,6 +5470,10 @@
       const btnWelcomeAgeAdult = $('btnWelcomeAgeAdult');
       const btnWelcomeSr = $('btnWelcomeSr');
       const btnWelcomeDone = $('btnWelcomeDone');
+      const btnWelcomeTutorial = $('btnWelcomeTutorial');
+      const btnWelcomeTestAudio = $('btnWelcomeTestAudio');
+      const welcomeAgeHint = $('welcomeAgeHint');
+      const btnReopenWelcome = $('btnReopenWelcome');
       const chkComputerControls = $('chkComputerControls');
       const strideProfileSelect = $('strideProfileSelect');
       const chkAdaptiveStride = $('chkAdaptiveStride');
@@ -6385,6 +6404,12 @@
         setTextIfChanged(btnWelcomeAge6to12, L.welcomeAge6to12);
         setTextIfChanged(btnWelcomeAgeAdult, L.welcomeAgeAdult);
         setTextIfChanged(btnWelcomeDone, L.welcomeDoneBtn);
+        setTextIfChanged(btnWelcomeTutorial, L.welcomeTutorialBtn);
+        setTextIfChanged(btnWelcomeTestAudio, L.welcomeTestAudioBtn);
+        if (welcomeAgeHint) {
+          const sumMap = { under6: L.ageSummaryUnder6, age6to12: L.ageSummary6to12, adult: L.ageSummaryAdult };
+          setTextIfChanged(welcomeAgeHint, sumMap[state.ageProfile] || L.ageSummary6to12);
+        }
         if (btnWelcomeLangIs) setAttrIfChanged(btnWelcomeLangIs, 'aria-pressed', state.lang === 'is' ? 'true' : 'false');
         if (btnWelcomeLangEn) setAttrIfChanged(btnWelcomeLangEn, 'aria-pressed', state.lang === 'en' ? 'true' : 'false');
         if (btnWelcomeLangDa) setAttrIfChanged(btnWelcomeLangDa, 'aria-pressed', state.lang === 'da' ? 'true' : 'false');
@@ -6408,6 +6433,17 @@
         if (restoreFocus && wasFocusedInside && btnStart) {
           focusSafely(btnStart);
         }
+      }
+
+      function reopenWelcomeCard() {
+        if (state.running) setGameRunning(false, false);
+        state.onboardingDone = false;
+        savePrefs();
+        switchTab('play', false);
+        setQuickDrawerOpen(false, 'none');
+        syncWelcomeCard();
+        const titleEl = $('welcomeTitle');
+        if (titleEl) focusSafely(titleEl);
       }
 
       function updateAgeProfileSummary() {
@@ -6451,7 +6487,7 @@
           if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
           if (chkCalmMode) chkCalmMode.checked = false;
           state.strideProfile = 'child_older';
-          state.strideM = 0.50;
+          state.strideM = 0.52;
           state.indoorStepSens = 'medium';
         }
 
@@ -6478,6 +6514,12 @@
         if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
         if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
         if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
+        if (state.activeTab === 'settings') {
+          const secIn = $('secIndoor');
+          const secOut = $('secGps');
+          if (secIn) secIn.open = isIndoor;
+          if (secOut) secOut.open = isOutdoor;
+        }
         syncQuickDrawerMode();
       }
 
@@ -6574,6 +6616,10 @@
         if (target === 'collection') {
           if (typeof renderCollection === 'function') renderCollection();
         } else if (target === 'settings') {
+          const secIn = $('secIndoor');
+          const secOut = $('secGps');
+          if (secIn) secIn.open = (state.mode === 'indoor');
+          if (secOut) secOut.open = (state.mode === 'gps');
           if (typeof updateSummaryBox === 'function') updateSummaryBox();
           if (typeof renderLevelRules === 'function') renderLevelRules();
           if (typeof renderRoutes === 'function') renderRoutes();
@@ -11917,6 +11963,7 @@
         setTxt('optAgeUnder6', L.optAgeUnder6);
         setTxt('optAge6to12', L.optAge6to12);
         setTxt('optAgeAdult', L.optAgeAdult);
+        setTxt('btnReopenWelcome', L.reopenWelcomeBtn);
         updateAgeProfileSummary();
         setRich('sumGuide', L.secGuide);
         setTxt('grpQuickStart', L.grpQuickStart);
@@ -15173,6 +15220,18 @@
       if (btnWelcomeDone) {
         btnWelcomeDone.addEventListener('click', () => dismissWelcomeCard(true));
       }
+      if (btnWelcomeTutorial) {
+        btnWelcomeTutorial.addEventListener('click', () => {
+          dismissWelcomeCard(false);
+          startTutorial();
+        });
+      }
+      if (btnWelcomeTestAudio) {
+        btnWelcomeTestAudio.addEventListener('click', () => testAudio3D());
+      }
+      if (btnReopenWelcome) {
+        btnReopenWelcome.addEventListener('click', () => reopenWelcomeCard());
+      }
       if (btnFairytaleChorus) {
         btnFairytaleChorus.addEventListener('click', () => toggleFairytaleChorus());
       }
@@ -15277,10 +15336,22 @@
       }
 
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && state.activeTab !== 'play') {
-          e.preventDefault();
-          switchTab('play', true);
-          return;
+        if (e.key === 'Escape') {
+          if (outdoorImportRow && !outdoorImportRow.classList.contains('hidden')) {
+            e.preventDefault();
+            closeOutdoorImport(true);
+            return;
+          }
+          if (state.quickDrawerOpen) {
+            e.preventDefault();
+            setQuickDrawerOpen(false, 'button');
+            return;
+          }
+          if (state.activeTab !== 'play') {
+            e.preventDefault();
+            switchTab('play', true);
+            return;
+          }
         }
         if (state.activeTab !== 'play') return;
 
