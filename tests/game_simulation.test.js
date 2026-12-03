@@ -1506,6 +1506,9 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     const env = createGameEnv();
     const doc = env.document;
     await env.dev.actions.enableIndoor(true);
+    // Explicitly test CoreMotion Compass mode option (default indoors is now 3D Gyro)
+    doc.getElementById('indoorHeadingSelect').value = 'compass';
+    doc.getElementById('indoorHeadingSelect').dispatchEvent({ type: 'change', target: doc.getElementById('indoorHeadingSelect') });
 
     // 1. Turning 180 deg via iPhone webkitCompassHeading rotates heading cleanly to 180 deg with 0 false steps
     const emitIosCompass = (deg) => env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: deg });
@@ -1585,10 +1588,10 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
   });
 
   it('migrates legacy v1.2 prefs once, keeps Settings mode buttons safe, saves indoor route radius, caps OSM cache at 4, and removes legacy stubs', async () => {
-    // 1. Legacy v1.2 prefs (no prefsVersion) auto-migrate gyro/light/handsfree -> compass/medium/off
+    // 1. Legacy v1.2 prefs (no prefsVersion) auto-migrate light -> medium and v3 default indoorHeadingMode -> gyro
     const legacyStorage = {
       soundseekers_prefs_v1: JSON.stringify({
-        indoorHeadingMode: 'gyro',
+        indoorHeadingMode: 'compass',
         indoorStepSens: 'light',
         headsetMode: 'handsfree',
         indoorRadiusM: 6.5
@@ -1596,18 +1599,18 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     };
     const env = createGameEnv({ initialStorage: legacyStorage });
     const doc = env.document;
-    assert.equal(doc.getElementById('indoorHeadingSelect').value, 'compass', 'Legacy gyro pref must migrate to compass');
+    assert.equal(doc.getElementById('indoorHeadingSelect').value, 'gyro', 'v3 migration must default indoor heading to 3D Gyro');
     assert.equal(doc.getElementById('stepSensSelect').value, 'medium', 'Legacy light pref must migrate to medium');
     assert.equal(doc.getElementById('headsetModeSelect').value, 'handsfree', 'Headset preference preserves handsfree cleanly');
     assert.equal(env.dev.getState().indoorRadiusM, 6.5, 'Unrelated user prefs must be preserved during migration');
 
-    // Explicit v2 user choice of gyro persists across reload
-    doc.getElementById('indoorHeadingSelect').value = 'gyro';
+    // Explicit v3 user choice of compass persists across reload
+    doc.getElementById('indoorHeadingSelect').value = 'compass';
     doc.getElementById('indoorHeadingSelect').dispatchEvent({ type: 'change', target: doc.getElementById('indoorHeadingSelect') });
-    const savedV2 = Object.fromEntries(env.storage._map.entries());
-    const reloadedV2 = createGameEnv({ initialStorage: savedV2 });
-    assert.equal(reloadedV2.document.getElementById('indoorHeadingSelect').value, 'gyro', 'Explicit prefsVersion 2 user choice must persist');
-    reloadedV2.cleanup();
+    const savedV3 = Object.fromEntries(env.storage._map.entries());
+    const reloadedV3 = createGameEnv({ initialStorage: savedV3 });
+    assert.equal(reloadedV3.document.getElementById('indoorHeadingSelect').value, 'compass', 'Explicit prefsVersion 3 user choice must persist');
+    reloadedV3.cleanup();
 
     // 2. Settings mode buttons stay in Indoor/GPS instead of dropping into Phone Simulator Mode
     doc.getElementById('btnIndoorMode').click();
@@ -2838,6 +2841,95 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.ok(activeVoiceCount() <= 1, `Voice mutex violated on Portal delivery: expected <=1 active voice clip, got ${activeVoiceCount()}`);
 
     // Clean up and finish test
+    env.cleanup();
+  });
+
+  it('defaults indoors to 3D Gyro (metal-immune & active during riddles), auto-delivers Portal in 2.5m rooms, updates Quick Settings sensor preview, hides redundant Indoor button, and guards boundary/jump audio', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    await env.dev.actions.enableIndoor(true);
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+
+    // 1. Default indoors is 3D Gyro; redundant Settings Indoor button wrapper is hidden while in Indoor Mode
+    assert.equal(doc.getElementById('indoorHeadingSelect').value, 'gyro', 'Indoor heading must default to 3D Gyro');
+    assert.equal(doc.getElementById('settingsIndoorSwitchWrap').classList.contains('hidden'), true, 'Redundant Indoor button must hide while already in Indoor Mode');
+
+    // Emit 3D Gyro clockwise turn (+90 deg over 1s) -> heading advances cleanly and ignores magnetic compass interference!
+    for (let i = 0; i < 60; i++) {
+      env.dev.advanceTime(16.67);
+      env.window.dispatchEvent({
+        type: 'devicemotion',
+        accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 },
+        rotationRate: { alpha: -90, beta: 0, gamma: 0 }
+      });
+    }
+    const afterGyro = env.dev.getState().player.heading;
+    assert.ok(afterGyro >= 80 && afterGyro <= 100, `3D Gyro must track +90 deg turn cleanly, got ${afterGyro}`);
+    // Magnetic compass spike to 260 deg must be ignored while 3D Gyro is active!
+    env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 260 });
+    assert.ok(Math.abs(env.dev.getState().player.heading - afterGyro) < 2, '3D Gyro indoors must ignore magnetic compass interference');
+
+    // 2. Gyro keeps tracking heading while a Riddle is open (without counting steps!)
+    doc.getElementById('chkRiddlesEnabled').checked = true;
+    doc.getElementById('chkRiddlesEnabled').dispatchEvent({ type: 'change', target: doc.getElementById('chkRiddlesEnabled') });
+    env.dev.setPlayer({ x: 0, y: 2.0, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.ok(env.dev.getState().activeRiddle, 'Riddle must be open');
+    for (let i = 0; i < 30; i++) {
+      env.dev.advanceTime(16.67);
+      env.window.dispatchEvent({
+        type: 'devicemotion',
+        accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 },
+        rotationRate: { alpha: -90, beta: 0, gamma: 0 }
+      });
+    }
+    assert.ok(env.dev.getState().player.heading >= 35 && env.dev.getState().player.heading <= 55, `3D Gyro must keep tracking turns during Riddle, got ${env.dev.getState().player.heading}`);
+    env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+    env.dev.actions.deliverPortal();
+
+    // 3. Small 2.5m bedroom: catching 0.9m from center auto-delivers when walking back to (0,0)!
+    doc.getElementById('chkRiddlesEnabled').checked = false;
+    doc.getElementById('chkRiddlesEnabled').dispatchEvent({ type: 'change', target: doc.getElementById('chkRiddlesEnabled') });
+    const rSlider = doc.getElementById('indoorRadiusSlider');
+    rSlider.value = '2.5';
+    rSlider.dispatchEvent({ type: 'input', target: rSlider });
+    env.dev.setPlayer({ x: 0, y: 0.9, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'frog', distM: 0.3, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    env.dev.setPlayer({ x: 0.1, y: 0.1, heading: 180 });
+    env.dev.advanceTime(200);
+    assert.equal(env.dev.getState().carriedCreatures.length, 0, 'Small 2.5m bedroom catch 0.9m from center must auto-deliver on return to center');
+
+    // 4. Indoor post-catch boundary grace (2.5s) prevents immediate wall warning from interrupting a fresh catch win voice!
+    env.dev.setPlayer({ x: 0, y: 2.0, heading: 0 });
+    env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.3, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    const spokenAfterCatch = env.dev.audio.inspect().lastSpokenText;
+    env.dev.setPlayer({ x: 0, y: 4.5, heading: 0 }); // 1 step past 2.5m * 1.15 right after catch
+    env.dev.advanceTime(120);
+    assert.equal(env.dev.audio.inspect().lastSpokenText, spokenAfterCatch, 'Post-catch indoor grace must prevent boundary alert from chopping off win voice');
+    env.dev.actions.deliverPortal();
+
+    // 5. Live #indoorSensorStatus updates while Quick Settings drawer is open (when SR mode OFF)
+    env.dev.actions.pause();
+    doc.getElementById('btnQuickSettings').click();
+    const beforeTxt = doc.getElementById('indoorSensorStatus').textContent;
+    env.dev.advanceTime(500);
+    for (let i = 0; i < 30; i++) {
+      env.dev.advanceTime(16.67);
+      env.window.dispatchEvent({
+        type: 'devicemotion',
+        accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 },
+        rotationRate: { alpha: -120, beta: 0, gamma: 0 }
+      });
+    }
+    const afterTxt = doc.getElementById('indoorSensorStatus').textContent;
+    assert.notEqual(afterTxt, beforeTxt, `Quick Settings #indoorSensorStatus must update live for sighted parents, stayed: ${afterTxt}`);
     env.cleanup();
   });
 });

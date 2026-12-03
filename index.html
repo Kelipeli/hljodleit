@@ -1892,7 +1892,7 @@
                 Stattu á heimareit í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og byrjaðu innanhúss.
               </p>
               <div class="btn-row">
-                <button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button>
+                <span id="settingsIndoorSwitchWrap" class="hidden"><button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button></span>
               </div>
             </div>
 
@@ -1934,8 +1934,8 @@
               <div>
                 <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
                 <select id="indoorHeadingSelect">
-                  <option value="compass" selected id="optIndoorCompass">Sjálfvirkur áttaviti / CoreMotion (mælt með)</option>
-                  <option value="gyro" id="optIndoorGyro">3D snúningsnemi / Gyro</option>
+                  <option value="gyro" selected id="optIndoorGyro">3D snúningsnemi / Gyro (mælt með inni)</option>
+                  <option value="compass" id="optIndoorCompass">Áttaviti / CoreMotion</option>
                 </select>
               </div>
               <div class="toggle-list">
@@ -2717,8 +2717,8 @@
           stepSensFirm: 'Fast (sími í vasa / minni skekkja)',
           indoorStepTickOpt: 'Heyranlegt fótatak við hvert skref inni',
           indoorHeadingLabel: 'Snúningsmæling inni:',
-          indoorHeadingGyro: '3D snúningsnemi / Gyro',
-          indoorHeadingCompass: 'Sjálfvirkur áttaviti / CoreMotion (mælt með)',
+          indoorHeadingGyro: '3D snúningsnemi / Gyro (mælt með inni — forðast málm)',
+          indoorHeadingCompass: 'Áttaviti / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Stefna: ${h}° ${c} • Skref: ${steps} • Skynjari: ${src} • Hljóð: ${aud}`,
           checkUpdateBtn: 'Athuga uppfærslu 🔄',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
@@ -2816,7 +2816,7 @@
           ],
           grpUserManual: 'Notendahandbók',
           manSumIndoor: 'Innanhúss hamur 🏠',
-          manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning með áttavita (CoreMotion) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
+          manBodyIndoor: 'Stattu í miðju herbergis og veldu radíus (t.d. 3–5 m) í Stilla ⚙️. Síminn mælir snúning sjálfkrafa með 3D snúningsnema (Gyro — óháður málmi og steypu, með sjálfvirkum áttavita til vara) og telur hvert skref. Ef skref teljast illa á sokkum skaltu opna Stillingar → Innanhúss og lækka Skrefnæmi í Létt eða Mjög létt (þar er einnig stilling fyrir hopplokk). Ef húsgagn er fyrir geturðu gert lítið hopp á staðnum (eða ýtt á Lokkahljóð) til að draga veruna nær. Þegar þú skilar veru heim um Ævintýrahliðið á heimareit hreinsast skrefaskekkja sjálfkrafa.',
           manSumOutdoor: 'Utandyra og öryggi 🌍',
           manBodyOutdoor: 'Leiktu alltaf á opnu, öruggu svæði með opin heyrnartól og fylgd ef þörf er á. Veldu Utandyra 🌍 og opnaðu Stilla ⚙️ til að velja Radíus (hringur), Svæði (OpenStreetMap garður), Gengið svæði (gakktu 3 til 8 GPS horn og veldu heimareit ef Ævintýrahlið er virkt) eða Gönguleið (línuleg — notar OpenStreetMap stíga eða þína eigin uppteknu GPS gönguleið með 25°, 45° eða 90° beygjuskynjun, leiðsögn ef þú víkur af stíg og viðsnúningi við endamark) og valfrjálst göngumarkmið (3, 5 eða 8 bjarganir). Þú getur einnig deilt eða flutt inn vistuð svæði og gönguleiðir með deilitengli milli síma. Stilltu lágmarks- og hámarksfjarlægð vera sérstaklega (0 í hámarki þýðir nákvæm fjarlægð). Leikurinn forðast byggingar, vatn og tröppur og heldur 5 m öryggisbili frá umferðargötum. Ýttu á Heimakall 🏠 til að heyra bjöllu aftur að upphafsreit.',
           manSumVoice: 'Skjálesari (VoiceOver) og leikrödd 🗣️',
@@ -3264,8 +3264,8 @@
           stepSensFirm: 'Firm (phone in pocket / fewer false steps)',
           indoorStepTickOpt: 'Audible footstep tick on each indoor step',
           indoorHeadingLabel: 'Indoor turning sensor:',
-          indoorHeadingGyro: '3D Gyroscope',
-          indoorHeadingCompass: 'Auto Compass / CoreMotion (recommended)',
+          indoorHeadingGyro: '3D Gyroscope (recommended indoors — ignores metal)',
+          indoorHeadingCompass: 'Magnetic Compass / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Heading: ${h}° ${c} • Steps: ${steps} • Sensor: ${src} • Audio: ${aud}`,
           checkUpdateBtn: 'Check for Update 🔄',
           msgUpdateChecking: 'Checking for a newer version...',
@@ -3363,7 +3363,7 @@
           ],
           grpUserManual: 'User Manual',
           manSumIndoor: 'Indoor Mode 🏠',
-          manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its compass (CoreMotion) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
+          manBodyIndoor: 'Stand in the center of a room and choose your room radius (e.g., 3–5 m) in Setup ⚙️. Your phone tracks turning with its 3D Gyroscope by default (immune to concrete walls and metal, with automatic compass fallback) and counts each footstep. If soft steps in socks miss, open Settings → Indoor Mode to set Step Sensitivity to Light or Very Light (Jump-to-Lure distance is there too). If furniture blocks your way, hop lightly in place (or tap Beckon Closer) to bring the creature toward you. Returning a rescued friend through the Fairytale Portal at Home Base resets step drift automatically.',
           manSumOutdoor: 'Outdoor Mode & Safety 🌍',
           manBodyOutdoor: 'Always play in an open, safe space wearing open-ear headphones with supervision when needed. Choose Outdoor 🌍 and open Setup ⚙️ to pick Radius (circle), Area (OpenStreetMap park/zone), Walked Boundary (walk 3 to 8 GPS corners and choose your Home Base when creature return is enabled), or Trail / Linear (uses OpenStreetMap paths or your own recorded GPS trail with automatic 25°, 45°, or 90° turn-point detection, gentle off-trail guidance, and end-of-route turnaround) plus an optional Walk Goal (3, 5, or 8 rescues). Saved boundaries and routes can be shared between phones with one tap using a Share link or Import code. Set creature spawn distance independently with Min and Max meters (leave Max at 0 for an exact distance). The game keeps creatures away from buildings, water, stairs, and roads. Tap Call Home 🏠 anytime to hear a bell back to your start point.',
           manSumVoice: 'Screen Reader (VoiceOver) & Game Voice 🗣️',
@@ -3811,8 +3811,8 @@
           stepSensFirm: 'Fast (telefon i lommen / færre fejlskridt)',
           indoorStepTickOpt: 'Hørbart fodtrin ved hvert skridt indendørs',
           indoorHeadingLabel: 'Indendørs drejesensor:',
-          indoorHeadingGyro: '3D-gyroskop',
-          indoorHeadingCompass: 'Automatisk kompas / CoreMotion (anbefales)',
+          indoorHeadingGyro: '3D-gyroskop (anbefales indendørs — ignorerer metal)',
+          indoorHeadingCompass: 'Magnetisk kompas / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Retning: ${h}° ${c} • Skridt: ${steps} • Sensor: ${src} • Lyd: ${aud}`,
           checkUpdateBtn: 'Søg efter opdatering 🔄',
           msgUpdateChecking: 'Søger efter en nyere version...',
@@ -3910,7 +3910,7 @@
           ],
           grpUserManual: 'Brugervejledning',
           manSumIndoor: 'Indendørs tilstand 🏠',
-          manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med kompas (CoreMotion) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
+          manBodyIndoor: 'Stå midt i rummet og vælg radius (f.eks. 3–5 m) under Tilpas ⚙️. Telefonen måler drejning med 3D-gyroskop som standard (upåvirket af beton og metal, med automatisk kompas som reserve) og tæller hvert skridt. Hvis bløde skridt i strømper ikke tælles, åbn Indstillinger → Indendørs tilstand og skift Skridtfølsomhed til Let eller Meget let (lokkeafstand ved hop findes også dér). Hvis et møbel er i vejen, lav et lille hop på stedet (eller tryk Lok nærmere). Når du afleverer en ven ved Eventyrporten i midten, nulstilles skridtafvigelse automatisk.',
           manSumOutdoor: 'Udendørs og sikkerhed 🌍',
           manBodyOutdoor: 'Spil altid på et åbent, sikkert område med åbne hovedtelefoner og en hjælper efter behov. Vælg Udendørs 🌍 og åbn Tilpas ⚙️ for at vælge Radius (cirkel), Område (OpenStreetMap-park), Gået område (gå 3 til 8 GPS-hjørner og vælg hjemmebase når retur er slået til), eller Sti / Lineær (bruger OpenStreetMap-stier eller din egen optagne GPS-rute med automatisk 25°, 45° eller 90° svingregistrering, blid afvigelsesvejledning og vending ved endepunktet) samt et valgfrit gåmål (3, 5 eller 8 redninger). Gemte områder og ruter kan deles mellem telefoner med delingslink eller importkode. Indstil min. og maks. afstand uafhængigt (lad maks. være 0 for præcis afstand). Spillet undgår bygninger, vand, trapper og veje. Tryk på Kald hjem 🏠 når som helst for at høre en klokke tilbage til start.',
           manSumVoice: 'Skærmlæser (VoiceOver) og spilstemme 🗣️',
@@ -5244,7 +5244,7 @@
         ageProfile: 'age6to12',   // 'under6' | 'age6to12' | 'adult'
         quickDrawerOpen: false,
         indoorStepTick: true,
-        indoorHeadingMode: 'compass', // 'compass' (CoreMotion/Auto) | 'gyro'
+        indoorHeadingMode: 'gyro', // 'gyro' (3D Gyro default indoors, ignores metal) | 'compass' (CoreMotion/Auto)
         hasOrientationHeading: false,
         lastOrientationAt: 0,
         strideProfile: 'child_older', // 'child_young' | 'child_older' | 'adult' | 'custom'
@@ -6665,7 +6665,7 @@
         return rec;
       }
 
-      const PREFS_SCHEMA_VERSION = 2;
+      const PREFS_SCHEMA_VERSION = 3;
 
       function savePrefs() {
         try {
@@ -6739,7 +6739,8 @@
         try {
           const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
           if (!p || typeof p !== 'object' || Array.isArray(p)) { applyThemeFlags(); return; }
-          const needsV2Migration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < PREFS_SCHEMA_VERSION;
+          const needsV2Migration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 2;
+          const needsV3GyroMigration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 3;
           if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
           if (p.difficulty && ['easy', 'medium', 'hard'].includes(p.difficulty)) { state.difficulty = p.difficulty; diffSelect.value = p.difficulty; }
           if (typeof p.playRadiusM === 'number' && Number.isFinite(p.playRadiusM)) { state.playRadiusM = Math.min(250, Math.max(12, Math.round(p.playRadiusM))); radiusSlider.value = String(state.playRadiusM); }
@@ -6871,12 +6872,12 @@
             state.indoorStepTick = p.indoorStepTick;
             if (chkIndoorStepTick) chkIndoorStepTick.checked = p.indoorStepTick;
           }
-          if (!needsV2Migration && (p.indoorHeadingMode === 'gyro' || p.indoorHeadingMode === 'compass')) {
+          if (!needsV3GyroMigration && (p.indoorHeadingMode === 'gyro' || p.indoorHeadingMode === 'compass')) {
             state.indoorHeadingMode = p.indoorHeadingMode;
             if (indoorHeadingSelect) indoorHeadingSelect.value = p.indoorHeadingMode;
           } else {
-            state.indoorHeadingMode = 'compass';
-            if (indoorHeadingSelect) indoorHeadingSelect.value = 'compass';
+            state.indoorHeadingMode = 'gyro';
+            if (indoorHeadingSelect) indoorHeadingSelect.value = 'gyro';
           }
           if (typeof p.homeAnchor === 'boolean') chkHomeAnchor.checked = p.homeAnchor;
           if (typeof p.stepSounds === 'boolean') chkStepSounds.checked = p.stepSounds;
@@ -10906,7 +10907,10 @@
       }
 
       function portalRadiusM() {
-        return state.mode === 'indoor' ? Math.max(1.15, state.indoorCatchRadiusM || 1.0) : 4.5;
+        if (state.mode !== 'indoor') return 4.5;
+        const r = state.indoorRadiusM || 5.0;
+        const base = Math.max(1.15, state.indoorCatchRadiusM || 1.0);
+        return r <= 3.5 ? Math.min(base, Math.max(0.75, r * 0.34)) : base;
       }
 
       function isPortalDeliveryPending() {
@@ -11233,6 +11237,9 @@
         state.hudFlashType = 'flash';
         state.hudFlashUntil = nowPerf() + 5500;
 
+        if (state.mode === 'indoor') {
+          state.indoorBoundaryGraceUntil = nowPerf() + 2500;
+        }
         let portalBagFull = false;
         if (isHomePortalActive()) {
           const homeDistNow = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
@@ -11741,7 +11748,8 @@
           } else {
             outOfBounds = homeDist > boundaryThresh;
           }
-          if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && outOfBounds && now - state.lastBoundaryWarnAt > 8000) {
+          const indoorBoundaryGrace = state.mode === 'indoor' && now < (state.indoorBoundaryGraceUntil || 0);
+          if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && !indoorBoundaryGrace && outOfBounds && now - state.lastBoundaryWarnAt > 8000) {
             state.lastBoundaryWarnAt = now;
             playBoundaryRustle();
             haptic([40, 60, 40]);
@@ -11853,7 +11861,10 @@
         const el = $('indoorSensorStatus');
         if (!el) return;
         const now = nowPerf();
-        if (!force && (isBrowsingMenus() || now - lastSensorStatusAt < 400)) return;
+        const srQuiet = Boolean(chkSrMode && chkSrMode.checked);
+        // Only allow live sensor preview while Quick Settings is open AND game is paused (zero background DOM churn while running for VoiceOver!)
+        const allowPausedPreview = !state.running && state.quickDrawerOpen && state.activeTab === 'play' && !srQuiet;
+        if (!force && ((isBrowsingMenus() && !allowPausedPreview) || now - lastSensorStatusAt < 400)) return;
         lastSensorStatusAt = now;
         const L = t();
         const h = Math.round(normalizeDeg(state.player.heading));
@@ -12050,6 +12061,8 @@
         setTxt('lblSpawnMax', L.spawnMaxLabel);
         if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
         if (btnMode) btnMode.classList.toggle('primary', state.mode !== 'gps');
+        const indoorSwitchWrap = $('settingsIndoorSwitchWrap');
+        if (indoorSwitchWrap) indoorSwitchWrap.classList.toggle('hidden', state.mode === 'indoor');
         if (outdoorImportInput) {
           if (outdoorImportInput.placeholder !== L.importPlaceholder) outdoorImportInput.placeholder = L.importPlaceholder;
           setAttrIfChanged(outdoorImportInput, 'aria-label', L.importInputAria);
@@ -13307,6 +13320,7 @@
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
             if (state.running && state.activeMovement) feedMovementHeading(state.player.heading);
             const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
+            if (state.quickDrawerOpen) updateIndoorSensorStatus(false);
             if (state.running && hDiff >= 0.8) tick();
           } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
             const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
@@ -14359,7 +14373,8 @@
 
       function handleDeviceMotionEvent(ev) {
         if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
-        if (!state.running || state.activeRiddle) return;
+        const allowPreview = state.mode === 'indoor' && state.quickDrawerOpen && (!chkSrMode || !chkSrMode.checked);
+        if (!state.running && !allowPreview) return;
         const now = nowPerf();
         const prevHeading = state.player.heading;
         indoorPdr.headingDeg = prevHeading;
@@ -14374,13 +14389,19 @@
           sensMode: state.indoorStepSens || 'medium',
           baseStrideM: state.strideM || 0.52,
           adaptiveStride: state.adaptiveStride !== false,
-          shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement,
+          shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement && !state.activeRiddle && state.running,
           allowGyroHeading: useGyroHeading || !!state.activeMovement
         });
 
         if (useGyroHeading && res.gyroUpdated) {
           state.player.heading = res.headingDeg;
         }
+        if (allowPreview) {
+          updateIndoorSensorStatus(false);
+          if (!state.running) return;
+        }
+        // Keep 3D Gyro heading locked while thinking about a riddle, while ignoring steps/jumps/shakes
+        if (state.activeRiddle) return;
 
         if (state.activeMovement) {
           if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading)) {
@@ -14405,7 +14426,7 @@
 
         if (state.mode === 'indoor' && res.jump) {
           const lured = beckonNearestCreature({ fromJump: true, stepM: state.jumpLureM });
-          if (!lured && state.indoorStepTick && audioCtx && voiceBus) {
+          if (!lured && !isPortalDeliveryPending() && state.indoorStepTick && audioCtx && voiceBus) {
             const t0 = audioCtx.currentTime;
             playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.08, 0.09);
             playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.08, 0.11, 0.09);
