@@ -33,26 +33,32 @@ def load_version_state():
     }, True
 
 
-def build_docs_site(version_str, audio_sha, web_html, bundle_obj):
+def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj):
     """Populate docs/ for GitHub Pages (lightweight docs/index.html + per-language audio packs for fast mobile load)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(web_html)
 
-    # Split audio into SFX (~170 KB) + 1 pack per language (~14 MB each) so mobile browsers only download/parse the active language
+    # Split audio into SFX (~170 KB) + 1 pack per language (~14 MB each) so mobile browsers only download/parse the active language.
+    # Reuse existing docs/audio_*.json files when audio_sha is unchanged to avoid rewriting 44 MB on code-only releases.
     sfx_path = os.path.join(DOCS_DIR, "audio_sfx.json")
-    with open(sfx_path, "w", encoding="utf-8") as f:
-        json.dump({"sfx": bundle_obj.get("sfx", {})}, f, ensure_ascii=False, separators=(",", ":"))
-    split_summary = [f"audio_sfx.json ({os.path.getsize(sfx_path) / 1024:.0f} KB)"]
+    lang_paths = {lang: os.path.join(DOCS_DIR, f"audio_{lang}.json") for lang in ("is", "en", "da")}
+    packs_exist = os.path.exists(sfx_path) and all(os.path.exists(p) for p in lang_paths.values())
+    if prev_audio_sha == audio_sha and packs_exist:
+        split_summary = [f"reused unchanged audio packs ({audio_sha})"]
+    else:
+        with open(sfx_path, "w", encoding="utf-8") as f:
+            json.dump({"sfx": bundle_obj.get("sfx", {})}, f, ensure_ascii=False, separators=(",", ":"))
+        split_summary = [f"audio_sfx.json ({os.path.getsize(sfx_path) / 1024:.0f} KB)"]
 
-    tts_all = bundle_obj.get("tts", {})
-    for lang in ("is", "en", "da"):
-        prefix = f"{lang}|"
-        lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
-        lang_path = os.path.join(DOCS_DIR, f"audio_{lang}.json")
-        with open(lang_path, "w", encoding="utf-8") as f:
-            json.dump({"tts": lang_tts}, f, ensure_ascii=False, separators=(",", ":"))
-        split_summary.append(f"audio_{lang}.json ({os.path.getsize(lang_path) / 1048576:.1f} MB)")
+        tts_all = bundle_obj.get("tts", {})
+        for lang in ("is", "en", "da"):
+            prefix = f"{lang}|"
+            lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
+            lang_path = lang_paths[lang]
+            with open(lang_path, "w", encoding="utf-8") as f:
+                json.dump({"tts": lang_tts}, f, ensure_ascii=False, separators=(",", ":"))
+            split_summary.append(f"audio_{lang}.json ({os.path.getsize(lang_path) / 1048576:.1f} MB)")
 
     legacy_bundle = os.path.join(DOCS_DIR, "audio_bundle.json")
     if os.path.exists(legacy_bundle):
@@ -65,6 +71,10 @@ def build_docs_site(version_str, audio_sha, web_html, bundle_obj):
         with open(os.path.join(DOCS_DIR, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, ensure_ascii=False)
             f.write("\n")
+
+    for icon_name in ("icon-192.png", "icon-512.png"):
+        if os.path.exists(icon_name):
+            shutil.copy2(icon_name, os.path.join(DOCS_DIR, icon_name))
 
     if os.path.exists("sw.js"):
         with open("sw.js", "r", encoding="utf-8") as f:
@@ -164,11 +174,12 @@ def main():
     shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
     print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
-    build_docs_site(version_str, audio_sha, web_html, bundle_obj)
+    build_docs_site(version_str, audio_sha, state.get("last_audio_sha", ""), web_html, bundle_obj)
 
     state["major"] = major
     state["minor"] = minor
     state["patch"] = patch
+    state["last_audio_sha"] = audio_sha
     state["last_content_hash"] = content_hash
     state["last_built_sha256"] = built_sha256
 

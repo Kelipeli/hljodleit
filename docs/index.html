@@ -4,9 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.14.1" />
+  <meta name="app-version" content="v1.15.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
   <style>
     :root {
@@ -1375,9 +1377,9 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.14.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.15.0</span>
         </div>
-        <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
+        <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með höfuðrakningarheyrnartólum!</p>
       </div>
     </header>
 
@@ -1598,7 +1600,7 @@
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Settu á þig opin heyrnartól og veldu tungumál, aldurshóp og skjálesara.</p>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans (best með höfuðrakningarheyrnartólum). Veldu tungumál, aldurshóp og skjálesara.</p>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
             <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
@@ -2280,7 +2282,7 @@
         is: {
           locale: 'is-IS',
           title: 'Hljóðleit',
-          subtitle: 'Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!',
+          subtitle: 'Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með höfuðrakningarheyrnartólum!',
           collectionTitle: 'Hljóðsafn og Ævintýrabók 📚',
           collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Fundnar tegundir: ${foundUnique} / ${total} • Heildarfundir: ${discoveries} • Um Ævintýrahliðið: ${portalCount}`,
           collectionLocked: 'Ekki fundin enn — hlustaðu eftir henni í garðinum!',
@@ -2779,7 +2781,7 @@
           quickCloseBtn: 'Loka ✕',
           welcomeCardAria: 'Flýtiuppsetning',
           welcomeTitle: 'Velkomin í Hljóðleit!',
-          welcomeSub: 'Settu á þig opin heyrnartól og veldu tungumál, aldurshóp og skjálesara.',
+          welcomeSub: 'Virkar vel í hátalara símans (best með höfuðrakningarheyrnartólum). Veldu tungumál, aldurshóp og skjálesara.',
           lblWelcomeLang: 'Tungumál',
           lblWelcomeAge: 'Hver er að spila?',
           welcomeAgeUnder6: 'Yngri en 6',
@@ -2803,7 +2805,7 @@
           secGuide: 'Leiðarvísir og notendahandbók 📖',
           grpQuickStart: 'Flýtileiðarvísir (30 sekúndur)',
           quickStartItems: [
-            'Settu á þig opin heyrnartól (eða beinaleiðsluheyrnartól) svo þú heyrir bæði 3D hljóð leiksins og raunverulegt umhverfi.',
+            'Virkar vel í hátalara símans (fram-tónninn leiðir þig beint að verunni), og best með opnum eða höfuðrakningarheyrnartólum.',
             'Á fyrstu heimsókn geturðu valið tungumál, aldurshóp (< 6 ára, 6–12 ára eða Fullorðinn) og skjálesara beint á upphafskortinu.',
             'Veldu Innanhúss 🏠 (í herbergi) eða Utandyra 🌍 (á opnu svæði eða gönguleið) efst á skjánum.',
             'Ýttu á Stilla ⚙️ til að breyta stærð svæðis, göngumarkmiði úti, Ævintýrahliði, Sólskinsham (skýrum birtuskilum), CVI fókus eða VoiceOver.',
@@ -2829,7 +2831,7 @@
         en: {
           locale: 'en-US',
           title: 'SoundSeekers',
-          subtitle: 'Put on headphones, follow the sounds, and solve the riddles!',
+          subtitle: 'Follow the 3D sounds and solve the riddles — playable on speaker, works best with head-tracking headphones!',
           collectionTitle: 'Fairytale Storybook & Sounds 📚',
           collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Species discovered: ${foundUnique} / ${total} • Total rescues: ${discoveries} • Through Portal: ${portalCount}`,
           collectionLocked: 'Not discovered yet — listen for it in the park!',
@@ -3328,7 +3330,7 @@
           quickCloseBtn: 'Close ✕',
           welcomeCardAria: 'Quick setup',
           welcomeTitle: 'Welcome to SoundSeekers!',
-          welcomeSub: 'Put on open-ear headphones and pick language, age group, and screen reader.',
+          welcomeSub: 'Playable on your phone speaker (works best with head-tracking headphones). Pick language, age group, and screen reader.',
           lblWelcomeLang: 'Language',
           lblWelcomeAge: 'Who is playing?',
           welcomeAgeUnder6: 'Under 6',
@@ -3352,7 +3354,7 @@
           secGuide: 'Quick Start & User Manual 📖',
           grpQuickStart: 'Quick Start Guide (30 seconds)',
           quickStartItems: [
-            'Put on open-ear or bone-conduction headphones so you hear both the 3D game sounds and real-world surroundings.',
+            'Playable right on your phone speaker (the front-facing chime guides you straight to the creature), and works best with open-ear or head-tracking headphones.',
             'On your first visit, choose Language, Age Profile (Under 6, 6–12, or Adult), and Screen Reader right on the Welcome Card.',
             'Choose Indoor 🏠 (room/hallway) or Outdoor 🌍 (open park/trail) at the top of the screen.',
             'Tap Setup ⚙️ to adjust room or park size, Outdoor Walk Goals, Fairytale Portal, Sunlight High Contrast, CVI Focus, or Screen Reader mode.',
@@ -3378,7 +3380,7 @@
         da: {
           locale: 'da-DK',
           title: 'Lydjagt',
-          subtitle: 'Tag hovedtelefoner på, følg lydene og løs gåderne!',
+          subtitle: 'Følg 3D-lydene og løs gåderne — virker på højttaler og bedst med head-tracking hovedtelefoner!',
           collectionTitle: 'Eventyrbog og lydsamling 📚',
           collectionStats: (foundUnique, total, discoveries, portalCount = 0) => `Arter fundet: ${foundUnique} / ${total} • Redninger i alt: ${discoveries} • Gennem portalen: ${portalCount}`,
           collectionLocked: 'Ikke fundet endnu — lyt efter den i parken!',
@@ -3877,7 +3879,7 @@
           quickCloseBtn: 'Luk ✕',
           welcomeCardAria: 'Hurtig opsætning',
           welcomeTitle: 'Velkommen til Lydjagt!',
-          welcomeSub: 'Tag åbne hovedtelefoner på, og vælg sprog, aldersgruppe og skærmlæser.',
+          welcomeSub: 'Virker fint på telefonens højttaler (bedst med head-tracking hovedtelefoner). Vælg sprog, aldersgruppe og skærmlæser.',
           lblWelcomeLang: 'Sprog',
           lblWelcomeAge: 'Hvem spiller?',
           welcomeAgeUnder6: 'Under 6',
@@ -3901,7 +3903,7 @@
           secGuide: 'Hurtig guide og brugervejledning 📖',
           grpQuickStart: 'Hurtig guide (30 sekunder)',
           quickStartItems: [
-            'Tag åbne hovedtelefoner på (eller knogleledning), så du både hører 3D-lydene og dine omgivelser.',
+            'Virker direkte på telefonens højttaler (fremad-tonen guider dig direkte til væsnet), og bedst med åbne eller head-tracking hovedtelefoner.',
             'Ved første besøg vælger du sprog, aldersprofil (Under 6 år, 6–12 år eller Voksen) og skærmlæser direkte på velkomstkortet.',
             'Vælg Indendørs 🏠 (i et rum) eller Udendørs 🌍 (åben park/sti) øverst på skærmen.',
             'Tryk på Tilpas ⚙️ for at ændre områdestørrelse, udendørs gåmål, Eventyrport, Sollystilstand (høj kontrast), CVI-fokus eller Skærmlæser.',
@@ -5410,6 +5412,36 @@
       const sfxBuffers = {};
       const sfxNormGains = {};
       const ttsBuffers = {};
+      const ttsBufferOrder = [];
+      const MAX_TTS_BUFFER_CACHE = 40;
+      const IS_STANDALONE_AUDIO = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.tts && Object.keys(EMBEDDED_AUDIO.tts).length > 0);
+
+      function getTtsBuffer(clipId) {
+        const buf = ttsBuffers[clipId];
+        if (!buf) return null;
+        const idx = ttsBufferOrder.indexOf(clipId);
+        if (idx >= 0) ttsBufferOrder.splice(idx, 1);
+        ttsBufferOrder.push(clipId);
+        return buf;
+      }
+
+      function setTtsBuffer(clipId, buf) {
+        if (!buf) return null;
+        ttsBuffers[clipId] = buf;
+        const idx = ttsBufferOrder.indexOf(clipId);
+        if (idx >= 0) ttsBufferOrder.splice(idx, 1);
+        ttsBufferOrder.push(clipId);
+        while (ttsBufferOrder.length > MAX_TTS_BUFFER_CACHE) {
+          const oldest = ttsBufferOrder.shift();
+          if (oldest && oldest !== clipId) delete ttsBuffers[oldest];
+        }
+        return buf;
+      }
+
+      function clearTtsBuffers() {
+        for (const k of Object.keys(ttsBuffers)) delete ttsBuffers[k];
+        ttsBufferOrder.length = 0;
+      }
 
       const $ = (id) => document.getElementById(id);
       const t = () => I18N[state.lang];
@@ -5784,6 +5816,17 @@
       let externalSfxPromise = null;
       let externalLegacyPromise = null;
 
+      function pruneInactiveWebAudioLangs(activeLang) {
+        if (IS_STANDALONE_AUDIO || !EMBEDDED_AUDIO || !EMBEDDED_AUDIO.tts) return;
+        const keepPrefix = `${activeLang}|`;
+        for (const k of Object.keys(EMBEDDED_AUDIO.tts)) {
+          if (!k.startsWith(keepPrefix)) delete EMBEDDED_AUDIO.tts[k];
+        }
+        for (const langKey of Object.keys(audioLangPromises)) {
+          if (langKey !== activeLang) delete audioLangPromises[langKey];
+        }
+      }
+
       function hasEmbeddedLangAudio(lang) {
         if (!EMBEDDED_AUDIO || !EMBEDDED_AUDIO.tts) return false;
         const prefix = `${lang}|`;
@@ -5872,7 +5915,10 @@
                   delete audioLangPromises[lang];
                   return 'err';
                 }
-                if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
+                if (data.tts && typeof data.tts === 'object') {
+                  Object.assign(EMBEDDED_AUDIO.tts, data.tts);
+                  pruneInactiveWebAudioLangs(state.lang);
+                }
                 return 'ok';
               })
               .catch(() => {
@@ -6115,8 +6161,9 @@
             const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
             if (!b64) continue;
             try {
-              if (!ttsBuffers[clipId]) {
-                ttsBuffers[clipId] = await audioCtx.decodeAudioData(base64ToArrayBuffer(b64));
+              let clipBuf = getTtsBuffer(clipId);
+              if (!clipBuf) {
+                clipBuf = setTtsBuffer(clipId, await audioCtx.decodeAudioData(base64ToArrayBuffer(b64)));
               }
               if (cancelled || mySeq !== state.voiceSeqId) return;
               await new Promise((resolve) => {
@@ -6134,11 +6181,11 @@
                 stopActiveVoiceNodesOnly();
                 const src = audioCtx.createBufferSource();
                 src._isVoice = true;
-                src.buffer = ttsBuffers[clipId];
+                src.buffer = clipBuf;
                 const g = audioCtx.createGain();
                 g.gain.value = 1.15;
                 src.connect(g).connect(voiceBus);
-                const clipMs = Math.round(((ttsBuffers[clipId] && ttsBuffers[clipId].duration) || 2) * 1000);
+                const clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
                 voiceSafetyUntil = nowPerf() + Math.min(9000, Math.max(3000, clipMs + 1500));
                 currentVoiceSource = src;
                 src.onended = () => {
@@ -6193,8 +6240,9 @@
         if (b64) {
           if (audioCtx && voiceBus) {
             try {
-              if (!ttsBuffers[clipId]) {
-                ttsBuffers[clipId] = await audioCtx.decodeAudioData(base64ToArrayBuffer(b64));
+              let clipBuf = getTtsBuffer(clipId);
+              if (!clipBuf) {
+                clipBuf = setTtsBuffer(clipId, await audioCtx.decodeAudioData(base64ToArrayBuffer(b64)));
               }
               if (mySeq !== state.voiceSeqId) return;
               if (audioCtx.state !== 'running') {
@@ -6205,7 +6253,7 @@
               stopActiveVoiceNodesOnly();
               const src = audioCtx.createBufferSource();
               src._isVoice = true;
-              src.buffer = ttsBuffers[clipId];
+              src.buffer = clipBuf;
               const g = audioCtx.createGain();
               g.gain.value = 1.25;
               src.connect(g).connect(voiceBus);
@@ -6214,7 +6262,7 @@
                 if (mySeq === state.voiceSeqId && onEnded) onEnded();
               };
               src.start();
-              const clipMs = Math.round(((ttsBuffers[clipId] && ttsBuffers[clipId].duration) || 3) * 1000);
+              const clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
               voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
               currentVoiceSource = src;
               return;
@@ -11922,6 +11970,10 @@
       // 9. UI & Radar Rendering
       // =========================================================================
       function applyLanguage(opts = {}) {
+        if (opts && opts.langChanged) {
+          clearTtsBuffers();
+          pruneInactiveWebAudioLangs(state.lang);
+        }
         const L = t();
         const setTxt = (id, val) => { const el = $(id); if (el && val !== undefined) setTextIfChanged(el, val); };
         const setRich = (id, val) => { const el = $(id); if (el && val !== undefined) setLabelWithIcon(el, val); };
@@ -15441,6 +15493,7 @@
             homePortalOverride: state.homePortalOverride,
             portalCarryCap: getPortalCarryCapacity(),
             portalDeliveredTotal: state.portalDeliveredTotal,
+            ttsBufferCount: Object.keys(ttsBuffers).length,
             carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
             activeMovement: state.activeMovement ? {
               creatureId: state.activeMovement.target.arch.id,

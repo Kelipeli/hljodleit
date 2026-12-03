@@ -3327,9 +3327,10 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     const doc = env.document;
     env.dev.advanceTime(10);
 
-    // 1. Switch to English via Welcome Card pill -> verifies headphone hint, live age summary, and 0.52m stride consistency
+    // 1. Switch to English via Welcome Card pill -> verifies speaker + head-tracking headphone hint, live age summary, and 0.52m stride consistency
     doc.getElementById('btnWelcomeLangEn').click();
-    assert.ok(/headphone/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should mention headphones');
+    assert.ok(/speaker/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should note phone speaker playability');
+    assert.ok(/head-tracking headphone/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should recommend head-tracking headphones');
     const ageHint = doc.getElementById('welcomeAgeHint');
     assert.ok(ageHint.textContent.includes('0.52 m'), `Default 6-12 welcome age hint must show 0.52 m, got: ${ageHint.textContent}`);
 
@@ -3407,6 +3408,17 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
       ].join(' ');
       assert.equal(/keyboard|lyklabor|tastatur|WASD|desktop|computer|tölv/i.test(checkedTexts), false, `Found keyboard/desktop text in ${lang}: ${checkedTexts}`);
     }
+
+    // 8. PWA manifest icons exist and are pre-cached in sw.js; ttsBuffers clears cleanly on language switch
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2, 'manifest.json must declare 192 and 512 icons');
+    for (const ic of manifest.icons) {
+      const iconFile = path.join(__dirname, '..', ic.src.replace(/^\.\//, ''));
+      assert.ok(fs.existsSync(iconFile) && fs.statSync(iconFile).size > 1000, `Missing or empty PWA icon: ${ic.src}`);
+    }
+    const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    assert.ok(swSrc.includes('icon-192.png') && swSrc.includes('icon-512.png'), 'sw.js must pre-cache PWA icons');
+    assert.equal(env.dev.getState().ttsBufferCount, 0, 'Language switch must clear decoded ttsBuffers cache');
     } finally {
       env.cleanup();
     }

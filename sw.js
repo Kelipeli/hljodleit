@@ -1,6 +1,6 @@
 const CACHE_NAME = 'hljodleit-pwa-v5';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-v5';
-const ASSETS = ['./index.html', './motion-lab.html', './manifest.json'];
+const ASSETS = ['./index.html', './motion-lab.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
