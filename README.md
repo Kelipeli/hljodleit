@@ -8,9 +8,9 @@ Serve `docs/` over HTTPS (unlocks GPS, compass, shake gestures, headset media co
 ## Key Features
 - **3D Binaural Head-Shadow Audio:** Realistic ILD, ITD, pinna filtering, inverse-distance (`1/r`) attenuation, outdoor air absorption, and distance-coupled reverb.
 - **Hands-Free Headset Media Controls (`MediaSession`):** Catch/confirm, get clock-face or simple direction hints, cycle riddle choices, and toggle Call-Home from Bluetooth or wired headphones while your phone stays in your pocket.
-- **O&M Safety & Accessibility:** Screen-reader focus mode (`#gameStage`), Calm Cane-Safe mode, high-contrast theme, Call-Home beacon (`B`), named park routes, and CSV O&M analytics export.
+- **O&M Safety & Accessibility:** Screen-reader focus mode (`#gameStage`), Calm Cane-Safe mode, high-contrast theme, Call-Home beacon, named park routes, and CSV O&M analytics export.
 - **Point-Based Progression, Movement Challenges & Fairytale Portal:** Level 1 begins with 1 creature and no riddles; Level 2+ unlocks riddles and sound-match challenges; 90 trilingual Movement Challenges (jumps, steps, turns with Age-Profile hints `3/1/0`) and the Fairytale Portal Home Base (ON indoors by default with 3D harp beacon & drift reset) reinforce O&M skills.
-- **Offline Multi-Language Speech:** 7 creature SFX + 1,212 embedded neural TTS clips (`is`/`en`/`da`), split into per-language GitHub Pages packs (`audio_sfx.json` + `audio_is/en/da.json`, ~14 MB each) for fast mobile load, with Indoor 3D PDR, Outdoor Radius/Area/Linear GPS modes, Age Profiles, and zero external runtime dependencies.
+- **Offline Multi-Language Speech:** 7 creature SFX + 1,227 embedded neural TTS clips (`is`/`en`/`da`), split into per-language GitHub Pages packs (`audio_sfx.json` + `audio_is/en/da.json`, ~14 MB each) for fast mobile load, with Indoor 3D PDR (3D Gyro default), Outdoor Radius/Area/Walked-Boundary/Linear GPS modes, Age Profiles, and zero external runtime dependencies.
 
 ## Building Releases
 Run:

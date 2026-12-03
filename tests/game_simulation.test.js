@@ -3394,6 +3394,19 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     for (const txt of hsOpts) {
       assert.ok(txt.length > 0 && txt.length <= 40, `Headset option must be concise (<=40 chars), got (${txt.length}): ${txt}`);
     }
+
+    // 7. Zero keyboard or desktop mentions remain in the UI across all 3 languages
+    assert.equal(doc.getElementById('uiKbdHint'), null, '#uiKbdHint must be removed');
+    for (const lang of ['is', 'en', 'da']) {
+      doc.getElementById('langSelect').value = lang;
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      const checkedTexts = [
+        doc.getElementById('grpAdvPhone').textContent,
+        doc.getElementById('lblPhoneModeNote').textContent,
+        doc.getElementById('lblComputerControls').textContent
+      ].join(' ');
+      assert.equal(/keyboard|lyklabor|tastatur|WASD|desktop|computer|tölv/i.test(checkedTexts), false, `Found keyboard/desktop text in ${lang}: ${checkedTexts}`);
+    }
     } finally {
       env.cleanup();
     }
