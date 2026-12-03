@@ -3673,6 +3673,83 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     assert.equal(d2.getElementById('linearRouteList').querySelectorAll('button').length, 3, 'Re-importing identical share link must deduplicate');
     phone2.cleanup();
   });
+
+  it('applies Turf-inspired geometry: safe concave Home Base interior center, along-trail switchback spawning, upcoming turn previews, and Douglas-Peucker simplification', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+    doc.getElementById('chkModeOutdoor').click();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // 1. Concave L-shaped schoolyard wrapping around a building:
+    // Corners: (0,0) -> (40,0) -> (40,10) -> (10,10) -> (10,40) -> (0,40)
+    // Geometric centroid sits near (15, 15) which is OUTSIDE the L-shape (inside the building cutout x>10 && y>10)!
+    const modeSel = doc.getElementById('outdoorAreaModeSelect');
+    modeSel.value = 'custom';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnZoneStart').click();
+    for (const pt of [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 40 }, { x: 0, y: 40 }]) {
+      env.dev.gps.emitLocalMeters({ x: pt.x, y: pt.y, accuracy: 4 });
+      doc.getElementById('btnZoneMarkCorner').click();
+    }
+    doc.getElementById('customZoneNameInput').value = 'L-Shaped Yard';
+    doc.getElementById('btnZoneFinishCorners').click();
+    const pc = env.dev.getState().parkCenter;
+    // Home Base ("Use zone center") MUST land strictly inside the L-shape (NOT in the building cutout x>10 && y>10!)
+    assert.ok(pc.x >= 0 && pc.y >= 0 && !(pc.x > 10 && pc.y > 10), `Concave Home Base (${pc.x.toFixed(1)}, ${pc.y.toFixed(1)}) must land strictly inside L-shape, not inside building cutout`);
+
+    // 2. U-shaped switchback trail: (0,0) -> (30,0) -> (30,10) -> (0,10)
+    // Plus test Douglas-Peucker simplification preserves real corners while keeping straight wobbles lean!
+    modeSel.value = 'linear';
+    modeSel.dispatchEvent({ type: 'change', target: modeSel });
+    const turnSel = doc.getElementById('linearTurnAngleSelect');
+    turnSel.value = '25';
+    turnSel.dispatchEvent({ type: 'change', target: turnSel });
+    env.dev.setPlayer({ x: 0, y: 0, heading: 90 });
+    env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+    doc.getElementById('btnLinearStart').click();
+    env.dev.gps.walkRoute([{ x: 15, y: 0.4 }, { x: 30, y: 0 }], 6, 4); // tiny 0.4m wobble on straight leg
+    env.dev.gps.walkRoute([{ x: 30, y: 10 }], 4, 4);                   // 90 deg LEFT turn North
+    env.dev.gps.walkRoute([{ x: 15, y: 10 }, { x: 0, y: 10 }], 6, 4);  // 90 deg LEFT turn West (return leg only 10m away!)
+    doc.getElementById('linearRouteNameInput').value = 'Switchback Trail';
+    doc.getElementById('btnLinearFinish').click();
+    const savedPts = env.dev.getState().linearRoute.activeRoute.points;
+    assert.ok(savedPts.length >= 4 && savedPts.length <= 5, `Douglas-Peucker should keep crisp U-shape corners without wobble bloat, got ${savedPts.length} pts`);
+
+    // Spawn from (5, 0) facing East (90 deg) with 14..18m spawn range -> MUST spawn along outbound East leg (y~0), NEVER cutting across to return leg (y=10)!
+    env.dev.setPlayer({ x: 5, y: 0, heading: 90 });
+    doc.getElementById('spawnMinInput').value = '14';
+    doc.getElementById('spawnMinInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMinInput') });
+    doc.getElementById('spawnMaxInput').value = '18';
+    doc.getElementById('spawnMaxInput').dispatchEvent({ type: 'change', target: doc.getElementById('spawnMaxInput') });
+    env.dev.actions.start();
+    for (const tg of env.dev.getState().targets) {
+      assert.ok(Math.abs(tg.y) <= 2.0 && tg.x >= 17 && tg.x <= 26, `Along-trail spawn (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)}) must stay on outbound East leg, not jump across switchback`);
+    }
+
+    // 3. Upcoming turn preview cues:
+    // Forward at (21, 0) facing East -> 9m before the 90 deg LEFT turn North at (30, 0)!
+    doc.getElementById('chkAutoAnnounce').click(); // keep path clear of creature near-callout for clean turn preview test
+    const ctx = env.audioContexts[0];
+    ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
+    env.speechSynthesis.cancel();
+    env.dev.advanceTime(9500);
+    env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
+    env.dev.advanceTime(120);
+    assert.ok(env.utterances.some((u) => /Left turn in \d+ meters/i.test(u.text)), `Expected 'Left turn in X meters' preview cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+
+    // Reverse at (21, 10) facing East (walking back along the return leg toward (30, 10)) -> 9m before the 90 deg RIGHT turn South!
+    env.speechSynthesis.cancel();
+    env.dev.advanceTime(9500);
+    env.dev.setPlayer({ x: 21, y: 10, heading: 90 });
+    env.dev.advanceTime(120);
+    assert.ok(env.utterances.some((u) => /Right turn in \d+ meters/i.test(u.text)), `Expected 'Right turn in X meters' reverse preview cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    env.cleanup();
+  });
 });
 
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="app-version" content="v1.11.1" />
+  <meta name="app-version" content="v1.12.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <title>Hljóðleit — Töfrahljóð í 3D</title>
@@ -1385,7 +1385,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.11.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.12.0</span>
         </div>
         <p id="uiSubtitle">Settu á þig heyrnartól, eltu hljóðin og leystu gáturnar!</p>
       </div>
@@ -2518,6 +2518,7 @@
           msgZoneNearStart: 'Þú ert komin aftur nálægt fyrsta horni. Þú getur nú lokið svæðinu.',
           msgLinearEndReached: (name) => `Endi á ${name} náð. Snúðu við til að ganga til baka.`,
           msgLinearOffTrail: (m, dir) => `Þú ert ${m} metrum utan við gönguleiðina. Farðu ${dir} til að komast aftur á stíginn.`,
+          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Hægri' : 'Vinstri'} beygja eftir ${m} metra.`,
           shareItemBtn: 'Deila',
           importItemBtn: 'Flytja inn',
           importApplyBtn: 'Hlaða inn',
@@ -3064,6 +3065,7 @@
           msgZoneNearStart: 'You are back near corner 1. You can finish the boundary now.',
           msgLinearEndReached: (name) => `End of ${name} reached. Turn around to walk back.`,
           msgLinearOffTrail: (m, dir) => `You are ${m} meters off the trail. Head ${dir} to return to the route.`,
+          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Right' : 'Left'} turn in ${m} meters.`,
           shareItemBtn: 'Share',
           importItemBtn: 'Import',
           importApplyBtn: 'Import',
@@ -3610,6 +3612,7 @@
           msgZoneNearStart: 'Du er tilbage nær hjørne 1. Du kan nu afslutte området.',
           msgLinearEndReached: (name) => `Slutningen af ${name} er nået. Vend om for at gå tilbage.`,
           msgLinearOffTrail: (m, dir) => `Du er ${m} meter uden for ruten. Gå ${dir} for at komme tilbage på stien.`,
+          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Højresving' : 'Venstresving'} om ${m} meter.`,
           shareItemBtn: 'Del',
           importItemBtn: 'Importér',
           importApplyBtn: 'Indlæs',
@@ -7631,6 +7634,38 @@
         return false;
       }
 
+      // Safe interior center (Turf pointOnFeature / pole-of-inaccessibility style):
+      // uses centroid when inside the polygon, otherwise picks the deepest interior point for concave L/U-shaped yards!
+      function findSafeInteriorPoint(poly, preferredPt = null) {
+        if (!Array.isArray(poly) || poly.length < 3) return preferredPt || { x: 0, y: 0 };
+        if (preferredPt && Number.isFinite(preferredPt.x) && Number.isFinite(preferredPt.y) && pointInPolygon(preferredPt.x, preferredPt.y, poly)) {
+          return { x: preferredPt.x, y: preferredPt.y };
+        }
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of poly) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        let best = null;
+        let bestClearance = -1;
+        const steps = 11;
+        for (let ix = 1; ix < steps; ix++) {
+          const x = minX + ((maxX - minX) * ix) / steps;
+          for (let iy = 1; iy < steps; iy++) {
+            const y = minY + ((maxY - minY) * iy) / steps;
+            if (!pointInPolygon(x, y, poly)) continue;
+            const clr = distToPolygonEdge(x, y, poly);
+            if (clr > bestClearance) {
+              bestClearance = clr;
+              best = { x, y };
+            }
+          }
+        }
+        return best || preferredPt || { x: poly[0].x, y: poly[0].y };
+      }
+
       function computePolygonMetrics(poly, homePt = null) {
         if (!Array.isArray(poly) || poly.length < 3) return null;
         let area2 = 0;
@@ -7685,9 +7720,10 @@
         const heightM = Math.round(Math.min(spanA, spanB));
         const minDim = Math.min(spanA, spanB);
         const safeInsetM = Math.min(2.5, Math.max(0.5, minDim * 0.14));
-        const ref = homePt || centroid;
+        const safeCenter = findSafeInteriorPoint(poly, centroid);
+        const ref = homePt || safeCenter;
         const equivRadiusM = Math.max(12, Math.round(poly.reduce((m, p) => Math.max(m, Math.hypot(p.x - ref.x, p.y - ref.y)), 0)));
-        return { areaM2: Math.round(areaM2), centroid, widthM, heightM, minDim, safeInsetM, equivRadiusM };
+        return { areaM2: Math.round(areaM2), centroid, safeCenter, widthM, heightM, minDim, safeInsetM, equivRadiusM };
       }
 
       function hasActiveCustomZone() {
@@ -7998,7 +8034,8 @@
           const cur = getCurrentEarthLatLon();
           homeLL = { lat: cur.lat, lon: cur.lon };
         } else {
-          homeLL = metersOffsetToLatLon(metrics.centroid.x, metrics.centroid.y, ref);
+          const ctr = metrics.safeCenter || metrics.centroid;
+          homeLL = metersOffsetToLatLon(ctr.x, ctr.y, ref);
         }
 
         const existingCount = loadSavedCustomZones().length;
@@ -8157,24 +8194,28 @@
           state.gpsOrigin = { lat: lr.activeRoute.points[0].lat, lon: lr.activeRoute.points[0].lon };
         }
         lr.localLine = lr.activeRoute.points.map((p) => gpsToMeters(p.lat, p.lon, state.gpsOrigin));
+        lr.turnVertices = getPolylineTurnVertices(lr.localLine, 22);
         if (opts.anchorHome && state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && isHomePortalActive() && lr.localLine.length >= 2) {
           state.parkCenter = { x: lr.localLine[0].x, y: lr.localLine[0].y };
         }
         return true;
       }
 
+      // Turf-style nearestPointOnLine with chainage (alongDistM, totalLenM, segHeadingDeg)
       function closestPointOnPolyline(x, y, line) {
-        let best = { x: 0, y: 0, dist: Infinity };
+        let best = { x: 0, y: 0, dist: Infinity, alongDistM: 0, totalLenM: 0, segIndex: 0, segHeadingDeg: 0 };
         if (!Array.isArray(line) || line.length === 0) return best;
         if (line.length === 1) {
           const d = Math.hypot(x - line[0].x, y - line[0].y);
-          return { x: line[0].x, y: line[0].y, dist: d };
+          return { x: line[0].x, y: line[0].y, dist: d, alongDistM: 0, totalLenM: 0, segIndex: 0, segHeadingDeg: 0 };
         }
+        let cumLen = 0;
         for (let i = 1; i < line.length; i++) {
           const a = line[i - 1];
           const b = line[i];
           const abx = b.x - a.x;
           const aby = b.y - a.y;
+          const segLen = Math.hypot(abx, aby);
           const len2 = abx * abx + aby * aby;
           let tFrac = 0;
           if (len2 > 1e-9) {
@@ -8183,9 +8224,108 @@
           const px = a.x + abx * tFrac;
           const py = a.y + aby * tFrac;
           const d = Math.hypot(x - px, y - py);
-          if (d < best.dist) best = { x: px, y: py, dist: d };
+          if (d < best.dist) {
+            best = {
+              x: px,
+              y: py,
+              dist: d,
+              alongDistM: cumLen + segLen * tFrac,
+              totalLenM: 0,
+              segIndex: i - 1,
+              segHeadingDeg: segLen > 1e-6 ? normalizeDeg((Math.atan2(abx, aby) * 180) / Math.PI) : 0
+            };
+          }
+          cumLen += segLen;
         }
+        best.totalLenM = cumLen;
         return best;
+      }
+
+      // Turf @turf/along equivalent: returns exact { x, y, headingDeg, segIndex } at arc-length targetDistM along polyline
+      function pointAlongPolyline(line, targetDistM) {
+        if (!Array.isArray(line) || line.length === 0) return null;
+        if (line.length === 1) return { x: line[0].x, y: line[0].y, headingDeg: 0, segIndex: 0 };
+        let rem = Math.max(0, Number(targetDistM) || 0);
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1];
+          const b = line[i];
+          const abx = b.x - a.x;
+          const aby = b.y - a.y;
+          const segLen = Math.hypot(abx, aby);
+          const headingDeg = segLen > 1e-6 ? normalizeDeg((Math.atan2(abx, aby) * 180) / Math.PI) : 0;
+          if (rem <= segLen || i === line.length - 1) {
+            const frac = segLen > 1e-6 ? Math.max(0, Math.min(1, rem / segLen)) : 0;
+            return { x: a.x + abx * frac, y: a.y + aby * frac, headingDeg, segIndex: i - 1 };
+          }
+          rem -= segLen;
+        }
+        const last = line[line.length - 1];
+        return { x: last.x, y: last.y, headingDeg: 0, segIndex: line.length - 2 };
+      }
+
+      // Precompute interior turn vertices (>= minTurnDeg) with cumulative arc-length along polyline
+      function getPolylineTurnVertices(line, minTurnDeg = 22) {
+        const turns = [];
+        if (!Array.isArray(line) || line.length < 3) return turns;
+        let cumLen = 0;
+        for (let i = 1; i < line.length - 1; i++) {
+          const a = line[i - 1];
+          const b = line[i];
+          const c = line[i + 1];
+          const len1 = Math.hypot(b.x - a.x, b.y - a.y);
+          const len2 = Math.hypot(c.x - b.x, c.y - b.y);
+          cumLen += len1;
+          if (len1 < 2.0 || len2 < 2.0) continue;
+          const b1 = normalizeDeg((Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI);
+          const b2 = normalizeDeg((Math.atan2(c.x - b.x, c.y - b.y) * 180) / Math.PI);
+          const signedForwardDeg = ((b2 - b1 + 540) % 360) - 180; // >0 = right turn, <0 = left turn
+          if (Math.abs(signedForwardDeg) >= minTurnDeg) {
+            turns.push({ index: i, alongDistM: cumLen, signedForwardDeg });
+          }
+        }
+        return turns;
+      }
+
+      // Turf @turf/simplify (Ramer-Douglas-Peucker in local meters): smooths GPS wobble while ALWAYS preserving Start, End & manual waypoints!
+      function simplifyLinearRoutePoints(rawPts, toleranceM = 1.5) {
+        if (!Array.isArray(rawPts) || rawPts.length <= 2) {
+          return Array.isArray(rawPts) ? rawPts.map((p) => ({ lat: p.lat, lon: p.lon })) : [];
+        }
+        const origin = rawPts[0];
+        const mPts = rawPts.map((p) => gpsToMeters(p.lat, p.lon, origin));
+        const perpDist = (pt, a, b) => {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len2 = dx * dx + dy * dy;
+          if (len2 <= 1e-9) return Math.hypot(pt.x - a.x, pt.y - a.y);
+          const tFrac = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
+          return Math.hypot(pt.x - (a.x + dx * tFrac), pt.y - (a.y + dy * tFrac));
+        };
+        const rdpSpan = (iStart, iEnd, keepSet) => {
+          keepSet.add(iStart);
+          keepSet.add(iEnd);
+          if (iEnd - iStart <= 1) return;
+          let maxD = -1;
+          let maxIdx = -1;
+          for (let i = iStart + 1; i < iEnd; i++) {
+            const d = perpDist(mPts[i], mPts[iStart], mPts[iEnd]);
+            if (d > maxD) { maxD = d; maxIdx = i; }
+          }
+          if (maxD > toleranceM && maxIdx > iStart) {
+            rdpSpan(iStart, maxIdx, keepSet);
+            rdpSpan(maxIdx, iEnd, keepSet);
+          }
+        };
+        const pinned = [0];
+        for (let i = 1; i < rawPts.length - 1; i++) {
+          if (rawPts[i].auto === false) pinned.push(i);
+        }
+        pinned.push(rawPts.length - 1);
+        const keep = new Set();
+        for (let k = 0; k < pinned.length - 1; k++) {
+          rdpSpan(pinned[k], pinned[k + 1], keep);
+        }
+        return Array.from(keep).sort((a, b) => a - b).map((idx) => ({ lat: rawPts[idx].lat, lon: rawPts[idx].lon }));
       }
 
       let lastLinearRoutesSig = '';
@@ -8441,15 +8581,16 @@
         const lr = state.linearRoute;
         const L = t();
         if (!lr.recording) return false;
-        const pts = lr.draftPoints.map((p) => ({ lat: p.lat, lon: p.lon }));
+        const rawPts = lr.draftPoints.map((p) => ({ lat: p.lat, lon: p.lon, auto: p.auto !== false }));
         const endPt = getCurrentEarthLatLon();
-        if (pts.length > 0) {
-          const last = pts[pts.length - 1];
+        if (rawPts.length > 0) {
+          const last = rawPts[rawPts.length - 1];
           const dEnd = gpsToMeters(endPt.lat, endPt.lon, last);
           if (Math.hypot(dEnd.x, dEnd.y) >= 3.0) {
-            pts.push({ lat: endPt.lat, lon: endPt.lon });
+            rawPts.push({ lat: endPt.lat, lon: endPt.lon, auto: false });
           }
         }
+        const pts = simplifyLinearRoutePoints(rawPts, 1.5);
         const totalM = computeLatLonPathMeters(pts);
         if (pts.length < 2 || totalM < 10) {
           speakSystem(L.msgLinearTooShort, true);
@@ -8479,6 +8620,8 @@
         lr.lastEndpointReached = null;
         lr.leftStartEnough = false;
         lr.lastEndAnnouncedAt = 0;
+        lr.announcedTurnKeys = {};
+        lr.lastTurnCueAt = 0;
         if (linearRouteNameInput) linearRouteNameInput.value = '';
         syncRecordingWakeAndMedia();
 
@@ -8511,6 +8654,8 @@
         lr.lastEndpointReached = null;
         lr.leftStartEnough = false;
         lr.lastEndAnnouncedAt = 0;
+        lr.announcedTurnKeys = {};
+        lr.lastTurnCueAt = 0;
         syncRecordingWakeAndMedia();
         if (!opts.silent) {
           state.outdoorAreaMode = 'linear';
@@ -8536,6 +8681,8 @@
         lr.activeRouteId = null;
         lr.activeRoute = null;
         lr.localLine = [];
+        lr.turnVertices = [];
+        lr.announcedTurnKeys = {};
         lr.lastEndpointReached = null;
         lr.leftStartEnough = false;
         savePrefs();
@@ -8558,6 +8705,8 @@
           state.linearRoute.activeRouteId = null;
           state.linearRoute.activeRoute = null;
           state.linearRoute.localLine = [];
+          state.linearRoute.turnVertices = [];
+          state.linearRoute.announcedTurnKeys = {};
           state.linearRoute.lastEndpointReached = null;
           state.linearRoute.leftStartEnough = false;
           savePrefs();
@@ -8722,7 +8871,8 @@
             if (!opts.silent) speakSystem(L.msgImportInvalid, true);
             return false;
           }
-          let home = metersOffsetToLatLon(metrics.centroid.x, metrics.centroid.y, corners[0]);
+          const impCtr = metrics.safeCenter || metrics.centroid;
+          let home = metersOffsetToLatLon(impCtr.x, impCtr.y, corners[0]);
           if (Array.isArray(data.h) && data.h.length >= 2 && Number.isFinite(Number(data.h[0])) && Number.isFinite(Number(data.h[1]))) {
             home = { lat: Number(data.h[0]), lon: Number(data.h[1]) };
           }
@@ -9462,23 +9612,31 @@
         if (mode === 'linear') {
           let best = null;
           let bestScore = -Infinity;
-          const recordedTrailPts = hasActiveLinearRoute() ? samplePolylinePoints(state.linearRoute.localLine, 3.0) : [];
-          if (recordedTrailPts.length >= 2) {
-            const totalSlots = Math.max(1, getActiveLevelRules().maxActive || 1);
-            const slotFrac = totalSlots > 1 ? Math.min(1, others.length / (totalSlots - 1)) : 0.35;
-            const targetSlotDist = exact ? effMin : (effMin + (effMax - effMin) * slotFrac);
-            for (const maxCone of [72, 120, 180]) {
-              for (const pt of recordedTrailPts) {
-                const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
-                if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
-                const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
-                if (rel > maxCone) continue;
-                const staggerBonus = -Math.abs(d - targetSlotDist) * 14;
-                const forwardBonus = (1 - rel / 180) * 190 + staggerBonus + (rand() * 14);
-                const sc = scoreCandidate(pt.x, pt.y, forwardBonus);
-                if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+          if (hasActiveLinearRoute()) {
+            const line = state.linearRoute.localLine;
+            const proj = closestPointOnPolyline(anchor.x, anchor.y, line);
+            const totalLen = proj.totalLenM || 0;
+            if (totalLen >= 8) {
+              const totalSlots = Math.max(1, getActiveLevelRules().maxActive || 1);
+              const slotFrac = totalSlots > 1 ? Math.min(1, others.length / (totalSlots - 1)) : 0.35;
+              const targetSlotDist = exact ? effMin : (effMin + (effMax - effMin) * slotFrac);
+              const headingDiff = Math.abs(((state.player.heading - proj.segHeadingDeg + 540) % 360) - 180);
+              const primaryDir = headingDiff <= 95 ? 1 : -1;
+              const dMin = Math.max(capR + 0.8, effMin - Math.max(tol, 2));
+              const dMax = effMax + Math.max(tol, 3);
+              for (const dir of [primaryDir, -primaryDir]) {
+                for (let alongStep = dMin; alongStep <= dMax + 0.01; alongStep += 2.5) {
+                  const s = proj.alongDistM + dir * alongStep;
+                  if (s < 0 || s > totalLen) continue;
+                  const pt = pointAlongPolyline(line, s);
+                  if (!pt) continue;
+                  const dirBonus = dir === primaryDir ? 180 : 40;
+                  const staggerBonus = -Math.abs(alongStep - targetSlotDist) * 14;
+                  const sc = scoreCandidate(pt.x, pt.y, dirBonus + staggerBonus + (rand() * 10));
+                  if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+                }
+                if (best) return best;
               }
-              if (best) return best;
             }
           }
           if (hasOsmPaths) {
@@ -9553,8 +9711,8 @@
             }
           }
           if (best) return best;
-          if (metrics && metrics.centroid && pointInPolygon(metrics.centroid.x, metrics.centroid.y, poly)) {
-            return { x: metrics.centroid.x, y: metrics.centroid.y };
+          if (metrics && metrics.safeCenter) {
+            return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
           }
           return { x: poly[0].x, y: poly[0].y };
         }
@@ -11612,6 +11770,7 @@
               lr.lastEndpointReached = hitEnd ? 'end' : 'start';
               lr.leftStartEnough = false;
               lr.lastEndAnnouncedAt = now;
+              lr.announcedTurnKeys = {};
               if (audioCtx && voiceBus) {
                 const t0 = audioCtx.currentTime;
                 playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.14, 0.14);
@@ -11619,6 +11778,35 @@
               }
               haptic([35, 50, 35]);
               speakSystem(t().msgLinearEndReached(lr.activeRoute.name), true);
+            } else if (closest.dist <= 10.0 && !isVoiceSpeaking() && Array.isArray(lr.turnVertices) && lr.turnVertices.length > 0 && now - (lr.lastTurnCueAt || 0) > 6000) {
+              const headingDiff = Math.abs(((state.player.heading - closest.segHeadingDeg + 540) % 360) - 180);
+              const travelDir = headingDiff <= 95 ? 1 : -1;
+              if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
+              let nextTurn = null;
+              let nextAhead = Infinity;
+              for (const tv of lr.turnVertices) {
+                const aheadM = (tv.alongDistM - closest.alongDistM) * travelDir;
+                if (aheadM < 3.0 || aheadM > 14.0) continue;
+                const tKey = `${tv.index}:${travelDir}`;
+                if (lr.announcedTurnKeys[tKey]) continue;
+                if (aheadM < nextAhead) {
+                  nextAhead = aheadM;
+                  nextTurn = { tv, tKey, aheadM };
+                }
+              }
+              if (nextTurn) {
+                lr.announcedTurnKeys[nextTurn.tKey] = true;
+                lr.lastTurnCueAt = now;
+                const signedTurn = travelDir === 1 ? nextTurn.tv.signedForwardDeg : -nextTurn.tv.signedForwardDeg;
+                const isRight = signedTurn > 0;
+                if (audioCtx && voiceBus) {
+                  const t0 = audioCtx.currentTime;
+                  playKalimbaNote(audioCtx, voiceBus, isRight ? 659.25 : 523.25, t0, 0.11, 0.12);
+                  playKalimbaNote(audioCtx, voiceBus, isRight ? 880.0 : 440.0, t0 + 0.09, 0.13, 0.12);
+                }
+                haptic(25);
+                speakSystem(t().msgLinearTurnAhead(isRight, Math.round(nextTurn.aheadM)), false);
+              }
             }
           }
         }
