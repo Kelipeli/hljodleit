@@ -4909,8 +4909,10 @@
         const wetDecay = isIndoor ? 5.5 : Math.max(16.0, targetSpan * 0.75);
         const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / airDecay);
 
-        // Distance-coupled reverb send (dry close-up -> diffuse distant wash)
-        const wetRatio = Math.min(0.95, 0.03 + 0.92 * (1 - Math.exp(-airM / wetDecay)));
+        // Distance-coupled reverb send (keep indoor reverb subtle so stereo L/R cues stay razor-sharp!)
+        const wetRatio = isIndoor
+          ? Math.min(0.32, 0.02 + 0.30 * (1 - Math.exp(-airM / wetDecay)))
+          : Math.min(0.75, 0.03 + 0.72 * (1 - Math.exp(-airM / wetDecay)));
         return { atten, airHz, wetRatio };
       }
 
@@ -4944,14 +4946,15 @@
           this.merger = ctx.createChannelMerger(2);
 
           this.input.connect(this.distGain).connect(this.pinnaLPF);
-          if (this.wetSend) {
-            this.pinnaLPF.connect(this.wetSend).connect(wetDestination);
-          }
           this.pinnaLPF.connect(this.leftDelay).connect(this.leftShadow).connect(this.leftGain);
           this.pinnaLPF.connect(this.rightDelay).connect(this.rightShadow).connect(this.rightGain);
           this.leftGain.connect(this.merger, 0, 0);
           this.rightGain.connect(this.merger, 0, 1);
           this.merger.connect(destination);
+          // Tap wet reverb POST-MERGER so room reflections preserve stereo left/right panning instead of flooding both ears in mono!
+          if (this.wetSend) {
+            this.merger.connect(this.wetSend).connect(wetDestination);
+          }
         }
 
         update(distMeters, relDeg, playRadiusM, useHeadShadow = true) {
@@ -4994,14 +4997,14 @@
           setParam(this.leftDelay.delayTime, sinA > 0 ? itdSec : 0, 0.015);
           setParam(this.rightDelay.delayTime, sinA < 0 ? itdSec : 0, 0.015);
 
-          // Head-shadow low-pass on far ear (18kHz -> 1.15kHz)
-          const shadowHz = 18000 * Math.pow(1150 / 18000, absSin);
+          // Head-shadow low-pass on far ear (18kHz -> 800Hz for clear binaural timbre shift even on chimes/beacons)
+          const shadowHz = 18000 * Math.pow(800 / 18000, absSin);
           setParam(this.leftShadow.frequency, sinA > 0 ? shadowHz : 18000, 0.03);
           setParam(this.rightShadow.frequency, sinA < 0 ? shadowHz : 18000, 0.03);
 
-          // ILD (near ear slight pinna boost, far ear -11 dB shadow)
+          // ILD (near ear slight pinna boost, far ear -16 dB shadow for crisp headphone localization)
           const nearG = 1.0 + 0.1 * absSin;
-          const farG = Math.pow(0.27, absSin);
+          const farG = Math.pow(0.16, absSin);
           setParam(this.leftGain.gain, sinA > 0 ? farG : nearG, 0.03);
           setParam(this.rightGain.gain, sinA < 0 ? farG : nearG, 0.03);
           this.initialized = true;
@@ -5166,27 +5169,29 @@
         src.stop(now + 0.6);
       }
 
-      function playHomeBrookPulse(pannerInput) {
+      function playHomeBrookPulse(pannerInput, duckGain = 1.0) {
         if (!audioCtx || !pannerInput) return;
         const now = audioCtx.currentTime;
+        const d = Math.max(0.1, Math.min(1.0, duckGain));
         // Soft, soothing water-brook trickle + occasional pentatonic shimmer at home (parkCenter)
         const src = audioCtx.createBufferSource();
         src.buffer = getNoiseBuffer(audioCtx);
         const bp = audioCtx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(950 + Math.random() * 450, now);
-        bp.Q.value = 2.8;
+        bp.frequency.setValueAtTime(1600 + Math.random() * 900, now);
+        bp.Q.value = 2.4;
         const g = audioCtx.createGain();
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.06, now + 0.25);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+        g.gain.linearRampToValueAtTime(0.07 * d, now + 0.2);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
         src.connect(bp).connect(g).connect(pannerInput);
-        src.start(now, Math.random() * 0.3, 0.9);
+        src.start(now, Math.random() * 0.3, 0.85);
 
-        if (Math.random() < 0.35) {
+        if (Math.random() < 0.45) {
           const notes = [523.25, 587.33, 659.25, 783.99];
           const freq = notes[Math.floor(Math.random() * notes.length)];
-          playKalimbaNote(audioCtx, pannerInput, freq, now + 0.12, 0.55, 0.055);
+          playKalimbaNote(audioCtx, pannerInput, freq, now + 0.12, 0.48, 0.055 * d);
+          playKalimbaNote(audioCtx, pannerInput, freq * 3, now + 0.12, 0.16, 0.025 * d);
         }
       }
 
@@ -5980,20 +5985,29 @@
         }
       }
 
-      function playCallHomeBeacon(pannerInput) {
+      function playCallHomeBeacon(pannerInput, duckGain = 1.0) {
         if (!audioCtx || !pannerInput) return;
         const now = audioCtx.currentTime;
-        playKalimbaNote(audioCtx, pannerInput, 587.33, now, 0.35, 0.38);
-        playKalimbaNote(audioCtx, pannerInput, 880.0, now + 0.14, 0.45, 0.34);
+        const d = Math.max(0.1, Math.min(1.0, duckGain));
+        // Fundamental + crisp 3x/4x bell overtones (>2 kHz) so ITD, ILD, and Head-Shadow LPF localize sharply!
+        playKalimbaNote(audioCtx, pannerInput, 587.33, now, 0.32, 0.34 * d);
+        playKalimbaNote(audioCtx, pannerInput, 1762.0, now, 0.14, 0.14 * d);
+        playKalimbaNote(audioCtx, pannerInput, 880.0, now + 0.14, 0.40, 0.32 * d);
+        playKalimbaNote(audioCtx, pannerInput, 2640.0, now + 0.14, 0.16, 0.14 * d);
       }
 
-      // Shimmering 3D Fairytale Portal music-box / harp beacon panned toward Home Base
-      function playFairytalePortalBeacon(pannerInput) {
+      // Shimmering 3D Fairytale Portal music-box / bell beacon panned toward Home Base
+      // Includes crisp high-frequency sparkle partials (1.8-4.2 kHz) so Head-Shadow LPF + ILD/ITD make 3D direction unmistakable!
+      function playFairytalePortalBeacon(pannerInput, duckGain = 1.0) {
         if (!audioCtx || !pannerInput) return;
         const now = audioCtx.currentTime;
-        const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+        const d = Math.max(0.1, Math.min(1.0, duckGain));
+        const notes = [523.25, 659.25, 783.99, 1046.5];
         notes.forEach((hz, idx) => {
-          playKalimbaNote(audioCtx, pannerInput, hz, now + idx * 0.085, 0.34, 0.28 - idx * 0.025);
+          const t0 = now + idx * 0.095;
+          const baseVol = (0.24 - idx * 0.02) * d;
+          playKalimbaNote(audioCtx, pannerInput, hz, t0, 0.28, baseVol);
+          playKalimbaNote(audioCtx, pannerInput, hz * 3, t0, 0.11, baseVol * 0.48);
         });
       }
 
@@ -6032,10 +6046,21 @@
         }
       }
 
+      function stopActiveVoiceNodesOnly() {
+        synthSpeakUntil = 0;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        if (currentVoiceSource) {
+          try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
+          currentVoiceSource = null;
+        }
+        if (typeof stopHtmlFallbackAudio === 'function') stopHtmlFallbackAudio();
+      }
+
       function stopAllVoice() {
         state.voiceSeqId++;
         voiceSafetyUntil = 0;
-        synthSpeakUntil = 0;
         state.collectionPreviewPlaying = false;
         clearTestAudioTimers();
         if (state.riddleAudioTimerId) {
@@ -6047,14 +6072,7 @@
           currentVoiceCancel = null;
           try { cancel(); } catch (_) {}
         }
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          try { window.speechSynthesis.cancel(); } catch (_) {}
-        }
-        if (currentVoiceSource) {
-          try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
-          currentVoiceSource = null;
-        }
-        if (typeof stopHtmlFallbackAudio === 'function') stopHtmlFallbackAudio();
+        stopActiveVoiceNodesOnly();
       }
 
       function hasNativeSpeechVoice(locale) {
@@ -6107,7 +6125,9 @@
                 };
                 const cancelCurrent = () => { cancelled = true; finish(); };
                 currentVoiceCancel = cancelCurrent;
+                stopActiveVoiceNodesOnly();
                 const src = audioCtx.createBufferSource();
+                src._isVoice = true;
                 src.buffer = ttsBuffers[clipId];
                 const g = audioCtx.createGain();
                 g.gain.value = 1.15;
@@ -6148,22 +6168,23 @@
           return;
         }
 
-        const preSeq = state.voiceSeqId;
+        // Synchronously preempt any in-flight voice BEFORE awaiting so two clips can NEVER race or overlap!
+        if (interrupt) {
+          stopAllVoice();
+          stopHtmlFallbackAudio();
+        }
+        const mySeq = state.voiceSeqId;
         const targetLang = state.lang;
+        voiceSafetyUntil = nowPerf() + 9000;
         await ensureAudioRunning();
-        if (preSeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
+        if (mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
         const clipId = `${targetLang}|${creatureId}|${lineKey}`;
         if (!(EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId]) && !hasEmbeddedLangAudio(targetLang)) {
           await loadExternalAudioBundle(targetLang);
-          if (preSeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
+          if (mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
         }
         const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
         if (b64) {
-          if (interrupt) {
-            stopAllVoice();
-            stopHtmlFallbackAudio();
-          }
-          const mySeq = state.voiceSeqId;
           if (audioCtx && voiceBus) {
             try {
               if (!ttsBuffers[clipId]) {
@@ -6173,7 +6194,11 @@
               if (audioCtx.state !== 'running') {
                 try { await audioCtx.resume(); } catch (_) {}
               }
+              if (mySeq !== state.voiceSeqId) return;
+              // Single-channel voice mutex: stop any active clip/synth right before starting new BufferSource
+              stopActiveVoiceNodesOnly();
               const src = audioCtx.createBufferSource();
+              src._isVoice = true;
               src.buffer = ttsBuffers[clipId];
               const g = audioCtx.createGain();
               g.gain.value = 1.25;
@@ -6196,6 +6221,7 @@
           if (typeof Audio !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
             try {
               if (mySeq !== state.voiceSeqId) return;
+              stopActiveVoiceNodesOnly();
               const blob = new Blob([base64ToArrayBuffer(b64)], { type: 'audio/mpeg' });
               const blobUrl = URL.createObjectURL(blob);
               const el = new Audio(blobUrl);
@@ -7403,35 +7429,53 @@
         srLive.textContent = srAnnounceFlip ? `${text}\u00A0` : String(text);
       }
 
-      function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false) {
+      function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null) {
         devSim.lastSpokenText = String(text || '');
         if (!skipLog) addLog(text);
         announceSR(text);
-        if (chkSrMode.checked || !chkSpeech.checked) return;
+        if (chkSrMode.checked || !chkSpeech.checked) {
+          if (typeof onEnded === 'function') onEnded();
+          return;
+        }
 
         // Prefer offline Web Audio Piper clips whenever available across all languages so iOS Safari
         // speechSynthesis never hijacks AVAudioSession or glitches 3D spatial audio during gameplay.
         const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && voiceBus
           && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
         if (hasOfflineKeys) {
-          if (interrupt) stopAllVoice();
+          stopAllVoice();
           voiceSafetyUntil = nowPerf() + 9000;
-          playSysClipQueue(sysKeys);
+          playSysClipQueue(sysKeys, onEnded);
           return;
         }
 
-        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          if (typeof onEnded === 'function') onEnded();
+          return;
+        }
         try {
           if (interrupt) stopAllVoice();
+          else stopActiveVoiceNodesOnly();
+          const mySeq = state.voiceSeqId;
+          let doneFired = false;
+          const finishUtt = () => {
+            synthSpeakUntil = 0;
+            if (!doneFired) {
+              doneFired = true;
+              if (mySeq === state.voiceSeqId && typeof onEnded === 'function') onEnded();
+            }
+          };
           const utt = new SpeechSynthesisUtterance(text);
           utt.lang = t().locale;
           utt.rate = 1.0;
           utt.pitch = 1.04;
           synthSpeakUntil = nowPerf() + Math.min(9000, Math.max(4000, String(text || '').length * 80));
-          utt.onend = () => { synthSpeakUntil = 0; };
-          utt.onerror = () => { synthSpeakUntil = 0; };
+          utt.onend = finishUtt;
+          utt.onerror = finishUtt;
           window.speechSynthesis.speak(utt);
-        } catch (_) {}
+        } catch (_) {
+          if (typeof onEnded === 'function') onEnded();
+        }
       }
 
       function addLog(text) {
@@ -10046,7 +10090,7 @@
         tick();
       }
 
-      function endTutorial(completed) {
+      function endTutorial(completed, opts = {}) {
         const hadFocus = isFocusInside(tutorialCard);
         if (state.tutorialTimerId) {
           clearSchedTimeout(state.tutorialTimerId);
@@ -10068,7 +10112,7 @@
         }
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
         if (completed) {
-          speakSystem(getTutorialDoneText(), true, null, true);
+          if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, null, true);
           spawnParkTargets(false);
         } else {
           spawnParkTargets(true);
@@ -10732,9 +10776,11 @@
 
       function playPortalVoice(clipKey, fairytaleMsg, explorerMsg, onDone = null, announce = true) {
         if (state.toneStyle === 'explorer' && explorerMsg) {
-          if (chkSrMode && chkSrMode.checked && !announce) return;
-          speakSystem(explorerMsg, false, null, !announce);
-          if (typeof onDone === 'function') onDone();
+          if (chkSrMode && chkSrMode.checked && !announce) {
+            if (typeof onDone === 'function') onDone();
+            return;
+          }
+          speakSystem(explorerMsg, true, null, !announce, onDone);
           return;
         }
         if (announce && fairytaleMsg) announceSR(fairytaleMsg);
@@ -10800,18 +10846,32 @@
         const leadToast = opts.leadToast ? `${opts.leadToast} ` : '';
         announceSR(`${leadToast}${lvlMsg}`);
         if (state.levelVoiceTimerId) clearSchedTimeout(state.levelVoiceTimerId);
-        state.levelVoiceTimerId = schedTimeout(() => {
-          state.levelVoiceTimerId = null;
-          if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
-            speakSystem(lvlMsg, false, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup']);
+        let levelVoiceFired = false;
+        const playLevelUpVoice = () => {
+          if (levelVoiceFired) return;
+          levelVoiceFired = true;
+          if (state.levelVoiceTimerId) {
+            clearSchedTimeout(state.levelVoiceTimerId);
+            state.levelVoiceTimerId = null;
           }
-          if (typeof opts.afterLevelVoice === 'function') opts.afterLevelVoice();
-        }, 2200);
+          if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
+            speakSystem(lvlMsg, true, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup'], true, opts.afterLevelVoice || null);
+          } else if (typeof opts.afterLevelVoice === 'function') {
+            opts.afterLevelVoice();
+          }
+        };
+        if (opts.waitForExternalChain) {
+          // Safety fallback only if the preceding clip fails to invoke onEnded
+          state.levelVoiceTimerId = schedTimeout(playLevelUpVoice, 6500);
+        } else {
+          state.levelVoiceTimerId = schedTimeout(playLevelUpVoice, 2200);
+        }
 
         renderLevelRules();
         updateSummaryBox();
         renderUI(undefined, true);
         updateMediaMetadata(true);
+        return playLevelUpVoice;
       }
 
       function deliverCarriedToPortal(opts = {}) {
@@ -10842,14 +10902,20 @@
           playFairytalePortalOpenFanfare();
           haptic([40, 35, 60, 35, 90]);
           const doneMsg = getTutorialDoneText();
-          playPortalVoice('delivered_1', doneMsg, doneMsg, null, true);
           if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
           state.tutorialPendingAction = 'finish';
-          state.tutorialTimerId = schedTimeout(() => {
-            state.tutorialTimerId = null;
-            state.tutorialPendingAction = null;
-            endTutorial(true);
-          }, 2600);
+          const finishTutNow = () => {
+            if (state.tutorialTimerId) {
+              clearSchedTimeout(state.tutorialTimerId);
+              state.tutorialTimerId = null;
+            }
+            if (state.tutorialStep > 0) {
+              state.tutorialPendingAction = null;
+              endTutorial(true, { silentDone: true });
+            }
+          };
+          playPortalVoice('delivered_1', doneMsg, doneMsg, finishTutNow, true);
+          state.tutorialTimerId = schedTimeout(finishTutNow, 2600);
           updateSummaryBox();
           renderUI(undefined, true);
           return true;
@@ -10872,8 +10938,8 @@
 
         const newLevel = getLevelForScore(state.score);
         if (newLevel > state.level) {
-          playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, null, false);
-          triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus) });
+          const playLvlVoice = triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus), waitForExternalChain: true });
+          playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, playLvlVoice, false);
           return true;
         }
 
@@ -10941,6 +11007,7 @@
               caughtDistFromHome: homeDistNow
             });
             state.portalAnnouncedNear = false;
+            state.portalBeaconHoldUntil = nowPerf() + 1800;
             setTutorialStep(5);
             updateSummaryBox();
             renderUI(undefined, true);
@@ -11018,21 +11085,22 @@
             caughtDistFromHome: homeDistNow
           });
           state.portalAnnouncedNear = false;
+          state.portalBeaconHoldUntil = nowPerf() + 1800;
           portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
         }
 
         const newLevel = getLevelForScore(state.score);
         if (newLevel > state.level) {
           const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
-          playPiperClip(target.arch.id, winKey, `${L.catchToast(res)}`);
           if (portalBagFull) {
             state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec, spawnFullWave: true };
           }
           const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
-            speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+            speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), true);
           } : null;
-          triggerLevelUp(newLevel, {
+          const playLvlVoice = triggerLevelUp(newLevel, {
             deferSpawn: portalBagFull,
+            waitForExternalChain: true,
             leadToast: walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${L.catchToast(res)}` : L.catchToast(res),
             afterLevelVoice: portalBagFull ? () => {
               if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
@@ -11043,6 +11111,7 @@
               playPortalVoice(pKey, pMsg, eMsg, speakWalkGoalDone, false);
             } : speakWalkGoalDone
           });
+          playPiperClip(target.arch.id, winKey, `${L.catchToast(res)}`, playLvlVoice, true);
           if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
             speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
           }
@@ -11072,6 +11141,11 @@
         const afterWin = portalBagFull ? () => {
           if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
           const carriedCount = state.carriedCreatures.length;
+          const curHomeDist = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+          if (curHomeDist <= portalRadiusM() * 0.85) {
+            playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, speakWalkGoalDone, false);
+            return;
+          }
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
           const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
           const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
@@ -11433,7 +11507,7 @@
             }
           }
 
-          if (state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+          if (state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
             const name = tg.arch.names[state.lang];
             const dirText = directionPhrase(relDeg);
             const dirKey = directionSysKey(relDeg);
@@ -11461,21 +11535,24 @@
           const homeRel = relativeAngleDeg(hdx, hdy, state.player.heading);
 
           if (homePanner) homePanner.update(homeDist, homeRel, activeR, chkHeadShadow.checked);
+          const homeBeaconDuck = isVoiceSpeaking() ? 0.22 : 1.0;
 
           if (state.callHomeActive && homePanner) {
-            if (now - state.lastCallHomePulseAt > 1100) {
+            if (now - state.lastCallHomePulseAt > 1250) {
               state.lastCallHomePulseAt = now;
-              playCallHomeBeacon(homePanner.input);
+              state.lastPortalBeaconDuck = homeBeaconDuck;
+              playCallHomeBeacon(homePanner.input, homeBeaconDuck);
             }
-          } else if (isHomePortalActive() && state.carriedCreatures.length > 0 && homePanner) {
-            if (now - state.lastPortalBeaconAt > 1350) {
+          } else if (isHomePortalActive() && state.carriedCreatures.length > 0 && homePanner && homeDist > 0.35 && now >= (state.portalBeaconHoldUntil || 0)) {
+            if (now - state.lastPortalBeaconAt > 1650) {
               state.lastPortalBeaconAt = now;
-              playFairytalePortalBeacon(homePanner.input);
+              state.lastPortalBeaconDuck = homeBeaconDuck;
+              playFairytalePortalBeacon(homePanner.input, homeBeaconDuck);
             }
           } else if (chkHomeAnchor.checked && homePanner && homeDist > 2.5) {
             if (now - state.lastHomePulseAt > 1900) {
               state.lastHomePulseAt = now;
-              playHomeBrookPulse(homePanner.input);
+              playHomeBrookPulse(homePanner.input, homeBeaconDuck);
             }
           }
 
@@ -11485,7 +11562,7 @@
             const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
             if (homeDist <= pRad && anyFromOutside) {
               deliverCarriedToPortal({ silentFocus: true });
-            } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside) {
+            } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking()) {
               state.portalAnnouncedNear = true;
               haptic([25, 35, 25]);
               playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
@@ -15711,6 +15788,18 @@
               lastSpokenText: devSim.lastSpokenText,
               srLiveText: srLive ? srLive.textContent : '',
               sfxLoadedIds: Object.keys(sfxBuffers),
+              lastPortalBeaconDuck: state.lastPortalBeaconDuck ?? 1.0,
+              homePanner: homePanner ? {
+                distGain: homePanner.distGain.gain.value,
+                wetGain: homePanner.wetSend ? homePanner.wetSend.gain.value : 0,
+                pinnaHz: homePanner.pinnaLPF.frequency.value,
+                leftGain: homePanner.leftGain.gain.value,
+                rightGain: homePanner.rightGain.gain.value,
+                leftDelay: homePanner.leftDelay.delayTime.value,
+                rightDelay: homePanner.rightDelay.delayTime.value,
+                leftShadowHz: homePanner.leftShadow.frequency.value,
+                rightShadowHz: homePanner.rightShadow.frequency.value
+              } : null,
               targets: state.targets.map((tg) => {
                 const dx = tg.x - state.player.x;
                 const dy = tg.y - state.player.y;

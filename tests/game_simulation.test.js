@@ -2773,6 +2773,73 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.equal(doc.activeElement, chkOut, 'Top-bar Outdoor toggle must keep focus on #chkModeOutdoor');
     env.cleanup();
   });
+
+  it('spatializes Home Base / Fairytale Portal beacon in full 3D indoors, ducks it during voice, and prevents overlapping voices across Portal + Level-Up', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    env.dev.advanceTime(10);
+    doc.getElementById('langSelect').value = 'en';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    await env.dev.actions.enableIndoor(true);
+    env.dev.actions.start();
+    if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+
+    // 1. Walk 3.5m North of Home Base (0,0) and catch a creature -> carrying 1/1 back to Home Base
+    env.dev.setPlayer({ x: 0, y: 3.5, heading: 90 }); // Facing East -> Home Base (0,0) is 90 deg to the RIGHT!
+    env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+
+    // Check 3D homePanner cues as player rotates around the room!
+    env.dev.advanceTime(200);
+    const hpRight = env.dev.audio.inspect().homePanner;
+    assert.ok(hpRight, 'homePanner must be active');
+    assert.ok(hpRight.rightGain > hpRight.leftGain * 5, `Home Base on right must have strong ILD (>5x), got R=${hpRight.rightGain.toFixed(2)} L=${hpRight.leftGain.toFixed(2)}`);
+    assert.ok(hpRight.leftDelay > 0.0005 && hpRight.rightDelay === 0, 'Home Base on right must apply Woodworth ITD to far left ear');
+    assert.ok(hpRight.leftShadowHz < 1000 && hpRight.rightShadowHz === 18000, `Home Base far ear must apply crisp head-shadow LPF (<1000 Hz), got ${hpRight.leftShadowHz}`);
+    assert.ok(hpRight.wetGain <= 0.35, `Indoor wet reverb must stay subtle (<=0.35) to preserve stereo localization, got ${hpRight.wetGain}`);
+
+    // Turn to face Home Base directly ahead (South, heading = 180 deg)
+    env.dev.setPlayer({ x: 0, y: 3.5, heading: 180 });
+    env.dev.advanceTime(150);
+    const hpAhead = env.dev.audio.inspect().homePanner;
+    assert.ok(Math.abs(hpAhead.leftGain - hpAhead.rightGain) < 0.05, 'Facing Home Base must center L/R gain');
+
+    // Turn left so Home Base is 90 deg to the LEFT (heading = 270 deg)
+    env.dev.setPlayer({ x: 0, y: 3.5, heading: 270 });
+    env.dev.advanceTime(150);
+    const hpLeft = env.dev.audio.inspect().homePanner;
+    assert.ok(hpLeft.leftGain > hpLeft.rightGain * 5, 'Home Base on left must be louder in left ear');
+    assert.ok(hpLeft.rightShadowHz < 1000 && hpLeft.leftShadowHz === 18000, 'Home Base far right ear must apply head-shadow LPF');
+
+    // Turn away so Home Base is directly BEHIND (heading = 0 deg) -> pinna LPF dims significantly
+    env.dev.setPlayer({ x: 0, y: 3.5, heading: 0 });
+    env.dev.advanceTime(150);
+    const hpBehind = env.dev.audio.inspect().homePanner;
+    assert.ok(hpBehind.pinnaHz < hpAhead.pinnaHz * 0.35, `Behind Home Base pinnaHz (${hpBehind.pinnaHz}) must be darker than ahead (${hpAhead.pinnaHz})`);
+
+    // 2. Portal beacon ducks to <= 0.25x while voice is speaking (never shouts over instructions!)
+    env.dev.actions.hint(); // starts voice speaking
+    assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
+    env.dev.advanceTime(2200);
+    assert.ok(env.dev.audio.inspect().lastPortalBeaconDuck <= 0.25, `Portal beacon must duck during voice speech, got ${env.dev.audio.inspect().lastPortalBeaconDuck}`);
+
+    // 3. Single-channel voice mutex: rapid hints + Portal catch + Level-Up never leave >1 active voice BufferSource playing simultaneously!
+    const ctx = env.audioContexts[0];
+    const activeVoiceCount = () => ctx.activeBufferSources.filter((s) => !s.stopped && s._isVoice).length;
+    env.dev.actions.hint();
+    env.dev.actions.hint();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.ok(activeVoiceCount() <= 1, `Voice mutex violated on rapid hints: expected <=1 active voice clip, got ${activeVoiceCount()}`);
+
+    // Deliver carried creature through Portal -> still <= 1 active voice clip!
+    env.dev.actions.deliverPortal();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.ok(activeVoiceCount() <= 1, `Voice mutex violated on Portal delivery: expected <=1 active voice clip, got ${activeVoiceCount()}`);
+
+    // Clean up and finish test
+    env.cleanup();
+  });
 });
 
 describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutorial, Storybook, CVI, Adult Grace, Walk Goals)', () => {
