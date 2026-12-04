@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 15,
-  "patch": 3,
-  "last_content_hash": "3f4d3a0ce587c40f4782abf9f6434fca75cb93b0e918f4d76ee4a1b65dc923e6",
-  "last_built_sha256": "c2ecb17a51edffa07453d306adf4b48623160f3afbe439159148de48633f9e42",
+  "minor": 16,
+  "patch": 0,
+  "last_content_hash": "0a3c39cf90f2ad01fab9868c890befce514696eb69a1e44e0bc275df9fe56058",
+  "last_built_sha256": "60ec8a848a352da348fc3c96b37f1299d7ce5d54c7901e9e9767ea62c6a66061",
   "history": [
     {
       "version": "v1.0.0",
@@ -399,6 +399,15 @@
       "size_kb": 45831.3,
       "sha256": "c2ecb17a51edffa07453d306adf4b48623160f3afbe439159148de48633f9e42",
       "content_hash": "3f4d3a0ce587c40f4782abf9f6434fca75cb93b0e918f4d76ee4a1b65dc923e6",
+      "note": ""
+    },
+    {
+      "version": "v1.16.0",
+      "timestamp": "2026-12-04 08:10 UTC",
+      "filename": "soundseekers-poc-v1.16.0.html",
+      "size_kb": 45872.9,
+      "sha256": "60ec8a848a352da348fc3c96b37f1299d7ce5d54c7901e9e9767ea62c6a66061",
+      "content_hash": "0a3c39cf90f2ad01fab9868c890befce514696eb69a1e44e0bc275df9fe56058",
       "note": ""
     }
   ],

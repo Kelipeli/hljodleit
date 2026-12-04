@@ -984,9 +984,9 @@
       //    - Bounded Weinberg step-length model for child & adult gaits
       // =======================================================================
       const EXP_SENS_CONFIG = {
-        gentle: { minProm: 0.62, minPeak: 0.28, minLobeMs: 75, minGapMs: 265 },
-        hand:   { minProm: 0.90, minPeak: 0.42, minLobeMs: 85, minGapMs: 280 },
-        pocket: { minProm: 1.25, minPeak: 0.60, minLobeMs: 95, minGapMs: 300 }
+        gentle: { minProm: 1.05, minPeak: 0.50, minLobeMs: 85,  minGapMs: 280 },
+        hand:   { minProm: 1.48, minPeak: 0.68, minLobeMs: 95,  minGapMs: 320 },
+        pocket: { minProm: 1.95, minPeak: 0.92, minLobeMs: 110, minGapMs: 360 }
       };
 
       class ExperimentalIndoorPDR {
@@ -1015,19 +1015,23 @@
           this.lpSlow = 0;
           this.bpInitialized = false;
 
-          // Stationary gyro bias estimator (deg/s)
+          // Stationary gyro bias estimator (deg/s) + 3D tilt-rate envelope
           this.gyroBias = { x: 0, y: 0, z: 0 };
           this.stillSinceMs = null;
+          this.recentRotPeakDegPerSec = 0;
 
           // Step cycle tracking
           this.inPositiveLobe = false;
           this.lobeStartMs = 0;
           this.lobePeakBp = 0;
+          this.lobePeakHorizMag = 0;
+          this.lobePeakVertAbs = 0;
           this.recentValleyBp = 0;
           this.recentValleyMs = -9999;
           this.cycleRawMin = 0;
           this.cycleRawMax = 0;
           this.lastStepMs = -9999;
+          this.firstStepCandidate = null;
           this.suppressStepsUntilMs = -9999;
           this.pendingStep = null;
 
@@ -1040,6 +1044,17 @@
           // Shake state
           this.shakePeaks = [];
           this.lastShakeMs = -9999;
+        }
+
+        suppressMotion(nowMs, durationMs = 380) {
+          if (!Number.isFinite(nowMs)) return;
+          this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + durationMs);
+          this.pendingStep = null;
+          this.firstStepCandidate = null;
+          this.inPositiveLobe = false;
+          this.lobePeakBp = 0;
+          this.lobePeakHorizMag = 0;
+          this.lobePeakVertAbs = 0;
         }
 
         recenterPositionOnly() {
@@ -1123,17 +1138,19 @@
           let gyDeg = hasRot ? (Number(rotationRate.gamma) || 0) : 0;
           let gzDeg = hasRot ? (Number(rotationRate.alpha) || 0) : 0;
           const rawGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
+          const rotDecay = Math.exp(-dt / 0.22);
+          this.recentRotPeakDegPerSec = Math.max(this.recentRotPeakDegPerSec * rotDecay, rawGyroMag);
 
           // Online stationary gyro-bias estimation when held still
           if (hasRot) {
-            this.hasGyro = true;
-            if (Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 3.0) {
+            if (rawGyroMag > 0.05) this.hasGyro = true;
+            if (Math.abs(accelMag - 9.81) < 0.55 && rawGyroMag < 4.5) {
               if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
-              if (nowMs - this.stillSinceMs >= 450) {
-                const bAlpha = Math.min(0.25, dt / 1.2);
-                this.gyroBias.x += bAlpha * (gxDeg - this.gyroBias.x);
-                this.gyroBias.y += bAlpha * (gyDeg - this.gyroBias.y);
-                this.gyroBias.z += bAlpha * (gzDeg - this.gyroBias.z);
+              if (nowMs - this.stillSinceMs >= 350) {
+                const bAlpha = Math.min(0.25, dt / 1.1);
+                this.gyroBias.x = Math.max(-6, Math.min(6, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
+                this.gyroBias.y = Math.max(-6, Math.min(6, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
+                this.gyroBias.z = Math.max(-6, Math.min(6, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
               }
             } else {
               this.stillSinceMs = null;
@@ -1164,9 +1181,10 @@
           // Tilt-independent horizontal yaw rate (clockwise positive when viewed from above)
           let yawRateDegPerSec = 0;
           if (hasRot) {
-            yawRateDegPerSec = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
-            // Ignore tiny residual sub-threshold sensor whisper while completely still
-            if (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null) {
+            const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
+            yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
+            const inHandheldDeadband = rawGyroMag < 4.5 && Math.abs(yawRateDegPerSec) < 0.65;
+            if (!inHandheldDeadband && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
               this.headingDeg = ((this.headingDeg + yawRateDegPerSec * dt) % 360 + 360) % 360;
             }
           }
@@ -1191,6 +1209,7 @@
           if (accelMag < 3.8) {
             // Cancel any tentative push-off step immediately when feet leave the floor
             this.pendingStep = null;
+            this.firstStepCandidate = null;
             if (this.unloadedStartMs === null) {
               this.unloadedStartMs = nowMs;
               this.minFlightMag = accelMag;
@@ -1266,22 +1285,26 @@
           if (nowMs < this.suppressStepsUntilMs) {
             this.inPositiveLobe = false;
             this.lobePeakBp = 0;
+            this.lobePeakHorizMag = 0;
+            this.lobePeakVertAbs = 0;
             this.recentValleyBp = Math.min(0, bp);
             return { step: false, jump: false, shake: false, headingDeg: this.headingDeg };
           }
 
           const cfg = EXP_SENS_CONFIG[sensMode] || EXP_SENS_CONFIG.hand;
-          // Turning-in-place gate: require stronger vertical footstep prominence while spinning rapidly
-          const turnScale = Math.abs(yawRateDegPerSec) > 65 ? 2.5 : (Math.abs(yawRateDegPerSec) > 35 ? 1.75 : 1.0);
+          // 3D rotation & tilt gate: require stronger vertical footstep prominence while spinning or tilting phone
+          const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), this.recentRotPeakDegPerSec * 0.85);
+          const turnScale = effectiveTurnRate > 90 ? 2.8 : (effectiveTurnRate > 55 ? 1.9 : (effectiveTurnRate > 35 ? 1.45 : 1.0));
           const reqProm = cfg.minProm * turnScale;
           const reqPeak = cfg.minPeak * turnScale;
 
           if (bp <= 0) {
-            if (nowMs - this.recentValleyMs > 950 || bp < this.recentValleyBp) {
+            const valleyStale = nowMs - this.recentValleyMs > 1100;
+            if (valleyStale || bp < this.recentValleyBp) {
               this.recentValleyBp = bp;
               this.recentValleyMs = nowMs;
             }
-            this.cycleRawMin = Math.min(this.cycleRawMin, vertDyn);
+            this.cycleRawMin = valleyStale ? Math.min(0, vertDyn) : Math.min(this.cycleRawMin, vertDyn);
           }
 
           if (!this.inPositiveLobe) {
@@ -1289,12 +1312,16 @@
               this.inPositiveLobe = true;
               this.lobeStartMs = nowMs;
               this.lobePeakBp = bp;
+              this.lobePeakHorizMag = horizMag;
+              this.lobePeakVertAbs = Math.abs(vertDyn);
               this.cycleRawMax = vertDyn;
             }
           } else {
             if (bp > this.lobePeakBp) {
               this.lobePeakBp = bp;
             }
+            if (horizMag > this.lobePeakHorizMag) this.lobePeakHorizMag = horizMag;
+            if (Math.abs(vertDyn) > this.lobePeakVertAbs) this.lobePeakVertAbs = Math.abs(vertDyn);
             if (vertDyn > this.cycleRawMax) {
               this.cycleRawMax = vertDyn;
             }
@@ -1307,6 +1334,7 @@
                 lobeDurMs >= cfg.minLobeMs &&
                 lobeDurMs <= 850 &&
                 nowMs - this.lastStepMs >= cfg.minGapMs;
+              const horizDominated = this.lobePeakHorizMag > Math.max(1.6, this.lobePeakVertAbs * 1.85);
 
               this.inPositiveLobe = false;
               const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
@@ -1315,20 +1343,37 @@
               this.recentValleyBp = Math.min(0, bp);
               this.recentValleyMs = nowMs;
 
-              if (validTiming && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
+              if (validTiming && !horizDominated && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
                 let stepLenM = baseStrideM;
                 if (adaptiveStride) {
-                  const kWeinberg = baseStrideM / Math.pow(3.2, 0.25);
+                  const kWeinberg = baseStrideM / Math.pow(4.5, 0.25);
                   const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
-                  stepLenM = Math.min(baseStrideM * 1.25, Math.max(baseStrideM * 0.65, rawLen));
+                  stepLenM = Math.min(baseStrideM * 1.20, Math.max(baseStrideM * 0.55, rawLen));
                 }
-                // Hold 85ms flight-unloading check so a jump push-off never commits as a walking step
-                this.pendingStep = {
-                  commitAtMs: nowMs + 85,
-                  strideM: stepLenM,
-                  headingDeg: this.headingDeg,
-                  detectedAtMs: nowMs
-                };
+                const candValid = this.firstStepCandidate && nowMs <= this.firstStepCandidate.expiresAtMs;
+                const inWalkingCadence = (nowMs - this.lastStepMs <= 1450) || candValid;
+                const crispFirstStep = this.lobePeakBp >= reqPeak * 1.28 && prom >= reqProm * 1.28;
+                if (!inWalkingCadence && !crispFirstStep) {
+                  this.firstStepCandidate = {
+                    strideM: stepLenM,
+                    headingDeg: this.headingDeg,
+                    detectedAtMs: nowMs,
+                    expiresAtMs: nowMs + 1150
+                  };
+                } else {
+                  const extraSteps = candValid ? 1 : 0;
+                  const extraStride = candValid ? this.firstStepCandidate.strideM : 0;
+                  this.firstStepCandidate = null;
+                  // Hold 85ms flight-unloading check so a jump push-off never commits as a walking step
+                  this.pendingStep = {
+                    commitAtMs: nowMs + 85,
+                    strideM: stepLenM + extraStride,
+                    lastStrideM: stepLenM,
+                    stepCount: 1 + extraSteps,
+                    headingDeg: this.headingDeg,
+                    detectedAtMs: nowMs
+                  };
+                }
               }
             }
           }
@@ -1336,15 +1381,16 @@
           if (this.pendingStep && nowMs >= this.pendingStep.commitAtMs) {
             const committed = this.pendingStep;
             this.pendingStep = null;
-            this.steps++;
+            this.steps += committed.stepCount || 1;
             this.lastStepMs = committed.detectedAtMs;
-            this.lastStrideM = committed.strideM;
+            this.lastStrideM = committed.lastStrideM || committed.strideM;
             const rad = (committed.headingDeg * Math.PI) / 180;
             this.x += Math.sin(rad) * committed.strideM;
             this.y += Math.cos(rad) * committed.strideM;
             return {
               step: true,
               strideM: committed.strideM,
+              stepCount: committed.stepCount || 1,
               jump: false,
               shake: false,
               headingDeg: this.headingDeg

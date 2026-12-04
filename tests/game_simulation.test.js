@@ -232,8 +232,9 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
     // Before user gesture, no AudioContext is running
     assert.equal(env.dev.audio.inspect().ctxState, 'uninitialized');
 
-    // User clicks Start -> AudioContext initializes & resumes to running
+    // User clicks Start -> AudioContext initializes & resumes to running (confirming pre-start prompt starts gameplay)
     env.document.getElementById('btnStart').click();
+    env.document.getElementById('btnStartPromptIndoorGo').click();
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(env.dev.audio.inspect().ctxState, 'running');
 
@@ -1719,6 +1720,7 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(isAttempts, 1);
     env2.document.getElementById('btnStart').click();
+    env2.document.getElementById('btnStartPromptIndoorGo').click();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(isAttempts, 2, 'Start must retry dropped audio_is.json even when audio_sfx.json already loaded');
 
@@ -4031,6 +4033,279 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
         `Level 10 point span (${c10.nextPoints - c10.pointsRequired}) must exceed Level 6 span (${c6.nextPoints - c6.pointsRequired})`);
       assert.ok(c10.basePoints <= 250, `High-level basePoints must stay capped <=250, got ${c10.basePoints}`);
       assert.ok(env.dev.getLevelForScore(12000) <= 11, `12,000 pts must land <= Level 11 (got ${env.dev.getLevelForScore(12000)})`);
+    } finally {
+      env.cleanup();
+    }
+  });
+});
+
+describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery', () => {
+  it('completes iPhone indoor onboarding after async permission prompt, survives dead-zero gyro packets, and never deadlocks Step 5 when catching from Home Base', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    try {
+      env.dev.advanceTime(10);
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // Simulate iOS Safari async DeviceMotionEvent.requestPermission() dialog
+      let resolvePerm;
+      env.window.DeviceMotionEvent = { requestPermission: () => new Promise((r) => { resolvePerm = r; }) };
+      env.window.DeviceOrientationEvent = { requestPermission: () => Promise.resolve('granted') };
+
+      // Tap Welcome Card "Start Tutorial" -> triggers iOS permission prompt
+      doc.getElementById('btnWelcomeTutorial').click();
+      assert.equal(env.dev.getState().tutorialStep, 1);
+      // Simulate user tilting/turning while tapping Allow on iOS dialog
+      env.dev.setPlayer({ x: 0.6, y: -0.4, heading: 42 });
+      resolvePerm('granted');
+      await new Promise((r) => setTimeout(r, 15));
+
+      // After Allow resolves, Step 1 must re-zero position & heading and re-focus tutorialTitle
+      const afterAllow = env.dev.getState();
+      assert.equal(afterAllow.player.x, 0, 'Post-permission iOS reset must clear x');
+      assert.equal(afterAllow.player.y, 0, 'Post-permission iOS reset must clear y');
+      assert.equal(afterAllow.player.heading, 0, 'Post-permission iOS reset must clear heading');
+      assert.equal(doc.activeElement && doc.activeElement.id, 'tutorialTitle');
+
+      // Dead-zero rotationRate packets must NOT lock out webkitCompassHeading fallback
+      for (let i = 0; i < 10; i++) {
+        env.dev.advanceTime(16.67);
+        env.window.dispatchEvent({
+          type: 'devicemotion',
+          accelerationIncludingGravity: { x: 0, y: 0, z: -9.81 },
+          rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+        });
+      }
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0 });
+      for (let i = 0; i < 8; i++) {
+        env.dev.advanceTime(30);
+        env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 90 });
+      }
+      assert.equal(env.dev.getState().tutorialStep, 2, 'Compass fallback must still advance Step 1 when gyro sends dead zeros');
+
+      // Beckon the tutorial cricket all the way to player at Home Base (0,0) -> catch at Home Base
+      for (let i = 0; i < 4; i++) {
+        env.dev.advanceTime(2000);
+        doc.getElementById('btnBeckon').click();
+      }
+      assert.equal(env.dev.getState().tutorialStep, 4, 'Beckoning cricket into catch range must reach Step 4');
+      doc.getElementById('btnInteract').click();
+      const r = env.dev.getState().activeRiddle;
+      if (r) env.dev.actions.answerRiddle(r.correct);
+      assert.equal(env.dev.getState().tutorialStep, 5);
+      assert.ok(
+        doc.getElementById('tutorialText').textContent.toLowerCase().includes('already standing at home base'),
+        'Step 5 caught at Home Base must clearly explain how to open portal right away'
+      );
+
+      // Tapping main Rescue/Portal button (#btnInteract) must finish Step 5 without deadlocking!
+      doc.getElementById('btnInteract').click();
+      env.dev.advanceTime(2800);
+      assert.equal(env.dev.getState().tutorialStep, 0, 'Tutorial Step 5 caught from Home Base must finish cleanly');
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('eliminates phantom steps from hand fidgets, phone tilts, lateral waves, touch gestures, and handheld gyro drift, and provides soft boundary clamping with one-tap recovery', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    try {
+      env.dev.advanceTime(10);
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      await env.dev.actions.enableIndoor(true);
+      env.dev.advanceTime(4500, 250);
+
+      // 1. Handheld gyro micro-noise (0.45 deg/s) over 4 seconds must cause ~0 deg heading drift
+      const startHead = env.dev.getState().player.heading;
+      for (let i = 0; i < 240; i++) {
+        env.dev.advanceTime(16.67);
+        env.window.dispatchEvent({
+          type: 'devicemotion',
+          accelerationIncludingGravity: { x: 0.05, y: 0.05, z: -9.81 },
+          rotationRate: { alpha: -0.45, beta: 0.2, gamma: -0.2 }
+        });
+      }
+      const driftDeg = Math.abs(((env.dev.getState().player.heading - startHead + 540) % 360) - 180);
+      assert.ok(driftDeg < 0.5, `Handheld gyro deadband must prevent heading drift, got ${driftDeg.toFixed(2)} deg`);
+
+      // 2. Single isolated hand fidget (0.95 m/s²), fast phone pitch/tilt, lateral wave, and touch-guarded motion = 0 phantom steps
+      const beforeNoise = env.dev.getState().indoorSteps;
+      // Single gentle fidget
+      env.dev.sensors.walkIndoorSteps(1, { vertAmp: 0.95, intervalMs: 520 });
+      env.dev.advanceTime(1400);
+      // Fast pitch tilt (raising phone to ear) with vertical bump
+      for (let k = 0; k < 32; k++) {
+        env.dev.advanceTime(16.67);
+        const ph = (k / 32) * 2 * Math.PI;
+        const v = -0.85 * 1.6 * Math.cos(ph);
+        env.window.dispatchEvent({
+          type: 'devicemotion',
+          accelerationIncludingGravity: { x: 0, y: 0, z: -(9.81 + v) },
+          rotationRate: { alpha: 0, beta: 110, gamma: 0 }
+        });
+      }
+      env.dev.advanceTime(400);
+      // Lateral phone swipe/wave (horizontal acceleration dominates vertical)
+      for (let k = 0; k < 32; k++) {
+        env.dev.advanceTime(16.67);
+        const ph = (k / 32) * 2 * Math.PI;
+        const v = -0.85 * 1.4 * Math.cos(ph);
+        env.window.dispatchEvent({
+          type: 'devicemotion',
+          accelerationIncludingGravity: { x: 3.6 * Math.sin(ph), y: 0, z: -(9.81 + v) },
+          rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+        });
+      }
+      // Screen touch gesture suppresses simultaneous bump
+      doc.dispatchEvent({ type: 'touchstart', touches: [] });
+      env.dev.sensors.walkIndoorSteps(1, { vertAmp: 2.4, intervalMs: 320 });
+      assert.equal(env.dev.getState().indoorSteps, beforeNoise, 'Hand fidgets, phone tilts, lateral waves, and touch bumps must produce 0 phantom steps');
+
+      // 3. Soft indoor drift ceiling prevents running away to 15-30m + recovery banner clears drift cleanly
+      env.dev.advanceTime(500);
+      env.dev.setCreatures([{ id: 'owl', uid: 'keep-indoor-owl', x: 2.0, y: 1.5, noTimeout: true }]);
+      env.dev.sensors.walkIndoorSteps(25, { vertAmp: 2.4, intervalMs: 500 });
+      const distAfter25 = Math.hypot(env.dev.getState().player.x, env.dev.getState().player.y);
+      const maxAllowed = env.dev.getState().indoorRadiusM * 1.25 + 0.55;
+      assert.ok(distAfter25 <= maxAllowed, `Indoor position must clamp softly near boundary (${maxAllowed}m), got ${distAfter25.toFixed(2)}m`);
+      assert.ok(distAfter25 > env.dev.getState().indoorRadiusM * 1.15, 'Walking far outward should still cross boundary threshold to surface recovery');
+
+      env.dev.advanceTime(200);
+      const banner = doc.getElementById('indoorBoundaryBanner');
+      assert.equal(banner.classList.contains('hidden'), false, 'Indoor outside-area recovery banner must be visible');
+      const boundarySpoken = env.dev.audio.inspect().lastSpokenText.toLowerCase();
+      assert.ok(boundarySpoken.includes('outside the play area') && boundarySpoken.includes('at home base'),
+        `Indoor boundary alert must include actionable remedy instructions, got: "${boundarySpoken}"`);
+
+      // Tapping Reset Center Here clears drift, hides banner, preserves creatures, and restores Play focus
+      doc.getElementById('btnResetCenterNow').focus();
+      doc.getElementById('btnResetCenterNow').click();
+      assert.equal(env.dev.getState().player.x, 0);
+      assert.equal(env.dev.getState().player.y, 0);
+      assert.equal(banner.classList.contains('hidden'), true, 'Recovery banner must hide immediately after center reset');
+      assert.equal(env.dev.getState().targets[0].uid, 'keep-indoor-owl', 'Reset Center Here must preserve active creatures');
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('shows mode-aware Pre-Start Prompt (indoor center/portal + radius, outdoor radius/area/linear + Same as last time) and skips prompt on Resume', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    try {
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // 1. Fresh Indoor start opens Pre-Start Prompt with Portal wording + radius slider
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true, 'Fresh indoor start must open pre-start prompt');
+      assert.equal(doc.activeElement && doc.activeElement.id, 'startPromptTitle');
+      assert.ok(doc.getElementById('startPromptTitle').textContent.toLowerCase().includes('portal'), 'Portal ON must prompt to choose Fairytale Portal');
+
+      const inRad = doc.getElementById('startPromptIndoorRadius');
+      inRad.value = '7.5';
+      inRad.dispatchEvent({ type: 'input', target: inRad });
+      assert.equal(env.dev.getState().indoorRadiusM, 7.5);
+      assert.equal(doc.getElementById('indoorRadiusSlider').value, '7.5');
+
+      // Confirming indoor prompt starts game; Pause -> Resume skips prompt cleanly
+      doc.getElementById('btnStartPromptIndoorGo').click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(env.dev.getState().running, true);
+      assert.equal(env.dev.getState().startPromptOpen, false);
+
+      doc.getElementById('btnStart').click(); // Pause
+      assert.equal(env.dev.getState().running, false);
+      doc.getElementById('btnStart').click(); // Resume -> must NOT re-open pre-start prompt
+      assert.equal(env.dev.getState().running, true);
+      assert.equal(env.dev.getState().startPromptOpen, false);
+
+      // 2. Outdoor Pre-Start Prompt hides "Same as last time" on first visit, then shows it with concrete summary on next session!
+      env.dev.actions.pause();
+      await env.dev.gps.start();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      assert.equal(doc.getElementById('startPromptSameWrap').classList.contains('hidden'), true, 'First outdoor session must hide Same as last time');
+
+      const outRad = doc.getElementById('startPromptOutdoorRadius');
+      outRad.value = '60';
+      outRad.dispatchEvent({ type: 'input', target: outRad });
+      assert.equal(env.dev.getState().playRadiusM, 60);
+      assert.ok(doc.getElementById('btnStartPromptRadius').textContent.includes('60 m'));
+
+      doc.getElementById('btnStartPromptRadius').click();
+      assert.equal(env.dev.getState().running, true);
+      assert.equal(env.dev.getState().hasPlayedOutdoorBefore, true);
+
+      // Reload with saved prefs -> Outdoor Pre-Start Prompt now surfaces "Same as last time: Radius 60 m"
+      const saved = Object.fromEntries(env.storage._map.entries());
+      env.cleanup();
+      const env2 = createGameEnv({ initialStorage: saved });
+      try {
+        await env2.dev.gps.start();
+        env2.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+        env2.document.getElementById('btnStart').click();
+        assert.equal(env2.document.getElementById('startPromptSameWrap').classList.contains('hidden'), false, 'Returning outdoor player must see Same as last time');
+        assert.ok(env2.document.getElementById('btnStartPromptSame').textContent.includes('60 m'));
+
+        // Escape closes prompt and restores focus to #btnStart
+        env2.document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+        assert.equal(env2.dev.getState().startPromptOpen, false);
+        assert.equal(env2.document.activeElement && env2.document.activeElement.id, 'btnStart');
+      } finally {
+        env2.cleanup();
+      }
+      return;
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('adapts scoring by Age Profile: Under-6 Star Tokens & Star Crowns (zero points), 6-12 Adventure Points, and Adult O&M Precision % without rush penalties', async () => {
+    const env = createGameEnv();
+    const doc = env.document;
+    try {
+      env.dev.advanceTime(10);
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+      if (doc.getElementById('chkHomePortal').checked) doc.getElementById('chkHomePortal').click();
+      doc.getElementById('chkSrMode').click(); // check exact spoken text via srLive / lastSpokenText
+
+      // 1. Under-6: Magic Star Tokens & Star Crowns (3 stars = 1 crown), zero arcade point numbers!
+      const ageSel = doc.getElementById('ageProfileSelect');
+      ageSel.value = 'under6';
+      ageSel.dispatchEvent({ type: 'change', target: ageSel });
+      env.dev.actions.start();
+      for (let i = 1; i <= 3; i++) {
+        env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.5, bearingRelDeg: 0 });
+        env.dev.actions.interact();
+      }
+      assert.equal(env.dev.getState().starTokens, 3, 'Under-6 must earn 3 Star Tokens for 3 rescues');
+      assert.equal(env.dev.getState().starCrowns, 1, '3 Star Tokens must award 1 Star Crown');
+      assert.equal(env.dev.getState().score, 0, 'Under-6 must never accumulate meaningless arcade point numbers');
+      assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('star crown'), '3rd star must celebrate Star Crown');
+      assert.ok(doc.getElementById('hudScoreText').textContent.toLowerCase().includes('star tokens'));
+
+      // 2. Adult: O&M Precision % scoring (direct path + independent find) with no Medium-difficulty escape timer!
+      ageSel.value = 'adult';
+      ageSel.dispatchEvent({ type: 'change', target: ageSel });
+      doc.getElementById('chkRiddlesEnabled').checked = false;
+      doc.getElementById('chkRiddlesEnabled').dispatchEvent({ type: 'change', target: doc.getElementById('chkRiddlesEnabled') });
+      env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.5, bearingRelDeg: 0, noTimeout: false });
+      // Wait well past normal timer on Medium -> Adult must NOT lose creature to rush escape
+      env.dev.advanceTime(90000, 1000);
+      assert.equal(env.dev.getState().roundEscapes, 0, 'Adult on Medium must never lose creature to a rush escape timer');
+      const owlPos = env.dev.getState().targets[0];
+      env.dev.setPlayer({ x: owlPos.x, y: owlPos.y, heading: 0 });
+      env.dev.actions.interact();
+      const adultSpoken = env.dev.audio.inspect().lastSpokenText.toLowerCase();
+      assert.ok(adultSpoken.includes('direct path') && adultSpoken.includes('%'), `Adult catch must speak O&M directness %, got: "${adultSpoken}"`);
+      assert.ok(doc.getElementById('hudScoreText').textContent.toLowerCase().includes('precision:'));
     } finally {
       env.cleanup();
     }
