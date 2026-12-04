@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 16,
-  "patch": 0,
-  "last_content_hash": "0a3c39cf90f2ad01fab9868c890befce514696eb69a1e44e0bc275df9fe56058",
-  "last_built_sha256": "60ec8a848a352da348fc3c96b37f1299d7ce5d54c7901e9e9767ea62c6a66061",
+  "patch": 1,
+  "last_content_hash": "5cb6c172735763820e86541bb0eb17bf6c37fc3ce3ac05e00dbdc42b17637441",
+  "last_built_sha256": "0657231eae53e474d64684b7366defadd3ffcb29115eeaf8bc72849f9ebb7b6c",
   "history": [
     {
       "version": "v1.0.0",
@@ -409,6 +409,15 @@
       "sha256": "60ec8a848a352da348fc3c96b37f1299d7ce5d54c7901e9e9767ea62c6a66061",
       "content_hash": "0a3c39cf90f2ad01fab9868c890befce514696eb69a1e44e0bc275df9fe56058",
       "note": ""
+    },
+    {
+      "version": "v1.16.1",
+      "timestamp": "2026-12-04 18:47 UTC",
+      "filename": "soundseekers-poc-v1.16.1.html",
+      "size_kb": 45865.0,
+      "sha256": "0657231eae53e474d64684b7366defadd3ffcb29115eeaf8bc72849f9ebb7b6c",
+      "content_hash": "5cb6c172735763820e86541bb0eb17bf6c37fc3ce3ac05e00dbdc42b17637441",
+      "note": "Add trilingual Help and FAQ, clarify GPS fallback, and protect in-progress sessions from accidental tutorial resets."
     }
   ],
   "last_audio_sha": "86258d7de2"

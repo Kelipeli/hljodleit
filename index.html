@@ -1380,6 +1380,8 @@
     }
 
     .hidden { display: none !important; }
+    body.first-run #modeSwitchBar, body.first-run #mainTabList,
+    body.first-run #mainPlayCard { display: none !important; }
   </style>
 </head>
 <body>
@@ -1408,6 +1410,7 @@
           <span aria-hidden="true">🌍</span>
         </label>
       </div>
+      <p id="simulationModeNotice" role="status" class="hint-text" hidden></p>
       <button id="btnQuickSettings" class="quick-settings-btn" type="button" aria-expanded="false" aria-controls="quickSettingsDrawer">
         <span id="lblQuickSettingsBtn">Stilla</span>
         <span aria-hidden="true">⚙️</span>
@@ -1899,6 +1902,21 @@
         <details class="settings-section" id="secGuide">
           <summary id="sumGuide">Leiðarvísir og notendahandbók 📖</summary>
           <div class="settings-body">
+            <div class="settings-group" id="faqSection">
+              <h3 class="group-heading" id="faqHeading">Algengar spurningar</h3>
+              <div id="faqList">
+                <details><summary id="faqQ0"></summary><p id="faqA0"></p></details>
+                <details><summary id="faqQ1"></summary><p id="faqA1"></p></details>
+                <details><summary id="faqQ2"></summary><p id="faqA2"></p></details>
+                <details><summary id="faqQ3"></summary><p id="faqA3"></p></details>
+                <details><summary id="faqQ4"></summary><p id="faqA4"></p></details>
+                <details><summary id="faqQ5"></summary><p id="faqA5"></p></details>
+                <details><summary id="faqQ6"></summary><p id="faqA6"></p></details>
+                <details><summary id="faqQ7"></summary><p id="faqA7"></p></details>
+                <details><summary id="faqQ8"></summary><p id="faqA8"></p></details>
+                <details><summary id="faqQ9"></summary><p id="faqA9"></p></details>
+              </div>
+            </div>
             <div class="settings-group">
               <h3 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h3>
               <ol class="guide-list" id="quickStartList">
@@ -6685,6 +6703,7 @@
       function syncWelcomeCard() {
         if (!welcomeCard) return;
         const show = !state.onboardingDone && state.tutorialStep === 0 && !state.running;
+        if (document.body && document.body.classList) document.body.classList.toggle('first-run', show);
         welcomeCard.classList.toggle('hidden', !show);
         if (!show) return;
         const L = t();
@@ -6723,6 +6742,7 @@
           if (typeof savePrefs === 'function') savePrefs();
         }
         if (welcomeCard) welcomeCard.classList.add('hidden');
+        if (document.body && document.body.classList) document.body.classList.remove('first-run');
         if (restoreFocus && wasFocusedInside && btnStart) {
           focusSafely(btnStart);
         }
@@ -6878,6 +6898,11 @@
       function syncModeCheckboxes() {
         const isIndoor = state.mode === 'indoor';
         const isOutdoor = state.mode === 'gps';
+        const notice = $('simulationModeNotice');
+        if (notice) {
+          notice.hidden = state.mode !== 'sim';
+          setTextIfChanged(notice, HELP_CONTENT[state.lang].simulation);
+        }
         if (chkModeIndoor) chkModeIndoor.checked = isIndoor;
         if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
         if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
@@ -10592,7 +10617,10 @@
         if (msg) speakSystem(msg, true);
       }
 
+      let tutorialStartedFromPausedSession = false;
       function startTutorial() {
+        if (state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return;
+        tutorialStartedFromPausedSession = state.hasStartedOnce && !state.running;
         initAudio();
         const needsIosPrompt = (
           (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') ||
@@ -10744,6 +10772,8 @@
         } else {
           spawnParkTargets(true);
         }
+        if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
+        tutorialStartedFromPausedSession = false;
         if (hadFocus) restorePlayFocus();
       }
 
@@ -12441,12 +12471,157 @@
       // =========================================================================
       // 9. UI & Radar Rendering
       // =========================================================================
+      const HELP_CONTENT = {
+  "is": {
+    "simulation": "Símahermir er virkur. Veldu Utandyra til að reyna GPS aftur.",
+    "tutorialWarning": "Kennslan byrjar nýja lotu og staða vera og leikmanns í núverandi lotu glatast. Viltu halda áfram?",
+    "title": "Hjálp og algengar spurningar",
+    "faq": [
+      [
+        "Ég heyri ekki veruna. Hvað get ég gert?",
+        "Hækkaðu hljóðstyrk símans og prófaðu 3D hljóð í flýtiuppsetningu. Notaðu Hvar er hún? til að fá vísbendingu."
+      ],
+      [
+        "Veran virðist vera bak við vegg.",
+        "Notaðu Lokkahljóð til að færa veruna nær. Minnkaðu einnig radíus leiksvæðisins ef rýmið er lítið."
+      ],
+      [
+        "Skref eða snúningar greinast ekki.",
+        "Leyfðu hreyfi- og stefnuskynjara þegar síminn biður um það. Athugaðu skrefnæmi og stilltu fram í flýtistillingum."
+      ],
+      [
+        "Hvernig geri ég auðveldara að ná veru?",
+        "Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni. Þú getur líka notað Lokkahljóð."
+      ],
+      [
+        "Hvað er Ævintýrahliðið?",
+        "Það er heimareiturinn þar sem þú skilar björguðum verum. Stilltu hann þar sem öruggt er að snúa aftur."
+      ],
+      [
+        "Hvað gerir Heimakall?",
+        "Heimakall hjálpar þér að finna heimareitinn með hljóði og vísbendingum."
+      ],
+      [
+        "Af hverju fór leikurinn í símahermi úti?",
+        "GPS er ekki tiltækt eða staðsetningarheimild var ekki veitt. Athugaðu heimildir símans og veldu Utandyra aftur."
+      ],
+      [
+        "Hvernig nota ég skjálesara?",
+        "Kveiktu á VoiceOver eða TalkBack í símanum og veldu skjálesaraham í flýtiuppsetningu eða flýtistillingum."
+      ],
+      [
+        "Get ég spilað í hátalara símans?",
+        "Já. Framvísunartónn hjálpar þér að finna stefnu. Heyrnartól með höfuðrakningu gefa nákvæmari upplifun."
+      ],
+      [
+        "Virkar leikurinn án nets?",
+        "Eftir að leikurinn og hljóð á viðkomandi tungumáli hafa hlaðist getur hann virkað án nets. Nýtt tungumál og kortagögn geta þurft nettengingu."
+      ]
+    ]
+  },
+  "en": {
+    "simulation": "Phone simulation is active. Select Outdoor to try GPS again.",
+    "tutorialWarning": "The tutorial starts a new session and resets the current player and creature positions. Continue?",
+    "title": "Help and frequently asked questions",
+    "faq": [
+      [
+        "I cannot hear the creature.",
+        "Turn up the phone volume and try Test 3D audio in quick setup. Use Where is it? for a hint."
+      ],
+      [
+        "The creature seems to be behind a wall.",
+        "Use the lure sound to bring it closer. Reduce the play-area radius if the room is small."
+      ],
+      [
+        "My steps or turns are not detected.",
+        "Allow motion and orientation access when your phone asks. Check step sensitivity and calibrate forward in quick settings."
+      ],
+      [
+        "How can I make a creature easier to reach?",
+        "Open Settings, Indoor mode and increase the indoor catch radius. You can also use the lure sound."
+      ],
+      [
+        "What is the Adventure Portal?",
+        "It is the home base where rescued creatures are returned. Place it somewhere safe to return to."
+      ],
+      [
+        "What does Call Home do?",
+        "Call Home helps you find the home base using sound and hints."
+      ],
+      [
+        "Why did outdoor play switch to phone simulation?",
+        "GPS is unavailable or location permission was denied. Check your phone permissions and select Outdoor again."
+      ],
+      [
+        "How do I use a screen reader?",
+        "Turn on VoiceOver or TalkBack on your phone and enable screen reader mode in quick setup or quick settings."
+      ],
+      [
+        "Can I play through the phone speaker?",
+        "Yes. The front-facing chime helps you find the direction. Head-tracking headphones provide more precise spatial sound."
+      ],
+      [
+        "Can I play offline?",
+        "After the game and audio for your language have downloaded, it can work offline. A new language and map data may require an internet connection."
+      ]
+    ]
+  },
+  "da": {
+    "simulation": "Telefonsimulation er aktiv. Vælg Udendørs for at prøve GPS igen.",
+    "tutorialWarning": "Vejledningen starter en ny runde og nulstiller spillerens og væsnernes aktuelle positioner. Vil du fortsætte?",
+    "title": "Hjælp og ofte stillede spørgsmål",
+    "faq": [
+      [
+        "Jeg kan ikke høre væsnet.",
+        "Skru op for telefonens lyd og prøv 3D-lyd i hurtig opsætning. Brug Hvor er det? for at få et hint."
+      ],
+      [
+        "Væsnet lyder som om det er bag en væg.",
+        "Brug lokkelyden for at få det nærmere. Gør legearealets radius mindre, hvis rummet er lille."
+      ],
+      [
+        "Mine skridt eller drejninger registreres ikke.",
+        "Tillad bevægelse og orientering, når telefonen spørger. Tjek skridtfølsomhed og kalibrer fremad i hurtigindstillinger."
+      ],
+      [
+        "Hvordan gør jeg det lettere at nå et væsen?",
+        "Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs. Du kan også bruge lokkelyden."
+      ],
+      [
+        "Hvad er Eventyrportalen?",
+        "Den er hjemmebasen, hvor du afleverer reddede væsner. Placer den et sikkert sted, du kan vende tilbage til."
+      ],
+      [
+        "Hvad gør Kald hjem?",
+        "Kald hjem hjælper dig med at finde hjemmebasen med lyd og hints."
+      ],
+      [
+        "Hvorfor skiftede udendørsspil til telefonsimulation?",
+        "GPS er ikke tilgængelig, eller placeringstilladelsen blev afvist. Tjek telefonens tilladelser, og vælg Udendørs igen."
+      ],
+      [
+        "Hvordan bruger jeg en skærmlæser?",
+        "Slå VoiceOver eller TalkBack til på telefonen, og vælg skærmlæsertilstand i hurtig opsætning eller hurtigindstillinger."
+      ],
+      [
+        "Kan jeg spille med telefonens højttaler?",
+        "Ja. Tonen foran hjælper dig med at finde retningen. Hovedtelefoner med hovedsporing giver mere præcis rumlig lyd."
+      ],
+      [
+        "Kan jeg spille uden internet?",
+        "Når spillet og lyden for dit sprog er downloadet, kan det fungere offline. Et nyt sprog og kortdata kan kræve internet."
+      ]
+    ]
+  }
+};
+
       function applyLanguage(opts = {}) {
         if (opts && opts.langChanged) {
           clearTtsBuffers();
           pruneInactiveWebAudioLangs(state.lang);
         }
         const L = t();
+        const help = HELP_CONTENT[state.lang];
         const setTxt = (id, val) => { const el = $(id); if (el && val !== undefined) setTextIfChanged(el, val); };
         const setRich = (id, val) => { const el = $(id); if (el && val !== undefined) setLabelWithIcon(el, val); };
         const setAria = (id, val) => { const el = $(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); };
@@ -12473,7 +12648,9 @@
         setTxt('optAgeAdult', L.optAgeAdult);
         setTxt('btnReopenWelcome', L.reopenWelcomeBtn);
         updateAgeProfileSummary();
-        setRich('sumGuide', L.secGuide);
+        setTxt('sumGuide', help.title);
+        setTxt('faqHeading', help.title);
+        help.faq.forEach(([question, answer], i) => { setTxt(`faqQ${i}`, question); setTxt(`faqA${i}`, answer); });
         setTxt('grpQuickStart', L.grpQuickStart);
         if (Array.isArray(L.quickStartItems)) {
           L.quickStartItems.forEach((txt, idx) => setTxt(`qsItem${idx + 1}`, txt));
