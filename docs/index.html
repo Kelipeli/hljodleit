@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.17.1" />
+  <meta name="app-version" content="v1.17.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1390,7 +1390,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.17.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.17.2</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -2660,7 +2660,7 @@
           msgZoneNearStart: 'Þú ert komin aftur nálægt fyrsta horni. Þú getur nú lokið svæðinu.',
           msgLinearEndReached: (name) => `Endi á ${name} náð. Snúðu við til að ganga til baka.`,
           msgLinearOffTrail: (m, dir) => `Þú ert ${m} metrum utan við gönguleiðina. Farðu ${dir} til að komast aftur á stíginn.`,
-          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Hægri' : 'Vinstri'} beygja eftir ${m} metra.`,
+          msgLinearTurnAhead: (isRight) => `Næsta beygja er til ${isRight ? 'hægri' : 'vinstri'}.`,
           shareItemBtn: 'Deila',
           importItemBtn: 'Flytja inn',
           importApplyBtn: 'Hlaða inn',
@@ -3265,7 +3265,7 @@
           msgZoneNearStart: 'You are back near corner 1. You can finish the boundary now.',
           msgLinearEndReached: (name) => `End of ${name} reached. Turn around to walk back.`,
           msgLinearOffTrail: (m, dir) => `You are ${m} meters off the trail. Head ${dir} to return to the route.`,
-          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Right' : 'Left'} turn in ${m} meters.`,
+          msgLinearTurnAhead: (isRight) => `${isRight ? 'Right' : 'Left'} turn coming up.`,
           shareItemBtn: 'Share',
           importItemBtn: 'Import',
           importApplyBtn: 'Import',
@@ -3870,7 +3870,7 @@
           msgZoneNearStart: 'Du er tilbage nær hjørne 1. Du kan nu afslutte området.',
           msgLinearEndReached: (name) => `Slutningen af ${name} er nået. Vend om for at gå tilbage.`,
           msgLinearOffTrail: (m, dir) => `Du er ${m} meter uden for ruten. Gå ${dir} for at komme tilbage på stien.`,
-          msgLinearTurnAhead: (isRight, m) => `${isRight ? 'Højresving' : 'Venstresving'} om ${m} meter.`,
+          msgLinearTurnAhead: (isRight) => `${isRight ? 'Højresving' : 'Venstresving'} forude.`,
           shareItemBtn: 'Del',
           importItemBtn: 'Importér',
           importApplyBtn: 'Indlæs',
@@ -5569,6 +5569,7 @@
         gpsOriginAccuracy: Infinity,
         gpsAccuracy: null,
         gpsLatestLatLon: null,
+        lastGpsMoveAt: 0,
         customZone: {
           phase: 'idle', // 'idle' | 'recording' | 'choose_home'
           draftCorners: [], // [{ lat, lon, acc }]
@@ -6058,13 +6059,15 @@
         const base = 4.2;
         let r = Math.max(3.2, base * rules.captureScale);
         if (state.mode === 'gps' && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy)) {
-          r = Math.max(r, Math.min(8.5, state.gpsAccuracy * 0.70));
+          r = Math.max(r, Math.min(6.0, state.gpsAccuracy * 0.50));
         }
         return r;
       }
 
       function creatureWanderSpeed() {
         if (state.tutorialStep > 0) return 0;
+        // Keep creatures anchored on the footpath in Outdoor Linear / Trail Mode so they never dart sideways or rush the walker
+        if (state.mode === 'gps' && state.outdoorAreaMode === 'linear') return 0;
         const base = getActiveLevelRules().wanderSpeed;
         return state.mode === 'indoor' ? base * 0.25 : base;
       }
@@ -10207,7 +10210,9 @@
           state.osm.fetchedRadiusM = queryRadius;
           updateOsmStatusUI();
           if (!opts.quiet) addLog(osmStatusText ? osmStatusText.textContent : 'OSM ready');
-          if (!opts.quiet && state.tutorialStep === 0 && state.running && state.targets.length > 0 && state.mode !== 'indoor') {
+          const playerMovedM = Math.hypot((state.player.x || 0) - (state.parkCenter.x || 0), (state.player.y || 0) - (state.parkCenter.y || 0));
+          const usingRecordedArea = (state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) || (state.outdoorAreaMode === 'custom' && hasActiveCustomZone());
+          if (!opts.quiet && state.tutorialStep === 0 && state.running && state.targets.length > 0 && state.mode !== 'indoor' && (opts.forceRespawn || (playerMovedM <= 2.5 && !usingRecordedArea))) {
             spawnParkTargets(false);
           }
           renderUI();
@@ -12568,23 +12573,31 @@
           let relDeg = relativeAngleDeg(dx, dy, state.player.heading);
 
           // In Linear / Trail Mode, if the player walked well past a creature behind them, hop it ahead along the trail
-          if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125) {
-            const others = state.targets.filter((o) => !o.found && o !== tg);
-            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-            tg.x = nextPos.x;
-            tg.y = nextPos.y;
-            tg.announcedFar = false;
-            tg.announcedClose = false;
-            tg.announcedNear = false;
-            dx = tg.x - state.player.x;
-            dy = tg.y - state.player.y;
-            dist = Math.hypot(dx, dy);
-            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
-            if (tg.panner && audioCtx) {
-              tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
-              playRespawnChime(tg.panner.input);
+          // Debounce for 2s (unless >15m beyond pass threshold) so a brief head turn or compass blip never teleports a creature
+          const isPassedBehind = state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125;
+          if (!isPassedBehind) {
+            tg.behindSinceAt = 0;
+          } else {
+            if (!tg.behindSinceAt) tg.behindSinceAt = now;
+            if (dist > linearPassDist + 15 || now - tg.behindSinceAt >= 2000) {
+              tg.behindSinceAt = 0;
+              const others = state.targets.filter((o) => !o.found && o !== tg);
+              const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+              tg.x = nextPos.x;
+              tg.y = nextPos.y;
+              tg.announcedFar = false;
+              tg.announcedClose = false;
+              tg.announcedNear = false;
+              dx = tg.x - state.player.x;
+              dy = tg.y - state.player.y;
+              dist = Math.hypot(dx, dy);
+              relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+              if (tg.panner && audioCtx) {
+                tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
+                playRespawnChime(tg.panner.input);
+              }
+              addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
             }
-            addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
           }
 
           if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
@@ -12758,7 +12771,7 @@
                   playKalimbaNote(audioCtx, voiceBus, isRight ? 880.0 : 440.0, t0 + 0.09, 0.13, 0.12);
                 }
                 haptic(25);
-                speakSystem(t().msgLinearTurnAhead(isRight, Math.round(nextTurn.aheadM)), false);
+                speakSystem(t().msgLinearTurnAhead(isRight), false);
               }
             }
           }
@@ -14643,6 +14656,7 @@
           state.gpsOrigin = null;
           state.gpsOriginAccuracy = Infinity;
           state.gpsAccuracy = null;
+          state.lastGpsMoveAt = 0;
           state.player.x = 0;
           state.player.y = 0;
           state.parkCenter = { x: 0, y: 0 };
@@ -14686,12 +14700,13 @@
                 autoFetchedOsmForOrigin = true;
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
-            } else if (!anyProgress && state.tutorialStep === 0 && state.gpsOriginAccuracy > 25 && acc < 20) {
-              // Re-anchor cleanly once GPS warms up from cell-tower fix to true satellite fix
+            } else if (!anyProgress && state.tutorialStep === 0 && state.gpsOriginAccuracy > 25 && acc < 20 && Math.hypot(state.player.x, state.player.y) <= 2.5) {
+              // Re-anchor cleanly once GPS warms up from cell-tower fix to true satellite fix (only before walking away)
               state.gpsOrigin = { lat: latitude, lon: longitude };
               state.gpsOriginAccuracy = acc;
               state.player.x = 0;
               state.player.y = 0;
+              state.lastGpsMoveAt = nowPerf();
               reprojectActiveCustomZone();
               reprojectActiveLinearRoute({ anchorHome: true });
               spawnParkTargets(false);
@@ -14700,13 +14715,17 @@
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
             } else if (acc <= 50) {
-              // Accuracy-weighted GPS filter: crisp response on clean satellite locks (<=10m), dampened on noisy fixes
+              // Accuracy-weighted & speed-capped GPS filter: rejects multipath teleports and dampens sudden iOS jumps
               const p = gpsToMeters(latitude, longitude, state.gpsOrigin);
               const prevX = state.player.x;
               const prevY = state.player.y;
               const jump = Math.hypot(p.x - prevX, p.y - prevY);
-              // Reject wild multipath GPS teleports when satellite accuracy is degraded (>12m)
-              if (acc > 12 && jump > Math.max(35, acc * 2.5)) {
+              const nowGps = nowPerf();
+              const dtGps = state.lastGpsMoveAt > 0 ? (nowGps - state.lastGpsMoveAt) / 1000 : 0;
+              const gateBySpeed = state.running && !isOutdoorRecordingActive() && dtGps >= 0.15 && dtGps <= 15;
+              const maxPlausibleStep = Math.max(4.5, dtGps * 4.2);
+              // Reject wild multipath GPS teleports (both degraded-accuracy spikes and impossible pedestrian teleports)
+              if ((acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
                 if (!isBrowsingMenus()) {
                   updateGpsStatusUI();
                   renderUI(undefined, true);
@@ -14716,11 +14735,18 @@
               const minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
               if (jump >= minJump) {
                 if (jump >= 2.0) dismissLevelBanner();
-                const alpha = acc <= 10
-                  ? (jump > 6 ? 0.85 : 0.75)
-                  : (acc <= 20 ? (jump > 8 ? 0.65 : 0.55) : 0.35);
-                const nx = prevX + (p.x - prevX) * alpha;
-                const ny = prevY + (p.y - prevY) * alpha;
+                const alpha = acc <= 10 ? 0.55 : (acc <= 20 ? 0.42 : 0.28);
+                let dxStep = (p.x - prevX) * alpha;
+                let dyStep = (p.y - prevY) * alpha;
+                const stepDist = Math.hypot(dxStep, dyStep);
+                if (gateBySpeed && stepDist > maxPlausibleStep) {
+                  const s = maxPlausibleStep / stepDist;
+                  dxStep *= s;
+                  dyStep *= s;
+                }
+                const nx = prevX + dxStep;
+                const ny = prevY + dyStep;
+                state.lastGpsMoveAt = nowGps;
                 recordPlayerMovement(prevX, prevY, nx, ny);
                 state.player.x = nx;
                 state.player.y = ny;
@@ -14739,7 +14765,7 @@
                     speakSystem(t().msgZoneNearStart, false);
                   }
                 }
-                if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15)) && jump >= 1.5) {
+                if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15 && (!state.hasAbsoluteCompass || jump >= 4.0))) && jump >= 1.5) {
                   const courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
                   const blend = state.headingMode === 'auto' ? 0.35 : 0.45;
                   state.player.heading = smoothHeading(state.player.heading, courseDeg, blend);
@@ -16390,6 +16416,7 @@
       }
       if (btnStartPromptRadius) {
         btnStartPromptRadius.addEventListener('click', () => {
+          const modeChanged = state.outdoorAreaMode !== 'radius';
           state.outdoorAreaMode = 'radius';
           if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'radius';
           syncOutdoorModeUI();
@@ -16397,6 +16424,7 @@
           state.sessionConfigured = true;
           savePrefs();
           closeStartPrompt(false);
+          if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
           setGameRunning(true, false);
         });
       }
@@ -16415,14 +16443,21 @@
       }
       if (btnStartPromptLinear) {
         btnStartPromptLinear.addEventListener('click', () => {
+          const modeChanged = state.outdoorAreaMode !== 'linear';
           state.outdoorAreaMode = 'linear';
           if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'linear';
+          if (!hasActiveLinearRoute() && state.linearRoute.activeRouteId) {
+            loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
+          } else {
+            reprojectActiveLinearRoute({ anchorHome: true });
+          }
           syncOutdoorModeUI();
           state.hasPlayedOutdoorBefore = true;
           state.sessionConfigured = true;
           savePrefs();
           closeStartPrompt(false);
           if (hasActiveLinearRoute()) {
+            if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
             setGameRunning(true, false);
           } else {
             setQuickDrawerOpen(true);
@@ -16508,12 +16543,12 @@
           state.osm.preset = e.target.value;
           savePrefs();
           if (state.osm.preset && OSM_PRESETS[state.osm.preset]) {
-            fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset]);
+            fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true });
           }
         });
       }
       if (btnFetchOsm) {
-        btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin());
+        btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true }));
       }
       btnRespawn.addEventListener('click', () => {
         if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }

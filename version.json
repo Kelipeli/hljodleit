@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 17,
-  "patch": 1,
-  "last_content_hash": "a40a55a2327931d2d80723ade189161bf26d10e804c6b9ca6f42c7ef7eaa3863",
-  "last_built_sha256": "a33f16633125bbd8cc46b532aa533633f30603e338e070e0e4f4b8924d33a525",
+  "patch": 2,
+  "last_content_hash": "b7c5fab6cfe0960c17d26558982ed4f9974af8faadb05b41f9cfc73264e79a13",
+  "last_built_sha256": "4322464165193754e7dd8198e5537ef07f718449fd02c1ef7ce92274c21fd4b7",
   "history": [
     {
       "version": "v1.0.0",
@@ -436,6 +436,15 @@
       "sha256": "a33f16633125bbd8cc46b532aa533633f30603e338e070e0e4f4b8924d33a525",
       "content_hash": "a40a55a2327931d2d80723ade189161bf26d10e804c6b9ca6f42c7ef7eaa3863",
       "note": "Merge Help & FAQ (v1.16.1) with iPhone indoor silent-start fixes and Two-Wall Indoor Room Mapping"
+    },
+    {
+      "version": "v1.17.2",
+      "timestamp": "2026-12-07 08:16 UTC",
+      "filename": "soundseekers-poc-v1.17.2.html",
+      "size_kb": 45907.4,
+      "sha256": "4322464165193754e7dd8198e5537ef07f718449fd02c1ef7ce92274c21fd4b7",
+      "content_hash": "b7c5fab6cfe0960c17d26558982ed4f9974af8faadb05b41f9cfc73264e79a13",
+      "note": "Stabilize Outdoor Linear Mode (anchor trail creatures, clamp GPS jumps, stop mid-walk respawns) and switch turn cues to upcoming phrasing"
     }
   ],
   "last_audio_sha": "86258d7de2"

@@ -3941,8 +3941,8 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
       assert.ok(Math.abs(tg.y) <= 2.0 && tg.x >= 17 && tg.x <= 26, `Along-trail spawn (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)}) must stay on outbound East leg, not jump across switchback`);
     }
 
-    // 3. Upcoming turn preview cues:
-    // Forward at (21, 0) facing East -> 9m before the 90 deg LEFT turn North at (30, 0)!
+    // 3. Upcoming turn preview cues (GPS-honest "turn coming up" phrasing without misleading exact meter counts):
+    // Forward at (21, 0) facing East -> approaching the 90 deg LEFT turn North at (30, 0)!
     doc.getElementById('chkAutoAnnounce').click(); // keep path clear of creature near-callout for clean turn preview test
     const ctx = env.audioContexts[0];
     ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
@@ -3950,14 +3950,26 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     env.dev.advanceTime(9500);
     env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
     env.dev.advanceTime(120);
-    assert.ok(env.utterances.some((u) => /Left turn in \d+ meters/i.test(u.text)), `Expected 'Left turn in X meters' preview cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    assert.ok(env.utterances.some((u) => /Left turn coming up/i.test(u.text) && !/\d/.test(u.text)), `Expected 'Left turn coming up.' preview cue without meters, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
 
-    // Reverse at (21, 10) facing East (walking back along the return leg toward (30, 10)) -> 9m before the 90 deg RIGHT turn South!
+    // Reverse at (21, 10) facing East (walking back along the return leg toward (30, 10)) -> approaching 90 deg RIGHT turn South!
     env.speechSynthesis.cancel();
     env.dev.advanceTime(9500);
     env.dev.setPlayer({ x: 21, y: 10, heading: 90 });
     env.dev.advanceTime(120);
-    assert.ok(env.utterances.some((u) => /Right turn in \d+ meters/i.test(u.text)), `Expected 'Right turn in X meters' reverse preview cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    assert.ok(env.utterances.some((u) => /Right turn coming up/i.test(u.text) && !/\d/.test(u.text)), `Expected 'Right turn coming up.' reverse preview cue without meters, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+
+    // Icelandic phrasing uses "Næsta beygja er til hægri/vinstri."
+    doc.getElementById('langSelect').value = 'is';
+    doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    env.speechSynthesis.cancel();
+    env.dev.setPlayer({ x: 1, y: 10, heading: 270 });
+    env.dev.advanceTime(16000); // reach start endpoint to reset announcedTurnKeys
+    env.speechSynthesis.cancel();
+    env.dev.advanceTime(9500);
+    env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
+    env.dev.advanceTime(120);
+    assert.ok(env.utterances.some((u) => /Næsta beygja er til vinstri/i.test(u.text) && !/\d/.test(u.text)), `Expected Icelandic 'Næsta beygja er til vinstri.' cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
     env.cleanup();
   });
 
@@ -4046,6 +4058,81 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
         `Level 10 point span (${c10.nextPoints - c10.pointsRequired}) must exceed Level 6 span (${c6.nextPoints - c6.pointsRequired})`);
       assert.ok(c10.basePoints <= 250, `High-level basePoints must stay capped <=250, got ${c10.basePoints}`);
       assert.ok(env.dev.getLevelForScore(12000) <= 11, `12,000 pts must land <= Level 11 (got ${env.dev.getLevelForScore(12000)})`);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('keeps Adult Linear Mode creatures anchored on trail, clamps 1s iOS GPS multipath jumps, avoids mid-walk OSM respawns, and debounces behind-player hops', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      env.dev.advanceTime(10);
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+      env.dev.world.setNetworkMode('offline');
+
+      // Switch to Adult profile (sets difficulty = medium) and Outdoor Linear Mode with a 60m straight North trail
+      const ageSel = doc.getElementById('ageProfileSelect');
+      ageSel.value = 'adult';
+      ageSel.dispatchEvent({ type: 'change', target: ageSel });
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+
+      const areaSel = doc.getElementById('outdoorAreaModeSelect');
+      areaSel.value = 'linear';
+      areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      doc.getElementById('btnLinearStart').click();
+      for (let y = 0; y <= 60; y += 10) {
+        env.dev.gps.emitLocalMeters({ x: 0, y, accuracy: 5 });
+        env.dev.advanceTime(800);
+      }
+      doc.getElementById('btnLinearFinish').click();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+      env.dev.actions.start();
+
+      // 1. Creatures in Adult Linear Mode stay completely anchored on trail (no wandering/jumping over 15s)
+      const tg0 = env.dev.getState().targets[0];
+      const origX = tg0.x;
+      const origY = tg0.y;
+      const origUid = tg0.uid;
+      env.dev.advanceTime(15000, 250);
+      const afterWander = env.dev.getState().targets[0];
+      assert.equal(afterWander.uid, origUid, 'Creature must not randomly respawn while standing');
+      assert.equal(afterWander.x, origX, 'Linear Mode creature must stay anchored on trail (x unchanged)');
+      assert.equal(afterWander.y, origY, 'Linear Mode creature must stay anchored on trail (y unchanged)');
+
+      // 2. A sudden 14m GPS multipath jump in 1 second (even at acc=8m) must be speed-clamped, not jump player 10+m closer
+      env.dev.gps.emitLocalMeters({ x: 0, y: 2, accuracy: 8 });
+      const yBeforeJump = env.dev.getState().player.y;
+      env.dev.advanceTime(1000);
+      env.dev.gps.emitLocalMeters({ x: 0, y: yBeforeJump + 14, accuracy: 8 });
+      const yAfterJump = env.dev.getState().player.y;
+      assert.ok((yAfterJump - yBeforeJump) <= 4.6, `1s 14m GPS spike must be speed-clamped <=4.5m, moved ${(yAfterJump - yBeforeJump).toFixed(2)}m`);
+
+      // 3. A wild 35m GPS teleport in 1 second at acc=8m must be rejected completely
+      env.dev.advanceTime(1000);
+      env.dev.gps.emitLocalMeters({ x: 0, y: yAfterJump + 35, accuracy: 8 });
+      assert.equal(env.dev.getState().player.y, yAfterJump, '1s 35m GPS teleport must be rejected even at acc=8m');
+
+      // 4. Async OSM map load completing while a recorded Linear Route is active must NOT wipe/respawn active creatures
+      const origin = { lat: 64.14, lon: -21.92 };
+      const cosLat = Math.cos((origin.lat * Math.PI) / 180);
+      const pt = (x, y) => ({ lat: origin.lat + y / 111320, lon: origin.lon + x / (111320 * cosLat) });
+      env.dev.world.setNetworkMode('online');
+      await env.dev.world.loadMockOsm({ elements: [{ type: 'way', id: 99, tags: { highway: 'footway' }, geometry: [pt(0, 0), pt(0, 80)] }] }, origin);
+      assert.equal(env.dev.getState().targets[0].uid, origUid, 'Background OSM fetch must never wipe active recorded-route creatures mid-walk');
+
+      // 5. Brief 500ms head turn looking away from a 30m creature must NOT immediately teleport it ahead
+      env.dev.spawnEncounter({ creatureId: 'fox', distM: 32, bearingRelDeg: 0, noTimeout: true });
+      const farUid = env.dev.getState().targets[0].uid;
+      const farY = env.dev.getState().targets[0].y;
+      env.dev.setPlayer({ heading: 180 }); // brief glance backward
+      env.dev.advanceTime(500, 100);
+      assert.equal(env.dev.getState().targets[0].uid, farUid);
+      assert.equal(env.dev.getState().targets[0].y, farY, 'Brief 500ms backward glance must not teleport a 32m Linear creature');
     } finally {
       env.cleanup();
     }
