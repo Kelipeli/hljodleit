@@ -2262,9 +2262,14 @@
 
   <audio id="mediaAnchor" loop playsinline aria-hidden="true"></audio>
 
+  <script src="engine/pdr-motion.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
     (() => {
+      const PdrMotion = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.PdrMotion)
+        ? window.AudioGameEngine.PdrMotion
+        : null;
+      if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before index.html');
       // Development-only deterministic clock, RNG & simulation hooks (strictly inactive in normal play)
       const DEV_SIM_ENABLED = Boolean(
         typeof window !== 'undefined' && (
@@ -14521,8 +14526,9 @@
           state.player.heading = 0;
         }
         if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+          if (resetHeadingToo) indoorPdr.recenterPositionAndHeading();
+          else indoorPdr.recenterPositionOnly();
           indoorPdr.clearPendingMotion();
-          if (resetHeadingToo) indoorPdr.headingDeg = 0;
         }
         const activeLeft = state.targets.filter((tg) => !tg.found).length;
         if (activeLeft === 0 && state.pendingRespawns.length === 0) {
@@ -15148,481 +15154,17 @@
       }
 
       // =========================================================================
-      // Indoor 3D Attitude, Heading & Walking-Band Step Engine
-      // 6-axis Mahony gravity quaternion adapted from Sensor Zoo (https://github.com/tszheichoi/sensor-zoo),
-      // Copyright (c) 2026 Kelvin Tsz Hei Choi, licensed under the MIT License.
+      // Indoor 3D Attitude, Heading & Walking-Band Step Engine (shared from engine/pdr-motion.js)
       // =========================================================================
-      function quatNormalize(q) {
-        const norm = Math.hypot(q[0], q[1], q[2], q[3]);
-        if (norm === 0) return [1, 0, 0, 0];
-        return [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
-      }
-
-      function quatRotateVec(q, v) {
-        const w = q[0], x = q[1], y = q[2], z = q[3];
-        const vx = v[0], vy = v[1], vz = v[2];
-        const cx1 = y * vz - z * vy;
-        const cy1 = z * vx - x * vz;
-        const cz1 = x * vy - y * vx;
-        const tx = cx1 + w * vx;
-        const ty = cy1 + w * vy;
-        const tz = cz1 + w * vz;
-        const cx2 = y * tz - z * ty;
-        const cy2 = z * tx - x * tz;
-        const cz2 = x * ty - y * tx;
-        return [vx + 2 * cx2, vy + 2 * cy2, vz + 2 * cz2];
-      }
-
-      function initQuatFromGravity(ax, ay, az) {
-        const norm = Math.hypot(ax, ay, az);
-        if (Math.abs(norm - 9.81) < 3.5 && norm > 0) {
-          const gx = ax / norm, gy = ay / norm, gz = az / norm;
-          const vx = -gy, vy = gx;
-          const vNorm = Math.hypot(vx, vy);
-          if (vNorm < 1e-6) {
-            return gz > 0 ? [1, 0, 0, 0] : [0, 1, 0, 0];
-          }
-          const angle = Math.acos(Math.max(-1, Math.min(1, gz)));
-          const half = angle / 2;
-          const s = Math.sin(half) / vNorm;
-          return quatNormalize([Math.cos(half), -vx * s, -vy * s, 0]);
-        }
-        return [1, 0, 0, 0];
-      }
-
-      class Mahony6AxisGravity {
-        constructor(kP = 0.85, kI = 0.015) {
-          this.kP = kP;
-          this.kI = kI;
-          this.q = [1, 0, 0, 0];
-          this.integralError = [0, 0, 0];
-          this.initialized = false;
-        }
-        reset() {
-          this.q = [1, 0, 0, 0];
-          this.integralError = [0, 0, 0];
-          this.initialized = false;
-        }
-        update(ax, ay, az, gxRad, gyRad, gzRad, dt) {
-          if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az) ||
-              !Number.isFinite(gxRad) || !Number.isFinite(gyRad) || !Number.isFinite(gzRad) ||
-              !Number.isFinite(dt) || dt <= 0) {
-            const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
-            return quatRotateVec(qConj, [0, 0, 1]);
-          }
-          if (!this.initialized) {
-            this.q = initQuatFromGravity(ax, ay, az);
-            this.initialized = true;
-          }
-          const q = this.q;
-          const accelNorm = Math.hypot(ax, ay, az);
-          let eax = 0, eay = 0, eaz = 0;
-          const trustWeight = (accelNorm > 6.5 && accelNorm < 13.5) ? 1.0 : 0.15;
-          if (accelNorm > 0.1) {
-            const anx = ax / accelNorm, any = ay / accelNorm, anz = az / accelNorm;
-            const qConj = [q[0], -q[1], -q[2], -q[3]];
-            const est = quatRotateVec(qConj, [0, 0, 1]);
-            eax = (any * est[2] - anz * est[1]) * trustWeight;
-            eay = (anz * est[0] - anx * est[2]) * trustWeight;
-            eaz = (anx * est[1] - any * est[0]) * trustWeight;
-          }
-          if (this.kI > 0 && trustWeight === 1.0) {
-            this.integralError[0] += this.kI * eax * dt;
-            this.integralError[1] += this.kI * eay * dt;
-            this.integralError[2] += this.kI * eaz * dt;
-          }
-          const cx = gxRad + this.kP * eax + this.integralError[0];
-          const cy = gyRad + this.kP * eay + this.integralError[1];
-          const cz = gzRad + this.kP * eaz + this.integralError[2];
-          const qDot = [
-            0.5 * (-q[1] * cx - q[2] * cy - q[3] * cz),
-            0.5 * (q[0] * cx + q[2] * cz - q[3] * cy),
-            0.5 * (q[0] * cy - q[1] * cz + q[3] * cx),
-            0.5 * (q[0] * cz + q[1] * cy - q[2] * cx)
-          ];
-          this.q = quatNormalize([
-            q[0] + qDot[0] * dt,
-            q[1] + qDot[1] * dt,
-            q[2] + qDot[2] * dt,
-            q[3] + qDot[3] * dt
-          ]);
-          const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
-          return quatRotateVec(qConj, [0, 0, 1]);
-        }
-      }
-
       function detectGravityPolaritySign() {
-        if (DEV_SIM_ENABLED && typeof devSim.polaritySign === 'number') return devSim.polaritySign;
-        if (typeof navigator === 'undefined') return 1;
-        const ua = navigator.userAgent || '';
-        const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        return isIOS ? -1 : 1;
+        return PdrMotion.detectGravityPolaritySign(
+          typeof navigator !== 'undefined' ? navigator : null,
+          DEV_SIM_ENABLED ? devSim.polaritySign : undefined
+        );
       }
 
-      const INDOOR_STEP_SENS_CFG = {
-        very_light: { minProm: 0.88, minPeak: 0.42, minLobeMs: 85,  minGapMs: 280 },
-        light:      { minProm: 1.12, minPeak: 0.52, minLobeMs: 90,  minGapMs: 295 },
-        medium:     { minProm: 1.48, minPeak: 0.68, minLobeMs: 95,  minGapMs: 320 },
-        firm:       { minProm: 1.95, minPeak: 0.92, minLobeMs: 110, minGapMs: 360 }
-      };
-
-      class IndoorPdrEngine {
-        constructor() {
-          this.mahony = new Mahony6AxisGravity(0.85, 0.015);
-          this.reset();
-        }
-        reset() {
-          this.mahony.reset();
-          this.steps = 0;
-          this.jumps = 0;
-          this.shakes = 0;
-          this.headingDeg = 0;
-          this.lastStrideM = 0;
-          this.lastSampleMs = null;
-          this.hasGyro = false;
-          this.gravEst = null;
-          this.lpFast = 0;
-          this.lpSlow = 0;
-          this.bpInitialized = false;
-          this.gyroBias = { x: 0, y: 0, z: 0 };
-          this.stillSinceMs = null;
-          this.recentRotPeakDegPerSec = 0;
-          this.inPositiveLobe = false;
-          this.lobeStartMs = 0;
-          this.lobePeakBp = 0;
-          this.lobePeakHorizMag = 0;
-          this.lobePeakVertAbs = 0;
-          this.recentValleyBp = 0;
-          this.recentValleyMs = -9999;
-          this.cycleRawMin = 0;
-          this.cycleRawMax = 0;
-          this.lastStepMs = -9999;
-          this.firstStepCandidate = null;
-          this.suppressStepsUntilMs = -9999;
-          this.pendingStep = null;
-          this.unloadedStartMs = null;
-          this.unloadedEndMs = null;
-          this.minFlightMag = 9.81;
-          this.lastJumpMs = -9999;
-          this.shakePeaks = [];
-          this.externalTurnRateDegPerSec = 0;
-          this.externalTurnRateAtMs = -9999;
-        }
-        noteExternalTurnRate(degPerSec, nowMs) {
-          if (!Number.isFinite(degPerSec)) return;
-          this.externalTurnRateDegPerSec = Math.max(this.externalTurnRateDegPerSec * 0.5, Math.abs(degPerSec));
-          this.externalTurnRateAtMs = nowMs;
-        }
-        suppressMotion(nowMs, durationMs = 380) {
-          if (!Number.isFinite(nowMs)) return;
-          this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + durationMs);
-          this.pendingStep = null;
-          this.firstStepCandidate = null;
-          this.inPositiveLobe = false;
-          this.lobePeakBp = 0;
-          this.lobePeakHorizMag = 0;
-          this.lobePeakVertAbs = 0;
-        }
-        clearPendingMotion() {
-          this.pendingStep = null;
-          this.inPositiveLobe = false;
-          this.lobePeakBp = 0;
-          this.lobePeakHorizMag = 0;
-          this.lobePeakVertAbs = 0;
-          this.firstStepCandidate = null;
-          this.lastSampleMs = null;
-        }
-        onPause() {
-          this.pendingStep = null;
-          this.lastSampleMs = null;
-        }
-        update(sample) {
-          const {
-            nowMs,
-            accWithGrav,
-            linAcc,
-            rotationRate,
-            polaritySign = 1,
-            sensMode = 'medium',
-            baseStrideM = 0.52,
-            adaptiveStride = true,
-            shakeEnabled = true,
-            allowGyroHeading = true
-          } = sample;
-
-          if (!accWithGrav) return { step: false, jump: false, shake: false, gyroUpdated: false, headingDeg: this.headingDeg };
-
-          const dt = (this.lastSampleMs === null || nowMs - this.lastSampleMs > 500 || nowMs < this.lastSampleMs)
-            ? 1 / 60
-            : Math.min(0.12, Math.max(0.004, (nowMs - this.lastSampleMs) / 1000));
-          this.lastSampleMs = nowMs;
-
-          const ax = (Number(accWithGrav.x) || 0) * polaritySign;
-          const ay = (Number(accWithGrav.y) || 0) * polaritySign;
-          const az = (Number(accWithGrav.z) || 0) * polaritySign;
-          const accelMag = Math.hypot(ax, ay, az);
-
-          const hasRot = Boolean(
-            rotationRate &&
-            (typeof rotationRate.alpha === 'number' || typeof rotationRate.beta === 'number' || typeof rotationRate.gamma === 'number') &&
-            (Number.isFinite(rotationRate.alpha) || Number.isFinite(rotationRate.beta) || Number.isFinite(rotationRate.gamma))
-          );
-
-          let gxDeg = hasRot ? (Number(rotationRate.beta) || 0) : 0;
-          let gyDeg = hasRot ? (Number(rotationRate.gamma) || 0) : 0;
-          let gzDeg = hasRot ? (Number(rotationRate.alpha) || 0) : 0;
-          const rawGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
-          const rotDecay = Math.exp(-dt / 0.22);
-          this.recentRotPeakDegPerSec = Math.max(this.recentRotPeakDegPerSec * rotDecay, rawGyroMag);
-
-          if (hasRot) {
-            // Only lock onto 3D Gyro when real non-zero rotation packets stream (prevents iOS dead-zero gyro stall)
-            if (rawGyroMag > 0.05) this.hasGyro = true;
-            if (Math.abs(accelMag - 9.81) < 0.55 && rawGyroMag < 4.5) {
-              if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
-              if (nowMs - this.stillSinceMs >= 350) {
-                const bAlpha = Math.min(0.25, dt / 1.1);
-                this.gyroBias.x = Math.max(-6, Math.min(6, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
-                this.gyroBias.y = Math.max(-6, Math.min(6, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
-                this.gyroBias.z = Math.max(-6, Math.min(6, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
-              }
-            } else {
-              this.stillSinceMs = null;
-            }
-            gxDeg -= this.gyroBias.x;
-            gyDeg -= this.gyroBias.y;
-            gzDeg -= this.gyroBias.z;
-          }
-
-          let upVec;
-          if (hasRot) {
-            const deg2rad = Math.PI / 180;
-            upVec = this.mahony.update(ax, ay, az, gxDeg * deg2rad, gyDeg * deg2rad, gzDeg * deg2rad, dt);
-          } else {
-            if (!this.gravEst) {
-              this.gravEst = [ax, ay, az];
-            } else {
-              const gAlpha = 1 - Math.exp(-dt / 0.65);
-              this.gravEst[0] += gAlpha * (ax - this.gravEst[0]);
-              this.gravEst[1] += gAlpha * (ay - this.gravEst[1]);
-              this.gravEst[2] += gAlpha * (az - this.gravEst[2]);
-            }
-            const gNorm = Math.hypot(this.gravEst[0], this.gravEst[1], this.gravEst[2]) || 1;
-            upVec = [this.gravEst[0] / gNorm, this.gravEst[1] / gNorm, this.gravEst[2] / gNorm];
-          }
-
-          let yawRateDegPerSec = 0;
-          let gyroUpdated = false;
-          if (hasRot) {
-            const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
-            yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
-            // Suppress handheld micro-jitter deadband when phone is essentially still so heading doesn't drift
-            const inHandheldDeadband = rawGyroMag < 4.5 && Math.abs(yawRateDegPerSec) < 0.65;
-            if (allowGyroHeading && !inHandheldDeadband && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
-              this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
-              gyroUpdated = true;
-            }
-          }
-
-          const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
-          // Use orientation- & polarity-independent acceleration magnitude for step detection so turning/tilting never injects fake steps!
-          const vertDyn = accelMag - 9.81;
-          const hx = ax - projUp * upVec[0];
-          const hy = ay - projUp * upVec[1];
-          const hz = az - projUp * upVec[2];
-          const horizMag = Math.hypot(hx, hy, hz);
-          const dynMag = linAcc
-            ? Math.hypot(linAcc.x || 0, linAcc.y || 0, linAcc.z || 0)
-            : Math.hypot(vertDyn, horizMag);
-
-          // 1. 3-Stage Jump Freefall & Landing Rebound Guard (never counts a jump as a step)
-          if (accelMag < 3.8) {
-            this.pendingStep = null;
-            this.firstStepCandidate = null;
-            if (this.unloadedStartMs === null) {
-              this.unloadedStartMs = nowMs;
-              this.minFlightMag = accelMag;
-            } else {
-              this.minFlightMag = Math.min(this.minFlightMag, accelMag);
-            }
-            if (nowMs - this.unloadedStartMs >= 70) {
-              this.unloadedEndMs = nowMs;
-            }
-          } else {
-            this.unloadedStartMs = null;
-          }
-
-          if (
-            this.unloadedEndMs !== null &&
-            nowMs - this.unloadedEndMs <= 450 &&
-            accelMag >= 15.0 &&
-            this.minFlightMag < 3.5 &&
-            nowMs - this.lastJumpMs > 900
-          ) {
-            this.jumps++;
-            this.lastJumpMs = nowMs;
-            this.unloadedEndMs = null;
-            this.minFlightMag = 9.81;
-            this.pendingStep = null;
-            this.shakePeaks = [];
-            this.suppressStepsUntilMs = nowMs + 580;
-            this.inPositiveLobe = false;
-            this.lobePeakBp = 0;
-            return { step: false, jump: true, shake: false, gyroUpdated, headingDeg: this.headingDeg };
-          }
-          if (this.unloadedEndMs !== null && nowMs - this.unloadedEndMs > 450) {
-            this.unloadedEndMs = null;
-            this.minFlightMag = 9.81;
-          }
-
-          // 2. 2-Peak Lateral Shake-to-Rescue Detector (suppresses false steps during shake; ignores jump landing rebound)
-          // shortcut: sensor engine is mirrored in motion-lab.html (standalone bench page, no bundler) — keep thresholds in sync
-          if (shakeEnabled && nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
-            this.pendingStep = null;
-            this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
-            const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
-            if (nowMs - lastPk >= 90) this.shakePeaks.push(nowMs);
-            this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + 420);
-            this.inPositiveLobe = false;
-            if (this.shakePeaks.length >= 2 && nowMs - state.lastShakeAt > 1600) {
-              this.shakes++;
-              state.lastShakeAt = nowMs;
-              this.shakePeaks = [];
-              return { step: false, jump: false, shake: true, gyroUpdated, headingDeg: this.headingDeg };
-            }
-            return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
-          }
-
-          // 3. Rate-Aware Walking Bandpass (0.70 Hz – 3.2 Hz) on Vertical Gravity Axis
-          const alphaFast = 1 - Math.exp(-2 * Math.PI * 3.2 * dt);
-          const alphaSlow = 1 - Math.exp(-2 * Math.PI * 0.70 * dt);
-          if (!this.bpInitialized) {
-            this.lpFast = vertDyn;
-            this.lpSlow = vertDyn;
-            this.bpInitialized = true;
-          } else {
-            this.lpFast += alphaFast * (vertDyn - this.lpFast);
-            this.lpSlow += alphaSlow * (vertDyn - this.lpSlow);
-          }
-          const bp = this.lpFast - this.lpSlow;
-
-          if (nowMs < this.suppressStepsUntilMs) {
-            this.inPositiveLobe = false;
-            this.lobePeakBp = 0;
-            this.lobePeakHorizMag = 0;
-            this.lobePeakVertAbs = 0;
-            this.recentValleyBp = Math.min(0, bp);
-            return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
-          }
-
-          const cfg = INDOOR_STEP_SENS_CFG[sensMode] || INDOOR_STEP_SENS_CFG.medium;
-          const extTurn = (nowMs - this.externalTurnRateAtMs <= 350) ? this.externalTurnRateDegPerSec : 0;
-          // Gate on full 3D rotation (pitch + roll + yaw) so tilting/raising the iPhone never injects fake steps
-          const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), extTurn, this.recentRotPeakDegPerSec * 0.85);
-          const turnScale = effectiveTurnRate > 90 ? 2.8 : (effectiveTurnRate > 55 ? 1.9 : (effectiveTurnRate > 35 ? 1.45 : 1.0));
-          const reqProm = cfg.minProm * turnScale;
-          const reqPeak = cfg.minPeak * turnScale;
-
-          if (bp <= 0) {
-            const valleyStale = nowMs - this.recentValleyMs > 1100;
-            if (valleyStale || bp < this.recentValleyBp) {
-              this.recentValleyBp = bp;
-              this.recentValleyMs = nowMs;
-            }
-            this.cycleRawMin = valleyStale ? Math.min(0, vertDyn) : Math.min(this.cycleRawMin, vertDyn);
-          }
-
-          if (!this.inPositiveLobe) {
-            if (bp > 0.08) {
-              this.inPositiveLobe = true;
-              this.lobeStartMs = nowMs;
-              this.lobePeakBp = bp;
-              this.lobePeakHorizMag = horizMag;
-              this.lobePeakVertAbs = Math.abs(vertDyn);
-              this.cycleRawMax = vertDyn;
-            }
-          } else {
-            if (bp > this.lobePeakBp) this.lobePeakBp = bp;
-            if (horizMag > this.lobePeakHorizMag) this.lobePeakHorizMag = horizMag;
-            if (Math.abs(vertDyn) > this.lobePeakVertAbs) this.lobePeakVertAbs = Math.abs(vertDyn);
-            if (vertDyn > this.cycleRawMax) this.cycleRawMax = vertDyn;
-
-            const lobeDurMs = nowMs - this.lobeStartMs;
-            if (bp <= Math.max(0.05, this.lobePeakBp * 0.50)) {
-              const prom = this.lobePeakBp - (nowMs - this.recentValleyMs <= 1100 ? this.recentValleyBp : 0);
-              const validTiming =
-                lobeDurMs >= cfg.minLobeMs &&
-                lobeDurMs <= 850 &&
-                nowMs - this.lastStepMs >= cfg.minGapMs;
-              // Reject sideways hand waves / swipes where lateral acceleration dominates vertical step bounce
-              const horizDominated = this.lobePeakHorizMag > Math.max(1.6, this.lobePeakVertAbs * 1.85);
-
-              this.inPositiveLobe = false;
-              const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
-              this.cycleRawMin = Math.min(0, vertDyn);
-              this.cycleRawMax = 0;
-              this.recentValleyBp = Math.min(0, bp);
-              this.recentValleyMs = nowMs;
-
-              if (validTiming && !horizDominated && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
-                let stepLenM = baseStrideM;
-                if (adaptiveStride) {
-                  const kWeinberg = baseStrideM / Math.pow(4.5, 0.25);
-                  const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
-                  stepLenM = Math.min(baseStrideM * 1.20, Math.max(baseStrideM * 0.55, rawLen));
-                }
-                // Standing-still onset gate: crisp steps commit immediately; gentle first bumps buffer up to 1.15s
-                // and retroactively confirm once a 2nd rhythmic step arrives (drops isolated hand fidgets, preserves full walking distance!)
-                const candValid = this.firstStepCandidate && nowMs <= this.firstStepCandidate.expiresAtMs;
-                const inWalkingCadence = (nowMs - this.lastStepMs <= 1450) || candValid;
-                const crispFirstStep = this.lobePeakBp >= reqPeak * 1.28 && prom >= reqProm * 1.28;
-                if (!inWalkingCadence && !crispFirstStep) {
-                  this.firstStepCandidate = {
-                    strideM: stepLenM,
-                    headingDeg: this.headingDeg,
-                    detectedAtMs: nowMs,
-                    expiresAtMs: nowMs + 1150
-                  };
-                } else {
-                  const extraSteps = candValid ? 1 : 0;
-                  const extraStride = candValid ? this.firstStepCandidate.strideM : 0;
-                  this.firstStepCandidate = null;
-                  this.pendingStep = {
-                    commitAtMs: nowMs + 85,
-                    strideM: stepLenM + extraStride,
-                    lastStrideM: stepLenM,
-                    stepCount: 1 + extraSteps,
-                    headingDeg: this.headingDeg,
-                    detectedAtMs: nowMs
-                  };
-                }
-              }
-            }
-          }
-
-          if (this.pendingStep && nowMs >= this.pendingStep.commitAtMs) {
-            const committed = this.pendingStep;
-            this.pendingStep = null;
-            this.steps += committed.stepCount || 1;
-            this.lastStepMs = committed.detectedAtMs;
-            this.lastStrideM = committed.lastStrideM || committed.strideM;
-            return {
-              step: true,
-              strideM: committed.strideM,
-              stepCount: committed.stepCount || 1,
-              stepHeadingDeg: committed.headingDeg,
-              jump: false,
-              shake: false,
-              gyroUpdated,
-              headingDeg: this.headingDeg
-            };
-          }
-
-          return { step: false, jump: false, shake: false, gyroUpdated, headingDeg: this.headingDeg };
-        }
-      }
-
-      const indoorPdr = new IndoorPdrEngine();
+      const INDOOR_STEP_SENS_CFG = PdrMotion.PDR_SENSITIVITY_PRESETS;
+      const indoorPdr = new PdrMotion.IndoorPdrEngine();
 
       function handleDeviceMotionEvent(ev) {
         if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
@@ -15684,6 +15226,7 @@
         }
 
         if (res.shake) {
+          state.lastShakeAt = now;
           interactWithNearest();
           return;
         }
@@ -17309,12 +16852,13 @@
               return { jumps: indoorPdr.jumps, steps: indoorPdr.steps };
             },
             shakePhone: () => {
+              const lastShakeRef = Math.max(state.lastShakeAt || 0, indoorPdr.lastShakeMs || 0);
               if (!devSim.clockOverride) {
                 devSim.clockOverride = true;
                 devSim.perfMs = Math.max(2500, state.lastTickAt || performance.now());
                 devSim.epochMs = Date.now();
-              } else if (devSim.perfMs - state.lastShakeAt <= 1850) {
-                devSim.perfMs = state.lastShakeAt + 1900;
+              } else if (devSim.perfMs - lastShakeRef <= 1850) {
+                devSim.perfMs = lastShakeRef + 1900;
               }
               const pol = detectGravityPolaritySign();
               handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: 15.5, y: 0, z: 0 } });

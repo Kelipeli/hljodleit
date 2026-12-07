@@ -17,6 +17,62 @@ GDRIVE_PROJECT_DIR = os.path.join(GDRIVE_ROOT, "Hljodleit-SoundSeekers")
 
 MARKER = "const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };"
 
+_HTML_COMMENT_OR_SCRIPT_RE = re.compile(
+    r"(<!--[\s\S]*?-->)|<script\b([^>]*)>([\s\S]*?)</script>",
+    re.IGNORECASE,
+)
+_SCRIPT_SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*(["'])([^"']+)\1""", re.IGNORECASE)
+_CLOSING_SCRIPT_RE = re.compile(r"</(script)", re.IGNORECASE)
+
+
+def inline_local_scripts(html_text, base_dir):
+    """Inline local <script src='(engine|game)/...js'></script> tags safely without touching HTML comments."""
+    base_real = os.path.realpath(base_dir)
+    allowed_roots = [
+        os.path.realpath(os.path.join(base_real, "engine")),
+        os.path.realpath(os.path.join(base_real, "game")),
+    ]
+
+    def _replace(match):
+        if match.group(1) is not None:
+            return match.group(1)  # Preserve HTML comments untouched
+        attrs = match.group(2) or ""
+        src_match = _SCRIPT_SRC_ATTR_RE.search(attrs)
+        if not src_match:
+            return match.group(0)
+        raw_src = src_match.group(2).strip()
+        if re.match(r"^(?:https?:)?//", raw_src, re.IGNORECASE):
+            return match.group(0)
+        rel_src = re.sub(r"^\./", "", raw_src.replace("\\", "/"))
+        resolved = os.path.realpath(os.path.join(base_real, rel_src))
+        in_allowed = any(
+            os.path.commonpath([resolved, root]) == root
+            for root in allowed_roots
+        )
+        if not in_allowed or not resolved.lower().endswith(".js"):
+            raise RuntimeError(
+                f"Blocked local script outside engine/ or game/ (or non-.js): {raw_src}"
+            )
+        if not os.path.isfile(resolved):
+            raise RuntimeError(f"Referenced local script not found: {raw_src} ({resolved})")
+        with open(resolved, "r", encoding="utf-8") as sf:
+            code = sf.read()
+        safe_code = _CLOSING_SCRIPT_RE.sub(r"<\\/\1", code)
+        return f"<script>/* __INLINED__: {rel_src} */\n{safe_code}\n</script>"
+
+    return _HTML_COMMENT_OR_SCRIPT_RE.sub(_replace, html_text)
+
+
+def assert_no_external_scripts(html_text, label):
+    """Verify no non-comment <script src=...> tags remain in a built single-file HTML output."""
+    for match in _HTML_COMMENT_OR_SCRIPT_RE.finditer(html_text):
+        if match.group(1) is not None:
+            continue
+        attrs = match.group(2) or ""
+        src_match = _SCRIPT_SRC_ATTR_RE.search(attrs)
+        if src_match:
+            raise RuntimeError(f"Dangling external script tag in {label}: {src_match.group(2)}")
+
 
 def load_version_state():
     """Load existing semantic version metadata or initialize v1.0.0."""
@@ -33,7 +89,7 @@ def load_version_state():
     }, True
 
 
-def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj):
+def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj, motion_lab_html=None):
     """Populate docs/ for GitHub Pages (lightweight docs/index.html + per-language audio packs for fast mobile load)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
@@ -86,7 +142,10 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
 
     with open(os.path.join(DOCS_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
-    if os.path.exists("motion-lab.html"):
+    if motion_lab_html is not None:
+        with open(os.path.join(DOCS_DIR, "motion-lab.html"), "w", encoding="utf-8") as f:
+            f.write(motion_lab_html)
+    elif os.path.exists("motion-lab.html"):
         shutil.copy2("motion-lab.html", os.path.join(DOCS_DIR, "motion-lab.html"))
     print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, {', '.join(split_summary)}, manifest.json, sw.js, .nojekyll)")
 
@@ -116,18 +175,28 @@ def main():
     parser.add_argument("--note", default="", help="Optional release note saved in version.json and versions.txt")
     args = parser.parse_args()
 
+    base_dir = os.path.dirname(os.path.abspath(TEMPLATE))
     with open(TEMPLATE, "r", encoding="utf-8") as f:
-        html = f.read()
+        raw_html = f.read()
+    html = inline_local_scripts(raw_html, base_dir)
 
-    if MARKER not in html:
-        raise RuntimeError("Marker not found in index.html")
+    marker_count = html.count(MARKER)
+    if marker_count != 1:
+        raise RuntimeError(f"Expected exactly 1 EMBEDDED_AUDIO marker in index.html, found {marker_count}")
+
+    motion_lab_html = None
+    if os.path.exists("motion-lab.html"):
+        with open("motion-lab.html", "r", encoding="utf-8") as f:
+            motion_lab_html = inline_local_scripts(f.read(), base_dir)
+        assert_no_external_scripts(motion_lab_html, "docs/motion-lab.html")
 
     with open(BUNDLE, "r", encoding="utf-8") as f:
         bundle_str = f.read()
 
     bundle_obj = json.loads(bundle_str)
     audio_sha = hashlib.sha256(bundle_str.encode("utf-8")).hexdigest()[:10]
-    content_hash = hashlib.sha256((html + "\n" + bundle_str).encode("utf-8")).hexdigest()
+    hash_payload = html + "\n" + (motion_lab_html or "") + "\n" + bundle_str
+    content_hash = hashlib.sha256(hash_payload.encode("utf-8")).hexdigest()
 
     state, is_initial = load_version_state()
     major = int(state.get("major", 1))
@@ -161,6 +230,8 @@ def main():
     built = html.replace(MARKER, f"const EMBEDDED_AUDIO = {bundle_str};", 1)
     built = built.replace("__APP_VERSION__", version_str)
     web_html = html.replace("__APP_VERSION__", version_str)
+    assert_no_external_scripts(built, OUT_LOCAL)
+    assert_no_external_scripts(web_html, os.path.join(DOCS_DIR, "index.html"))
 
     with open(OUT_LOCAL, "w", encoding="utf-8") as f:
         f.write(built)
@@ -174,7 +245,7 @@ def main():
     shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
     print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
-    build_docs_site(version_str, audio_sha, state.get("last_audio_sha", ""), web_html, bundle_obj)
+    build_docs_site(version_str, audio_sha, state.get("last_audio_sha", ""), web_html, bundle_obj, motion_lab_html=motion_lab_html)
 
     state["major"] = major
     state["minor"] = minor

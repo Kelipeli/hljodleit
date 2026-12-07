@@ -1,0 +1,609 @@
+// =========================================================================
+// AudioGameEngine.PdrMotion
+// Reusable Indoor 3D Attitude, Heading & Walking-Band Step Engine
+// 6-axis Mahony gravity quaternion adapted from Sensor Zoo (https://github.com/tszheichoi/sensor-zoo),
+// Copyright (c) 2026 Kelvin Tsz Hei Choi, licensed under the MIT License.
+// Zero external dependencies, zero DOM coupling, works in Browser and Node.
+// =========================================================================
+(function (root) {
+  'use strict';
+
+  function normalizeDeg(deg) {
+    if (typeof deg !== 'number' || !Number.isFinite(deg)) return 0;
+    return ((deg % 360) + 360) % 360;
+  }
+
+  function quatNormalize(q) {
+    const norm = Math.hypot(q[0], q[1], q[2], q[3]);
+    if (!Number.isFinite(norm) || norm === 0) return [1, 0, 0, 0];
+    return [q[0] / norm, q[1] / norm, q[2] / norm, q[3] / norm];
+  }
+
+  function quatRotateVec(q, v) {
+    const w = q[0], x = q[1], y = q[2], z = q[3];
+    const vx = v[0], vy = v[1], vz = v[2];
+    const cx1 = y * vz - z * vy;
+    const cy1 = z * vx - x * vz;
+    const cz1 = x * vy - y * vx;
+    const tx = cx1 + w * vx;
+    const ty = cy1 + w * vy;
+    const tz = cz1 + w * vz;
+    const cx2 = y * tz - z * ty;
+    const cy2 = z * tx - x * tz;
+    const cz2 = x * ty - y * tx;
+    return [vx + 2 * cx2, vy + 2 * cy2, vz + 2 * cz2];
+  }
+
+  function initQuatFromGravity(ax, ay, az) {
+    const norm = Math.hypot(ax, ay, az);
+    if (Number.isFinite(norm) && Math.abs(norm - 9.81) < 3.5 && norm > 0) {
+      const gx = ax / norm, gy = ay / norm, gz = az / norm;
+      const vx = -gy, vy = gx;
+      const vNorm = Math.hypot(vx, vy);
+      if (vNorm < 1e-6) {
+        return gz > 0 ? [1, 0, 0, 0] : [0, 1, 0, 0];
+      }
+      const angle = Math.acos(Math.max(-1, Math.min(1, gz)));
+      const half = angle / 2;
+      const s = Math.sin(half) / vNorm;
+      return quatNormalize([Math.cos(half), -vx * s, -vy * s, 0]);
+    }
+    return [1, 0, 0, 0];
+  }
+
+  class Mahony6AxisGravity {
+    constructor(kP = 0.85, kI = 0.015) {
+      this.kP = kP;
+      this.kI = kI;
+      this.q = [1, 0, 0, 0];
+      this.integralError = [0, 0, 0];
+      this.initialized = false;
+    }
+
+    reset() {
+      this.q = [1, 0, 0, 0];
+      this.integralError = [0, 0, 0];
+      this.initialized = false;
+    }
+
+    update(ax, ay, az, gxRad, gyRad, gzRad, dt) {
+      if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az) ||
+          !Number.isFinite(gxRad) || !Number.isFinite(gyRad) || !Number.isFinite(gzRad) ||
+          !Number.isFinite(dt) || dt <= 0) {
+        const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+        return quatRotateVec(qConj, [0, 0, 1]);
+      }
+      if (!this.initialized) {
+        this.q = initQuatFromGravity(ax, ay, az);
+        this.initialized = true;
+      }
+      const q = this.q;
+      const accelNorm = Math.hypot(ax, ay, az);
+      let eax = 0, eay = 0, eaz = 0;
+      const trustWeight = (accelNorm > 6.5 && accelNorm < 13.5) ? 1.0 : 0.15;
+      if (accelNorm > 0.1) {
+        const anx = ax / accelNorm, any = ay / accelNorm, anz = az / accelNorm;
+        const qConj = [q[0], -q[1], -q[2], -q[3]];
+        const est = quatRotateVec(qConj, [0, 0, 1]);
+        eax = (any * est[2] - anz * est[1]) * trustWeight;
+        eay = (anz * est[0] - anx * est[2]) * trustWeight;
+        eaz = (anx * est[1] - any * est[0]) * trustWeight;
+      }
+      if (this.kI > 0 && trustWeight === 1.0) {
+        this.integralError[0] += this.kI * eax * dt;
+        this.integralError[1] += this.kI * eay * dt;
+        this.integralError[2] += this.kI * eaz * dt;
+      }
+      const cx = gxRad + this.kP * eax + this.integralError[0];
+      const cy = gyRad + this.kP * eay + this.integralError[1];
+      const cz = gzRad + this.kP * eaz + this.integralError[2];
+      const qDot = [
+        0.5 * (-q[1] * cx - q[2] * cy - q[3] * cz),
+        0.5 * (q[0] * cx + q[2] * cz - q[3] * cy),
+        0.5 * (q[0] * cy - q[1] * cz + q[3] * cx),
+        0.5 * (q[0] * cz + q[1] * cy - q[2] * cx)
+      ];
+      this.q = quatNormalize([
+        q[0] + qDot[0] * dt,
+        q[1] + qDot[1] * dt,
+        q[2] + qDot[2] * dt,
+        q[3] + qDot[3] * dt
+      ]);
+      const qConj = [this.q[0], -this.q[1], -this.q[2], -this.q[3]];
+      return quatRotateVec(qConj, [0, 0, 1]);
+    }
+  }
+
+  function detectGravityPolaritySign(nav, overrideSign) {
+    if (overrideSign === 1 || overrideSign === -1) return overrideSign;
+    const navObj = nav !== undefined ? nav : (typeof navigator !== 'undefined' ? navigator : null);
+    if (!navObj) return 1;
+    const ua = navObj.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navObj.platform === 'MacIntel' && (navObj.maxTouchPoints || 0) > 1);
+    return isIOS ? -1 : 1;
+  }
+
+  const PRESET_MEDIUM = { minProm: 1.48, minPeak: 0.68, minLobeMs: 95, minGapMs: 320 };
+  const PRESET_FIRM = { minProm: 1.95, minPeak: 0.92, minLobeMs: 110, minGapMs: 360 };
+  const PDR_SENSITIVITY_PRESETS = {
+    very_light: { minProm: 0.88, minPeak: 0.42, minLobeMs: 85,  minGapMs: 280 },
+    gentle:     { minProm: 1.05, minPeak: 0.50, minLobeMs: 85,  minGapMs: 280 },
+    light:      { minProm: 1.12, minPeak: 0.52, minLobeMs: 90,  minGapMs: 295 },
+    medium:     { ...PRESET_MEDIUM },
+    hand:       { ...PRESET_MEDIUM },
+    firm:       { ...PRESET_FIRM },
+    pocket:     { ...PRESET_FIRM }
+  };
+
+  function resolveSensConfig(sensMode, sensConfig) {
+    const base = PDR_SENSITIVITY_PRESETS[sensMode] || PDR_SENSITIVITY_PRESETS.medium;
+    if (!sensConfig || typeof sensConfig !== 'object') return base;
+    return {
+      minProm: (typeof sensConfig.minProm === 'number' && Number.isFinite(sensConfig.minProm)) ? sensConfig.minProm : base.minProm,
+      minPeak: (typeof sensConfig.minPeak === 'number' && Number.isFinite(sensConfig.minPeak)) ? sensConfig.minPeak : base.minPeak,
+      minLobeMs: (typeof sensConfig.minLobeMs === 'number' && Number.isFinite(sensConfig.minLobeMs)) ? sensConfig.minLobeMs : base.minLobeMs,
+      minGapMs: (typeof sensConfig.minGapMs === 'number' && Number.isFinite(sensConfig.minGapMs)) ? sensConfig.minGapMs : base.minGapMs
+    };
+  }
+
+  function finiteNum(v, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  class IndoorPdrEngine {
+    constructor() {
+      this.mahony = new Mahony6AxisGravity(0.85, 0.015);
+      this.reset();
+    }
+
+    reset() {
+      this.mahony.reset();
+      this.steps = 0;
+      this.jumps = 0;
+      this.shakes = 0;
+      this.x = 0;
+      this.y = 0;
+      this.headingDeg = 0;
+      this.lastStrideM = 0;
+      this.lastSampleMs = null;
+      this.hasGyro = false;
+      this.orientOriginDeg = null;
+      this.lastOrientDeg = null;
+      this.gravEst = null;
+      this.lpFast = 0;
+      this.lpSlow = 0;
+      this.bpInitialized = false;
+      this.gyroBias = { x: 0, y: 0, z: 0 };
+      this.stillSinceMs = null;
+      this.recentRotPeakDegPerSec = 0;
+      this.inPositiveLobe = false;
+      this.lobeStartMs = 0;
+      this.lobePeakBp = 0;
+      this.lobePeakHorizMag = 0;
+      this.lobePeakVertAbs = 0;
+      this.recentValleyBp = 0;
+      this.recentValleyMs = -9999;
+      this.cycleRawMin = 0;
+      this.cycleRawMax = 0;
+      this.lastStepMs = -9999;
+      this.firstStepCandidate = null;
+      this.suppressStepsUntilMs = -9999;
+      this.pendingStep = null;
+      this.unloadedStartMs = null;
+      this.unloadedEndMs = null;
+      this.minFlightMag = 9.81;
+      this.lastJumpMs = -9999;
+      this.shakePeaks = [];
+      this.lastShakeMs = -9999;
+      this.externalTurnRateDegPerSec = 0;
+      this.externalTurnRateAtMs = -9999;
+    }
+
+    _makeResult(overrides) {
+      return {
+        step: false,
+        strideM: 0,
+        stepCount: 0,
+        stepHeadingDeg: null,
+        jump: false,
+        shake: false,
+        gyroUpdated: false,
+        headingDeg: this.headingDeg,
+        x: this.x,
+        y: this.y,
+        ...overrides
+      };
+    }
+
+    noteExternalTurnRate(degPerSec, nowMs) {
+      if (!Number.isFinite(degPerSec) || !Number.isFinite(nowMs)) return;
+      this.externalTurnRateDegPerSec = Math.max(this.externalTurnRateDegPerSec * 0.5, Math.abs(degPerSec));
+      this.externalTurnRateAtMs = nowMs;
+    }
+
+    suppressMotion(nowMs, durationMs = 380) {
+      if (!Number.isFinite(nowMs)) return;
+      const dur = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 380;
+      this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + dur);
+      this.pendingStep = null;
+      this.firstStepCandidate = null;
+      this.inPositiveLobe = false;
+      this.lobePeakBp = 0;
+      this.lobePeakHorizMag = 0;
+      this.lobePeakVertAbs = 0;
+    }
+
+    clearPendingMotion() {
+      this.pendingStep = null;
+      this.inPositiveLobe = false;
+      this.lobePeakBp = 0;
+      this.lobePeakHorizMag = 0;
+      this.lobePeakVertAbs = 0;
+      this.firstStepCandidate = null;
+      this.lastSampleMs = null;
+    }
+
+    onPause() {
+      this.pendingStep = null;
+      this.lastSampleMs = null;
+    }
+
+    onResume() {
+      this.lastSampleMs = null;
+      if (!this.hasGyro && this.lastOrientDeg !== null) {
+        this.orientOriginDeg = normalizeDeg(this.lastOrientDeg - this.headingDeg);
+      }
+    }
+
+    recenterPositionOnly() {
+      const drift = Math.hypot(this.x, this.y);
+      this.x = 0;
+      this.y = 0;
+      return drift;
+    }
+
+    recenterPositionAndHeading() {
+      const drift = Math.hypot(this.x, this.y);
+      this.x = 0;
+      this.y = 0;
+      this.headingDeg = 0;
+      this.orientOriginDeg = this.lastOrientDeg;
+      return drift;
+    }
+
+    onOrientationFallback(alphaDeg, webkitCompass, screenAngle = 0) {
+      const safeScreenAngle = finiteNum(screenAngle, 0);
+      let raw = null;
+      if (typeof webkitCompass === 'number' && Number.isFinite(webkitCompass)) {
+        raw = webkitCompass;
+      } else if (typeof alphaDeg === 'number' && Number.isFinite(alphaDeg)) {
+        raw = 360 - alphaDeg + safeScreenAngle;
+      }
+      if (raw === null) return;
+      const norm = normalizeDeg(raw);
+      this.lastOrientDeg = norm;
+      if (this.hasGyro) return;
+      if (this.orientOriginDeg === null) this.orientOriginDeg = norm;
+      const rel = normalizeDeg(norm - this.orientOriginDeg);
+      const diff = ((rel - this.headingDeg + 540) % 360) - 180;
+      this.headingDeg = normalizeDeg(this.headingDeg + diff * 0.30);
+    }
+
+    update(sample) {
+      if (!sample || typeof sample !== 'object') {
+        return this._makeResult();
+      }
+      const {
+        nowMs,
+        accWithGrav,
+        linAcc,
+        rotationRate,
+        polaritySign: rawPolarity = 1,
+        sensMode = 'medium',
+        sensConfig = null,
+        baseStrideM: rawStride = 0.52,
+        adaptiveStride = true,
+        shakeEnabled = true,
+        allowGyroHeading = true,
+        shakeCooldownMs: rawShakeCooldown = 1600
+      } = sample;
+
+      if (!accWithGrav || typeof accWithGrav !== 'object' || typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
+        return this._makeResult();
+      }
+
+      const rawAx = accWithGrav.x === undefined || accWithGrav.x === null ? 0 : Number(accWithGrav.x);
+      const rawAy = accWithGrav.y === undefined || accWithGrav.y === null ? 0 : Number(accWithGrav.y);
+      const rawAz = accWithGrav.z === undefined || accWithGrav.z === null ? 0 : Number(accWithGrav.z);
+      if (!Number.isFinite(rawAx) || !Number.isFinite(rawAy) || !Number.isFinite(rawAz)) {
+        return this._makeResult();
+      }
+
+      const polaritySign = (rawPolarity === -1 || rawPolarity === 1) ? rawPolarity : 1;
+      const baseStrideM = (typeof rawStride === 'number' && Number.isFinite(rawStride) && rawStride > 0) ? rawStride : 0.52;
+      const shakeCooldownMs = (typeof rawShakeCooldown === 'number' && Number.isFinite(rawShakeCooldown) && rawShakeCooldown >= 0) ? rawShakeCooldown : 1600;
+
+      const dt = (this.lastSampleMs === null || nowMs - this.lastSampleMs > 500 || nowMs < this.lastSampleMs)
+        ? 1 / 60
+        : Math.min(0.12, Math.max(0.004, (nowMs - this.lastSampleMs) / 1000));
+      this.lastSampleMs = nowMs;
+
+      const ax = rawAx * polaritySign;
+      const ay = rawAy * polaritySign;
+      const az = rawAz * polaritySign;
+      const accelMag = Math.hypot(ax, ay, az);
+
+      const hasRot = Boolean(
+        rotationRate &&
+        (typeof rotationRate.alpha === 'number' || typeof rotationRate.beta === 'number' || typeof rotationRate.gamma === 'number') &&
+        (Number.isFinite(rotationRate.alpha) || Number.isFinite(rotationRate.beta) || Number.isFinite(rotationRate.gamma))
+      );
+
+      let gxDeg = hasRot ? finiteNum(rotationRate.beta, 0) : 0;
+      let gyDeg = hasRot ? finiteNum(rotationRate.gamma, 0) : 0;
+      let gzDeg = hasRot ? finiteNum(rotationRate.alpha, 0) : 0;
+      const rawGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
+      const rotDecay = Math.exp(-dt / 0.22);
+      this.recentRotPeakDegPerSec = Math.max(this.recentRotPeakDegPerSec * rotDecay, rawGyroMag);
+
+      if (hasRot) {
+        // Only lock onto 3D Gyro when real non-zero rotation packets stream (prevents iOS dead-zero gyro stall)
+        if (rawGyroMag > 0.05) this.hasGyro = true;
+        if (Math.abs(accelMag - 9.81) < 0.55 && rawGyroMag < 4.5) {
+          if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
+          if (nowMs - this.stillSinceMs >= 350) {
+            const bAlpha = Math.min(0.25, dt / 1.1);
+            this.gyroBias.x = Math.max(-6, Math.min(6, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
+            this.gyroBias.y = Math.max(-6, Math.min(6, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
+            this.gyroBias.z = Math.max(-6, Math.min(6, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
+          }
+        } else {
+          this.stillSinceMs = null;
+        }
+        gxDeg -= this.gyroBias.x;
+        gyDeg -= this.gyroBias.y;
+        gzDeg -= this.gyroBias.z;
+      }
+
+      let upVec;
+      if (hasRot) {
+        const deg2rad = Math.PI / 180;
+        upVec = this.mahony.update(ax, ay, az, gxDeg * deg2rad, gyDeg * deg2rad, gzDeg * deg2rad, dt);
+      } else {
+        if (!this.gravEst) {
+          this.gravEst = [ax, ay, az];
+        } else {
+          const gAlpha = 1 - Math.exp(-dt / 0.65);
+          this.gravEst[0] += gAlpha * (ax - this.gravEst[0]);
+          this.gravEst[1] += gAlpha * (ay - this.gravEst[1]);
+          this.gravEst[2] += gAlpha * (az - this.gravEst[2]);
+        }
+        const gNorm = Math.hypot(this.gravEst[0], this.gravEst[1], this.gravEst[2]) || 1;
+        upVec = [this.gravEst[0] / gNorm, this.gravEst[1] / gNorm, this.gravEst[2] / gNorm];
+      }
+
+      let yawRateDegPerSec = 0;
+      let gyroUpdated = false;
+      if (hasRot) {
+        const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
+        yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
+        const inHandheldDeadband = rawGyroMag < 4.5 && Math.abs(yawRateDegPerSec) < 0.65;
+        if (allowGyroHeading && !inHandheldDeadband && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
+          this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
+          gyroUpdated = true;
+        }
+      }
+
+      const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
+      // Orientation- & polarity-independent acceleration magnitude so turning/tilting never injects fake steps
+      const vertDyn = accelMag - 9.81;
+      const hx = ax - projUp * upVec[0];
+      const hy = ay - projUp * upVec[1];
+      const hz = az - projUp * upVec[2];
+      const horizMag = Math.hypot(hx, hy, hz);
+      const dynMag = (linAcc && typeof linAcc === 'object')
+        ? Math.hypot(finiteNum(linAcc.x, 0), finiteNum(linAcc.y, 0), finiteNum(linAcc.z, 0))
+        : Math.hypot(vertDyn, horizMag);
+
+      // 1. 3-Stage Jump Freefall & Landing Rebound Guard
+      if (accelMag < 3.8) {
+        this.pendingStep = null;
+        this.firstStepCandidate = null;
+        if (this.unloadedStartMs === null) {
+          this.unloadedStartMs = nowMs;
+          this.minFlightMag = accelMag;
+        } else {
+          this.minFlightMag = Math.min(this.minFlightMag, accelMag);
+        }
+        if (nowMs - this.unloadedStartMs >= 70) {
+          this.unloadedEndMs = nowMs;
+        }
+      } else {
+        this.unloadedStartMs = null;
+      }
+
+      if (
+        this.unloadedEndMs !== null &&
+        nowMs - this.unloadedEndMs <= 450 &&
+        accelMag >= 15.0 &&
+        this.minFlightMag < 3.5 &&
+        nowMs - this.lastJumpMs > 900
+      ) {
+        this.jumps++;
+        this.lastJumpMs = nowMs;
+        this.unloadedEndMs = null;
+        this.minFlightMag = 9.81;
+        this.pendingStep = null;
+        this.shakePeaks = [];
+        this.suppressStepsUntilMs = nowMs + 580;
+        this.inPositiveLobe = false;
+        this.lobePeakBp = 0;
+        return this._makeResult({ jump: true, gyroUpdated });
+      }
+      if (this.unloadedEndMs !== null && nowMs - this.unloadedEndMs > 450) {
+        this.unloadedEndMs = null;
+        this.minFlightMag = 9.81;
+      }
+
+      // 2. 2-Peak Lateral Shake Detector (suppresses false steps during shake; ignores jump landing rebound)
+      if (shakeEnabled && nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
+        this.pendingStep = null;
+        this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
+        const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
+        if (nowMs - lastPk >= 90) this.shakePeaks.push(nowMs);
+        this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + 420);
+        this.inPositiveLobe = false;
+        if (this.shakePeaks.length >= 2 && nowMs - this.lastShakeMs > shakeCooldownMs) {
+          this.shakes++;
+          this.lastShakeMs = nowMs;
+          this.shakePeaks = [];
+          return this._makeResult({ shake: true, gyroUpdated });
+        }
+        return this._makeResult({ gyroUpdated });
+      }
+
+      // 3. Rate-Aware Walking Bandpass (0.70 Hz - 3.2 Hz) on Vertical Axis
+      const alphaFast = 1 - Math.exp(-2 * Math.PI * 3.2 * dt);
+      const alphaSlow = 1 - Math.exp(-2 * Math.PI * 0.70 * dt);
+      if (!this.bpInitialized) {
+        this.lpFast = vertDyn;
+        this.lpSlow = vertDyn;
+        this.bpInitialized = true;
+      } else {
+        this.lpFast += alphaFast * (vertDyn - this.lpFast);
+        this.lpSlow += alphaSlow * (vertDyn - this.lpSlow);
+      }
+      const bp = this.lpFast - this.lpSlow;
+
+      if (nowMs < this.suppressStepsUntilMs) {
+        this.inPositiveLobe = false;
+        this.lobePeakBp = 0;
+        this.lobePeakHorizMag = 0;
+        this.lobePeakVertAbs = 0;
+        this.recentValleyBp = Math.min(0, bp);
+        return this._makeResult({ gyroUpdated });
+      }
+
+      const cfg = resolveSensConfig(sensMode, sensConfig);
+      const extTurn = (nowMs - this.externalTurnRateAtMs <= 350) ? this.externalTurnRateDegPerSec : 0;
+      const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), extTurn, this.recentRotPeakDegPerSec * 0.85);
+      const turnScale = effectiveTurnRate > 90 ? 2.8 : (effectiveTurnRate > 55 ? 1.9 : (effectiveTurnRate > 35 ? 1.45 : 1.0));
+      const reqProm = cfg.minProm * turnScale;
+      const reqPeak = cfg.minPeak * turnScale;
+
+      if (bp <= 0) {
+        const valleyStale = nowMs - this.recentValleyMs > 1100;
+        if (valleyStale || bp < this.recentValleyBp) {
+          this.recentValleyBp = bp;
+          this.recentValleyMs = nowMs;
+        }
+        this.cycleRawMin = valleyStale ? Math.min(0, vertDyn) : Math.min(this.cycleRawMin, vertDyn);
+      }
+
+      if (!this.inPositiveLobe) {
+        if (bp > 0.08) {
+          this.inPositiveLobe = true;
+          this.lobeStartMs = nowMs;
+          this.lobePeakBp = bp;
+          this.lobePeakHorizMag = horizMag;
+          this.lobePeakVertAbs = Math.abs(vertDyn);
+          this.cycleRawMax = vertDyn;
+        }
+      } else {
+        if (bp > this.lobePeakBp) this.lobePeakBp = bp;
+        if (horizMag > this.lobePeakHorizMag) this.lobePeakHorizMag = horizMag;
+        if (Math.abs(vertDyn) > this.lobePeakVertAbs) this.lobePeakVertAbs = Math.abs(vertDyn);
+        if (vertDyn > this.cycleRawMax) this.cycleRawMax = vertDyn;
+
+        const lobeDurMs = nowMs - this.lobeStartMs;
+        if (bp <= Math.max(0.05, this.lobePeakBp * 0.50)) {
+          const prom = this.lobePeakBp - (nowMs - this.recentValleyMs <= 1100 ? this.recentValleyBp : 0);
+          const validTiming =
+            lobeDurMs >= cfg.minLobeMs &&
+            lobeDurMs <= 850 &&
+            nowMs - this.lastStepMs >= cfg.minGapMs;
+          const horizDominated = this.lobePeakHorizMag > Math.max(1.6, this.lobePeakVertAbs * 1.85);
+
+          this.inPositiveLobe = false;
+          const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
+          this.cycleRawMin = Math.min(0, vertDyn);
+          this.cycleRawMax = 0;
+          this.recentValleyBp = Math.min(0, bp);
+          this.recentValleyMs = nowMs;
+
+          if (validTiming && !horizDominated && this.lobePeakBp >= reqPeak && prom >= reqProm && accelMag >= 4.0) {
+            let stepLenM = baseStrideM;
+            if (adaptiveStride) {
+              const kWeinberg = baseStrideM / Math.pow(4.5, 0.25);
+              const rawLen = kWeinberg * Math.pow(rawSwing, 0.25);
+              stepLenM = Math.min(baseStrideM * 1.20, Math.max(baseStrideM * 0.55, rawLen));
+            }
+            // Standing-still onset gate: crisp steps commit immediately; gentle first bumps wait for a 2nd rhythmic step
+            const candValid = this.firstStepCandidate && nowMs <= this.firstStepCandidate.expiresAtMs;
+            const inWalkingCadence = (nowMs - this.lastStepMs <= 1450) || candValid;
+            const crispFirstStep = this.lobePeakBp >= reqPeak * 1.28 && prom >= reqProm * 1.28;
+            if (!inWalkingCadence && !crispFirstStep) {
+              this.firstStepCandidate = {
+                strideM: stepLenM,
+                headingDeg: this.headingDeg,
+                detectedAtMs: nowMs,
+                expiresAtMs: nowMs + 1150
+              };
+            } else {
+              const extraSteps = candValid ? 1 : 0;
+              const extraStride = candValid ? this.firstStepCandidate.strideM : 0;
+              this.firstStepCandidate = null;
+              this.pendingStep = {
+                commitAtMs: nowMs + 85,
+                strideM: stepLenM + extraStride,
+                lastStrideM: stepLenM,
+                stepCount: 1 + extraSteps,
+                headingDeg: this.headingDeg,
+                detectedAtMs: nowMs
+              };
+            }
+          }
+        }
+      }
+
+      if (this.pendingStep && nowMs >= this.pendingStep.commitAtMs) {
+        const committed = this.pendingStep;
+        this.pendingStep = null;
+        this.steps += committed.stepCount || 1;
+        this.lastStepMs = committed.detectedAtMs;
+        this.lastStrideM = committed.lastStrideM || committed.strideM;
+        const rad = (committed.headingDeg * Math.PI) / 180;
+        this.x += Math.sin(rad) * committed.strideM;
+        this.y += Math.cos(rad) * committed.strideM;
+        return this._makeResult({
+          step: true,
+          strideM: committed.strideM,
+          stepCount: committed.stepCount || 1,
+          stepHeadingDeg: committed.headingDeg,
+          gyroUpdated
+        });
+      }
+
+      return this._makeResult({ gyroUpdated });
+    }
+  }
+
+  const api = {
+    normalizeDeg,
+    quatNormalize,
+    quatRotateVec,
+    initQuatFromGravity,
+    Mahony6AxisGravity,
+    PDR_SENSITIVITY_PRESETS,
+    detectGravityPolaritySign,
+    IndoorPdrEngine
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.AudioGameEngine = root.AudioGameEngine || {};
+    root.AudioGameEngine.PdrMotion = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

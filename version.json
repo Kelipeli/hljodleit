@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 17,
-  "patch": 2,
-  "last_content_hash": "b7c5fab6cfe0960c17d26558982ed4f9974af8faadb05b41f9cfc73264e79a13",
-  "last_built_sha256": "4322464165193754e7dd8198e5537ef07f718449fd02c1ef7ce92274c21fd4b7",
+  "patch": 3,
+  "last_content_hash": "0472055f5deedc76ac71e6f35dbabf5566466d5bcbfcd53ebfe04f04322ea718",
+  "last_built_sha256": "c616a18b9dcc12bd2e006fa776c41e0d43a1ae7a7e9f02d68b17534cfb3aaf85",
   "history": [
     {
       "version": "v1.0.0",
@@ -445,6 +445,15 @@
       "sha256": "4322464165193754e7dd8198e5537ef07f718449fd02c1ef7ce92274c21fd4b7",
       "content_hash": "b7c5fab6cfe0960c17d26558982ed4f9974af8faadb05b41f9cfc73264e79a13",
       "note": "Stabilize Outdoor Linear Mode (anchor trail creatures, clamp GPS jumps, stop mid-walk respawns) and switch turn cues to upcoming phrasing"
+    },
+    {
+      "version": "v1.17.3",
+      "timestamp": "2026-12-07 11:24 UTC",
+      "filename": "soundseekers-poc-v1.17.3.html",
+      "size_kb": 45911.0,
+      "sha256": "c616a18b9dcc12bd2e006fa776c41e0d43a1ae7a7e9f02d68b17534cfb3aaf85",
+      "content_hash": "0472055f5deedc76ac71e6f35dbabf5566466d5bcbfcd53ebfe04f04322ea718",
+      "note": "Extract reusable engine/pdr-motion.js shared by Hljodleit and Motion Lab with safe build-time script inlining"
     }
   ],
   "last_audio_sha": "86258d7de2"

@@ -754,23 +754,65 @@ class MockStorage {
 // Minimal valid synthetic MP3 frame bytes (MPEG-1 Layer III 44.1kHz) for fast tests
 const SYNTH_MP3_B64 = Buffer.from([0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00, 0x49, 0x6E, 0x66, 0x6F]).toString('base64');
 
-let cachedHtmlSource = null;
+const partsCache = new Map();
 function getGameParts(customFile = null) {
-  let rawSource;
-  if (customFile) {
-    const customPath = path.isAbsolute(customFile) ? customFile : path.resolve(__dirname, '..', customFile);
-    rawSource = fs.readFileSync(customPath, 'utf8');
-  } else {
-    if (!cachedHtmlSource) {
-      const htmlPath = path.resolve(__dirname, '..', 'index.html');
-      cachedHtmlSource = fs.readFileSync(htmlPath, 'utf8');
+  const htmlPath = customFile
+    ? (path.isAbsolute(customFile) ? customFile : path.resolve(__dirname, '..', customFile))
+    : path.resolve(__dirname, '..', 'index.html');
+  const htmlDir = path.dirname(htmlPath);
+  const htmlMtime = fs.statSync(htmlPath).mtimeMs;
+  const cached = partsCache.get(htmlPath);
+  if (cached && cached.htmlMtime === htmlMtime) {
+    let allFresh = true;
+    for (const dep of cached.deps) {
+      if (!fs.existsSync(dep.file) || fs.statSync(dep.file).mtimeMs !== dep.mtimeMs) {
+        allFresh = false;
+        break;
+      }
     }
-    rawSource = cachedHtmlSource;
+    if (allFresh) return cached.result;
   }
-  const bodyMatch = rawSource.match(/<body>([\s\S]*?)<script>/i);
-  const scriptMatch = rawSource.match(/<script>([\s\S]*?)<\/script>/i);
-  if (!bodyMatch || !scriptMatch) throw new Error(`Could not extract body/script from ${customFile || 'index.html'}`);
-  return { bodyHtml: bodyMatch[1], scriptCode: scriptMatch[1], fullHtml: rawSource };
+
+  const rawSource = fs.readFileSync(htmlPath, 'utf8');
+  const bodyWrapMatch = rawSource.match(/<body(?:\s[^>]*)?>([\s\S]*?)<\/body>/i);
+  if (!bodyWrapMatch) throw new Error(`Could not extract <body> from ${customFile || 'index.html'}`);
+
+  const commentOrScriptRe = /(<!--[\s\S]*?-->)|<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const bodyHtml = bodyWrapMatch[1].replace(commentOrScriptRe, (m, comment) => (comment ? comment : ''));
+
+  const scriptChunks = [];
+  const deps = [];
+  const srcAttrRe = /\bsrc\s*=\s*(["'])([^"']+)\1/i;
+  const typeAttrRe = /\btype\s*=\s*(["'])([^"']+)\1/i;
+  let m;
+  commentOrScriptRe.lastIndex = 0;
+  while ((m = commentOrScriptRe.exec(rawSource)) !== null) {
+    if (m[1]) continue; // Skip HTML comments cleanly without corrupting JS strings
+    const attrs = m[2] || '';
+    const typeMatch = attrs.match(typeAttrRe);
+    if (typeMatch) {
+      const mime = typeMatch[2].trim().toLowerCase();
+      if (mime && mime !== 'text/javascript' && mime !== 'application/javascript' && mime !== 'module') continue;
+    }
+    const srcMatch = attrs.match(srcAttrRe);
+    if (srcMatch) {
+      const rawSrc = srcMatch[2].trim();
+      if (/^(?:https?:)?\/\//i.test(rawSrc)) continue;
+      const relSrc = rawSrc.replace(/^\.\//, '');
+      const depPath = path.resolve(htmlDir, relSrc);
+      if (!fs.existsSync(depPath)) {
+        throw new Error(`Referenced local script not found in ${customFile || 'index.html'}: ${rawSrc} (${depPath})`);
+      }
+      deps.push({ file: depPath, mtimeMs: fs.statSync(depPath).mtimeMs });
+      scriptChunks.push(fs.readFileSync(depPath, 'utf8'));
+    } else {
+      scriptChunks.push(m[3] || '');
+    }
+  }
+  if (!scriptChunks.length) throw new Error(`Could not extract any <script> from ${customFile || 'index.html'}`);
+  const result = { bodyHtml, scriptCode: scriptChunks.join('\n;\n'), fullHtml: rawSource };
+  partsCache.set(htmlPath, { htmlMtime, deps, result });
+  return result;
 }
 
 function createGameEnv(options = {}) {
