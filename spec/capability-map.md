@@ -47,9 +47,9 @@ Status: Approved (Phase 0)
 
 1. Build and test script-inlining plumbing (`embed_audio.py`, `tests/dom_harness.js`) + `pdr-motion` (done)
 2. `spatial-geometry` (done)
-3. `spatial-audio` + `hljodleit-sounds`
-4. `gps-navigator`
-5. `audio-world`
-6. `hljodleit-content`
-7. `hljodleit-rules`
-8. `hljodleit-ui`
+3. `spatial-audio` + `hljodleit-sounds` (done)
+4. `gps-navigator` (done)
+5. `audio-world` (done)
+6. `hljodleit-content` (`game/i18n.js`, `game/content.js`) (done)
+7. `hljodleit-rules` (`game/rules.js`) (done)
+8. `hljodleit-ui` (`game/app.js` + clean HTML/CSS `index.html`) (done)
