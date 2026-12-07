@@ -66,7 +66,7 @@ if hasattr(sys.stdout, "reconfigure"):
 BUNDLE_PATH = os.path.join(ROOT_DIR, AUDIO_DIR, "audio_bundle.json")
 PLAN_PATH = os.path.join(ROOT_DIR, AUDIO_DIR, "new_riddles_batch_plan.json")
 STATE_PATH = os.path.join(ROOT_DIR, AUDIO_DIR, "new_riddles_batch_state.json")
-INDEX_HTML_PATH = os.path.join(ROOT_DIR, "index.html")
+CONTENT_JS_PATH = os.path.join(ROOT_DIR, "game", "content.js")
 
 TTS_MODELS = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
 TEXT_MODEL = "gemini-3.8-flash"
@@ -109,12 +109,9 @@ def save_json_compact_atomic(path, obj):
 
 
 def load_existing_creatures_from_html():
-    """Parse current CREATURES array via Node so we get exact existing keys and answers."""
+    """Parse current CREATURES array via Node from game/content.js so we get exact existing keys and answers."""
     node_code = (
-        "const fs=require('fs');"
-        "const html=fs.readFileSync('index.html','utf8');"
-        "const m=html.match(/const CREATURES = (\\[[\\s\\S]*?\\n      \\]);/);"
-        "const CREATURES=eval(m[1]);"
+        "const { CREATURES } = require('./game/content.js');"
         "console.log(JSON.stringify(CREATURES.map(c=>({id:c.id,riddles:c.riddles}))));"
     )
     res = subprocess.run(["node", "-e", node_code], cwd=ROOT_DIR, capture_output=True, text=True, check=True)
@@ -573,11 +570,11 @@ def apply_completed_riddles_to_html():
                 ks.add(r["key"])
         existing_keys_by_cid[c["id"]] = ks
 
-    with open(INDEX_HTML_PATH, "r", encoding="utf-8") as f:
+    with open(CONTENT_JS_PATH, "r", encoding="utf-8") as f:
         html = f.read()
 
     c_start = html.index("const CREATURES = [")
-    c_end = html.index("const LEVEL_CONFIGS =", c_start)
+    c_end = html.index("const CREATURE_FACTS =", c_start)
     creatures_block = html[c_start:c_end]
 
     inserted_riddles = 0
@@ -649,9 +646,9 @@ def apply_completed_riddles_to_html():
 
     if inserted_riddles > 0:
         new_html = html[:c_start] + creatures_block + html[c_end:]
-        with open(INDEX_HTML_PATH, "w", encoding="utf-8", newline="") as f:
+        with open(CONTENT_JS_PATH, "w", encoding="utf-8", newline="") as f:
             f.write(new_html)
-        print(f"[HTML DONE] Inserted {inserted_riddles} new unique riddles across all 3 languages into index.html!")
+        print(f"[HTML DONE] Inserted {inserted_riddles} new unique riddles across all 3 languages into game/content.js!")
     else:
         print("[HTML DONE] No new completed riddles to insert.")
 

@@ -82,8 +82,17 @@ test.describe('Engine Unit Tests: engine/audio-world.js', () => {
     assert.ok(nearInt <= farInt);
     assert.equal(World.computeTargetDuckGain({ isIndoor: false, focusDuckEnabled: true, facingNearest: true, isNearest: false, voiceSpeaking: true }), 0.48 * 0.25);
 
-    // Player boundary evaluation
+    // Player boundary evaluation (including mapped room 0.55m padding parity)
     assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 5, activeRadiusM: 4 }), true);
+    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.45, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), false);
+    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.65, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), true);
     assert.equal(World.evaluatePlayerBoundary({ mode: 'gps', outdoorAreaMode: 'linear', playerX: 100, playerY: 100 }), false);
+
+    // Mapped room wandering must not trigger circular maxParkR bounce when room is elongated
+    const roomTgs = [{ x: 0, y: 2.9, moveAngle: 0 }]; // heading North inside 2x4m room (hl*0.86 = 3.44m)
+    World.stepTargetsWandering(roomTgs, {
+      dtSec: 0.1, wanderSpeed: 1.0, maxParkR: 2.2, indoorRoom: { halfW: 2.0, halfL: 4.0 }, useCircleBound: true, rand: () => 0.5
+    });
+    assert.ok(roomTgs[0].y > 2.95, `Elongated mapped room target must move freely up to room wall, got y=${roomTgs[0].y}`);
   });
 });

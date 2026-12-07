@@ -132,6 +132,9 @@
   }
 
   async function fetchOsmMapData(origin, queryRadiusM, opts) {
+    if (!origin || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lon)) {
+      throw new Error('Invalid origin');
+    }
     var options = opts && typeof opts === 'object' ? opts : {};
     var fetchFn = typeof options.fetchFn === 'function'
       ? options.fetchFn

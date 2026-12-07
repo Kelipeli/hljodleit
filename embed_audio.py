@@ -195,7 +195,12 @@ def main():
 
     bundle_obj = json.loads(bundle_str)
     audio_sha = hashlib.sha256(bundle_str.encode("utf-8")).hexdigest()[:10]
-    hash_payload = html + "\n" + (motion_lab_html or "") + "\n" + bundle_str
+    extra_pwa = []
+    for pwa_file in ("sw.js", "manifest.json"):
+        if os.path.exists(pwa_file):
+            with open(pwa_file, "r", encoding="utf-8") as pf:
+                extra_pwa.append(pf.read())
+    hash_payload = html + "\n" + (motion_lab_html or "") + "\n" + "\n".join(extra_pwa) + "\n" + bundle_str
     content_hash = hashlib.sha256(hash_payload.encode("utf-8")).hexdigest()
 
     state, is_initial = load_version_state()

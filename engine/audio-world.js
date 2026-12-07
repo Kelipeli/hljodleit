@@ -532,7 +532,7 @@
         tg.moveAngle += diff * Math.min(1, 3.0 * dtSec);
       }
 
-      if (useCircleBound) {
+      if (useCircleBound && !useRoomBound && !useCustomBound && !useLinearBound) {
         var distFromOrigin = Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y);
         if (distFromOrigin > maxParkR) {
           var angleToCenter = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y);
@@ -628,7 +628,7 @@
     if (p.mode === 'indoor') {
       var roomB = normalizeRoom(p.indoorRoom);
       if (roomB) {
-        return !isInsideRectBounds(px, py, homeCenter, roomB.halfW, roomB.halfL, 0.35);
+        return !isInsideRectBounds(px, py, homeCenter, roomB.halfW, roomB.halfL, 0.55);
       }
       return homeDist > activeR * 1.15;
     }

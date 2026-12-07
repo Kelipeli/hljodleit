@@ -1,4 +1,5 @@
 (() => {
+  'use strict';
   const PdrMotion = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.PdrMotion)
     ? window.AudioGameEngine.PdrMotion
     : null;
@@ -26,33 +27,29 @@
   const HljodleitRules = (typeof window !== 'undefined' && window.HljodleitRules)
     ? window.HljodleitRules
     : null;
-  if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before index.html');
-  if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before index.html');
-  if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before index.html');
-  if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before index.html');
-  if (!AudioWorld) throw new Error('AudioGameEngine.AudioWorld must be loaded before index.html');
-  if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before index.html');
-  if (!HljodleitI18N) throw new Error('HljodleitI18N must be loaded before index.html');
-  if (!HljodleitContent) throw new Error('HljodleitContent must be loaded before index.html');
-  if (!HljodleitRules) throw new Error('HljodleitRules must be loaded before index.html');
+  if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before game/app.js');
+  if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before game/app.js');
+  if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before game/app.js');
+  if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before game/app.js');
+  if (!AudioWorld) throw new Error('AudioGameEngine.AudioWorld must be loaded before game/app.js');
+  if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before game/app.js');
+  if (!HljodleitI18N) throw new Error('HljodleitI18N must be loaded before game/app.js');
+  if (!HljodleitContent) throw new Error('HljodleitContent must be loaded before game/app.js');
+  if (!HljodleitRules) throw new Error('HljodleitRules must be loaded before game/app.js');
   const { I18N, HELP_CONTENT } = HljodleitI18N;
   const { CREATURES, CREATURE_FACTS, MOVEMENT_HINTS, MOVEMENT_CHALLENGES, STORYBOOK_CHAPTERS, OSM_PRESETS } = HljodleitContent;
-  const { LEVEL_CONFIGS, getLevelConfig, getLevelForScore, getMismatchHintId } = HljodleitRules;
+  const { getLevelConfig, getLevelForScore, getMismatchHintId } = HljodleitRules;
   const {
-    computeDistanceCues, HeadShadowPanner, createSoftReverb, computeBufferNormGain,
+    computeDistanceCues, HeadShadowPanner, computeBufferNormGain,
     base64ToArrayBuffer, LruBufferCache, createAudioGraph, assertPlaybackAudioSession,
     buildSilentWavDataUri, triggerHaptic: haptic
   } = SpatialAudio;
   const {
     normalizeDeg, smoothHeading, relativeAngleDeg, clockFaceFromRelDeg, snapMetersForSpeech,
     gpsToMeters, computeLatLonPathMeters, roundCoord6,
-    pointInPolygon, pointToSegmentDist, pointToPolylineDist, segmentsIntersect,
-    segmentIntersectsPolyline, segmentsProperlyIntersect, distToPolygonEdge,
-    isPolygonSelfIntersecting, findSafeInteriorPoint, computePolygonMetrics,
-    isInsidePolygonWithInset, isInsideRectBounds,
-    closestPointOnPolyline, pointAlongPolyline, getPolylineTurnVertices,
-    simplifyLinearRoutePoints, samplePolylinePoints,
-    parseOverpassToLocalMap, evaluateOsmPointSafety, isInsideOsmAreaData, sampleOsmPaths,
+    isPolygonSelfIntersecting, computePolygonMetrics,
+    isInsideRectBounds, getPolylineTurnVertices, simplifyLinearRoutePoints,
+    parseOverpassToLocalMap, evaluateOsmPointSafety,
     encodeSharePayload: encodeOutdoorSharePayload,
     decodeSharePayload: decodeOutdoorSharePayload
   } = Geo;
@@ -425,7 +422,7 @@
     haptic
   });
   const {
-    playKalimbaNote, playAlignmentChime, playCelebrationFanfare, playLevelUpFanfare,
+    playAlignmentChime, playCelebrationFanfare, playLevelUpFanfare,
     playRespawnChime, playTimerTick, playFootstepSound, playCompassTick, playBoundaryRustle,
     playHomeBrookPulse, playScurrySound, playCallHomeBeacon, playFairytalePortalBeacon,
     playFairytalePortalOpenFanfare, playHeadsetAck, playFallbackCreatureNote,
@@ -727,19 +724,14 @@
 
   function isPlayerOutsideIndoorBounds() {
     if (state.mode !== 'indoor') return false;
-    if (isIndoorRoomActive()) {
-      return !isInsideRectBounds(state.player.x, state.player.y, state.parkCenter, state.indoorRoom.halfW, state.indoorRoom.halfL, 0.55);
-    }
-    return Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y) > activePlayRadiusM() * 1.15;
-  }
-
-  function sampleIndoorRoomPoint(center, pad = 0.84) {
-    const hw = Math.max(0.6, state.indoorRoom.halfW * pad);
-    const hl = Math.max(0.6, state.indoorRoom.halfL * pad);
-    return {
-      x: center.x + (rand() * 2 - 1) * hw,
-      y: center.y + (rand() * 2 - 1) * hl
-    };
+    return AudioWorld.evaluatePlayerBoundary({
+      mode: 'indoor',
+      playerX: state.player.x,
+      playerY: state.player.y,
+      homeCenter: state.parkCenter,
+      activeRadiusM: activePlayRadiusM(),
+      indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null
+    });
   }
 
   function activePlayRadiusM() {
@@ -1234,6 +1226,8 @@
           await el.play();
           return;
         } catch (htmlErr) {
+          stopHtmlFallbackAudio();
+          voiceSafetyUntil = 0;
           console.warn('HTMLAudio fallback error:', clipId, htmlErr);
         }
       }
@@ -2779,11 +2773,6 @@
     return Boolean(state.customZone && state.customZone.activeZone && Array.isArray(state.customZone.localPoly) && state.customZone.localPoly.length >= 3);
   }
 
-  function isInsideCustomZone(x, y, insetM = 0) {
-    if (!hasActiveCustomZone()) return false;
-    return isInsidePolygonWithInset(x, y, state.customZone.localPoly, insetM);
-  }
-
   function loadSavedCustomZones() {
     try {
       const parsed = JSON.parse(localStorage.getItem(CUSTOM_ZONES_KEY) || '[]');
@@ -4097,14 +4086,6 @@
       outdoorAreaMode: state.outdoorAreaMode || 'radius',
       spawnRange: getOutdoorSpawnRange()
     });
-  }
-
-  function sampleOsmPathPoints(stepM = 4.0) {
-    return sampleOsmPaths(state.osm, stepM);
-  }
-
-  function isInsideOsmArea(x, y) {
-    return isInsideOsmAreaData(x, y, state.osm);
   }
 
   function pickOutdoorPosition(anchor, others = [], opts = {}) {
@@ -5829,7 +5810,7 @@
         customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
         useLinearBound: state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute(),
         linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
-        useCircleBound: (state.mode === 'indoor' && !useRoomBound) || state.outdoorAreaMode === 'radius',
+        useCircleBound: state.mode === 'indoor' ? !useRoomBound : state.outdoorAreaMode === 'radius',
         rand,
         isPointSafe
       });
@@ -6541,11 +6522,13 @@
 
     if (showCviCard) {
       const isExp = state.toneStyle === 'explorer';
-      if (btnCviHint) setTextIfChanged(btnCviHint, stripTrailingIcon(L.hintBtn));
+      if (btnCviHint) setTextIfChanged(btnCviHint, stripTrailingIcon(L.announceBtn));
       if (btnCviAction) {
         const actLbl = portalEscortFull
           ? stripTrailingIcon(isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn)
-          : (nearest && nearest.dist <= capR ? stripTrailingIcon(L.interactReady(nearest.target.arch.names[state.lang])) : stripTrailingIcon(L.interactWait));
+          : (nearest
+            ? stripTrailingIcon(nearest.dist <= capR ? L.interactReady(nearest.target.arch.names[state.lang]) : L.interactFar(Math.round(nearest.dist)))
+            : stripTrailingIcon(L.allFoundBtn));
         setTextIfChanged(btnCviAction, actLbl);
       }
       const cviColor = portalEscortFull ? '#fde047' : (nearest ? (nearest.target.arch.color || '#fde047') : '#fde047');
@@ -6579,9 +6562,9 @@
       if (indoorBoundaryTitle && L.indoorBoundaryTitle) setTextIfChanged(indoorBoundaryTitle, L.indoorBoundaryTitle);
       if (indoorBoundarySub && L.indoorBoundarySub) setTextIfChanged(indoorBoundarySub, L.indoorBoundarySub(directionPhrase(homeRel)));
       if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
+    }
     if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
     if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
-    }
 
     let rLabel;
     if (state.mode === 'indoor') {

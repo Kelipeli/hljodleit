@@ -39,7 +39,7 @@
   }
 
   function getLevelForScore(score) {
-    var s = Math.max(0, score || 0);
+    var s = (typeof score === 'number' && Number.isFinite(score)) ? Math.max(0, score) : 0;
     var lvl = 1;
     while (s >= getLevelConfig(lvl).nextPoints) {
       lvl++;

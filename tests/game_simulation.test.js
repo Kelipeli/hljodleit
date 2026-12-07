@@ -4560,4 +4560,25 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(env.dev.getState().running, false);
     } finally { env.cleanup(); }
   });
+
+  it('keeps CVI Focus button accessible names non-empty during gameplay across is/en/da', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      await env.dev.actions.enableIndoor(true);
+      const chkCvi = doc.getElementById('chkCviFocus');
+      chkCvi.checked = true;
+      chkCvi.dispatchEvent({ type: 'change', target: chkCvi });
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 3.5, bearingRelDeg: 0 });
+      for (const lang of ['is', 'en', 'da']) {
+        doc.getElementById('langSelect').value = lang;
+        doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+        env.dev.advanceTime(400, 100);
+        const hintTxt = (doc.getElementById('btnCviHint').textContent || '').trim();
+        const actTxt = (doc.getElementById('btnCviAction').textContent || '').trim();
+        assert.ok(hintTxt.length > 0, `btnCviHint must have non-empty label in ${lang}`);
+        assert.ok(actTxt.length > 0, `btnCviAction must have non-empty label in ${lang}`);
+      }
+    } finally { env.cleanup(); }
+  });
 });
