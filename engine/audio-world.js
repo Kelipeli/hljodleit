@@ -1,0 +1,665 @@
+(function (root) {
+  'use strict';
+
+  var geom = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./spatial-geometry.js')
+    : (root && root.AudioGameEngine && root.AudioGameEngine.SpatialGeometry);
+
+  if (!geom) {
+    throw new Error('AudioGameEngine.AudioWorld requires AudioGameEngine.SpatialGeometry');
+  }
+
+  var normalizeDeg = geom.normalizeDeg;
+  var relativeAngleDeg = geom.relativeAngleDeg;
+  var pointInPolygon = geom.pointInPolygon;
+  var distToPolygonEdge = geom.distToPolygonEdge;
+  var computePolygonMetrics = geom.computePolygonMetrics;
+  var isInsidePolygonWithInset = geom.isInsidePolygonWithInset;
+  var isInsideRectBounds = geom.isInsideRectBounds;
+  var clampToRing = geom.clampToRing;
+  var closestPointOnPolyline = geom.closestPointOnPolyline;
+  var pointAlongPolyline = geom.pointAlongPolyline;
+  var isInsideOsmAreaData = geom.isInsideOsmAreaData;
+  var sampleOsmPaths = geom.sampleOsmPaths;
+
+  function normalizeRoom(room) {
+    if (!room || room.active === false) return null;
+    if (!Number.isFinite(room.halfW) || !Number.isFinite(room.halfL) || room.halfW <= 0 || room.halfL <= 0) return null;
+    return room;
+  }
+
+  function computeSpreadProtocol(params) {
+    var p = params || {};
+    var radiusM = Number.isFinite(p.radiusM) ? p.radiusM : 15;
+    var count = Math.max(1, Math.floor(Number(p.count) || 1));
+    var capR = Number.isFinite(p.captureRadiusM) ? p.captureRadiusM : 2.5;
+    if (p.isIndoor || radiusM <= 12) {
+      var minIn = Math.max(capR + 0.45, radiusM * 0.28);
+      var maxIn = Math.max(minIn + 0.5, radiusM * 0.90);
+      var idealSepIn = (2 * radiusM * 0.65) / Math.sqrt(Math.max(2, count));
+      var minSepIn = Math.max(capR * 1.15, Math.min(maxIn * 1.1, idealSepIn));
+      var repelIn = Math.max(capR * 1.25, minSepIn * 0.55);
+      return {
+        tier: 'indoor',
+        radiusM: radiusM,
+        minFromCenter: minIn,
+        maxFromCenter: maxIn,
+        minCreatureSep: minSepIn,
+        repelRadius: repelIn
+      };
+    }
+    var sr = p.spawnRange || { minM: 8, maxM: 25, exact: false };
+    var isRadius = (p.outdoorAreaMode || 'radius') === 'radius';
+    var boundCap = isRadius ? Math.max(capR + 1.5, radiusM * 0.94) : 250;
+    var minFromCenter = Math.min(boundCap, Math.max(capR + 1.0, sr.minM));
+    var maxFromCenter = sr.exact ? minFromCenter : Math.min(boundCap, Math.max(minFromCenter, sr.maxM));
+    var span = Math.max(12, maxFromCenter);
+    var tier = span <= 25 ? 'compact' : (span <= 60 ? 'park' : 'wide');
+    var idealSep = (2 * span * 0.65) / Math.sqrt(Math.max(2, count));
+    var minCreatureSep = Math.max(capR * 1.5, Math.min(maxFromCenter * 1.15, idealSep));
+    var repelRadius = Math.max(capR * 1.6, minCreatureSep * 0.6);
+    return {
+      tier: tier,
+      radiusM: radiusM,
+      minFromCenter: minFromCenter,
+      maxFromCenter: maxFromCenter,
+      exact: Boolean(sr.exact),
+      minCreatureSep: minCreatureSep,
+      repelRadius: repelRadius
+    };
+  }
+
+  function pickOutdoorPosition(anchor, others, ctx) {
+    var c = ctx || {};
+    var rand = typeof c.rand === 'function' ? c.rand : Math.random;
+    var isPointSafe = typeof c.isPointSafe === 'function' ? c.isPointSafe : function () { return true; };
+    var sr = c.spawnRange || { minM: 8, maxM: 25, exact: false };
+    var minM = sr.minM;
+    var maxM = sr.maxM;
+    var exact = Boolean(sr.exact);
+    var mode = c.outdoorAreaMode || 'radius';
+    var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 2.5;
+    var playRadiusM = Number.isFinite(c.playRadiusM) ? c.playRadiusM : 30;
+    var homeCenter = c.homeCenter || { x: 0, y: 0 };
+    var playerHeading = Number.isFinite(c.playerHeading) ? c.playerHeading : 0;
+    var otherList = Array.isArray(others) ? others : [];
+
+    var playBound = Math.max(capR + 2, playRadiusM * 0.96);
+    var effMin = mode === 'radius' ? Math.min(playBound, Math.max(capR + 0.8, minM)) : Math.max(capR + 0.8, minM);
+    var effMax = mode === 'radius'
+      ? (exact ? effMin : Math.min(playBound, Math.max(effMin, maxM)))
+      : (exact ? effMin : Math.max(effMin, maxM));
+
+    var osm = c.osm || null;
+    var hasOsm = Boolean(osm && osm.active && osm.mode !== 'off');
+    var hasOsmArea = hasOsm && ((osm.parks && osm.parks.length > 0) || (osm.paths && osm.paths.length > 0));
+    var hasOsmPaths = hasOsm && osm.paths && osm.paths.length > 0;
+    var tol = exact ? 2.5 : 0;
+
+    var minOtherSep = Math.max(capR * 1.4, Math.min(effMax * 0.7, 10));
+    var scoreCandidate = function (cx, cy, extraBonus) {
+      var d = Math.hypot(cx - anchor.x, cy - anchor.y);
+      var distErr = d < effMin ? (effMin - d) : (d > effMax ? (d - effMax) : 0);
+      var minOther = minOtherSep;
+      if (otherList.length) {
+        minOther = Infinity;
+        for (var i = 0; i < otherList.length; i++) {
+          var distO = Math.hypot(cx - otherList[i].x, cy - otherList[i].y);
+          if (distO < minOther) minOther = distO;
+        }
+      }
+      var sc = (extraBonus || 0) - distErr * 35 + Math.min(minOther, minOtherSep * 1.5) * 4;
+      if (minOther >= minOtherSep) sc += 120;
+      return sc;
+    };
+
+    // 1. LINEAR / TRAIL MODE
+    if (mode === 'linear') {
+      var best = null;
+      var bestScore = -Infinity;
+      var line = Array.isArray(c.linearLine) && c.linearLine.length >= 2 ? c.linearLine : null;
+      if (line) {
+        var proj = closestPointOnPolyline(anchor.x, anchor.y, line);
+        var totalLen = proj.totalLenM || 0;
+        if (totalLen >= 8) {
+          var totalSlots = Math.max(1, Number(c.maxActive) || 1);
+          var slotFrac = totalSlots > 1 ? Math.min(1, otherList.length / (totalSlots - 1)) : 0.35;
+          var targetSlotDist = exact ? effMin : (effMin + (effMax - effMin) * slotFrac);
+          var headingDiff = Math.abs(((playerHeading - proj.segHeadingDeg + 540) % 360) - 180);
+          var primaryDir = headingDiff <= 95 ? 1 : -1;
+          var dMin = Math.max(capR + 0.8, effMin - Math.max(tol, 2));
+          var dMax = effMax + Math.max(tol, 3);
+          var dirs = [primaryDir, -primaryDir];
+          for (var di = 0; di < dirs.length; di++) {
+            var dir = dirs[di];
+            for (var alongStep = dMin; alongStep <= dMax + 0.01; alongStep += 2.5) {
+              var s = proj.alongDistM + dir * alongStep;
+              if (s < 0 || s > totalLen) continue;
+              var pt = pointAlongPolyline(line, s);
+              if (!pt) continue;
+              var dirBonus = dir === primaryDir ? 180 : 40;
+              var staggerBonus = -Math.abs(alongStep - targetSlotDist) * 14;
+              var sc = scoreCandidate(pt.x, pt.y, dirBonus + staggerBonus + (rand() * 10));
+              if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
+            }
+            if (best) return best;
+          }
+        }
+      }
+      if (hasOsmPaths) {
+        var pathPts = sampleOsmPaths(osm, 3.5);
+        var cones = [68, 105];
+        for (var ci = 0; ci < cones.length; ci++) {
+          var maxCone = cones[ci];
+          for (var pi = 0; pi < pathPts.length; pi++) {
+            var ppt = pathPts[pi];
+            var d = Math.hypot(ppt.x - anchor.x, ppt.y - anchor.y);
+            if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
+            var rel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
+            if (rel > maxCone) continue;
+            if (!isPointSafe(ppt.x, ppt.y, true)) continue;
+            var forwardBonus = (1 - rel / 110) * 180 + (rand() * 22);
+            var psc = scoreCandidate(ppt.x, ppt.y, forwardBonus);
+            if (psc > bestScore) { bestScore = psc; best = { x: ppt.x, y: ppt.y }; }
+          }
+          if (best) return best;
+        }
+      }
+      var fallback = null;
+      for (var sIdx = 0; sIdx < 36; sIdx++) {
+        var spreadDeg = sIdx < 24 ? 38 : 75;
+        var relAng = (rand() * 2 - 1) * spreadDeg;
+        var worldRad = (normalizeDeg(playerHeading + relAng) * Math.PI) / 180;
+        var fd = exact ? effMin : (effMin + rand() * (effMax - effMin));
+        var cx = anchor.x + Math.sin(worldRad) * fd;
+        var cy = anchor.y + Math.cos(worldRad) * fd;
+        if (!fallback) fallback = { x: cx, y: cy };
+        if (!isPointSafe(cx, cy, true)) continue;
+        var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+        if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
+      }
+      return best || fallback || {
+        x: anchor.x + Math.sin((playerHeading * Math.PI) / 180) * effMin,
+        y: anchor.y + Math.cos((playerHeading * Math.PI) / 180) * effMin
+      };
+    }
+
+    // 1b. CUSTOM WALKED BOUNDARY MODE
+    var poly = Array.isArray(c.customPoly) && c.customPoly.length >= 3 ? c.customPoly : null;
+    if (mode === 'custom' && poly) {
+      var metrics = c.customMetrics || computePolygonMetrics(poly);
+      var safeInset = metrics ? metrics.safeInsetM : 1.5;
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (var k = 0; k < poly.length; k++) {
+        if (poly[k].x < minX) minX = poly[k].x;
+        if (poly[k].x > maxX) maxX = poly[k].x;
+        if (poly[k].y < minY) minY = poly[k].y;
+        if (poly[k].y > maxY) maxY = poly[k].y;
+      }
+      var cBest = null;
+      var cBestScore = -Infinity;
+      for (var cs = 0; cs < 64; cs++) {
+        var ang = rand() * Math.PI * 2;
+        var cd = exact ? effMin : (effMin + rand() * (effMax - effMin));
+        var ccx = anchor.x + Math.sin(ang) * cd;
+        var ccy = anchor.y + Math.cos(ang) * cd;
+        if (!isInsidePolygonWithInset(ccx, ccy, poly, safeInset) || !isPointSafe(ccx, ccy, true)) continue;
+        var csc = scoreCandidate(ccx, ccy, 80 + rand() * 25);
+        if (csc > cBestScore) { cBestScore = csc; cBest = { x: ccx, y: ccy }; }
+      }
+      var insets = [safeInset, 0.4, 0];
+      for (var ii = 0; ii < insets.length; ii++) {
+        if (cBest) break;
+        var inset = insets[ii];
+        for (var us = 0; us < 90; us++) {
+          var ucx = minX + rand() * (maxX - minX);
+          var ucy = minY + rand() * (maxY - minY);
+          if (!isInsidePolygonWithInset(ucx, ucy, poly, inset)) continue;
+          if (inset > 0 && !isPointSafe(ucx, ucy, true)) continue;
+          var ud = Math.hypot(ucx - anchor.x, ucy - anchor.y);
+          if (ud < capR + 0.5 && us < 70) continue;
+          var usc = scoreCandidate(ucx, ucy, rand() * 25);
+          if (usc > cBestScore) { cBestScore = usc; cBest = { x: ucx, y: ucy }; }
+        }
+      }
+      if (cBest) return cBest;
+      if (metrics && metrics.safeCenter) return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
+      return { x: poly[0].x, y: poly[0].y };
+    }
+
+    // 2. AREA MODE (OSM parks/walkways)
+    if (mode === 'area' && hasOsmArea) {
+      var aBest = null;
+      var aBestScore = -Infinity;
+      var aPathPts = sampleOsmPaths(osm, 4.0);
+      for (var ap = 0; ap < aPathPts.length; ap++) {
+        var apt = aPathPts[ap];
+        var ad = Math.hypot(apt.x - anchor.x, apt.y - anchor.y);
+        if (ad < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || ad > effMax + Math.max(tol, 4)) continue;
+        if (!isPointSafe(apt.x, apt.y, true)) continue;
+        var arel = Math.abs(relativeAngleDeg(apt.x - anchor.x, apt.y - anchor.y, playerHeading));
+        var asc = scoreCandidate(apt.x, apt.y, (1 - arel / 180) * 60 + rand() * 35);
+        if (asc > aBestScore) { aBestScore = asc; aBest = { x: apt.x, y: apt.y }; }
+      }
+      for (var as = 0; as < 48; as++) {
+        var aang = rand() * Math.PI * 2;
+        var adist = exact ? effMin : (effMin + rand() * (effMax - effMin));
+        var acx = anchor.x + Math.sin(aang) * adist;
+        var acy = anchor.y + Math.cos(aang) * adist;
+        if (!isInsideOsmAreaData(acx, acy, osm) || !isPointSafe(acx, acy, true)) continue;
+        var ar2 = Math.abs(relativeAngleDeg(acx - anchor.x, acy - anchor.y, playerHeading));
+        var asc2 = scoreCandidate(acx, acy, (1 - ar2 / 180) * 50 + rand() * 35);
+        if (asc2 > aBestScore) { aBestScore = asc2; aBest = { x: acx, y: acy }; }
+      }
+      if (aBest) return aBest;
+    }
+
+    // 3. RADIUS MODE (and graceful fallback)
+    var rBest = null;
+    var rBestScore = -Infinity;
+    var rFallback = null;
+    var baseAng = typeof c.sectorCenterDeg === 'number' ? c.sectorCenterDeg : rand() * 360;
+    var sectorSpan = typeof c.sectorSpanDeg === 'number' ? c.sectorSpanDeg : 360;
+    for (var rs = 0; rs < 48; rs++) {
+      var angDeg = rs < 30 ? (baseAng + (rand() - 0.5) * sectorSpan) : (rand() * 360);
+      var angRad = (angDeg * Math.PI) / 180;
+      var rd = exact ? effMin : (effMin + rand() * (effMax - effMin));
+      var rcx = anchor.x + Math.sin(angRad) * rd;
+      var rcy = anchor.y + Math.cos(angRad) * rd;
+      if (mode === 'radius') {
+        var fromHome = Math.hypot(rcx - homeCenter.x, rcy - homeCenter.y);
+        if (fromHome > playBound) {
+          if (rs < 36) continue;
+          var scHome = playBound / fromHome;
+          rcx = homeCenter.x + (rcx - homeCenter.x) * scHome;
+          rcy = homeCenter.y + (rcy - homeCenter.y) * scHome;
+        }
+      }
+      if (!rFallback) rFallback = { x: rcx, y: rcy };
+      if (!isPointSafe(rcx, rcy, true)) continue;
+      var rsc = scoreCandidate(rcx, rcy, rand() * 20);
+      if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+    }
+    return rBest || rFallback || { x: anchor.x + effMin, y: anchor.y };
+  }
+
+  function computeSpreadPositions(count, center, protocol, ctx) {
+    var c = ctx || {};
+    var rand = typeof c.rand === 'function' ? c.rand : Math.random;
+    var isPointSafe = typeof c.isPointSafe === 'function' ? c.isPointSafe : function () { return true; };
+    var safeSpots = Array.isArray(c.safeSpots) ? c.safeSpots : [];
+    var hasSafeSpots = safeSpots.length > 0;
+    var minFromCenter = protocol.minFromCenter;
+    var maxFromCenter = protocol.maxFromCenter;
+    var minCreatureSep = protocol.minCreatureSep;
+    var n = Math.max(0, Math.floor(Number(count) || 0));
+    var sectors = [];
+    for (var si = 0; si < n; si++) sectors.push(si);
+    sectors.sort(function () { return rand() - 0.5; });
+    var baseRotation = rand() * (360 / Math.max(1, n));
+    var placed = [];
+
+    if (!c.isIndoor && !hasSafeSpots) {
+      var anchor = c.playerPos || center;
+      var sectorSpan = 360 / Math.max(1, n);
+      for (var oi = 0; oi < n; oi++) {
+        var sectorCenterDeg = baseRotation + sectors[oi] * sectorSpan;
+        placed.push(pickOutdoorPosition(anchor, placed, Object.assign({}, c, {
+          sectorCenterDeg: sectorCenterDeg,
+          sectorSpanDeg: sectorSpan * 0.85
+        })));
+      }
+      return placed;
+    }
+
+    var sampleInSafeSpot = function () {
+      var sp = safeSpots[Math.floor(rand() * safeSpots.length)];
+      var ang = rand() * Math.PI * 2;
+      var r = Math.sqrt(rand()) * sp.radius;
+      return { x: sp.x + Math.sin(ang) * r, y: sp.y + Math.cos(ang) * r };
+    };
+
+    var room = normalizeRoom(c.indoorRoom);
+    var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 1.3;
+
+    for (var i = 0; i < n; i++) {
+      var sectorIdx = sectors[i];
+      var sSpan = 360 / Math.max(1, n);
+      var bestPt = null;
+      var bestScore = -1;
+      var fallbackPt = null;
+      var attempts = 36;
+      for (var s = 0; s < attempts; s++) {
+        var cand;
+        if (hasSafeSpots) {
+          cand = sampleInSafeSpot();
+        } else if (room) {
+          var hw = Math.max(0.6, room.halfW * 0.84);
+          var hl = Math.max(0.6, room.halfL * 0.84);
+          cand = {
+            x: center.x + (rand() * 2 - 1) * hw,
+            y: center.y + (rand() * 2 - 1) * hl
+          };
+          var minRoomCenter = Math.min(capR + 0.35, Math.min(room.halfW, room.halfL) * 0.65);
+          if (Math.hypot(cand.x - center.x, cand.y - center.y) < minRoomCenter && s < attempts - 6) continue;
+        } else {
+          var jitter = (rand() - 0.5) * sSpan * 0.72;
+          var angRad = ((baseRotation + sectorIdx * sSpan + jitter) * Math.PI) / 180;
+          var rFrac = (i + 0.25 + rand() * 0.65) / n;
+          var dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
+          cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
+        }
+        if (!fallbackPt) fallbackPt = cand;
+        if (!isPointSafe(cand.x, cand.y, true)) continue;
+        if (placed.length === 0) {
+          bestPt = cand;
+          break;
+        }
+        var minNeighborDist = Infinity;
+        for (var pi = 0; pi < placed.length; pi++) {
+          var nd = Math.hypot(cand.x - placed[pi].x, cand.y - placed[pi].y);
+          if (nd < minNeighborDist) minNeighborDist = nd;
+        }
+        if (minNeighborDist > bestScore) {
+          bestScore = minNeighborDist;
+          bestPt = cand;
+        }
+      }
+
+      if (!bestPt && !hasSafeSpots && c.osm && c.osm.active && c.osm.paths && c.osm.paths.length > 0) {
+        var path = c.osm.paths[i % c.osm.paths.length];
+        var pt = path[Math.floor(rand() * path.length)];
+        if (pt && isPointSafe(pt.x, pt.y, true)) bestPt = { x: pt.x, y: pt.y };
+      }
+      placed.push(bestPt || fallbackPt || { x: center.x + minFromCenter, y: center.y });
+    }
+
+    for (var iter = 0; iter < 16; iter++) {
+      for (var a = 0; a < placed.length; a++) {
+        for (var b = a + 1; b < placed.length; b++) {
+          var dx = placed[b].x - placed[a].x;
+          var dy = placed[b].y - placed[a].y;
+          var distAB = Math.hypot(dx, dy);
+          if (distAB < minCreatureSep) {
+            var push = (minCreatureSep - distAB) * 0.5;
+            var nx = distAB > 1e-6 ? dx / distAB : Math.cos(a + b);
+            var ny = distAB > 1e-6 ? dy / distAB : Math.sin(a + b);
+            var p1x = placed[a].x - nx * push;
+            var p1y = placed[a].y - ny * push;
+            var p2x = placed[b].x + nx * push;
+            var p2y = placed[b].y + ny * push;
+            if (isPointSafe(p1x, p1y, true)) { placed[a].x = p1x; placed[a].y = p1y; }
+            if (isPointSafe(p2x, p2y, true)) { placed[b].x = p2x; placed[b].y = p2y; }
+          }
+        }
+      }
+      if (!hasSafeSpots) {
+        for (var ci = 0; ci < placed.length; ci++) {
+          var clamped;
+          if (room) {
+            var chw = Math.max(0.6, room.halfW * 0.85);
+            var chl = Math.max(0.6, room.halfL * 0.85);
+            clamped = {
+              x: Math.max(center.x - chw, Math.min(center.x + chw, placed[ci].x)),
+              y: Math.max(center.y - chl, Math.min(center.y + chl, placed[ci].y))
+            };
+          } else {
+            clamped = clampToRing(placed[ci], center, minFromCenter, maxFromCenter, rand);
+          }
+          if (isPointSafe(clamped.x, clamped.y, true)) placed[ci] = clamped;
+        }
+      }
+    }
+    return placed;
+  }
+
+  function pickScurryPosition(others, protocol, ctx) {
+    var c = ctx || {};
+    var rand = typeof c.rand === 'function' ? c.rand : Math.random;
+    var isPointSafe = typeof c.isPointSafe === 'function' ? c.isPointSafe : function () { return true; };
+    var safeSpots = Array.isArray(c.safeSpots) ? c.safeSpots : [];
+    var hasSafeSpots = safeSpots.length > 0;
+    var otherList = Array.isArray(others) ? others : [];
+    var playerPos = c.playerPos || { x: 0, y: 0 };
+    var homeCenter = c.homeCenter || { x: 0, y: 0 };
+
+    if (!c.isIndoor && !hasSafeSpots) {
+      return pickOutdoorPosition({ x: playerPos.x, y: playerPos.y }, otherList, c);
+    }
+
+    var minFromCenter = protocol.minFromCenter;
+    var maxFromCenter = protocol.maxFromCenter;
+    var minCreatureSep = protocol.minCreatureSep;
+    var activeR = Number.isFinite(c.activeRadiusM) ? c.activeRadiusM : protocol.radiusM;
+    var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 1.3;
+    var minPlayerSep = Math.max(capR + 0.6, activeR * 0.35);
+    var room = normalizeRoom(c.indoorRoom);
+
+    var bestPos = null;
+    var bestScore = -Infinity;
+    var fallbackPos = null;
+
+    for (var s = 0; s < 40; s++) {
+      var cx, cy;
+      if (hasSafeSpots) {
+        var sp = safeSpots[Math.floor(rand() * safeSpots.length)];
+        var sang = rand() * Math.PI * 2;
+        var sr = Math.sqrt(rand()) * sp.radius;
+        cx = sp.x + Math.sin(sang) * sr;
+        cy = sp.y + Math.cos(sang) * sr;
+      } else if (room) {
+        var hw = Math.max(0.6, room.halfW * 0.84);
+        var hl = Math.max(0.6, room.halfL * 0.84);
+        cx = homeCenter.x + (rand() * 2 - 1) * hw;
+        cy = homeCenter.y + (rand() * 2 - 1) * hl;
+      } else {
+        var ang = rand() * Math.PI * 2;
+        var dist = minFromCenter + rand() * (maxFromCenter - minFromCenter);
+        cx = homeCenter.x + Math.sin(ang) * dist;
+        cy = homeCenter.y + Math.cos(ang) * dist;
+      }
+      if (!fallbackPos) fallbackPos = { x: cx, y: cy };
+      if (!isPointSafe(cx, cy, true)) continue;
+
+      var playerDist = Math.hypot(cx - playerPos.x, cy - playerPos.y);
+      var minOtherDist = maxFromCenter;
+      if (otherList.length) {
+        minOtherDist = Infinity;
+        for (var i = 0; i < otherList.length; i++) {
+          var od = Math.hypot(cx - otherList[i].x, cy - otherList[i].y);
+          if (od < minOtherDist) minOtherDist = od;
+        }
+      }
+
+      var score = Math.min(playerDist, minOtherDist);
+      if (playerDist >= minPlayerSep && minOtherDist >= minCreatureSep * 0.75) {
+        score += 1000;
+      } else if (playerDist >= minPlayerSep) {
+        score += 400;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestPos = { x: cx, y: cy };
+      }
+    }
+    return bestPos || fallbackPos || { x: homeCenter.x + minFromCenter, y: homeCenter.y };
+  }
+
+  function stepTargetsWandering(activeTargets, params) {
+    if (!Array.isArray(activeTargets) || !activeTargets.length) return;
+    var p = params || {};
+    var dtSec = Number.isFinite(p.dtSec) ? p.dtSec : 0.065;
+    var wanderSpeed = Number.isFinite(p.wanderSpeed) ? p.wanderSpeed : 0;
+    if (wanderSpeed <= 0) return;
+
+    var rand = typeof p.rand === 'function' ? p.rand : Math.random;
+    var isPointSafe = typeof p.isPointSafe === 'function' ? p.isPointSafe : function () { return true; };
+    var repelRadius = Number.isFinite(p.repelRadius) ? p.repelRadius : 3.0;
+    var maxParkR = Number.isFinite(p.maxParkR) ? p.maxParkR : 20;
+    var homeCenter = p.homeCenter || { x: 0, y: 0 };
+    var room = normalizeRoom(p.indoorRoom);
+    var customPoly = Array.isArray(p.customPoly) && p.customPoly.length >= 3 ? p.customPoly : null;
+    var linearLine = Array.isArray(p.linearLine) && p.linearLine.length >= 2 ? p.linearLine : null;
+    var useRoomBound = Boolean(room);
+    var useCustomBound = Boolean(p.useCustomBound && customPoly);
+    var useLinearBound = Boolean(p.useLinearBound && linearLine);
+    var useCircleBound = Boolean(p.useCircleBound);
+
+    for (var i = 0; i < activeTargets.length; i++) {
+      var tg = activeTargets[i];
+      if (typeof tg.moveAngle !== 'number') tg.moveAngle = rand() * Math.PI * 2;
+      tg.moveAngle += (rand() - 0.5) * 0.35 * dtSec * 4;
+
+      var repX = 0;
+      var repY = 0;
+      for (var j = 0; j < activeTargets.length; j++) {
+        if (i === j) continue;
+        var other = activeTargets[j];
+        var ndx = tg.x - other.x;
+        var ndy = tg.y - other.y;
+        var ndist = Math.hypot(ndx, ndy);
+        if (ndist > 1e-4 && ndist < repelRadius) {
+          var weight = (repelRadius - ndist) / repelRadius;
+          repX += (ndx / ndist) * weight;
+          repY += (ndy / ndist) * weight;
+        }
+      }
+      if (repX !== 0 || repY !== 0) {
+        var awayAngle = Math.atan2(repX, repY);
+        var diff = awayAngle - tg.moveAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        tg.moveAngle += diff * Math.min(1, 3.0 * dtSec);
+      }
+
+      if (useCircleBound) {
+        var distFromOrigin = Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y);
+        if (distFromOrigin > maxParkR) {
+          var angleToCenter = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y);
+          tg.moveAngle = angleToCenter + (rand() - 0.5) * 0.4;
+        }
+      }
+
+      var nx = tg.x + Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
+      var ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
+
+      var insideModeBounds = true;
+      if (useRoomBound) {
+        var hw = Math.max(0.6, room.halfW * 0.86);
+        var hl = Math.max(0.6, room.halfL * 0.86);
+        if (!isInsideRectBounds(nx, ny, homeCenter, hw, hl, 0)) {
+          insideModeBounds = false;
+          tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.5;
+        }
+      } else if (useCustomBound) {
+        var curIn = pointInPolygon(tg.x, tg.y, customPoly);
+        var nextIn = pointInPolygon(nx, ny, customPoly);
+        if (!nextIn && (curIn || Math.hypot(nx - homeCenter.x, ny - homeCenter.y) >= Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y))) {
+          insideModeBounds = false;
+          tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.5;
+        }
+      } else if (useLinearBound) {
+        var curProj = closestPointOnPolyline(tg.x, tg.y, linearLine);
+        var nextProj = closestPointOnPolyline(nx, ny, linearLine);
+        if (nextProj.dist > 4.5 && nextProj.dist >= curProj.dist) {
+          insideModeBounds = false;
+          tg.moveAngle = Math.atan2(curProj.x - tg.x, curProj.y - tg.y) + (rand() - 0.5) * 0.5;
+        }
+      } else if (useCircleBound) {
+        var curD = Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y);
+        var nextD = Math.hypot(nx - homeCenter.x, ny - homeCenter.y);
+        if (nextD > maxParkR && nextD >= curD) {
+          insideModeBounds = false;
+          tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.4;
+        }
+      }
+
+      if (insideModeBounds && (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false))) {
+        tg.x = nx;
+        tg.y = ny;
+      } else if (insideModeBounds) {
+        tg.moveAngle += Math.PI * 0.75 + (rand() - 0.5) * 0.6;
+      }
+    }
+  }
+
+  function evaluateBehindPlayerHop(tg, params) {
+    var p = params || {};
+    var isPassedBehind = Boolean(p.enabled) && p.dist > p.linearPassDist && Math.abs(p.relDeg) > 125;
+    if (!isPassedBehind) {
+      tg.behindSinceAt = 0;
+      return false;
+    }
+    var nowMs = Number.isFinite(p.nowMs) ? p.nowMs : 0;
+    if (!tg.behindSinceAt) tg.behindSinceAt = nowMs;
+    if (p.dist > p.linearPassDist + 15 || nowMs - tg.behindSinceAt >= 2000) {
+      tg.behindSinceAt = 0;
+      return true;
+    }
+    return false;
+  }
+
+  function computeDynamicCallInterval(baseIntervalMs, distM, audioRangeM, isIndoor) {
+    var safeDist = Number.isFinite(distM) ? Math.max(0, distM) : 0;
+    var safeRange = Number.isFinite(audioRangeM) ? Math.max(2, audioRangeM * 0.7) : 10;
+    var speedFactor = Math.max(0.58, Math.min(1.0, safeDist / safeRange));
+    var baseMult = isIndoor ? 0.82 : 1.2;
+    var minInt = isIndoor ? 1450 : 2000;
+    return Math.max(minInt, (Number(baseIntervalMs) || 2600) * baseMult * speedFactor);
+  }
+
+  function computeTargetDuckGain(params) {
+    var p = params || {};
+    var duckFactor = p.isIndoor ? 0.72 : 0.48;
+    var duckGain = (p.focusDuckEnabled && p.facingNearest && !p.isNearest) ? duckFactor : 1.0;
+    if (p.portalEscortFull) duckGain *= 0.25;
+    if (p.voiceSpeaking) duckGain *= 0.25;
+    return duckGain;
+  }
+
+  function evaluatePlayerBoundary(params) {
+    var p = params || {};
+    var px = Number.isFinite(p.playerX) ? p.playerX : 0;
+    var py = Number.isFinite(p.playerY) ? p.playerY : 0;
+    var homeCenter = p.homeCenter || { x: 0, y: 0 };
+    var activeR = Number.isFinite(p.activeRadiusM) ? p.activeRadiusM : 15;
+    var homeDist = Math.hypot(homeCenter.x - px, homeCenter.y - py);
+
+    if (p.mode === 'indoor') {
+      var roomB = normalizeRoom(p.indoorRoom);
+      if (roomB) {
+        return !isInsideRectBounds(px, py, homeCenter, roomB.halfW, roomB.halfL, 0.35);
+      }
+      return homeDist > activeR * 1.15;
+    }
+    if (p.outdoorAreaMode === 'linear') {
+      return false;
+    }
+    if (p.outdoorAreaMode === 'custom' && Array.isArray(p.customPoly) && p.customPoly.length >= 3) {
+      return !pointInPolygon(px, py, p.customPoly) && distToPolygonEdge(px, py, p.customPoly) > 3.0;
+    }
+    if (p.outdoorAreaMode === 'area' && p.osm && p.osm.active && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
+      return !isInsideOsmAreaData(px, py, p.osm);
+    }
+    return homeDist > activeR * 1.05;
+  }
+
+  var api = {
+    computeSpreadProtocol: computeSpreadProtocol,
+    pickOutdoorPosition: pickOutdoorPosition,
+    computeSpreadPositions: computeSpreadPositions,
+    pickScurryPosition: pickScurryPosition,
+    stepTargetsWandering: stepTargetsWandering,
+    evaluateBehindPlayerHop: evaluateBehindPlayerHop,
+    computeDynamicCallInterval: computeDynamicCallInterval,
+    computeTargetDuckGain: computeTargetDuckGain,
+    evaluatePlayerBoundary: evaluatePlayerBoundary
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.AudioGameEngine = root.AudioGameEngine || {};
+    root.AudioGameEngine.AudioWorld = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));

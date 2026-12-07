@@ -2266,6 +2266,7 @@
   <script src="engine/spatial-geometry.js"></script>
   <script src="engine/spatial-audio.js"></script>
   <script src="engine/gps-navigator.js"></script>
+  <script src="engine/audio-world.js"></script>
   <script src="game/sounds.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
@@ -2282,6 +2283,9 @@
       const GpsNav = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.GpsNavigator)
         ? window.AudioGameEngine.GpsNavigator
         : null;
+      const AudioWorld = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.AudioWorld)
+        ? window.AudioGameEngine.AudioWorld
+        : null;
       const HljodleitSounds = (typeof window !== 'undefined' && window.HljodleitSounds)
         ? window.HljodleitSounds
         : null;
@@ -2289,6 +2293,7 @@
       if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before index.html');
       if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before index.html');
       if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before index.html');
+      if (!AudioWorld) throw new Error('AudioGameEngine.AudioWorld must be loaded before index.html');
       if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before index.html');
       const {
         computeDistanceCues, HeadShadowPanner, createSoftReverb, computeBufferNormGain,
@@ -9268,28 +9273,39 @@
         }
       }
 
-      // Radius-Aware Spatial Spread Protocol: handles small indoor rooms (2–12m) and decoupled outdoor spawn distances
+      // Radius-Aware Spatial Spread Protocol & World Placement (delegated to engine/audio-world.js)
+      function buildWorldContext(extra = {}) {
+        return Object.assign({
+          rand,
+          isPointSafe,
+          isIndoor: state.mode === 'indoor',
+          outdoorAreaMode: state.outdoorAreaMode || 'radius',
+          captureRadiusM: captureRadius(),
+          activeRadiusM: activePlayRadiusM(),
+          playRadiusM: state.playRadiusM,
+          spawnRange: getOutdoorSpawnRange(),
+          homeCenter: state.parkCenter,
+          playerPos: state.player,
+          playerHeading: state.player.heading,
+          safeSpots: state.safeSpots,
+          indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
+          osm: state.osm,
+          linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
+          customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
+          customMetrics: hasActiveCustomZone() ? state.customZone.metrics : null,
+          maxActive: getActiveLevelRules().maxActive
+        }, extra);
+      }
+
       function getSpreadProtocol(radiusM, count = CREATURES.length) {
-        const capR = captureRadius();
-        if (state.mode === 'indoor' || radiusM <= 12) {
-          const minFromCenter = Math.max(capR + 0.45, radiusM * 0.28);
-          const maxFromCenter = Math.max(minFromCenter + 0.5, radiusM * 0.90);
-          const idealSep = (2 * radiusM * 0.65) / Math.sqrt(Math.max(2, count));
-          const minCreatureSep = Math.max(capR * 1.15, Math.min(maxFromCenter * 1.1, idealSep));
-          const repelRadius = Math.max(capR * 1.25, minCreatureSep * 0.55);
-          return { tier: 'indoor', radiusM, minFromCenter, maxFromCenter, minCreatureSep, repelRadius };
-        }
-        const { minM, maxM, exact } = getOutdoorSpawnRange();
-        const isRadius = state.outdoorAreaMode === 'radius';
-        const boundCap = isRadius ? Math.max(capR + 1.5, radiusM * 0.94) : 250;
-        const minFromCenter = Math.min(boundCap, Math.max(capR + 1.0, minM));
-        const maxFromCenter = exact ? minFromCenter : Math.min(boundCap, Math.max(minFromCenter, maxM));
-        const span = Math.max(12, maxFromCenter);
-        const tier = span <= 25 ? 'compact' : span <= 60 ? 'park' : 'wide';
-        const idealSep = (2 * span * 0.65) / Math.sqrt(Math.max(2, count));
-        const minCreatureSep = Math.max(capR * 1.5, Math.min(maxFromCenter * 1.15, idealSep));
-        const repelRadius = Math.max(capR * 1.6, minCreatureSep * 0.6);
-        return { tier, radiusM, minFromCenter, maxFromCenter, exact, minCreatureSep, repelRadius };
+        return AudioWorld.computeSpreadProtocol({
+          radiusM,
+          count,
+          captureRadiusM: captureRadius(),
+          isIndoor: state.mode === 'indoor',
+          outdoorAreaMode: state.outdoorAreaMode || 'radius',
+          spawnRange: getOutdoorSpawnRange()
+        });
       }
 
       function sampleOsmPathPoints(stepM = 4.0) {
@@ -9301,195 +9317,7 @@
       }
 
       function pickOutdoorPosition(anchor, others = [], opts = {}) {
-        const { minM, maxM, exact } = getOutdoorSpawnRange();
-        const mode = state.outdoorAreaMode || 'radius';
-        const capR = captureRadius();
-        const playBound = Math.max(capR + 2, state.playRadiusM * 0.96);
-        const effMin = mode === 'radius' ? Math.min(playBound, Math.max(capR + 0.8, minM)) : Math.max(capR + 0.8, minM);
-        const effMax = mode === 'radius'
-          ? (exact ? effMin : Math.min(playBound, Math.max(effMin, maxM)))
-          : (exact ? effMin : Math.max(effMin, maxM));
-        const hasOsm = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
-        const hasOsmArea = hasOsm && (state.osm.parks.length > 0 || state.osm.paths.length > 0);
-        const hasOsmPaths = hasOsm && state.osm.paths.length > 0;
-        const tol = exact ? 2.5 : 0;
-
-        const minOtherSep = Math.max(capR * 1.4, Math.min(effMax * 0.7, 10));
-        const scoreCandidate = (cx, cy, extraBonus = 0) => {
-          const d = Math.hypot(cx - anchor.x, cy - anchor.y);
-          const distErr = d < effMin ? (effMin - d) : (d > effMax ? (d - effMax) : 0);
-          const minOther = others.length
-            ? others.reduce((m, o) => Math.min(m, Math.hypot(cx - o.x, cy - o.y)), Infinity)
-            : minOtherSep;
-          let sc = extraBonus - distErr * 35 + Math.min(minOther, minOtherSep * 1.5) * 4;
-          if (minOther >= minOtherSep) sc += 120;
-          return sc;
-        };
-
-        // 1. LINEAR / TRAIL MODE: spawn ahead of the player along recorded GPS route (priority, works offline!) or OSM footpaths
-        if (mode === 'linear') {
-          let best = null;
-          let bestScore = -Infinity;
-          if (hasActiveLinearRoute()) {
-            const line = state.linearRoute.localLine;
-            const proj = closestPointOnPolyline(anchor.x, anchor.y, line);
-            const totalLen = proj.totalLenM || 0;
-            if (totalLen >= 8) {
-              const totalSlots = Math.max(1, getActiveLevelRules().maxActive || 1);
-              const slotFrac = totalSlots > 1 ? Math.min(1, others.length / (totalSlots - 1)) : 0.35;
-              const targetSlotDist = exact ? effMin : (effMin + (effMax - effMin) * slotFrac);
-              const headingDiff = Math.abs(((state.player.heading - proj.segHeadingDeg + 540) % 360) - 180);
-              const primaryDir = headingDiff <= 95 ? 1 : -1;
-              const dMin = Math.max(capR + 0.8, effMin - Math.max(tol, 2));
-              const dMax = effMax + Math.max(tol, 3);
-              for (const dir of [primaryDir, -primaryDir]) {
-                for (let alongStep = dMin; alongStep <= dMax + 0.01; alongStep += 2.5) {
-                  const s = proj.alongDistM + dir * alongStep;
-                  if (s < 0 || s > totalLen) continue;
-                  const pt = pointAlongPolyline(line, s);
-                  if (!pt) continue;
-                  const dirBonus = dir === primaryDir ? 180 : 40;
-                  const staggerBonus = -Math.abs(alongStep - targetSlotDist) * 14;
-                  const sc = scoreCandidate(pt.x, pt.y, dirBonus + staggerBonus + (rand() * 10));
-                  if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
-                }
-                if (best) return best;
-              }
-            }
-          }
-          if (hasOsmPaths) {
-            const pathPts = sampleOsmPathPoints(3.5);
-            for (const maxCone of [68, 105]) {
-              for (const pt of pathPts) {
-                const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
-                if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
-                const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
-                if (rel > maxCone) continue;
-                if (!isPointSafe(pt.x, pt.y, true)) continue;
-                const forwardBonus = (1 - rel / 110) * 180 + (rand() * 22);
-                const sc = scoreCandidate(pt.x, pt.y, forwardBonus);
-                if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
-              }
-              if (best) return best;
-            }
-          }
-          // Fallback: sample directly ahead of player heading within forward cone at exact [effMin, effMax]
-          let fallback = null;
-          for (let s = 0; s < 36; s++) {
-            const spreadDeg = s < 24 ? 38 : 75;
-            const relAng = (rand() * 2 - 1) * spreadDeg;
-            const worldRad = (normalizeDeg(state.player.heading + relAng) * Math.PI) / 180;
-            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
-            const cx = anchor.x + Math.sin(worldRad) * d;
-            const cy = anchor.y + Math.cos(worldRad) * d;
-            if (!fallback) fallback = { x: cx, y: cy };
-            if (!isPointSafe(cx, cy, true)) continue;
-            const sc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
-            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
-          }
-          return best || fallback || { x: anchor.x + Math.sin((state.player.heading * Math.PI) / 180) * effMin, y: anchor.y + Math.cos((state.player.heading * Math.PI) / 180) * effMin };
-        }
-
-        // 1b. CUSTOM WALKED BOUNDARY MODE: spawn strictly inside the walked GPS polygon with an inner safety inset!
-        if (mode === 'custom' && hasActiveCustomZone()) {
-          const poly = state.customZone.localPoly;
-          const metrics = state.customZone.metrics || computePolygonMetrics(poly);
-          const safeInset = metrics ? metrics.safeInsetM : 1.5;
-          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-          for (const p of poly) {
-            if (p.x < minX) minX = p.x;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.y > maxY) maxY = p.y;
-          }
-          let best = null;
-          let bestScore = -Infinity;
-          // Pass 1: sample at player's [effMin, effMax] around anchor strictly inside polygon + safety inset
-          for (let s = 0; s < 64; s++) {
-            const ang = rand() * Math.PI * 2;
-            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
-            const cx = anchor.x + Math.sin(ang) * d;
-            const cy = anchor.y + Math.cos(ang) * d;
-            if (!isInsideCustomZone(cx, cy, safeInset) || !isPointSafe(cx, cy, true)) continue;
-            const sc = scoreCandidate(cx, cy, 80 + rand() * 25);
-            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
-          }
-          // Pass 2: uniform rejection sampling across the full rectangular/polygon interior (covers long narrow yards!)
-          for (const inset of [safeInset, 0.4, 0]) {
-            if (best) break;
-            for (let s = 0; s < 90; s++) {
-              const cx = minX + rand() * (maxX - minX);
-              const cy = minY + rand() * (maxY - minY);
-              if (!isInsideCustomZone(cx, cy, inset)) continue;
-              if (inset > 0 && !isPointSafe(cx, cy, true)) continue;
-              const d = Math.hypot(cx - anchor.x, cy - anchor.y);
-              if (d < capR + 0.5 && s < 70) continue;
-              const sc = scoreCandidate(cx, cy, rand() * 25);
-              if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
-            }
-          }
-          if (best) return best;
-          if (metrics && metrics.safeCenter) {
-            return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
-          }
-          return { x: poly[0].x, y: poly[0].y };
-        }
-
-        // 2. AREA MODE: spawn strictly inside OSM park polygons / walkways at [effMin, effMax] from player
-        if (mode === 'area' && hasOsmArea) {
-          let best = null;
-          let bestScore = -Infinity;
-          const pathPts = sampleOsmPathPoints(4.0);
-          for (const pt of pathPts) {
-            const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
-            if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
-            if (!isPointSafe(pt.x, pt.y, true)) continue;
-            const rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, state.player.heading));
-            const sc = scoreCandidate(pt.x, pt.y, (1 - rel / 180) * 60 + rand() * 35);
-            if (sc > bestScore) { bestScore = sc; best = { x: pt.x, y: pt.y }; }
-          }
-          // Also sample random directions at [effMin, effMax] inside OSM park polygons
-          for (let s = 0; s < 48; s++) {
-            const ang = rand() * Math.PI * 2;
-            const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
-            const cx = anchor.x + Math.sin(ang) * d;
-            const cy = anchor.y + Math.cos(ang) * d;
-            if (!isInsideOsmArea(cx, cy) || !isPointSafe(cx, cy, true)) continue;
-            const rel = Math.abs(relativeAngleDeg(cx - anchor.x, cy - anchor.y, state.player.heading));
-            const sc = scoreCandidate(cx, cy, (1 - rel / 180) * 50 + rand() * 35);
-            if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
-          }
-          if (best) return best;
-        }
-
-        // 3. RADIUS MODE (and graceful fallback if Area Mode has no OSM data):
-        // Spawn at [effMin, effMax] from player while staying strictly inside playRadiusM around parkCenter!
-        let best = null;
-        let bestScore = -Infinity;
-        let fallback = null;
-        const baseAng = typeof opts.sectorCenterDeg === 'number' ? opts.sectorCenterDeg : rand() * 360;
-        const sectorSpan = typeof opts.sectorSpanDeg === 'number' ? opts.sectorSpanDeg : 360;
-        for (let s = 0; s < 48; s++) {
-          const angDeg = s < 30 ? (baseAng + (rand() - 0.5) * sectorSpan) : (rand() * 360);
-          const angRad = (angDeg * Math.PI) / 180;
-          const d = exact ? effMin : (effMin + rand() * (effMax - effMin));
-          let cx = anchor.x + Math.sin(angRad) * d;
-          let cy = anchor.y + Math.cos(angRad) * d;
-          if (mode === 'radius') {
-            const fromHome = Math.hypot(cx - state.parkCenter.x, cy - state.parkCenter.y);
-            if (fromHome > playBound) {
-              if (s < 36) continue; // First prefer directions that naturally fit inside the boundary at full distance d
-              const scale = playBound / fromHome;
-              cx = state.parkCenter.x + (cx - state.parkCenter.x) * scale;
-              cy = state.parkCenter.y + (cy - state.parkCenter.y) * scale;
-            }
-          }
-          if (!fallback) fallback = { x: cx, y: cy };
-          if (!isPointSafe(cx, cy, true)) continue;
-          const sc = scoreCandidate(cx, cy, rand() * 20);
-          if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy }; }
-        }
-        return best || fallback || { x: anchor.x + effMin, y: anchor.y };
+        return AudioWorld.pickOutdoorPosition(anchor, others, buildWorldContext(opts));
       }
 
       function clampToRing(pt, center, minR, maxR) {
@@ -9497,170 +9325,12 @@
       }
 
       function computeSpreadPositions(count, center, protocol) {
-        const { minFromCenter, maxFromCenter, minCreatureSep } = protocol;
-        const sectors = Array.from({ length: count }, (_, i) => i).sort(() => rand() - 0.5);
-        const baseRotation = rand() * (360 / Math.max(1, count));
-        const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
-        const placed = [];
-
-        // Outdoor Mode (Radius / Area / Linear) uses decoupled player-relative Min/Max spawning
-        if (state.mode !== 'indoor' && !hasSafeSpots) {
-          const anchor = { x: state.player.x, y: state.player.y };
-          const sectorSpan = 360 / Math.max(1, count);
-          for (let i = 0; i < count; i++) {
-            const sectorCenterDeg = baseRotation + sectors[i] * sectorSpan;
-            placed.push(pickOutdoorPosition(anchor, placed, { sectorCenterDeg, sectorSpanDeg: sectorSpan * 0.85 }));
-          }
-          return placed;
-        }
-
-        const sampleInSafeSpot = () => {
-          const sp = state.safeSpots[Math.floor(rand() * state.safeSpots.length)];
-          const ang = rand() * Math.PI * 2;
-          const r = Math.sqrt(rand()) * sp.radius;
-          return { x: sp.x + Math.sin(ang) * r, y: sp.y + Math.cos(ang) * r };
-        };
-
-        // Pass 1: Stratified best-candidate sampling maximizing minimum pairwise spacing while honoring safe spots / OSM
-        for (let i = 0; i < count; i++) {
-          const sectorIdx = sectors[i];
-          const sectorSpan = 360 / count;
-          let bestPt = null;
-          let bestScore = -1;
-          let fallbackPt = null;
-
-          const attempts = 36;
-          for (let s = 0; s < attempts; s++) {
-            let cand;
-            if (hasSafeSpots) {
-              cand = sampleInSafeSpot();
-            } else if (isIndoorRoomActive()) {
-              cand = sampleIndoorRoomPoint(center, 0.84);
-              const minRoomCenter = Math.min(captureRadius() + 0.35, Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL) * 0.65);
-              if (Math.hypot(cand.x - center.x, cand.y - center.y) < minRoomCenter && s < attempts - 6) continue;
-            } else {
-              const jitter = (rand() - 0.5) * sectorSpan * 0.72;
-              const angRad = ((baseRotation + sectorIdx * sectorSpan + jitter) * Math.PI) / 180;
-              const rFrac = (i + 0.25 + rand() * 0.65) / count;
-              const dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
-              cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
-            }
-            if (!fallbackPt) fallbackPt = cand;
-            if (!isPointSafe(cand.x, cand.y, true)) continue;
-
-            if (placed.length === 0) {
-              bestPt = cand;
-              break;
-            }
-            const minNeighborDist = placed.reduce((m, p) => Math.min(m, Math.hypot(cand.x - p.x, cand.y - p.y)), Infinity);
-            if (minNeighborDist > bestScore) {
-              bestScore = minNeighborDist;
-              bestPt = cand;
-            }
-          }
-
-          if (!bestPt && !hasSafeSpots && state.osm && state.osm.active && state.osm.paths.length > 0) {
-            const path = state.osm.paths[i % state.osm.paths.length];
-            const pt = path[Math.floor(rand() * path.length)];
-            if (pt && isPointSafe(pt.x, pt.y, true)) bestPt = { x: pt.x, y: pt.y };
-          }
-          placed.push(bestPt || fallbackPt || { x: center.x + minFromCenter, y: center.y });
-        }
-
-        // Pass 2: Iterative pairwise repulsion (keeps points safe and respects Safe Spots if defined)
-        for (let iter = 0; iter < 16; iter++) {
-          for (let i = 0; i < placed.length; i++) {
-            for (let j = i + 1; j < placed.length; j++) {
-              const dx = placed[j].x - placed[i].x;
-              const dy = placed[j].y - placed[i].y;
-              const dist = Math.hypot(dx, dy);
-              if (dist < minCreatureSep) {
-                const push = (minCreatureSep - dist) * 0.5;
-                const nx = dist > 1e-6 ? dx / dist : Math.cos(i + j);
-                const ny = dist > 1e-6 ? dy / dist : Math.sin(i + j);
-                const p1x = placed[i].x - nx * push;
-                const p1y = placed[i].y - ny * push;
-                const p2x = placed[j].x + nx * push;
-                const p2y = placed[j].y + ny * push;
-                if (isPointSafe(p1x, p1y, true)) { placed[i].x = p1x; placed[i].y = p1y; }
-                if (isPointSafe(p2x, p2y, true)) { placed[j].x = p2x; placed[j].y = p2y; }
-              }
-            }
-          }
-          if (!hasSafeSpots) {
-            for (let i = 0; i < placed.length; i++) {
-              let clamped;
-              if (isIndoorRoomActive()) {
-                const hw = Math.max(0.6, state.indoorRoom.halfW * 0.85);
-                const hl = Math.max(0.6, state.indoorRoom.halfL * 0.85);
-                clamped = {
-                  x: Math.max(center.x - hw, Math.min(center.x + hw, placed[i].x)),
-                  y: Math.max(center.y - hl, Math.min(center.y + hl, placed[i].y))
-                };
-              } else {
-                clamped = clampToRing(placed[i], center, minFromCenter, maxFromCenter);
-              }
-              if (isPointSafe(clamped.x, clamped.y, true)) placed[i] = clamped;
-            }
-          }
-        }
-        return placed;
+        return AudioWorld.computeSpreadPositions(count, center, protocol, buildWorldContext());
       }
 
       function pickScurryPosition(movingTarget, protocol) {
-        const { minFromCenter, maxFromCenter, minCreatureSep } = protocol;
         const others = state.targets.filter((tg) => !tg.found && tg !== movingTarget);
-        const hasSafeSpots = state.safeSpots && state.safeSpots.length > 0;
-
-        // Outdoor Mode (Radius / Area / Linear): spawn relative to player's current position using Min/Max range
-        if (state.mode !== 'indoor' && !hasSafeSpots) {
-          return pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-        }
-
-        const activeR = activePlayRadiusM();
-        const minPlayerSep = Math.max(captureRadius() + 0.6, activeR * 0.35);
-        let bestPos = null;
-        let bestScore = -Infinity;
-        let fallbackPos = null;
-
-        for (let s = 0; s < 40; s++) {
-          let cx, cy;
-          if (hasSafeSpots) {
-            const sp = state.safeSpots[Math.floor(rand() * state.safeSpots.length)];
-            const ang = rand() * Math.PI * 2;
-            const r = Math.sqrt(rand()) * sp.radius;
-            cx = sp.x + Math.sin(ang) * r;
-            cy = sp.y + Math.cos(ang) * r;
-          } else if (isIndoorRoomActive()) {
-            const pt = sampleIndoorRoomPoint(state.parkCenter, 0.84);
-            cx = pt.x;
-            cy = pt.y;
-          } else {
-            const ang = rand() * Math.PI * 2;
-            const dist = minFromCenter + rand() * (maxFromCenter - minFromCenter);
-            cx = state.parkCenter.x + Math.sin(ang) * dist;
-            cy = state.parkCenter.y + Math.cos(ang) * dist;
-          }
-          if (!fallbackPos) fallbackPos = { x: cx, y: cy };
-          if (!isPointSafe(cx, cy, true)) continue;
-
-          const playerDist = Math.hypot(cx - state.player.x, cy - state.player.y);
-          const minOtherDist = others.length
-            ? others.reduce((m, o) => Math.min(m, Math.hypot(cx - o.x, cy - o.y)), Infinity)
-            : maxFromCenter;
-
-          let score = Math.min(playerDist, minOtherDist);
-          if (playerDist >= minPlayerSep && minOtherDist >= minCreatureSep * 0.75) {
-            score += 1000;
-          } else if (playerDist >= minPlayerSep) {
-            score += 400;
-          }
-          if (score > bestScore) {
-            bestScore = score;
-            bestPos = { x: cx, y: cy };
-          }
-        }
-        return bestPos || fallbackPos || { x: state.parkCenter.x + minFromCenter, y: state.parkCenter.y };
+        return AudioWorld.pickScurryPosition(others, protocol, buildWorldContext());
       }
 
       function spawnParkTargets(announce = true, opts = {}) {
@@ -11371,91 +11041,26 @@
           }
         }
 
-        // Move creatures gently while keeping spread-protocol separation
+        // Move creatures gently while keeping spread-protocol separation (delegated to engine/audio-world.js)
         if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && wanderSpeed > 0) {
           const activeTargets = state.targets.filter((x) => !x.found);
           const protocol = getSpreadProtocol(activeR, Math.max(2, activeTargets.length));
-          for (const tg of activeTargets) {
-            if (typeof tg.moveAngle !== 'number') tg.moveAngle = rand() * Math.PI * 2;
-            tg.moveAngle += (rand() - 0.5) * 0.35 * dtSec * 4;
-
-            // Mutual separation vector away from any neighbor inside protocol.repelRadius
-            let repX = 0;
-            let repY = 0;
-            for (const other of activeTargets) {
-              if (other === tg) continue;
-              const ndx = tg.x - other.x;
-              const ndy = tg.y - other.y;
-              const ndist = Math.hypot(ndx, ndy);
-              if (ndist > 1e-4 && ndist < protocol.repelRadius) {
-                const weight = (protocol.repelRadius - ndist) / protocol.repelRadius;
-                repX += (ndx / ndist) * weight;
-                repY += (ndy / ndist) * weight;
-              }
-            }
-            if (repX !== 0 || repY !== 0) {
-              const awayAngle = Math.atan2(repX, repY);
-              let diff = awayAngle - tg.moveAngle;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-              tg.moveAngle += diff * Math.min(1, 3.0 * dtSec);
-            }
-
-            const useCustomBound = state.mode === 'gps' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
-            const useLinearBound = state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute();
-            const useRoomBound = isIndoorRoomActive();
-            const useCircleBound = (state.mode === 'indoor' && !useRoomBound) || state.outdoorAreaMode === 'radius';
-
-            if (useCircleBound) {
-              const distFromOrigin = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-              if (distFromOrigin > maxParkR) {
-                const angleToCenter = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y);
-                tg.moveAngle = angleToCenter + (rand() - 0.5) * 0.4;
-              }
-            }
-            const nx = tg.x + Math.sin(tg.moveAngle) * wanderSpeed * dtSec;
-            const ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
-
-            let insideModeBounds = true;
-            if (useRoomBound) {
-              const hw = Math.max(0.6, state.indoorRoom.halfW * 0.86);
-              const hl = Math.max(0.6, state.indoorRoom.halfL * 0.86);
-              if (!isInsideRectBounds(nx, ny, state.parkCenter, hw, hl, 0)) {
-                insideModeBounds = false;
-                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.5;
-              }
-            } else if (useCustomBound) {
-              const poly = state.customZone.localPoly;
-              const curIn = pointInPolygon(tg.x, tg.y, poly);
-              const nextIn = pointInPolygon(nx, ny, poly);
-              if (!nextIn && (curIn || Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y) >= Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y))) {
-                insideModeBounds = false;
-                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.5;
-              }
-            } else if (useLinearBound) {
-              const line = state.linearRoute.localLine;
-              const curProj = closestPointOnPolyline(tg.x, tg.y, line);
-              const nextProj = closestPointOnPolyline(nx, ny, line);
-              if (nextProj.dist > 4.5 && nextProj.dist >= curProj.dist) {
-                insideModeBounds = false;
-                tg.moveAngle = Math.atan2(curProj.x - tg.x, curProj.y - tg.y) + (rand() - 0.5) * 0.5;
-              }
-            } else if (useCircleBound) {
-              const curD = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-              const nextD = Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y);
-              if (nextD > maxParkR && nextD >= curD) {
-                insideModeBounds = false;
-                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.4;
-              }
-            }
-
-            if (insideModeBounds && (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false))) {
-              tg.x = nx;
-              tg.y = ny;
-            } else if (insideModeBounds) {
-              tg.moveAngle += Math.PI * 0.75 + (rand() - 0.5) * 0.6;
-            }
-          }
+          const useRoomBound = isIndoorRoomActive();
+          AudioWorld.stepTargetsWandering(activeTargets, {
+            dtSec,
+            wanderSpeed,
+            repelRadius: protocol.repelRadius,
+            maxParkR,
+            homeCenter: state.parkCenter,
+            indoorRoom: useRoomBound ? state.indoorRoom : null,
+            useCustomBound: state.mode === 'gps' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone(),
+            customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
+            useLinearBound: state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute(),
+            linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
+            useCircleBound: (state.mode === 'indoor' && !useRoomBound) || state.outdoorAreaMode === 'radius',
+            rand,
+            isPointSafe
+          });
         }
 
         const nearest = getNearestUnfound();
@@ -11475,32 +11080,30 @@
           let dist = Math.hypot(dx, dy);
           let relDeg = relativeAngleDeg(dx, dy, state.player.heading);
 
-          // In Linear / Trail Mode, if the player walked well past a creature behind them, hop it ahead along the trail
-          // Debounce for 2s (unless >15m beyond pass threshold) so a brief head turn or compass blip never teleports a creature
-          const isPassedBehind = state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && dist > linearPassDist && Math.abs(relDeg) > 125;
-          if (!isPassedBehind) {
-            tg.behindSinceAt = 0;
-          } else {
-            if (!tg.behindSinceAt) tg.behindSinceAt = now;
-            if (dist > linearPassDist + 15 || now - tg.behindSinceAt >= 2000) {
-              tg.behindSinceAt = 0;
-              const others = state.targets.filter((o) => !o.found && o !== tg);
-              const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-              tg.x = nextPos.x;
-              tg.y = nextPos.y;
-              tg.announcedFar = false;
-              tg.announcedClose = false;
-              tg.announcedNear = false;
-              dx = tg.x - state.player.x;
-              dy = tg.y - state.player.y;
-              dist = Math.hypot(dx, dy);
-              relDeg = relativeAngleDeg(dx, dy, state.player.heading);
-              if (tg.panner && audioCtx) {
-                tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
-                playRespawnChime(tg.panner.input);
-              }
-              addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+          // In Linear / Trail Mode, debounced behind-player hop (delegated to engine/audio-world.js)
+          if (AudioWorld.evaluateBehindPlayerHop(tg, {
+            enabled: state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive,
+            dist,
+            relDeg,
+            linearPassDist,
+            nowMs: now
+          })) {
+            const others = state.targets.filter((o) => !o.found && o !== tg);
+            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+            tg.x = nextPos.x;
+            tg.y = nextPos.y;
+            tg.announcedFar = false;
+            tg.announcedClose = false;
+            tg.announcedNear = false;
+            dx = tg.x - state.player.x;
+            dy = tg.y - state.player.y;
+            dist = Math.hypot(dx, dy);
+            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+            if (tg.panner && audioCtx) {
+              tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
+              playRespawnChime(tg.panner.input);
             }
+            addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
           }
 
           if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
@@ -11510,20 +11113,21 @@
             tg.announcedNear = false;
           }
 
-          const speedFactor = Math.max(0.58, Math.min(1.0, dist / Math.max(2, audioRangeM * 0.7)));
-          const baseMult = state.mode === 'indoor' ? 0.82 : 1.2;
-          const minInt = state.mode === 'indoor' ? 1450 : 2000;
-          const dynamicInterval = Math.max(minInt, tg.arch.intervalMs * baseMult * speedFactor);
+          const dynamicInterval = AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, state.mode === 'indoor');
 
           if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
             if (audioCtx.state !== 'running') {
               try { audioCtx.resume(); } catch (_) {}
             } else {
               tg.lastPlayedAt = now;
-              const duckFactor = state.mode === 'indoor' ? 0.72 : 0.48;
-              let duckGain = (chkFocusDuck.checked && facingNearest && nearest.target !== tg) ? duckFactor : 1.0;
-              if (portalEscortFull) duckGain *= 0.25;
-              if (isVoiceSpeaking()) duckGain *= 0.25;
+              const duckGain = AudioWorld.computeTargetDuckGain({
+                isIndoor: state.mode === 'indoor',
+                focusDuckEnabled: chkFocusDuck.checked,
+                facingNearest,
+                isNearest: nearest && nearest.target === tg,
+                portalEscortFull,
+                voiceSpeaking: isVoiceSpeaking()
+              });
               playCreatureSfx(tg, duckGain);
             }
           }
@@ -11590,20 +11194,17 @@
             }
           }
 
-          const boundaryThresh = activeR * (state.mode === 'indoor' ? 1.15 : 1.05);
-          let outOfBounds = false;
-          if (state.mode === 'indoor') {
-            outOfBounds = isPlayerOutsideIndoorBounds();
-          } else if (state.outdoorAreaMode === 'linear') {
-            outOfBounds = false; // Trail / Linear mode follows paths without circular boundary alarms
-          } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
-            const poly = state.customZone.localPoly;
-            outOfBounds = !pointInPolygon(state.player.x, state.player.y, poly) && distToPolygonEdge(state.player.x, state.player.y, poly) > 3.0;
-          } else if (state.outdoorAreaMode === 'area' && state.osm && state.osm.active && (state.osm.parks.length > 0 || state.osm.paths.length > 0)) {
-            outOfBounds = !isInsideOsmArea(state.player.x, state.player.y);
-          } else {
-            outOfBounds = homeDist > boundaryThresh;
-          }
+          const outOfBounds = AudioWorld.evaluatePlayerBoundary({
+            mode: state.mode,
+            outdoorAreaMode: state.outdoorAreaMode,
+            playerX: state.player.x,
+            playerY: state.player.y,
+            homeCenter: state.parkCenter,
+            activeRadiusM: activeR,
+            indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
+            customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
+            osm: state.osm
+          });
           const indoorBoundaryGrace = state.mode === 'indoor' && now < (state.indoorBoundaryGraceUntil || 0);
           const boundaryWarnCooldownMs = state.mode === 'indoor' ? 14000 : 8000;
           if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && !indoorBoundaryGrace && outOfBounds && now - state.lastBoundaryWarnAt > boundaryWarnCooldownMs) {
