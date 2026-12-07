@@ -4310,6 +4310,91 @@ describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery',
       env.cleanup();
     }
   });
+
+  it('plays creature audio immediately on 3m indoor start (even recovering from iOS interrupted AudioContext) and supports Two-Wall Indoor Room Mapping with persistence', async () => {
+    const env = createGameEnv({ startAudioSuspended: true });
+    const doc = env.document;
+    try {
+      env.dev.advanceTime(10);
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // 1. Start indoor game at 3.0 m radius via Pre-Start Prompt -> creature must call immediately without tapping other buttons
+      doc.getElementById('btnStart').click();
+      const inRad = doc.getElementById('startPromptIndoorRadius');
+      inRad.value = '3.0';
+      inRad.dispatchEvent({ type: 'input', target: inRad });
+      doc.getElementById('btnStartPromptIndoorGo').click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(env.dev.getState().running, true);
+      assert.equal(env.dev.audio.inspect().ctxState, 'running');
+      env.dev.advanceTime(450, 65);
+      const tgsNow = env.dev.getState().targets;
+      assert.ok(tgsNow.length >= 1 && tgsNow.some((t) => t.dist <= 3.0), '3m indoor start must spawn creatures inside 3m');
+      assert.ok(env.dev.audio.inspect().ctxState === 'running', 'AudioContext must stay running after indoor start');
+
+      // Even if iOS transitions AudioContext to 'interrupted' mid-session, tick() must auto-resume it!
+      env.dev.lifecycle.interruptAudio();
+      assert.equal(env.dev.audio.inspect().ctxState, 'interrupted');
+      env.dev.advanceTime(2500, 100);
+      assert.equal(env.dev.audio.inspect().ctxState, 'running', 'tick() must auto-resume iOS interrupted AudioContext');
+
+      // 2. Two-Wall Indoor Room Mapping: guards short walk, maps Wall 1 & Wall 2, saves room, spawns inside rectangle, and persists across reload!
+      doc.getElementById('btnStart').click(); // Pause
+      doc.getElementById('btnQuickSettings').click();
+      doc.getElementById('btnQuickMapRoom').click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(doc.getElementById('indoorRoomCard').classList.contains('hidden'), false);
+      assert.equal(env.dev.getState().indoorRoom.phase, 'wall1');
+
+      // Guard: marking Corner 2 before walking 1.2m is rejected cleanly
+      doc.getElementById('btnRoomCorner2').click();
+      assert.equal(env.dev.getState().indoorRoom.phase, 'wall1', 'Must require >=1.2m walked before Corner 2');
+
+      // Walk Wall 1 (~4.0m) -> Mark Corner 2 -> Walk Wall 2 (~3.0m) -> Finish Room
+      env.dev.sensors.walkIndoorSteps(8, { vertAmp: 2.4, intervalMs: 500 });
+      doc.getElementById('btnRoomCorner2').click();
+      assert.equal(env.dev.getState().indoorRoom.phase, 'wall2');
+      assert.ok(env.dev.getState().indoorRoom.wall1M >= 3.0, `Expected Wall 1 >= 3.0m, got ${env.dev.getState().indoorRoom.wall1M}`);
+
+      env.dev.sensors.walkIndoorSteps(6, { vertAmp: 2.4, intervalMs: 500 });
+      doc.getElementById('btnRoomFinish').click();
+      const mapped = env.dev.getState();
+      assert.equal(mapped.indoorRoom.phase, 'idle');
+      assert.equal(mapped.indoorPlayMode, 'room');
+      assert.ok(mapped.indoorRoom.widthM >= 2.2 && mapped.indoorRoom.lengthM >= 3.0);
+      assert.equal(mapped.startPromptOpen, true, 'Finishing room mapping must open Pre-Start Prompt ready to launch');
+      assert.equal(doc.getElementById('startPromptIndoorSameWrap').classList.contains('hidden'), false);
+      assert.ok(doc.getElementById('btnStartPromptIndoorSame').textContent.includes('Room'));
+
+      // Start via "Same as last time: Room ..." -> all spawned creatures stay strictly inside the mapped room rectangle!
+      doc.getElementById('btnStartPromptIndoorSame').click();
+      await new Promise((r) => setTimeout(r, 15));
+      const roomSt = env.dev.getState();
+      assert.equal(roomSt.running, true);
+      assert.ok(doc.getElementById('modePill').textContent.includes('Room'), 'Mode pill must show mapped room dimensions');
+      for (const tg of roomSt.targets) {
+        assert.ok(Math.abs(tg.x) <= roomSt.indoorRoom.halfW + 0.05 && Math.abs(tg.y) <= roomSt.indoorRoom.halfL + 0.05,
+          `Creature (${tg.x.toFixed(2)}, ${tg.y.toFixed(2)}) must spawn inside mapped room box`);
+      }
+
+      // Persist across reload & verify Use Radius Mode switch works cleanly
+      const saved = Object.fromEntries(env.storage._map.entries());
+      env.cleanup();
+      const reloaded = createGameEnv({ initialStorage: saved });
+      try {
+        assert.equal(reloaded.dev.getState().indoorPlayMode, 'room');
+        assert.ok(reloaded.dev.getState().indoorRoom.widthM >= 2.2);
+        reloaded.document.getElementById('btnClearIndoorRoom').click();
+        assert.equal(reloaded.dev.getState().indoorPlayMode, 'radius');
+      } finally {
+        reloaded.cleanup();
+      }
+      return;
+    } finally {
+      env.cleanup();
+    }
+  });
 });
 
 

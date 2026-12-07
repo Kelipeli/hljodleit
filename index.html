@@ -1439,6 +1439,8 @@
         <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
         <div class="btn-row">
           <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
+          <button id="btnQuickMapRoom" class="small" type="button">Kortleggja herbergi (2 veggir)</button>
+          <span id="btnClearRoomWrap" class="hidden"><button id="btnClearIndoorRoom" class="small" type="button">Nota radíus</button></span>
           <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
           <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
         </div>
@@ -1715,12 +1717,18 @@
           <p id="startPromptDesc" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
 
           <div id="startPromptIndoorPane" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <div id="startPromptIndoorSameWrap" class="hidden">
+              <button id="btnStartPromptIndoorSame" class="big-action primary" type="button">Sama og síðast</button>
+            </div>
             <div class="inline-range">
               <label for="startPromptIndoorRadius" id="lblStartPromptIndoorRadius">Innanhúss radíus (frá miðju):</label>
               <input id="startPromptIndoorRadius" type="range" min="2" max="20" step="0.5" value="5" />
               <span id="startPromptIndoorRadiusVal">5.0 m</span>
             </div>
-            <button id="btnStartPromptIndoorGo" class="big-action primary" type="button">Stilla miðju hér og byrja</button>
+            <div class="btn-row">
+              <button id="btnStartPromptIndoorGo" class="small primary" type="button">Stilla miðju hér og byrja</button>
+              <button id="btnStartPromptMapRoom" class="small" type="button">Kortleggja herbergi (2 veggir)</button>
+            </div>
           </div>
 
           <div id="startPromptOutdoorPane" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
@@ -1741,6 +1749,17 @@
 
           <div class="btn-row">
             <button id="btnStartPromptCancel" class="small" type="button">Hætta við</button>
+          </div>
+        </section>
+
+        <!-- Two-Wall Indoor Room Mapping Card (3 taps: Start -> Mark Corner 2 -> Finish Room) -->
+        <section class="card welcome-card hidden" id="indoorRoomCard" role="region" aria-label="Kortleggja herbergi" style="margin-bottom: 14px;">
+          <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
+          <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
+          <div class="btn-row">
+            <span id="roomCorner2Wrap"><button id="btnRoomCorner2" class="small primary" type="button">Merkja horn 2</button></span>
+            <span id="roomFinishWrap" class="hidden"><button id="btnRoomFinish" class="small primary" type="button">Ljúka herbergi</button></span>
+            <button id="btnRoomCancel" class="small" type="button">Hætta við</button>
           </div>
         </section>
 
@@ -2380,6 +2399,25 @@
           startPromptAreaBtn: 'Merkja svæði (ganga horn)',
           startPromptLinearBtn: 'Línuleg leið',
           startPromptCancelBtn: 'Hætta við',
+          startPromptMapRoomBtn: 'Kortleggja herbergi (2 veggir)',
+          clearIndoorRoomBtn: 'Nota radíus',
+          lastIndoorRoom: (w, l) => `Herbergi ${w}×${l} m`,
+          lastIndoorRadius: (m) => `Radíus ${m} m`,
+          indoorRoomAria: 'Kortleggja herbergi',
+          indoorRoomTitle: 'Kortleggja herbergi (2 veggir)',
+          roomCorner2Btn: 'Merkja horn 2',
+          roomFinishBtn: 'Ljúka herbergi',
+          roomStatusWall1: (m, steps) => `Veggur 1: ${m} m (${steps} skref). Stattu í horni 1, gakktu beint að horni 2 og ýttu á Merkja horn 2.`,
+          roomStatusWall2: (w1, m, steps) => `Veggur 1: ${w1} m. Veggur 2: ${m} m (${steps} skref). Snúðu 90 gráður, gakktu að horni 3 og ýttu á Ljúka herbergi.`,
+          msgRoomStart: 'Herbergiskortlagning hafin. Stattu í horni 1 á opna leiksvæðinu, gakktu beint meðfram fyrri vegg að horni 2 og ýttu á Merkja horn 2.',
+          msgRoomTooShort: 'Gakktu að minnsta kosti 2 til 3 skref (1.2 metra) áður en þú merkir hornið.',
+          msgRoomCorner2: (m) => `Horn 2 merkt við ${m} metra. Snúðu 90 gráður meðfram næsta vegg, gakktu að horni 3 og ýttu á Ljúka herbergi.`,
+          msgRoomDone: (w, l, portalOn) => portalOn
+            ? `Herbergi kortlagt: ${w} sinnum ${l} metrar! Gakktu nú í miðju herbergisins (Ævintýrahliðið) og ýttu á Sama og síðast til að byrja.`
+            : `Herbergi kortlagt: ${w} sinnum ${l} metrar! Gakktu nú í miðju herbergisins og ýttu á Sama og síðast til að byrja.`,
+          msgRoomCancelled: 'Herbergiskortlagningu hætt.',
+          msgRoomSwitchedRadius: 'Skipt aftur yfir í innanhúss radíus.',
+          indoorRoomModePill: (w, l) => `Herbergi ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radíus ${m} m`,
           lastOutdoorArea: 'Garðsvæði (OSM)',
           lastOutdoorCustom: (name) => name ? `Gengið svæði: ${name}` : 'Gengið svæði',
@@ -2966,6 +3004,25 @@
           startPromptAreaBtn: 'Mark area (walk corners)',
           startPromptLinearBtn: 'Linear trail',
           startPromptCancelBtn: 'Cancel',
+          startPromptMapRoomBtn: 'Map Room (Walk 2 Walls)',
+          clearIndoorRoomBtn: 'Use Radius Mode',
+          lastIndoorRoom: (w, l) => `Room ${w}×${l} m`,
+          lastIndoorRadius: (m) => `Radius ${m} m`,
+          indoorRoomAria: 'Map indoor room',
+          indoorRoomTitle: 'Map Room (Walk 2 Walls)',
+          roomCorner2Btn: 'Mark Corner 2',
+          roomFinishBtn: 'Finish Room',
+          roomStatusWall1: (m, steps) => `Wall 1: ${m} m (${steps} steps). Stand in Corner 1, walk straight to Corner 2, then tap Mark Corner 2.`,
+          roomStatusWall2: (w1, m, steps) => `Wall 1: ${w1} m. Wall 2: ${m} m (${steps} steps). Turn 90 degrees, walk to Corner 3, then tap Finish Room.`,
+          msgRoomStart: 'Room mapping started. Stand in Corner 1 of your clear play space, walk straight along the first edge to Corner 2, and tap Mark Corner 2.',
+          msgRoomTooShort: 'Walk at least 2 or 3 steps (1.2 meters) before marking the corner.',
+          msgRoomCorner2: (m) => `Corner 2 marked at ${m} meters. Turn 90 degrees along the next edge, walk to Corner 3, and tap Finish Room.`,
+          msgRoomDone: (w, l, portalOn) => portalOn
+            ? `Room mapped: ${w} by ${l} meters! Now walk to the middle of your room (your Fairytale Portal) and tap Same as last time to start.`
+            : `Room mapped: ${w} by ${l} meters! Now walk to the middle of your room and tap Same as last time to start.`,
+          msgRoomCancelled: 'Room mapping cancelled.',
+          msgRoomSwitchedRadius: 'Switched back to indoor radius mode.',
+          indoorRoomModePill: (w, l) => `Room ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radius ${m} m`,
           lastOutdoorArea: 'Park area (OSM)',
           lastOutdoorCustom: (name) => name ? `Walked area: ${name}` : 'Walked area',
@@ -3552,6 +3609,25 @@
           startPromptAreaBtn: 'Marker område (gå hjørner)',
           startPromptLinearBtn: 'Lineær rute',
           startPromptCancelBtn: 'Annuller',
+          startPromptMapRoomBtn: 'Kortlæg rum (2 vægge)',
+          clearIndoorRoomBtn: 'Brug radius',
+          lastIndoorRoom: (w, l) => `Rum ${w}×${l} m`,
+          lastIndoorRadius: (m) => `Radius ${m} m`,
+          indoorRoomAria: 'Kortlæg rum',
+          indoorRoomTitle: 'Kortlæg rum (2 vægge)',
+          roomCorner2Btn: 'Marker hjørne 2',
+          roomFinishBtn: 'Afslut rum',
+          roomStatusWall1: (m, steps) => `Væg 1: ${m} m (${steps} skridt). Stå i hjørne 1, gå lige til hjørne 2 og tryk på Marker hjørne 2.`,
+          roomStatusWall2: (w1, m, steps) => `Væg 1: ${w1} m. Væg 2: ${m} m (${steps} skridt). Drej 90 grader, gå til hjørne 3 og tryk på Afslut rum.`,
+          msgRoomStart: 'Rumkortlægning startet. Stå i hjørne 1 på det frie legeområde, gå lige langs første kant til hjørne 2 og tryk på Marker hjørne 2.',
+          msgRoomTooShort: 'Gå mindst 2 til 3 skridt (1.2 meter) før du markerer hjørnet.',
+          msgRoomCorner2: (m) => `Hjørne 2 markeret ved ${m} meter. Drej 90 grader langs næste kant, gå til hjørne 3 og tryk på Afslut rum.`,
+          msgRoomDone: (w, l, portalOn) => portalOn
+            ? `Rum kortlagt: ${w} gange ${l} meter! Gå nu til midten af rummet (Eventyrportalen) og tryk på Samme som sidst for at starte.`
+            : `Rum kortlagt: ${w} gange ${l} meter! Gå nu til midten af rummet og tryk på Samme som sidst for at starte.`,
+          msgRoomCancelled: 'Rumkortlægning annulleret.',
+          msgRoomSwitchedRadius: 'Skiftet tilbage til indendørs radius.',
+          indoorRoomModePill: (w, l) => `Rum ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radius ${m} m`,
           lastOutdoorArea: 'Parkområde (OSM)',
           lastOutdoorCustom: (name) => name ? `Gået område: ${name}` : 'Gået område',
@@ -5451,9 +5527,22 @@
           lastAutoFetchAt: 0
         },
         outdoorAreaMode: 'radius', // 'radius' | 'area' | 'custom' | 'linear'
+        indoorPlayMode: 'radius', // 'radius' | 'room'
+        hasPlayedIndoorBefore: false,
         hasPlayedOutdoorBefore: false,
         sessionConfigured: false,
         starTokens: 0,
+        indoorRoom: {
+          phase: 'idle', // 'idle' | 'wall1' | 'wall2'
+          wall1M: 0,
+          wall2M: 0,
+          widthM: 0,
+          lengthM: 0,
+          halfW: 0,
+          halfL: 0,
+          legDistM: 0,
+          legSteps: 0
+        },
         outdoorSpawnMinM: 15,
         outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
         walkGoalCount: 0, // 0 = off | 3 | 5 | 8 outdoor rescues
@@ -5865,7 +5954,10 @@
       const startPromptSameWrap = $('startPromptSameWrap');
       const startPromptIndoorRadius = $('startPromptIndoorRadius');
       const startPromptIndoorRadiusVal = $('startPromptIndoorRadiusVal');
+      const startPromptIndoorSameWrap = $('startPromptIndoorSameWrap');
+      const btnStartPromptIndoorSame = $('btnStartPromptIndoorSame');
       const btnStartPromptIndoorGo = $('btnStartPromptIndoorGo');
+      const btnStartPromptMapRoom = $('btnStartPromptMapRoom');
       const btnStartPromptSame = $('btnStartPromptSame');
       const startPromptOutdoorRadius = $('startPromptOutdoorRadius');
       const startPromptOutdoorRadiusVal = $('startPromptOutdoorRadiusVal');
@@ -5873,6 +5965,17 @@
       const btnStartPromptArea = $('btnStartPromptArea');
       const btnStartPromptLinear = $('btnStartPromptLinear');
       const btnStartPromptCancel = $('btnStartPromptCancel');
+      const indoorRoomCard = $('indoorRoomCard');
+      const indoorRoomTitle = $('indoorRoomTitle');
+      const indoorRoomStatus = $('indoorRoomStatus');
+      const roomCorner2Wrap = $('roomCorner2Wrap');
+      const btnRoomCorner2 = $('btnRoomCorner2');
+      const roomFinishWrap = $('roomFinishWrap');
+      const btnRoomFinish = $('btnRoomFinish');
+      const btnRoomCancel = $('btnRoomCancel');
+      const btnQuickMapRoom = $('btnQuickMapRoom');
+      const btnClearRoomWrap = $('btnClearRoomWrap');
+      const btnClearIndoorRoom = $('btnClearIndoorRoom');
 
       function getOutdoorSpawnRange() {
         const minM = Math.max(5, Math.min(120, Number(state.outdoorSpawnMinM) || 15));
@@ -5881,8 +5984,44 @@
         return { minM, maxM, exact: maxM === minM };
       }
 
+      function hasActiveIndoorRoom() {
+        return Boolean(state.indoorRoom && state.indoorRoom.widthM >= 1.5 && state.indoorRoom.lengthM >= 1.5);
+      }
+
+      function isIndoorRoomActive() {
+        return state.mode === 'indoor' && state.indoorPlayMode === 'room' && hasActiveIndoorRoom();
+      }
+
+      function isIndoorRoomRecording() {
+        return Boolean(state.indoorRoom && (state.indoorRoom.phase === 'wall1' || state.indoorRoom.phase === 'wall2'));
+      }
+
+      function isPlayerOutsideIndoorBounds() {
+        if (state.mode !== 'indoor') return false;
+        const dx = state.player.x - state.parkCenter.x;
+        const dy = state.player.y - state.parkCenter.y;
+        if (isIndoorRoomActive()) {
+          return Math.abs(dx) > state.indoorRoom.halfW + 0.55 || Math.abs(dy) > state.indoorRoom.halfL + 0.55;
+        }
+        return Math.hypot(dx, dy) > activePlayRadiusM() * 1.15;
+      }
+
+      function sampleIndoorRoomPoint(center, pad = 0.84) {
+        const hw = Math.max(0.6, state.indoorRoom.halfW * pad);
+        const hl = Math.max(0.6, state.indoorRoom.halfL * pad);
+        return {
+          x: center.x + (rand() * 2 - 1) * hw,
+          y: center.y + (rand() * 2 - 1) * hl
+        };
+      }
+
       function activePlayRadiusM() {
-        if (state.mode === 'indoor') return state.indoorRadiusM || 5.0;
+        if (state.mode === 'indoor') {
+          if (isIndoorRoomActive()) {
+            return Math.min(20, Math.max(2.0, Math.hypot(state.indoorRoom.halfW, state.indoorRoom.halfL)));
+          }
+          return state.indoorRadiusM || 5.0;
+        }
         if (state.outdoorAreaMode === 'custom' && state.customZone && state.customZone.metrics && state.customZone.metrics.equivRadiusM > 4) {
           return Math.min(250, Math.max(12, state.customZone.metrics.equivRadiusM));
         }
@@ -6197,9 +6336,10 @@
         const needSfx = Object.keys(EMBEDDED_AUDIO.sfx).length === 0;
         const needLang = !hasEmbeddedLangAudio(state.lang);
         if (needSfx) {
-          await loadExternalAudioBundle(state.lang);
+          // Trigger both fetches, but only await the tiny SFX pack so creature audio never waits behind a 14 MB TTS download
+          loadExternalAudioBundle(state.lang);
+          if (externalSfxPromise) await externalSfxPromise;
         } else if (needLang) {
-          // Ensure a previously dropped language pack retries on Start without blocking SFX decode
           loadExternalAudioBundle(state.lang);
         }
         if (sfxLoadPromise) return sfxLoadPromise;
@@ -6215,6 +6355,17 @@
           })
         );
         return sfxLoadPromise;
+      }
+
+      function playSilentUnlockBuffer() {
+        if (!audioCtx || typeof audioCtx.createBuffer !== 'function' || typeof audioCtx.createBufferSource !== 'function') return;
+        try {
+          const buf = audioCtx.createBuffer(1, 1, 22050);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          src.start(0);
+        } catch (_) {}
       }
 
       function initAudio() {
@@ -6250,12 +6401,21 @@
           voiceBus.connect(compressor);
           compressor.connect(masterGain).connect(audioCtx.destination);
 
+          if (typeof audioCtx.addEventListener === 'function') {
+            audioCtx.addEventListener('statechange', () => {
+              if (state.running && audioCtx && audioCtx.state !== 'running') {
+                try { audioCtx.resume(); } catch (_) {}
+              }
+            });
+          }
+
           homePanner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
           loadEmbeddedSfx();
         }
         if (audioCtx && audioCtx.state !== 'running') {
           try { audioCtx.resume(); } catch (_) {}
         }
+        playSilentUnlockBuffer();
       }
 
       async function ensureAudioRunning() {
@@ -6290,7 +6450,7 @@
           src.connect(g).connect(tg.panner.input);
           src.start();
         } else {
-          playKalimbaNote(audioCtx, tg.panner.input, 523.25, audioCtx.currentTime, 0.22, 0.14 * duckGain);
+          playKalimbaNote(audioCtx, tg.panner.input, 523.25, audioCtx.currentTime, 0.24, 0.28 * duckGain);
         }
       }
 
@@ -6752,6 +6912,156 @@
         return L.lastOutdoorRadius(state.playRadiusM || 35);
       }
 
+      function getIndoorLastTimeSummary(L) {
+        if (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()) {
+          return L.lastIndoorRoom(state.indoorRoom.widthM.toFixed(1), state.indoorRoom.lengthM.toFixed(1));
+        }
+        return L.lastIndoorRadius((state.indoorRadiusM || 5.0).toFixed(1));
+      }
+
+      function syncIndoorRoomUI() {
+        const L = t();
+        if (btnQuickMapRoom && L.startPromptMapRoomBtn) setTextIfChanged(btnQuickMapRoom, L.startPromptMapRoomBtn);
+        if (btnClearIndoorRoom && L.clearIndoorRoomBtn) setTextIfChanged(btnClearIndoorRoom, L.clearIndoorRoomBtn);
+        if (btnClearRoomWrap) btnClearRoomWrap.classList.toggle('hidden', !(state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
+        if (!indoorRoomCard) return;
+        const rec = isIndoorRoomRecording();
+        indoorRoomCard.classList.toggle('hidden', !rec);
+        setAttrIfChanged(indoorRoomCard, 'aria-label', L.indoorRoomAria);
+        if (indoorRoomTitle) setTextIfChanged(indoorRoomTitle, L.indoorRoomTitle);
+        if (btnRoomCorner2) setTextIfChanged(btnRoomCorner2, L.roomCorner2Btn);
+        if (btnRoomFinish) setTextIfChanged(btnRoomFinish, L.roomFinishBtn);
+        if (btnRoomCancel) setTextIfChanged(btnRoomCancel, L.startPromptCancelBtn);
+        if (!rec) return;
+        const onWall1 = state.indoorRoom.phase === 'wall1';
+        if (roomCorner2Wrap) roomCorner2Wrap.classList.toggle('hidden', !onWall1);
+        if (roomFinishWrap) roomFinishWrap.classList.toggle('hidden', onWall1);
+        const legM = (state.indoorRoom.legDistM || 0).toFixed(1);
+        const legS = state.indoorRoom.legSteps || 0;
+        if (indoorRoomStatus) {
+          setTextIfChanged(
+            indoorRoomStatus,
+            onWall1
+              ? L.roomStatusWall1(legM, legS)
+              : L.roomStatusWall2((state.indoorRoom.wall1M || 0).toFixed(1), legM, legS)
+          );
+        }
+      }
+
+      async function startIndoorRoomMapping() {
+        initAudio();
+        startMediaAnchor();
+        closeStartPrompt(false);
+        dismissWelcomeCard(false);
+        setQuickDrawerOpen(false, 'none');
+        switchTab('play', false);
+        if (state.running) setGameRunning(false, false);
+        state.mode = 'indoor';
+        state.indoorRoom.phase = 'wall1';
+        state.indoorRoom.wall1M = 0;
+        state.indoorRoom.wall2M = 0;
+        state.indoorRoom.legDistM = 0;
+        state.indoorRoom.legSteps = 0;
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+        syncIndoorRoomUI();
+        if (indoorRoomTitle) focusSafely(indoorRoomTitle);
+        const perm = await requestMotionPermissions();
+        await ensureAudioRunning();
+        attachIndoorOrientationListeners();
+        if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
+          state.indoorRoom.phase = 'idle';
+          syncIndoorRoomUI();
+          speakSystem(t().msgMotionDenied, true);
+          return false;
+        }
+        requestWakeLock();
+        speakSystem(t().msgRoomStart, true);
+        return true;
+      }
+
+      function markIndoorRoomCorner2() {
+        if (!state.indoorRoom || state.indoorRoom.phase !== 'wall1') return false;
+        if ((state.indoorRoom.legDistM || 0) < 1.2) {
+          speakSystem(t().msgRoomTooShort, true);
+          return false;
+        }
+        const w1 = Math.min(25, Math.max(1.5, Math.round(state.indoorRoom.legDistM * 10) / 10));
+        state.indoorRoom.wall1M = w1;
+        state.indoorRoom.legDistM = 0;
+        state.indoorRoom.legSteps = 0;
+        state.indoorRoom.phase = 'wall2';
+        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
+        if (audioCtx && voiceBus) {
+          const t0 = audioCtx.currentTime;
+          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.11, 0.13);
+          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.09, 0.13, 0.13);
+        }
+        syncIndoorRoomUI();
+        if (btnRoomFinish) focusSafely(btnRoomFinish);
+        speakSystem(t().msgRoomCorner2(w1.toFixed(1)), true);
+        return true;
+      }
+
+      function finishIndoorRoomMapping() {
+        if (!state.indoorRoom || state.indoorRoom.phase !== 'wall2') return false;
+        if ((state.indoorRoom.legDistM || 0) < 1.2) {
+          speakSystem(t().msgRoomTooShort, true);
+          return false;
+        }
+        const w2 = Math.min(25, Math.max(1.5, Math.round(state.indoorRoom.legDistM * 10) / 10));
+        const w1 = state.indoorRoom.wall1M || 3.0;
+        state.indoorRoom.wall2M = w2;
+        state.indoorRoom.lengthM = w1;
+        state.indoorRoom.widthM = w2;
+        state.indoorRoom.halfL = w1 / 2;
+        state.indoorRoom.halfW = w2 / 2;
+        state.indoorRoom.legDistM = 0;
+        state.indoorRoom.legSteps = 0;
+        state.indoorRoom.phase = 'idle';
+        state.indoorPlayMode = 'room';
+        state.hasPlayedIndoorBefore = true;
+        state.sessionConfigured = false;
+        savePrefs();
+        if (audioCtx && voiceBus) {
+          const t0 = audioCtx.currentTime;
+          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.10, 0.13);
+          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.08, 0.10, 0.13);
+          playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.16, 0.16, 0.14);
+        }
+        syncIndoorRoomUI();
+        if (startPromptCard) {
+          startPromptCard.classList.remove('hidden');
+          syncStartPromptCard();
+          if (startPromptTitle) focusSafely(startPromptTitle);
+        }
+        renderUI(undefined, true);
+        speakSystem(t().msgRoomDone(w2.toFixed(1), w1.toFixed(1), isHomePortalActive()), true);
+        return true;
+      }
+
+      function cancelIndoorRoomMapping(restoreFocus = true) {
+        if (!isIndoorRoomRecording()) return;
+        const hadFocus = isFocusInside(indoorRoomCard);
+        state.indoorRoom.phase = 'idle';
+        state.indoorRoom.legDistM = 0;
+        state.indoorRoom.legSteps = 0;
+        syncIndoorRoomUI();
+        if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
+        speakSystem(t().msgRoomCancelled, true);
+      }
+
+      function clearIndoorRoomMode(announce = true) {
+        state.indoorPlayMode = 'radius';
+        savePrefs();
+        syncIndoorRoomUI();
+        syncStartPromptCard();
+        if (state.mode === 'indoor' && state.targets.length > 0 && state.tutorialStep === 0) {
+          spawnParkTargets(false);
+        }
+        renderUI(undefined, true);
+        if (announce) speakSystem(t().msgRoomSwitchedRadius, true);
+      }
+
       function syncStartPromptCard() {
         if (!startPromptCard) return;
         const L = t();
@@ -6764,15 +7074,19 @@
 
         if (isIndoor) {
           const portalOn = isHomePortalActive();
+          const showIndoorSame = Boolean(state.hasPlayedIndoorBefore || (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
           setTextIfChanged(startPromptTitle, portalOn ? L.startPromptIndoorTitlePortal : L.startPromptIndoorTitleCenter);
           setTextIfChanged(startPromptDesc, portalOn ? L.startPromptIndoorDescPortal : L.startPromptIndoorDescCenter);
           setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
+          if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showIndoorSame);
+          if (btnStartPromptIndoorSame) setTextIfChanged(btnStartPromptIndoorSame, L.startPromptSameBtn(getIndoorLastTimeSummary(L)));
           if (startPromptIndoorRadius) {
             startPromptIndoorRadius.value = state.indoorRadiusM.toFixed(1);
             setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
           }
           if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
           if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? L.startPromptIndoorBtnPortal : L.startPromptIndoorBtnCenter);
+          if (btnStartPromptMapRoom) setTextIfChanged(btnStartPromptMapRoom, L.startPromptMapRoomBtn);
         } else {
           setTextIfChanged(startPromptTitle, L.startPromptOutdoorTitle);
           setTextIfChanged(startPromptDesc, L.startPromptOutdoorDesc);
@@ -7094,6 +7408,11 @@
             difficulty: state.difficulty,
             playRadiusM: state.playRadiusM,
             outdoorAreaMode: state.outdoorAreaMode,
+            indoorPlayMode: state.indoorPlayMode,
+            hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
+            savedIndoorRoom: hasActiveIndoorRoom()
+              ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+              : null,
             hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
             activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
             activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
@@ -7170,6 +7489,24 @@
           }
           if (typeof p.hasPlayedOutdoorBefore === 'boolean') {
             state.hasPlayedOutdoorBefore = p.hasPlayedOutdoorBefore;
+          }
+          if (typeof p.hasPlayedIndoorBefore === 'boolean') {
+            state.hasPlayedIndoorBefore = p.hasPlayedIndoorBefore;
+          }
+          if (p.savedIndoorRoom && typeof p.savedIndoorRoom === 'object') {
+            const w = Number(p.savedIndoorRoom.widthM);
+            const l = Number(p.savedIndoorRoom.lengthM);
+            if (Number.isFinite(w) && Number.isFinite(l) && w >= 1.5 && l >= 1.5 && w <= 25 && l <= 25) {
+              state.indoorRoom.widthM = w;
+              state.indoorRoom.lengthM = l;
+              state.indoorRoom.halfW = w / 2;
+              state.indoorRoom.halfL = l / 2;
+            }
+          }
+          if (p.indoorPlayMode === 'room' && hasActiveIndoorRoom()) {
+            state.indoorPlayMode = 'room';
+          } else {
+            state.indoorPlayMode = 'radius';
           }
           state.starTokens = loadScoreRecord().starTokens || 0;
           if (typeof p.activeCustomZoneId === 'string' && p.activeCustomZoneId) {
@@ -10250,6 +10587,10 @@
             let cand;
             if (hasSafeSpots) {
               cand = sampleInSafeSpot();
+            } else if (isIndoorRoomActive()) {
+              cand = sampleIndoorRoomPoint(center, 0.84);
+              const minRoomCenter = Math.min(captureRadius() + 0.35, Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL) * 0.65);
+              if (Math.hypot(cand.x - center.x, cand.y - center.y) < minRoomCenter && s < attempts - 6) continue;
             } else {
               const jitter = (rand() - 0.5) * sectorSpan * 0.72;
               const angRad = ((baseRotation + sectorIdx * sectorSpan + jitter) * Math.PI) / 180;
@@ -10301,7 +10642,17 @@
           }
           if (!hasSafeSpots) {
             for (let i = 0; i < placed.length; i++) {
-              const clamped = clampToRing(placed[i], center, minFromCenter, maxFromCenter);
+              let clamped;
+              if (isIndoorRoomActive()) {
+                const hw = Math.max(0.6, state.indoorRoom.halfW * 0.85);
+                const hl = Math.max(0.6, state.indoorRoom.halfL * 0.85);
+                clamped = {
+                  x: Math.max(center.x - hw, Math.min(center.x + hw, placed[i].x)),
+                  y: Math.max(center.y - hl, Math.min(center.y + hl, placed[i].y))
+                };
+              } else {
+                clamped = clampToRing(placed[i], center, minFromCenter, maxFromCenter);
+              }
               if (isPointSafe(clamped.x, clamped.y, true)) placed[i] = clamped;
             }
           }
@@ -10333,6 +10684,10 @@
             const r = Math.sqrt(rand()) * sp.radius;
             cx = sp.x + Math.sin(ang) * r;
             cy = sp.y + Math.cos(ang) * r;
+          } else if (isIndoorRoomActive()) {
+            const pt = sampleIndoorRoomPoint(state.parkCenter, 0.84);
+            cx = pt.x;
+            cy = pt.y;
           } else {
             const ang = rand() * Math.PI * 2;
             const dist = minFromCenter + rand() * (maxFromCenter - minFromCenter);
@@ -10383,7 +10738,9 @@
 
         roundCreatures.forEach((arch, idx) => {
           state.targets.push(createTarget(arch, positions[idx].x, positions[idx].y, rules, {
-            uid: `${arch.id}-${nowEpoch()}-${idx}`
+            uid: `${arch.id}-${nowEpoch()}-${idx}`,
+            // Make the first creature call almost immediately on start so the player never wonders if audio is working
+            lastPlayedAt: idx === 0 ? (nowPerf() - arch.intervalMs + 250) : undefined
           }));
         });
 
@@ -12108,7 +12465,8 @@
 
             const useCustomBound = state.mode === 'gps' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
             const useLinearBound = state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute();
-            const useCircleBound = state.mode === 'indoor' || state.outdoorAreaMode === 'radius';
+            const useRoomBound = isIndoorRoomActive();
+            const useCircleBound = (state.mode === 'indoor' && !useRoomBound) || state.outdoorAreaMode === 'radius';
 
             if (useCircleBound) {
               const distFromOrigin = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
@@ -12121,7 +12479,14 @@
             const ny = tg.y + Math.cos(tg.moveAngle) * wanderSpeed * dtSec;
 
             let insideModeBounds = true;
-            if (useCustomBound) {
+            if (useRoomBound) {
+              const hw = Math.max(0.6, state.indoorRoom.halfW * 0.86);
+              const hl = Math.max(0.6, state.indoorRoom.halfL * 0.86);
+              if (Math.abs(nx - state.parkCenter.x) > hw || Math.abs(ny - state.parkCenter.y) > hl) {
+                insideModeBounds = false;
+                tg.moveAngle = Math.atan2(state.parkCenter.x - tg.x, state.parkCenter.y - tg.y) + (rand() - 0.5) * 0.5;
+              }
+            } else if (useCustomBound) {
               const poly = state.customZone.localPoly;
               const curIn = pointInPolygon(tg.x, tg.y, poly);
               const nextIn = pointInPolygon(nx, ny, poly);
@@ -12205,9 +12570,9 @@
           const dynamicInterval = Math.max(minInt, tg.arch.intervalMs * baseMult * speedFactor);
 
           if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
-            if (audioCtx.state === 'suspended') {
+            if (audioCtx.state !== 'running') {
               try { audioCtx.resume(); } catch (_) {}
-            } else if (audioCtx.state === 'running') {
+            } else {
               tg.lastPlayedAt = now;
               const duckFactor = state.mode === 'indoor' ? 0.72 : 0.48;
               let duckGain = (chkFocusDuck.checked && facingNearest && nearest.target !== tg) ? duckFactor : 1.0;
@@ -12282,7 +12647,7 @@
           const boundaryThresh = activeR * (state.mode === 'indoor' ? 1.15 : 1.05);
           let outOfBounds = false;
           if (state.mode === 'indoor') {
-            outOfBounds = homeDist > boundaryThresh;
+            outOfBounds = isPlayerOutsideIndoorBounds();
           } else if (state.outdoorAreaMode === 'linear') {
             outOfBounds = false; // Trail / Linear mode follows paths without circular boundary alarms
           } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
@@ -12648,6 +13013,7 @@
         if (indoorBoundaryTitle && L.indoorBoundaryTitle) setTextIfChanged(indoorBoundaryTitle, L.indoorBoundaryTitle);
         if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
         if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
+        if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
         setTxt('lblCalmMode', L.calmModeOpt);
         setTxt('lblFocusDuck', L.focusDuckOpt);
         setTxt('lblHighContrast', L.highContrastOpt);
@@ -12833,7 +13199,7 @@
         if (portalBannerVisChanged) {
           portalBanner.classList.toggle('hidden', !showPortalBanner);
         }
-        const showIndoorBoundaryBanner = !showCviCard && state.mode === 'indoor' && state.running && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && homeDist > activeR * 1.15;
+        const showIndoorBoundaryBanner = !showCviCard && state.mode === 'indoor' && state.running && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && isPlayerOutsideIndoorBounds();
         const boundaryBannerVisChanged = Boolean(indoorBoundaryBanner && indoorBoundaryBanner.classList.contains('hidden') === showIndoorBoundaryBanner);
         if (boundaryBannerVisChanged) {
           const hadBoundaryFocus = !showIndoorBoundaryBanner && isFocusInside(indoorBoundaryBanner);
@@ -12910,11 +13276,14 @@
           if (indoorBoundarySub && L.indoorBoundarySub) setTextIfChanged(indoorBoundarySub, L.indoorBoundarySub(directionPhrase(homeRel)));
           if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
         if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
+        if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
         }
 
         let rLabel;
         if (state.mode === 'indoor') {
-          rLabel = `${activeR.toFixed(1)} m`;
+          rLabel = isIndoorRoomActive()
+            ? L.indoorRoomModePill(state.indoorRoom.widthM.toFixed(1), state.indoorRoom.lengthM.toFixed(1))
+            : `${activeR.toFixed(1)} m`;
         } else {
           const sp = getOutdoorSpawnRange();
           const spTxt = sp.exact ? `${sp.minM} m` : `${sp.minM}–${sp.maxM} m`;
@@ -13809,6 +14178,14 @@
       }
 
       async function requestMotionPermissions() {
+        // Skip redundant iOS permission awaits once granted in this session so user gestures stay synchronous for Web Audio
+        if (
+          !(DEV_SIM_ENABLED && (devSim.permissions.motion !== null || devSim.permissions.orientation !== null)) &&
+          state.permissions.motion === 'granted' &&
+          state.permissions.orientation === 'granted'
+        ) {
+          return { orientation: 'granted', motion: 'granted' };
+        }
         // Sequential iOS-safe permission flow: Motion & Orientation share a single iOS system dialog;
         // calling both concurrently in Promise.all can cause Safari to reject the second request.
         let motion = 'granted';
@@ -13987,19 +14364,19 @@
       }
 
       async function enableIndoorMode(autoStart = false, opts = {}) {
+        // Unlock Web Audio and iOS MediaSession anchor synchronously INSIDE the tap gesture BEFORE any await!
         initAudio();
+        if (autoStart) startMediaAnchor();
         clearActiveGpsWatch();
         const perm = await requestMotionPermissions();
-        // Critical on iOS Safari: permission dialogs suspend AudioContext, so resume right after!
+        // Critical on iOS Safari: permission dialogs can interrupt AudioContext, so resume & reassert right after!
         await ensureAudioRunning();
+        if (autoStart) reassertMediaAnchor();
 
         const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied';
         state.indoorFallbackControls = motionDenied;
         state.hasAbsoluteCompass = false;
         state.indoorOriginDeg = null;
-        if (state.mode === 'indoor') {
-          state.indoorBoundaryGraceUntil = nowPerf() + 4000;
-        }
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
         attachIndoorOrientationListeners();
 
@@ -14013,6 +14390,9 @@
           state.walkGoalProgress = 0;
         }
         state.mode = 'indoor';
+        state.indoorBoundaryGraceUntil = nowPerf() + 4000;
+        state.lastBoundaryWarnAt = 0;
+        if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
         state.gpsAccuracy = null;
         state.player.x = 0;
         state.player.y = 0;
@@ -14021,6 +14401,8 @@
         if (autoStart) {
           closeStartPrompt(false);
           state.sessionConfigured = true;
+          state.hasPlayedIndoorBefore = true;
+          savePrefs();
           state.running = true;
           state.hasStartedOnce = true;
           state.lastTickAt = nowPerf();
@@ -14037,6 +14419,7 @@
         if (!(opts && opts.keepTab)) switchTab('play');
         if (autoStart) setQuickDrawerOpen(false, 'play');
         applyLanguage();
+        if (autoStart) tick();
         if (opts && opts.silent) return;
         if (motionDenied) {
           speakSystem(t().msgMotionDenied, true);
@@ -15040,8 +15423,9 @@
 
       function handleDeviceMotionEvent(ev) {
         if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
+        const roomRec = isIndoorRoomRecording();
         const allowPreview = state.mode === 'indoor' && state.quickDrawerOpen && (!chkSrMode || !chkSrMode.checked);
-        if (!state.running && !allowPreview) return;
+        if (!state.running && !allowPreview && !roomRec) return;
         const now = nowPerf();
         const prevHeading = state.player.heading;
         indoorPdr.headingDeg = prevHeading;
@@ -15062,6 +15446,16 @@
 
         if (useGyroHeading && res.gyroUpdated) {
           state.player.heading = res.headingDeg;
+        }
+        if (roomRec) {
+          if (res.step) {
+            const stepLen = res.strideM || state.strideM || 0.52;
+            state.indoorRoom.legDistM = (state.indoorRoom.legDistM || 0) + stepLen;
+            state.indoorRoom.legSteps = (state.indoorRoom.legSteps || 0) + (res.stepCount || 1);
+            if (state.indoorStepTick) playFootstepSound();
+            syncIndoorRoomUI();
+          }
+          return;
         }
         if (allowPreview) {
           updateIndoorSensorStatus(false);
@@ -15110,12 +15504,19 @@
           let nx = prevX + Math.sin(headRad) * stepLen;
           let ny = prevY + Math.cos(headRad) * stepLen;
           // Soft indoor drift ceiling: prevent PDR drift from running away 15–30 m outside the room so returning or resetting is always effortless
-          const maxDriftR = activePlayRadiusM() * 1.25 + 0.5;
-          const nextDistFromCenter = Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y);
-          if (nextDistFromCenter > maxDriftR) {
-            const scale = maxDriftR / nextDistFromCenter;
-            nx = state.parkCenter.x + (nx - state.parkCenter.x) * scale;
-            ny = state.parkCenter.y + (ny - state.parkCenter.y) * scale;
+          if (isIndoorRoomActive()) {
+            const maxX = state.indoorRoom.halfW + 1.0;
+            const maxY = state.indoorRoom.halfL + 1.0;
+            nx = Math.max(state.parkCenter.x - maxX, Math.min(state.parkCenter.x + maxX, nx));
+            ny = Math.max(state.parkCenter.y - maxY, Math.min(state.parkCenter.y + maxY, ny));
+          } else {
+            const maxDriftR = activePlayRadiusM() * 1.25 + 0.5;
+            const nextDistFromCenter = Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y);
+            if (nextDistFromCenter > maxDriftR) {
+              const scale = maxDriftR / nextDistFromCenter;
+              nx = state.parkCenter.x + (nx - state.parkCenter.x) * scale;
+              ny = state.parkCenter.y + (ny - state.parkCenter.y) * scale;
+            }
           }
           recordPlayerMovement(prevX, prevY, nx, ny);
           state.player.x = nx;
@@ -15727,6 +16128,7 @@
       function resumeAudioOnGesture() {
         if ((state.running || isOutdoorRecordingActive()) && audioCtx && audioCtx.state !== 'running') {
           try { audioCtx.resume(); } catch (_) {}
+          playSilentUnlockBuffer();
         }
         if ((state.running || isOutdoorRecordingActive()) && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
           reassertMediaAnchor();
@@ -15753,12 +16155,39 @@
         });
         startPromptIndoorRadius.addEventListener('change', () => { savePrefs(); });
       }
-      if (btnStartPromptIndoorGo) {
-        btnStartPromptIndoorGo.addEventListener('click', () => {
+      if (btnStartPromptIndoorSame) {
+        btnStartPromptIndoorSame.addEventListener('click', () => {
           closeStartPrompt(false);
           state.sessionConfigured = true;
           startIndoorFromCenter();
         });
+      }
+      if (btnStartPromptIndoorGo) {
+        btnStartPromptIndoorGo.addEventListener('click', () => {
+          state.indoorPlayMode = 'radius';
+          savePrefs();
+          closeStartPrompt(false);
+          state.sessionConfigured = true;
+          startIndoorFromCenter();
+        });
+      }
+      if (btnStartPromptMapRoom) {
+        btnStartPromptMapRoom.addEventListener('click', () => { startIndoorRoomMapping(); });
+      }
+      if (btnQuickMapRoom) {
+        btnQuickMapRoom.addEventListener('click', () => { startIndoorRoomMapping(); });
+      }
+      if (btnClearIndoorRoom) {
+        btnClearIndoorRoom.addEventListener('click', () => { clearIndoorRoomMode(true); });
+      }
+      if (btnRoomCorner2) {
+        btnRoomCorner2.addEventListener('click', () => { markIndoorRoomCorner2(); });
+      }
+      if (btnRoomFinish) {
+        btnRoomFinish.addEventListener('click', () => { finishIndoorRoomMapping(); });
+      }
+      if (btnRoomCancel) {
+        btnRoomCancel.addEventListener('click', () => { cancelIndoorRoomMapping(true); });
       }
       if (startPromptOutdoorRadius) {
         startPromptOutdoorRadius.addEventListener('input', (e) => {
@@ -16068,6 +16497,11 @@
       // Hardware headset media keys + standard assistive Escape panel dismissal
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          if (isIndoorRoomRecording()) {
+            e.preventDefault();
+            cancelIndoorRoomMapping(true);
+            return;
+          }
           if (startPromptCard && !startPromptCard.classList.contains('hidden')) {
             e.preventDefault();
             closeStartPrompt(true);
@@ -16179,7 +16613,14 @@
             roundHints: state.roundHints,
             roundAttempts: state.roundAttempts,
             playRadiusM: state.playRadiusM,
+            indoorPlayMode: state.indoorPlayMode,
+            indoorRoom: { ...state.indoorRoom },
             outdoorAreaMode: state.outdoorAreaMode,
+            indoorPlayMode: state.indoorPlayMode,
+            hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
+            savedIndoorRoom: hasActiveIndoorRoom()
+              ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+              : null,
             hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
             activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
             activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
