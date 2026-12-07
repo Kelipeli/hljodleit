@@ -2270,6 +2270,7 @@
   <script src="game/sounds.js"></script>
   <script src="game/i18n.js"></script>
   <script src="game/content.js"></script>
+  <script src="game/rules.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
     (() => {
@@ -2297,6 +2298,9 @@
       const HljodleitContent = (typeof window !== 'undefined' && window.HljodleitContent)
         ? window.HljodleitContent
         : null;
+      const HljodleitRules = (typeof window !== 'undefined' && window.HljodleitRules)
+        ? window.HljodleitRules
+        : null;
       if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before index.html');
       if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before index.html');
       if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before index.html');
@@ -2305,8 +2309,10 @@
       if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before index.html');
       if (!HljodleitI18N) throw new Error('HljodleitI18N must be loaded before index.html');
       if (!HljodleitContent) throw new Error('HljodleitContent must be loaded before index.html');
+      if (!HljodleitRules) throw new Error('HljodleitRules must be loaded before index.html');
       const { I18N, HELP_CONTENT } = HljodleitI18N;
       const { CREATURES, CREATURE_FACTS, MOVEMENT_HINTS, MOVEMENT_CHALLENGES, STORYBOOK_CHAPTERS, OSM_PRESETS } = HljodleitContent;
+      const { LEVEL_CONFIGS, getLevelConfig, getLevelForScore, getMismatchHintId } = HljodleitRules;
       const {
         computeDistanceCues, HeadShadowPanner, createSoftReverb, computeBufferNormGain,
         base64ToArrayBuffer, LruBufferCache, createAudioGraph, assertPlaybackAudioSession,
@@ -2443,54 +2449,8 @@
       // MOVEMENT_HINTS and MOVEMENT_CHALLENGES loaded from game/content.js
 
       // =========================================================================
-      // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules
+      // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules (game/rules.js)
       // =========================================================================
-      const LEVEL_CONFIGS = [
-        { level: 1, pointsRequired: 0,    maxActive: 1, riddlesOnLevel: false, basePoints: 100, speedBonusMax: 50,  baseTimeSec: 55, graceSec: 0,  latePolicy: 'full',              respawnDelaySec: 2.5, wanderSpeed: 0,    captureScale: 1.0,  riddleTier: 'easy' },
-        { level: 2, pointsRequired: 350,  maxActive: 2, riddlesOnLevel: true,  basePoints: 120, speedBonusMax: 80,  baseTimeSec: 45, graceSec: 0,  latePolicy: 'half',              respawnDelaySec: 2.5, wanderSpeed: 0.35, captureScale: 1.0,  riddleTier: 'easy' },
-        { level: 3, pointsRequired: 850,  maxActive: 3, riddlesOnLevel: true,  basePoints: 150, speedBonusMax: 110, baseTimeSec: 34, graceSec: 12, latePolicy: 'grace_then_escape', respawnDelaySec: 2.2, wanderSpeed: 0.60, captureScale: 0.95, riddleTier: 'medium' },
-        { level: 4, pointsRequired: 1550, maxActive: 4, riddlesOnLevel: true,  basePoints: 180, speedBonusMax: 140, baseTimeSec: 25, graceSec: 0,  latePolicy: 'escape',            respawnDelaySec: 1.6, wanderSpeed: 0.85, captureScale: 0.90, riddleTier: 'medium' },
-        { level: 5, pointsRequired: 2450, maxActive: 5, riddlesOnLevel: true,  basePoints: 220, speedBonusMax: 180, baseTimeSec: 19, graceSec: 0,  latePolicy: 'escape',            respawnDelaySec: 1.2, wanderSpeed: 1.10, captureScale: 0.85, riddleTier: 'hard' }
-      ];
-
-      function getLevelConfig(lvl) {
-        const levelNum = Math.max(1, Math.floor(lvl || 1));
-        if (levelNum <= LEVEL_CONFIGS.length) {
-          const base = LEVEL_CONFIGS[levelNum - 1];
-          const next = LEVEL_CONFIGS[levelNum] ? LEVEL_CONFIGS[levelNum].pointsRequired : (2450 + (levelNum - 4) * 1000);
-          return { ...base, nextPoints: next };
-        }
-        const extra = levelNum - 5;
-        const pointsRequired = 2450 + extra * 1000 + Math.round((extra * (extra - 1) / 2) * 250);
-        const nextExtra = extra + 1;
-        const nextPoints = 2450 + nextExtra * 1000 + Math.round((nextExtra * (nextExtra - 1) / 2) * 250);
-        return {
-          level: levelNum,
-          pointsRequired,
-          nextPoints,
-          maxActive: 5,
-          riddlesOnLevel: true,
-          basePoints: Math.min(250, 220 + extra * 10),
-          speedBonusMax: Math.min(200, 180 + extra * 5),
-          baseTimeSec: Math.max(12, 19 - extra * 2),
-          graceSec: 0,
-          latePolicy: 'escape',
-          respawnDelaySec: 1.0,
-          wanderSpeed: Math.min(1.35, 1.10 + extra * 0.08),
-          captureScale: 0.82,
-          riddleTier: 'hard'
-        };
-      }
-
-      function getLevelForScore(score) {
-        const s = Math.max(0, score || 0);
-        let lvl = 1;
-        while (s >= getLevelConfig(lvl).nextPoints) {
-          lvl++;
-        }
-        return lvl;
-      }
-
       function isRiddlesActive() {
         if (state.tutorialStep > 0) {
           if (state.ageProfile === 'under6' && !chkRiddlesEnabled.checked) return false;
@@ -2500,43 +2460,14 @@
       }
 
       function getActiveLevelRules() {
-        const cfg = getLevelConfig(state.level);
-        const tierRank = { easy: 0, medium: 1, hard: 2 };
-        let riddleTier = cfg.riddleTier;
-        let wanderSpeed = cfg.wanderSpeed;
-        let captureScale = cfg.captureScale;
-        let latePolicy = cfg.latePolicy;
-        let graceSec = cfg.graceSec;
-        let timeScale = 1.0;
-
-        if (state.difficulty === 'medium') {
-          if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
-          wanderSpeed = Math.max(wanderSpeed, 0.55);
-          timeScale = 0.90;
-        } else if (state.difficulty === 'hard') {
-          riddleTier = 'hard';
-          wanderSpeed = Math.max(wanderSpeed, 1.05);
-          captureScale = Math.min(captureScale, 0.80);
-          timeScale = 0.80;
-          latePolicy = 'escape';
-          graceSec = 0;
-        }
-
-        if (state.ageProfile === 'adult' && state.difficulty !== 'hard') {
-          latePolicy = 'full';
-          graceSec = 0;
-        }
-        const calmMode = !!(chkCalmMode && chkCalmMode.checked);
-        if (calmMode) {
-          latePolicy = 'full';
-          graceSec = 0;
-        }
-
-        const fixedCount = state.activeCountPref !== 'auto' ? parseInt(state.activeCountPref, 10) : 0;
-        const maxActive = fixedCount >= 1 && fixedCount <= 5 ? fixedCount : cfg.maxActive;
-        const riddlesActive = isRiddlesActive();
-
-        return { ...cfg, maxActive, riddlesActive, calmMode, riddleTier, wanderSpeed, captureScale, latePolicy, graceSec, timeScale };
+        return HljodleitRules.computeActiveLevelRules({
+          level: state.level,
+          difficulty: state.difficulty,
+          ageProfile: state.ageProfile,
+          calmMode: !!(chkCalmMode && chkCalmMode.checked),
+          activeCountPref: state.activeCountPref,
+          riddlesActive: isRiddlesActive()
+        });
       }
 
       // =========================================================================
@@ -3125,111 +3056,20 @@
       }
 
       function computeTargetTimeLimit(rules, distFromPlayerM) {
-        const d = Math.max(0, distFromPlayerM || 0);
-        const travelAllowance = state.mode === 'gps'
-          ? Math.round(d / 0.80) + 12
-          : Math.round(Math.min(18, d * 0.12));
-        return Math.max(10, Math.round(rules.baseTimeSec * rules.timeScale) + travelAllowance);
+        return HljodleitRules.computeTargetTimeLimit(rules, distFromPlayerM, state.mode);
       }
 
       function calculateCatchScore(target, rules, isFirstSpeciesDiscovery = false, effRatio = 1.0) {
-        const effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio || 1.0)) * 100);
-        const noHint = state.hintsSinceLastCatch === 0;
-        const firstTry = (target.wrongTries || 0) === 0;
-
-        if (state.ageProfile === 'under6') {
-          return {
-            ageMode: 'under6',
-            total: 0,
-            starsEarned: 1,
-            earnedBase: 0,
-            speedBonus: 0,
-            streakBonus: 0,
-            noHintBonus: 0,
-            newSpeciesBonus: 0,
-            onTime: true,
-            nextStreak: 0,
-            effPct,
-            noHint,
-            calmMode: true
-          };
-        }
-
-        if (state.ageProfile === 'adult') {
-          const onTime = (state.difficulty === 'hard' && target.timeLimitSec > 0)
-            ? ((target.elapsedSec || 0) / target.timeLimitSec <= 1.0)
-            : true;
-          const nextStreak = (onTime && firstTry) ? state.streak + 1 : 0;
-          const directPts = Math.round(rules.basePoints * (0.6 + 0.6 * (effPct / 100)));
-          const noHintBonus = noHint ? 30 : 0;
-          const streakBonus = nextStreak >= 2 ? Math.min(100, (nextStreak - 1) * 15) : 0;
-          const newSpeciesBonus = isFirstSpeciesDiscovery ? 40 : 0;
-          const total = directPts + noHintBonus + streakBonus + newSpeciesBonus;
-          return {
-            ageMode: 'adult',
-            total,
-            earnedBase: directPts,
-            speedBonus: 0,
-            streakBonus,
-            noHintBonus,
-            newSpeciesBonus,
-            onTime,
-            nextStreak,
-            effPct,
-            noHint,
-            calmMode: !!rules.calmMode
-          };
-        }
-
-        const ratio = target.timeLimitSec > 0 ? (target.elapsedSec || 0) / target.timeLimitSec : 0;
-        const onTime = rules.calmMode ? true : (ratio <= 1.0);
-        const effFrac = Math.max(0, Math.min(1, ((effRatio || 1.0) - 0.5) / 0.45));
-
-        let earnedBase = 0;
-        let speedBonus = 0;
-        if (rules.calmMode) {
-          earnedBase = rules.basePoints;
-          speedBonus = Math.round(rules.speedBonusMax * effFrac);
-        } else if (onTime) {
-          earnedBase = rules.basePoints;
-          const timeFrac = Math.max(0, Math.min(1, 1 - ratio));
-          // Reward calm straight-line navigation equally with brisk timing so kids never feel pushed to run blindly
-          speedBonus = Math.round(rules.speedBonusMax * Math.max(effFrac, timeFrac));
-        } else if (rules.latePolicy === 'full') {
-          earnedBase = rules.basePoints;
-        } else if (rules.latePolicy === 'half') {
-          earnedBase = Math.round(rules.basePoints * 0.5);
-        } else if (rules.latePolicy === 'grace_then_escape') {
-          earnedBase = Math.round(rules.basePoints * 0.4);
-        }
-
-        let nextStreak = 0;
-        let streakBonus = 0;
-        if (onTime && firstTry) {
-          nextStreak = state.streak + 1;
-          streakBonus = nextStreak >= 2 ? Math.min(120, (nextStreak - 1) * 20) : 0;
-        }
-
-        const firstTryRiddleBonus = (rules.riddlesActive && firstTry) ? 25 : 0;
-        const noHintBonus = (onTime && noHint) ? 25 : 0;
-        const newSpeciesBonus = isFirstSpeciesDiscovery ? 50 : 0;
-        const total = earnedBase + speedBonus + streakBonus + firstTryRiddleBonus + noHintBonus + newSpeciesBonus;
-
-        return {
-          ageMode: 'age6to12',
-          total,
-          earnedBase,
-          speedBonus,
-          streakBonus,
-          noHintBonus,
-          firstTryRiddleBonus,
-          newSpeciesBonus,
-          onTime,
-          nextStreak,
-          effPct,
-          noHint,
-          calmMode: !!rules.calmMode
-        };
+        return HljodleitRules.calculateCatchScore({
+          target,
+          rules,
+          isFirstSpeciesDiscovery,
+          effRatio,
+          ageProfile: state.ageProfile,
+          difficulty: state.difficulty,
+          hintsSinceLastCatch: state.hintsSinceLastCatch,
+          streak: state.streak
+        });
       }
 
       function simStepMeters() {
@@ -5013,9 +4853,7 @@
       }
 
       function avgEfficiencyPct() {
-        if (!state.om.efficiencies.length) return 100;
-        const sum = state.om.efficiencies.reduce((a, b) => a + b, 0);
-        return Math.round((sum / state.om.efficiencies.length) * 100);
+        return HljodleitRules.avgEfficiencyPct(state.om.efficiencies);
       }
 
       function buildSpokenOmSummary(goalCount = 0) {
@@ -5044,24 +4882,11 @@
       }
 
       function buildOmReportText() {
-        const lines = [omSummaryBox.textContent];
-        state.om.events.slice(-15).forEach((ev) => {
-          lines.push(`${ev.time} | L${ev.level} | ${ev.creature} | side=${ev.side} | dist=${ev.distStart}m | walked=${ev.walkedM}m | eff=${ev.efficiencyPct}% | ${ev.elapsedSec}s | +${ev.points}pts`);
-        });
-        return lines.join('\n');
-      }
-
-      function csvCell(v) {
-        const s = String(v ?? '');
-        return /[,"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        return HljodleitRules.buildOmReportText(omSummaryBox.textContent, state.om.events);
       }
 
       function buildOmCsv() {
-        const header = 'timestamp,level,creature_id,start_side,start_dist_m,walked_m,path_efficiency_pct,elapsed_sec,points,mode';
-        const rows = state.om.events.map((ev) =>
-          [ev.time, ev.level, ev.creatureId, ev.side, ev.distStart, ev.walkedM, ev.efficiencyPct, ev.elapsedSec, ev.points, ev.mode].map(csvCell).join(',')
-        );
-        return [header, ...rows].join('\n');
+        return HljodleitRules.buildOmCsv(state.om.events);
       }
 
       let lastLevelRulesSig = '';
@@ -7328,26 +7153,7 @@
       }
 
       function getStallHintId(mv) {
-        const act = mv.challenge.action;
-        if (mv.progress > 0) {
-          if (act === 'jump') return 'mv_hint_more_jumps';
-          if (act === 'steps') return 'mv_hint_more_steps';
-          if (act === 'turn_left') return 'mv_hint_more_left';
-          return 'mv_hint_more_right';
-        }
-        if (act === 'jump') return 'mv_hint_jump';
-        if (act === 'steps') return 'mv_hint_steps';
-        if (act === 'turn_left') return 'mv_hint_try_left';
-        return 'mv_hint_try_right';
-      }
-
-      function getMismatchHintId(expectedAction, actualAction) {
-        if (expectedAction === 'turn_left' && actualAction === 'turn_right') return 'mv_hint_left';
-        if (expectedAction === 'turn_right' && actualAction === 'turn_left') return 'mv_hint_right';
-        if (expectedAction === 'jump') return 'mv_hint_jump';
-        if (expectedAction === 'steps') return 'mv_hint_steps';
-        if (expectedAction === 'turn_left') return 'mv_hint_try_left';
-        return 'mv_hint_try_right';
+        return HljodleitRules.getStallHintId(mv.challenge.action, mv.progress);
       }
 
       function playMovementHintClip(hintId) {

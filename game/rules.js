@@ -1,0 +1,288 @@
+(function (root) {
+  'use strict';
+
+  var LEVEL_CONFIGS = [
+    { level: 1, pointsRequired: 0,    maxActive: 1, riddlesOnLevel: false, basePoints: 100, speedBonusMax: 50,  baseTimeSec: 55, graceSec: 0,  latePolicy: 'full',              respawnDelaySec: 2.5, wanderSpeed: 0,    captureScale: 1.0,  riddleTier: 'easy' },
+    { level: 2, pointsRequired: 350,  maxActive: 2, riddlesOnLevel: true,  basePoints: 120, speedBonusMax: 80,  baseTimeSec: 45, graceSec: 0,  latePolicy: 'half',              respawnDelaySec: 2.5, wanderSpeed: 0.35, captureScale: 1.0,  riddleTier: 'easy' },
+    { level: 3, pointsRequired: 850,  maxActive: 3, riddlesOnLevel: true,  basePoints: 150, speedBonusMax: 110, baseTimeSec: 34, graceSec: 12, latePolicy: 'grace_then_escape', respawnDelaySec: 2.2, wanderSpeed: 0.60, captureScale: 0.95, riddleTier: 'medium' },
+    { level: 4, pointsRequired: 1550, maxActive: 4, riddlesOnLevel: true,  basePoints: 180, speedBonusMax: 140, baseTimeSec: 25, graceSec: 0,  latePolicy: 'escape',            respawnDelaySec: 1.6, wanderSpeed: 0.85, captureScale: 0.90, riddleTier: 'medium' },
+    { level: 5, pointsRequired: 2450, maxActive: 5, riddlesOnLevel: true,  basePoints: 220, speedBonusMax: 180, baseTimeSec: 19, graceSec: 0,  latePolicy: 'escape',            respawnDelaySec: 1.2, wanderSpeed: 1.10, captureScale: 0.85, riddleTier: 'hard' }
+  ];
+
+  function getLevelConfig(lvl) {
+    var levelNum = Math.max(1, Math.floor(lvl || 1));
+    if (levelNum <= LEVEL_CONFIGS.length) {
+      var base = LEVEL_CONFIGS[levelNum - 1];
+      var next = LEVEL_CONFIGS[levelNum] ? LEVEL_CONFIGS[levelNum].pointsRequired : (2450 + (levelNum - 4) * 1000);
+      return Object.assign({}, base, { nextPoints: next });
+    }
+    var extra = levelNum - 5;
+    var pointsRequired = 2450 + extra * 1000 + Math.round((extra * (extra - 1) / 2) * 250);
+    var nextExtra = extra + 1;
+    var nextPoints = 2450 + nextExtra * 1000 + Math.round((nextExtra * (nextExtra - 1) / 2) * 250);
+    return {
+      level: levelNum,
+      pointsRequired: pointsRequired,
+      nextPoints: nextPoints,
+      maxActive: 5,
+      riddlesOnLevel: true,
+      basePoints: Math.min(250, 220 + extra * 10),
+      speedBonusMax: Math.min(200, 180 + extra * 5),
+      baseTimeSec: Math.max(12, 19 - extra * 2),
+      graceSec: 0,
+      latePolicy: 'escape',
+      respawnDelaySec: 1.0,
+      wanderSpeed: Math.min(1.35, 1.10 + extra * 0.08),
+      captureScale: 0.82,
+      riddleTier: 'hard'
+    };
+  }
+
+  function getLevelForScore(score) {
+    var s = Math.max(0, score || 0);
+    var lvl = 1;
+    while (s >= getLevelConfig(lvl).nextPoints) {
+      lvl++;
+    }
+    return lvl;
+  }
+
+  function computeActiveLevelRules(opts) {
+    var o = opts || {};
+    var cfg = getLevelConfig(o.level);
+    var tierRank = { easy: 0, medium: 1, hard: 2 };
+    var riddleTier = cfg.riddleTier;
+    var wanderSpeed = cfg.wanderSpeed;
+    var captureScale = cfg.captureScale;
+    var latePolicy = cfg.latePolicy;
+    var graceSec = cfg.graceSec;
+    var timeScale = 1.0;
+
+    if (o.difficulty === 'medium') {
+      if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
+      wanderSpeed = Math.max(wanderSpeed, 0.55);
+      timeScale = 0.90;
+    } else if (o.difficulty === 'hard') {
+      riddleTier = 'hard';
+      wanderSpeed = Math.max(wanderSpeed, 1.05);
+      captureScale = Math.min(captureScale, 0.80);
+      timeScale = 0.80;
+      latePolicy = 'escape';
+      graceSec = 0;
+    }
+
+    if (o.ageProfile === 'adult' && o.difficulty !== 'hard') {
+      latePolicy = 'full';
+      graceSec = 0;
+    }
+    var calmMode = Boolean(o.calmMode);
+    if (calmMode) {
+      latePolicy = 'full';
+      graceSec = 0;
+    }
+
+    var fixedCount = (o.activeCountPref && o.activeCountPref !== 'auto') ? parseInt(o.activeCountPref, 10) : 0;
+    var maxActive = (fixedCount >= 1 && fixedCount <= 5) ? fixedCount : cfg.maxActive;
+    var riddlesActive = Boolean(o.riddlesActive);
+
+    return Object.assign({}, cfg, {
+      maxActive: maxActive,
+      riddlesActive: riddlesActive,
+      calmMode: calmMode,
+      riddleTier: riddleTier,
+      wanderSpeed: wanderSpeed,
+      captureScale: captureScale,
+      latePolicy: latePolicy,
+      graceSec: graceSec,
+      timeScale: timeScale
+    });
+  }
+
+  function computeTargetTimeLimit(rules, distFromPlayerM, mode) {
+    var d = Math.max(0, distFromPlayerM || 0);
+    var travelAllowance = mode === 'gps'
+      ? Math.round(d / 0.80) + 12
+      : Math.round(Math.min(18, d * 0.12));
+    return Math.max(10, Math.round(rules.baseTimeSec * rules.timeScale) + travelAllowance);
+  }
+
+  function calculateCatchScore(params) {
+    var p = params || {};
+    var target = p.target || {};
+    var rules = p.rules || getLevelConfig(1);
+    var isFirstSpeciesDiscovery = Boolean(p.isFirstSpeciesDiscovery);
+    var effRatio = p.effRatio === undefined ? 1.0 : p.effRatio;
+    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio || 1.0)) * 100);
+    var noHint = (p.hintsSinceLastCatch || 0) === 0;
+    var firstTry = (target.wrongTries || 0) === 0;
+    var ageProfile = p.ageProfile || 'age6to12';
+    var curStreak = Number(p.streak) || 0;
+
+    if (ageProfile === 'under6') {
+      return {
+        ageMode: 'under6',
+        total: 0,
+        starsEarned: 1,
+        earnedBase: 0,
+        speedBonus: 0,
+        streakBonus: 0,
+        noHintBonus: 0,
+        newSpeciesBonus: 0,
+        onTime: true,
+        nextStreak: 0,
+        effPct: effPct,
+        noHint: noHint,
+        calmMode: true
+      };
+    }
+
+    if (ageProfile === 'adult') {
+      var onTimeAdult = (p.difficulty === 'hard' && target.timeLimitSec > 0)
+        ? ((target.elapsedSec || 0) / target.timeLimitSec <= 1.0)
+        : true;
+      var nextStreakAdult = (onTimeAdult && firstTry) ? curStreak + 1 : 0;
+      var directPts = Math.round(rules.basePoints * (0.6 + 0.6 * (effPct / 100)));
+      var noHintBonusAdult = noHint ? 30 : 0;
+      var streakBonusAdult = nextStreakAdult >= 2 ? Math.min(100, (nextStreakAdult - 1) * 15) : 0;
+      var newSpeciesBonusAdult = isFirstSpeciesDiscovery ? 40 : 0;
+      var totalAdult = directPts + noHintBonusAdult + streakBonusAdult + newSpeciesBonusAdult;
+      return {
+        ageMode: 'adult',
+        total: totalAdult,
+        earnedBase: directPts,
+        speedBonus: 0,
+        streakBonus: streakBonusAdult,
+        noHintBonus: noHintBonusAdult,
+        newSpeciesBonus: newSpeciesBonusAdult,
+        onTime: onTimeAdult,
+        nextStreak: nextStreakAdult,
+        effPct: effPct,
+        noHint: noHint,
+        calmMode: Boolean(rules.calmMode)
+      };
+    }
+
+    var ratio = target.timeLimitSec > 0 ? (target.elapsedSec || 0) / target.timeLimitSec : 0;
+    var onTime = rules.calmMode ? true : (ratio <= 1.0);
+    var effFrac = Math.max(0, Math.min(1, ((effRatio || 1.0) - 0.5) / 0.45));
+
+    var earnedBase = 0;
+    var speedBonus = 0;
+    if (rules.calmMode) {
+      earnedBase = rules.basePoints;
+      speedBonus = Math.round(rules.speedBonusMax * effFrac);
+    } else if (onTime) {
+      earnedBase = rules.basePoints;
+      var timeFrac = Math.max(0, Math.min(1, 1 - ratio));
+      speedBonus = Math.round(rules.speedBonusMax * Math.max(effFrac, timeFrac));
+    } else if (rules.latePolicy === 'full') {
+      earnedBase = rules.basePoints;
+    } else if (rules.latePolicy === 'half') {
+      earnedBase = Math.round(rules.basePoints * 0.5);
+    } else if (rules.latePolicy === 'grace_then_escape') {
+      earnedBase = Math.round(rules.basePoints * 0.4);
+    }
+
+    var nextStreak = 0;
+    var streakBonus = 0;
+    if (onTime && firstTry) {
+      nextStreak = curStreak + 1;
+      streakBonus = nextStreak >= 2 ? Math.min(120, (nextStreak - 1) * 20) : 0;
+    }
+
+    var firstTryRiddleBonus = (rules.riddlesActive && firstTry) ? 25 : 0;
+    var noHintBonus = (onTime && noHint) ? 25 : 0;
+    var newSpeciesBonus = isFirstSpeciesDiscovery ? 50 : 0;
+    var total = earnedBase + speedBonus + streakBonus + firstTryRiddleBonus + noHintBonus + newSpeciesBonus;
+
+    return {
+      ageMode: 'age6to12',
+      total: total,
+      earnedBase: earnedBase,
+      speedBonus: speedBonus,
+      streakBonus: streakBonus,
+      noHintBonus: noHintBonus,
+      firstTryRiddleBonus: firstTryRiddleBonus,
+      newSpeciesBonus: newSpeciesBonus,
+      onTime: onTime,
+      nextStreak: nextStreak,
+      effPct: effPct,
+      noHint: noHint,
+      calmMode: Boolean(rules.calmMode)
+    };
+  }
+
+  function getStallHintId(action, progress) {
+    if (progress > 0) {
+      if (action === 'jump') return 'mv_hint_more_jumps';
+      if (action === 'steps') return 'mv_hint_more_steps';
+      if (action === 'turn_left') return 'mv_hint_more_left';
+      return 'mv_hint_more_right';
+    }
+    if (action === 'jump') return 'mv_hint_jump';
+    if (action === 'steps') return 'mv_hint_steps';
+    if (action === 'turn_left') return 'mv_hint_try_left';
+    return 'mv_hint_try_right';
+  }
+
+  function getMismatchHintId(expectedAction, actualAction) {
+    if (expectedAction === 'turn_left' && actualAction === 'turn_right') return 'mv_hint_left';
+    if (expectedAction === 'turn_right' && actualAction === 'turn_left') return 'mv_hint_right';
+    if (expectedAction === 'jump') return 'mv_hint_jump';
+    if (expectedAction === 'steps') return 'mv_hint_steps';
+    if (expectedAction === 'turn_left') return 'mv_hint_try_left';
+    return 'mv_hint_try_right';
+  }
+
+  function avgEfficiencyPct(efficiencies) {
+    if (!Array.isArray(efficiencies) || !efficiencies.length) return 100;
+    var sum = 0;
+    for (var i = 0; i < efficiencies.length; i++) sum += efficiencies[i];
+    return Math.round((sum / efficiencies.length) * 100);
+  }
+
+  function csvCell(v) {
+    var s = String(v === null || v === undefined ? '' : v);
+    return /[,"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function buildOmReportText(summaryHeader, events) {
+    var lines = [String(summaryHeader || '')];
+    var list = Array.isArray(events) ? events.slice(-15) : [];
+    for (var i = 0; i < list.length; i++) {
+      var ev = list[i];
+      lines.push(ev.time + ' | L' + ev.level + ' | ' + ev.creature + ' | side=' + ev.side + ' | dist=' + ev.distStart + 'm | walked=' + ev.walkedM + 'm | eff=' + ev.efficiencyPct + '% | ' + ev.elapsedSec + 's | +' + ev.points + 'pts');
+    }
+    return lines.join('\n');
+  }
+
+  function buildOmCsv(events) {
+    var header = 'timestamp,level,creature_id,start_side,start_dist_m,walked_m,path_efficiency_pct,elapsed_sec,points,mode';
+    var list = Array.isArray(events) ? events : [];
+    var rows = list.map(function (ev) {
+      return [ev.time, ev.level, ev.creatureId, ev.side, ev.distStart, ev.walkedM, ev.efficiencyPct, ev.elapsedSec, ev.points, ev.mode].map(csvCell).join(',');
+    });
+    return [header].concat(rows).join('\n');
+  }
+
+  var api = {
+    LEVEL_CONFIGS: LEVEL_CONFIGS,
+    getLevelConfig: getLevelConfig,
+    getLevelForScore: getLevelForScore,
+    computeActiveLevelRules: computeActiveLevelRules,
+    computeTargetTimeLimit: computeTargetTimeLimit,
+    calculateCatchScore: calculateCatchScore,
+    getStallHintId: getStallHintId,
+    getMismatchHintId: getMismatchHintId,
+    avgEfficiencyPct: avgEfficiencyPct,
+    csvCell: csvCell,
+    buildOmReportText: buildOmReportText,
+    buildOmCsv: buildOmCsv
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.HljodleitRules = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
