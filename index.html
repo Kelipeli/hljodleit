@@ -2265,6 +2265,7 @@
   <script src="engine/pdr-motion.js"></script>
   <script src="engine/spatial-geometry.js"></script>
   <script src="engine/spatial-audio.js"></script>
+  <script src="engine/gps-navigator.js"></script>
   <script src="game/sounds.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
@@ -2278,12 +2279,16 @@
       const SpatialAudio = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialAudio)
         ? window.AudioGameEngine.SpatialAudio
         : null;
+      const GpsNav = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.GpsNavigator)
+        ? window.AudioGameEngine.GpsNavigator
+        : null;
       const HljodleitSounds = (typeof window !== 'undefined' && window.HljodleitSounds)
         ? window.HljodleitSounds
         : null;
       if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before index.html');
       if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before index.html');
       if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before index.html');
+      if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before index.html');
       if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before index.html');
       const {
         computeDistanceCues, HeadShadowPanner, createSoftReverb, computeBufferNormGain,
@@ -8191,25 +8196,17 @@
         const cz = state.customZone;
         if (cz.phase !== 'recording') return false;
         const L = t();
-        if (cz.draftCorners.length >= 8) {
-          speakSystem(L.msgZoneMaxCorners, true);
-          return false;
-        }
         const pt = getCurrentEarthLatLon();
-        let distFromPrev = 0;
-        if (cz.draftCorners.length > 0) {
-          const prev = cz.draftCorners[cz.draftCorners.length - 1];
-          const delta = gpsToMeters(pt.lat, pt.lon, prev);
-          distFromPrev = Math.hypot(delta.x, delta.y);
-          if (distFromPrev < 2.5) {
-            speakSystem(L.msgZoneCornerTooClose, true);
-            return false;
-          }
+        const check = GpsNav.evaluatePolygonCornerAdd(cz.draftCorners, pt);
+        if (!check.ok) {
+          if (check.reason === 'max_corners') speakSystem(L.msgZoneMaxCorners, true);
+          else if (check.reason === 'too_close') speakSystem(L.msgZoneCornerTooClose, true);
+          return false;
         }
         cz.draftCorners.push({ lat: pt.lat, lon: pt.lon, acc: pt.acc });
         haptic(30);
         const accM = (typeof pt.acc === 'number' && Number.isFinite(pt.acc)) ? Math.round(pt.acc) : null;
-        speakSystem(L.msgZoneCornerMarked(cz.draftCorners.length, Math.round(distFromPrev), accM), true);
+        speakSystem(L.msgZoneCornerMarked(cz.draftCorners.length, Math.round(check.distFromPrev), accM), true);
         renderCustomZoneUI();
         if (state.showRadar || state.radarPeekActive) drawRadar();
         return true;
@@ -8229,23 +8226,15 @@
         const cz = state.customZone;
         const L = t();
         if (cz.phase !== 'recording') return false;
-        if (cz.draftCorners.length < 3) {
-          speakSystem(L.msgZoneNeed3, true);
+        const res = GpsNav.validatePolygonDraft(cz.draftCorners);
+        if (!res.ok) {
+          if (res.reason === 'need_min_corners') speakSystem(L.msgZoneNeed3, true);
+          else if (res.reason === 'self_intersecting') speakSystem(L.msgZoneCrossed, true);
+          else if (res.reason === 'too_small') speakSystem(L.msgZoneTooSmall, true);
           return false;
         }
-        const ref = cz.draftCorners[0];
-        const localDraft = cz.draftCorners.map((c) => gpsToMeters(c.lat, c.lon, ref));
-        if (isPolygonSelfIntersecting(localDraft)) {
-          speakSystem(L.msgZoneCrossed, true);
-          return false;
-        }
-        const metrics = computePolygonMetrics(localDraft);
-        if (!metrics || metrics.areaM2 < 25) {
-          speakSystem(L.msgZoneTooSmall, true);
-          return false;
-        }
-        cz.draftMetrics = metrics;
-        const narrowNote = metrics.minDim < 10 ? ` ${L.msgZoneNarrowWarn}` : '';
+        cz.draftMetrics = res.metrics;
+        const narrowNote = res.narrow ? ` ${L.msgZoneNarrowWarn}` : '';
         // When returning creatures to Home Base (Fairytale Portal) is ON outdoors, always prompt user to choose Home Base!
         if (isHomePortalActive()) {
           cz.phase = 'choose_home';
@@ -8603,79 +8592,20 @@
         return true;
       }
 
-      // Streaming GPS turn detector: drops the exact turn apex when heading changes by >= turnAngleDeg (25/45/90 deg)
+      // Streaming GPS turn detector (delegated to engine/gps-navigator.js)
       function feedLinearRouteGpsPoint(lat, lon, acc = 5) {
         const lr = state.linearRoute;
-        if (!lr || !lr.recording || !lr.draftPoints.length) return false;
-        if (typeof acc === 'number' && acc > 25) return false;
-        const cur = { lat, lon };
-        const lastSaved = lr.draftPoints[lr.draftPoints.length - 1];
-        const fromLast = gpsToMeters(cur.lat, cur.lon, lastSaved);
-        const distFromLast = Math.hypot(fromLast.x, fromLast.y);
-
-        // 1. Establish reference leg bearing once walker moves >= 6.0m from last saved point (filters GPS jitter!)
-        if (lr.refBearingDeg === null) {
-          if (distFromLast >= 6.0) {
-            lr.refBearingDeg = normalizeDeg((Math.atan2(fromLast.x, fromLast.y) * 180) / Math.PI);
-            lr.prevLegPt = cur;
-            renderLinearRouteUI();
-          }
-          return false;
-        }
-
-        const prevLeg = lr.prevLegPt || lastSaved;
-        const fromPrev = gpsToMeters(cur.lat, cur.lon, prevLeg);
-        const distFromPrev = Math.hypot(fromPrev.x, fromPrev.y);
-        if (distFromPrev < 2.0) return false;
-
-        const localBearing = normalizeDeg((Math.atan2(fromPrev.x, fromPrev.y) * 180) / Math.PI);
-        const turnDelta = Math.abs(((localBearing - lr.refBearingDeg + 540) % 360) - 180);
-
-        // Straight-line advance: smoothly slide the trailing apex anchor forward only while still heading straight!
-        if (turnDelta < 18) {
-          lr.prevLegPt = cur;
-          if (distFromLast >= 45.0) {
-            lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc, auto: true });
-            lr.refBearingDeg = localBearing;
-            renderLinearRouteUI();
-            if (state.showRadar || state.radarPeekActive) drawRadar();
-            return true;
-          }
-          renderLinearRouteUI();
-          return false;
-        }
-
-        // Potential turn: keep prevLeg locked at the corner apex until walker moves >= 6.0m past it (filters GPS jitter)
-        if (distFromPrev < 6.0) return false;
-
-        // Real-world 90-degree street corners often measure 82-90 deg due to curb radius & GPS noise
-        const effectiveThreshold = lr.turnAngleDeg === 90 ? 82 : lr.turnAngleDeg;
-        if (turnDelta >= effectiveThreshold) {
-          const apexDist = Math.hypot(gpsToMeters(prevLeg.lat, prevLeg.lon, lastSaved).x, gpsToMeters(prevLeg.lat, prevLeg.lon, lastSaved).y);
-          const turnPt = apexDist >= 4.0 ? prevLeg : cur;
-          lr.draftPoints.push({ lat: turnPt.lat, lon: turnPt.lon, acc, auto: true });
-          lr.refBearingDeg = localBearing;
-          lr.prevLegPt = cur;
+        const res = GpsNav.stepLinearRouteRecorder(lr, lat, lon, acc);
+        if (res.kind === 'turn') {
           playLinearAutoTurnPing();
           haptic(25);
-          speakSystem(t().msgLinearAutoTurn(lr.draftPoints.length, Math.round(turnDelta)), false);
-          renderLinearRouteUI();
-          if (state.showRadar || state.radarPeekActive) drawRadar();
-          return true;
+          speakSystem(t().msgLinearAutoTurn(res.pointCount, Math.round(res.turnDelta)), false);
         }
-
-        // Long gentle curve breadcrumb every 45m if bend stayed below turnAngleDeg
-        if (distFromLast >= 45.0) {
-          lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc, auto: true });
-          lr.refBearingDeg = localBearing;
-          lr.prevLegPt = cur;
+        if (res.kind !== 'none' && res.kind !== 'low_accuracy' && res.kind !== 'pending_turn') {
           renderLinearRouteUI();
-          if (state.showRadar || state.radarPeekActive) drawRadar();
-          return true;
         }
-
-        renderLinearRouteUI();
-        return false;
+        if (res.added && (state.showRadar || state.radarPeekActive)) drawRadar();
+        return res.added;
       }
 
       function finishLinearRouteRecording() {
@@ -9208,16 +9138,6 @@
         const spawnMax = getOutdoorSpawnRange().maxM;
         const baseQ = state.outdoorAreaMode === 'radius' ? state.playRadiusM : Math.max(state.playRadiusM, spawnMax * 2.2, 120);
         const queryRadius = Math.max(85, Math.min(280, Math.round(baseQ + 40)));
-        const query = `[out:json][timeout:8];(` +
-          `way["leisure"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["landuse"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["natural"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["highway"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["building"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["waterway"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["barrier"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `way["amenity"="parking"](around:${queryRadius},${queryOrigin.lat},${queryOrigin.lon});` +
-          `);(._;>;);out body;`;
 
         if (!opts.quiet) {
           state.osm.statusKey = 'osmLoading';
@@ -9234,44 +9154,10 @@
           if (DEV_SIM_ENABLED && devSim.mockOsmPayload) {
             data = devSim.mockOsmPayload;
           } else {
-            const fetchWithTimeout = async (url, reqOpts = {}, ms = 8500) => {
-              const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
-              try {
-                const res = await fetch(url, { ...reqOpts, signal: ctrl ? ctrl.signal : undefined });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return await res.json();
-              } finally {
-                if (timer) clearTimeout(timer);
-              }
-            };
-            try {
-              data = await fetchWithTimeout('https://overpass-api.de/api/interpreter', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-                body: `data=${encodeURIComponent(query)}`
-              }, 8000);
-            } catch (_) {
-              // Reliable fallback to official OSM REST API v0.6 bbox when Overpass is overloaded (502/429)
-              const dLat = queryRadius / 111320;
-              const dLon = queryRadius / (111320 * Math.max(0.2, Math.cos((queryOrigin.lat * Math.PI) / 180)));
-              const bbox = `${(queryOrigin.lon - dLon).toFixed(5)},${(queryOrigin.lat - dLat).toFixed(5)},${(queryOrigin.lon + dLon).toFixed(5)},${(queryOrigin.lat + dLat).toFixed(5)}`;
-              data = await fetchWithTimeout(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`, {}, 9000);
-            }
+            data = await GpsNav.fetchOsmMapData(queryOrigin, queryRadius);
           }
           const parsed = parseOverpassToLocalMap(data, frameOrigin);
-          try {
-            const rawStore = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
-            const store = (rawStore && typeof rawStore === 'object' && !Array.isArray(rawStore)) ? rawStore : {};
-            store[cacheKey] = { ...parsed, _cachedAt: nowEpoch() };
-            // Cap OSM cache to 4 most recent locations so localStorage never fills Safari's 5 MB quota
-            const keys = Object.keys(store);
-            if (keys.length > 4) {
-              keys.sort((a, b) => ((store[b] && store[b]._cachedAt) || 0) - ((store[a] && store[a]._cachedAt) || 0));
-              for (const k of keys.slice(4)) delete store[k];
-            }
-            localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(store));
-          } catch (_) {}
+          GpsNav.writeOsmCache(localStorage, cacheKey, parsed, { storageKey: OSM_CACHE_KEY, maxEntries: 4, nowMs: nowEpoch() });
           applyOsmDataToState(parsed, frameOrigin);
           state.osm.fetchedCenter = { x: state.player.x, y: state.player.y };
           state.osm.fetchedRadiusM = queryRadius;
@@ -9285,16 +9171,13 @@
           renderUI();
           return parsed;
         } catch (err) {
-          try {
-            const rawStore = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '{}');
-            const store = (rawStore && typeof rawStore === 'object' && !Array.isArray(rawStore)) ? rawStore : {};
-            if (store[cacheKey]) {
-              applyOsmDataToState(store[cacheKey], frameOrigin);
-              updateOsmStatusUI();
-              renderUI();
-              return store[cacheKey];
-            }
-          } catch (_) {}
+          const cached = GpsNav.readOsmCache(localStorage, cacheKey, OSM_CACHE_KEY);
+          if (cached) {
+            applyOsmDataToState(cached, frameOrigin);
+            updateOsmStatusUI();
+            renderUI();
+            return cached;
+          }
           if (!opts.quiet) {
             state.osm.active = false;
             state.osm.statusKey = 'osmStatusOffline';
@@ -11734,57 +11617,45 @@
             }
           }
 
-          // Recorded Linear Trail O&M guidance: gentle 12m off-trail drift cue + end-of-route turnaround callout
+          // Recorded Linear Trail O&M guidance (delegated to engine/gps-navigator.js)
           if (state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute() && state.tutorialStep === 0 && !state.linearRoute.recording && !state.callHomeActive) {
             const lr = state.linearRoute;
-            const closest = closestPointOnPolyline(state.player.x, state.player.y, lr.localLine);
-            if (closest.dist > 12.0 && now - state.lastBoundaryWarnAt > 8000) {
+            const guide = GpsNav.evaluateLinearTrailGuidance({
+              playerX: state.player.x,
+              playerY: state.player.y,
+              playerHeading: state.player.heading,
+              localLine: lr.localLine,
+              turnVertices: lr.turnVertices,
+              lastEndpointReached: lr.lastEndpointReached,
+              leftStartEnough: lr.leftStartEnough,
+              announcedTurnKeys: lr.announcedTurnKeys,
+              nowMs: now,
+              lastBoundaryWarnAt: state.lastBoundaryWarnAt,
+              lastEndAnnouncedAt: lr.lastEndAnnouncedAt,
+              lastTurnCueAt: lr.lastTurnCueAt,
+              voiceSpeaking: isVoiceSpeaking()
+            });
+            lr.leftStartEnough = guide.leftStartEnough;
+            if (guide.offTrail) {
               state.lastBoundaryWarnAt = now;
-              const backRel = relativeAngleDeg(closest.x - state.player.x, closest.y - state.player.y, state.player.heading);
               playBoundaryRustle();
               haptic([40, 60, 40]);
-              speakSystem(t().msgLinearOffTrail(Math.round(closest.dist), directionPhrase(backRel)), true);
+              speakSystem(t().msgLinearOffTrail(Math.round(guide.offTrail.distM), directionPhrase(guide.offTrail.backRelDeg)), true);
             }
-            const startPt = lr.localLine[0];
-            const endPt = lr.localLine[lr.localLine.length - 1];
-            const dStart = Math.hypot(state.player.x - startPt.x, state.player.y - startPt.y);
-            const dEnd = Math.hypot(state.player.x - endPt.x, state.player.y - endPt.y);
-            if (dStart >= 15 && dEnd >= 15) lr.leftStartEnough = true;
-            const hitEnd = dEnd <= 8.0 && lr.lastEndpointReached !== 'end' && (lr.leftStartEnough || dStart >= 15);
-            const hitStart = dStart <= 8.0 && lr.lastEndpointReached === 'end' && lr.leftStartEnough;
-            if ((hitEnd || hitStart) && now - (lr.lastEndAnnouncedAt || 0) > 15000) {
-              lr.lastEndpointReached = hitEnd ? 'end' : 'start';
-              lr.leftStartEnough = false;
+            if (guide.endpointReached) {
+              lr.lastEndpointReached = guide.endpointReached;
               lr.lastEndAnnouncedAt = now;
               lr.announcedTurnKeys = {};
               playLinearEndChime();
               haptic([35, 50, 35]);
               speakSystem(t().msgLinearEndReached(lr.activeRoute.name), true);
-            } else if (closest.dist <= 10.0 && !isVoiceSpeaking() && Array.isArray(lr.turnVertices) && lr.turnVertices.length > 0 && now - (lr.lastTurnCueAt || 0) > 6000) {
-              const headingDiff = Math.abs(((state.player.heading - closest.segHeadingDeg + 540) % 360) - 180);
-              const travelDir = headingDiff <= 95 ? 1 : -1;
+            } else if (guide.upcomingTurn) {
               if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
-              let nextTurn = null;
-              let nextAhead = Infinity;
-              for (const tv of lr.turnVertices) {
-                const aheadM = (tv.alongDistM - closest.alongDistM) * travelDir;
-                if (aheadM < 3.0 || aheadM > 14.0) continue;
-                const tKey = `${tv.index}:${travelDir}`;
-                if (lr.announcedTurnKeys[tKey]) continue;
-                if (aheadM < nextAhead) {
-                  nextAhead = aheadM;
-                  nextTurn = { tv, tKey, aheadM };
-                }
-              }
-              if (nextTurn) {
-                lr.announcedTurnKeys[nextTurn.tKey] = true;
-                lr.lastTurnCueAt = now;
-                const signedTurn = travelDir === 1 ? nextTurn.tv.signedForwardDeg : -nextTurn.tv.signedForwardDeg;
-                const isRight = signedTurn > 0;
-                playLinearTurnAheadChime(isRight);
-                haptic(25);
-                speakSystem(t().msgLinearTurnAhead(isRight), false);
-              }
+              lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
+              lr.lastTurnCueAt = now;
+              playLinearTurnAheadChime(guide.upcomingTurn.isRight);
+              haptic(25);
+              speakSystem(t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false);
             }
           }
         }
@@ -13631,15 +13502,32 @@
               state.gpsSignalLost = false;
               speakSystem(t().msgGpsRecovered, false);
             }
-            const acc = (typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0) ? accuracy : 999;
+            const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
+            const nowGps = nowPerf();
+            const filt = GpsNav.filterGpsPosition({
+              lat: latitude,
+              lon: longitude,
+              acc: accuracy,
+              origin: state.gpsOrigin,
+              originAccuracy: state.gpsOriginAccuracy,
+              playerX: state.player.x,
+              playerY: state.player.y,
+              playerHeading: state.player.heading,
+              lastMoveAtMs: state.lastGpsMoveAt,
+              nowMs: nowGps,
+              canRefineOrigin: !anyProgress && state.tutorialStep === 0,
+              gateBySpeed: state.running && !isOutdoorRecordingActive(),
+              headingMode: state.headingMode,
+              hasAbsoluteCompass: state.hasAbsoluteCompass
+            });
+            if (filt.action === 'ignore') return;
+            const acc = filt.acc;
             state.gpsAccuracy = Number.isFinite(acc) ? Math.round(acc) : null;
             state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc };
-            const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
 
-            if (!state.gpsOrigin) {
-              // Accept initial fix (even if coarse) so play starts, then refine once accurate fix arrives
-              state.gpsOrigin = { lat: latitude, lon: longitude };
-              state.gpsOriginAccuracy = acc;
+            if (filt.action === 'lock') {
+              state.gpsOrigin = filt.origin;
+              state.gpsOriginAccuracy = filt.originAccuracy;
               state.player.x = 0;
               state.player.y = 0;
               reprojectActiveCustomZone();
@@ -13654,13 +13542,12 @@
                 autoFetchedOsmForOrigin = true;
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
-            } else if (!anyProgress && state.tutorialStep === 0 && state.gpsOriginAccuracy > 25 && acc < 20 && Math.hypot(state.player.x, state.player.y) <= 2.5) {
-              // Re-anchor cleanly once GPS warms up from cell-tower fix to true satellite fix (only before walking away)
-              state.gpsOrigin = { lat: latitude, lon: longitude };
-              state.gpsOriginAccuracy = acc;
+            } else if (filt.action === 'refine') {
+              state.gpsOrigin = filt.origin;
+              state.gpsOriginAccuracy = filt.originAccuracy;
               state.player.x = 0;
               state.player.y = 0;
-              state.lastGpsMoveAt = nowPerf();
+              state.lastGpsMoveAt = nowGps;
               reprojectActiveCustomZone();
               reprojectActiveLinearRoute({ anchorHome: true });
               spawnParkTargets(false);
@@ -13668,71 +13555,40 @@
               if (state.osm.mode !== 'off' && !state.osm.preset) {
                 fetchOsmMapForOrigin(state.gpsOrigin);
               }
-            } else if (acc <= 50) {
-              // Accuracy-weighted & speed-capped GPS filter: rejects multipath teleports and dampens sudden iOS jumps
-              const p = gpsToMeters(latitude, longitude, state.gpsOrigin);
-              const prevX = state.player.x;
-              const prevY = state.player.y;
-              const jump = Math.hypot(p.x - prevX, p.y - prevY);
-              const nowGps = nowPerf();
-              const dtGps = state.lastGpsMoveAt > 0 ? (nowGps - state.lastGpsMoveAt) / 1000 : 0;
-              const gateBySpeed = state.running && !isOutdoorRecordingActive() && dtGps >= 0.15 && dtGps <= 15;
-              const maxPlausibleStep = Math.max(4.5, dtGps * 4.2);
-              // Reject wild multipath GPS teleports (both degraded-accuracy spikes and impossible pedestrian teleports)
-              if ((acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
-                if (!isBrowsingMenus()) {
-                  updateGpsStatusUI();
-                  renderUI(undefined, true);
-                }
-                return;
+            } else if (filt.action === 'rejected_spike') {
+              if (!isBrowsingMenus()) {
+                updateGpsStatusUI();
+                renderUI(undefined, true);
               }
-              const minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
-              if (jump >= minJump) {
-                if (jump >= 2.0) dismissLevelBanner();
-                const alpha = acc <= 10 ? 0.55 : (acc <= 20 ? 0.42 : 0.28);
-                let dxStep = (p.x - prevX) * alpha;
-                let dyStep = (p.y - prevY) * alpha;
-                const stepDist = Math.hypot(dxStep, dyStep);
-                if (gateBySpeed && stepDist > maxPlausibleStep) {
-                  const s = maxPlausibleStep / stepDist;
-                  dxStep *= s;
-                  dyStep *= s;
-                }
-                const nx = prevX + dxStep;
-                const ny = prevY + dyStep;
-                state.lastGpsMoveAt = nowGps;
-                recordPlayerMovement(prevX, prevY, nx, ny);
-                state.player.x = nx;
-                state.player.y = ny;
-                if (state.linearRoute && state.linearRoute.recording) {
-                  feedLinearRouteGpsPoint(latitude, longitude, acc);
-                }
-                if (state.customZone && state.customZone.phase === 'recording' && state.customZone.draftCorners.length >= 3 && !state.customZone.announcedLoopClose) {
-                  const firstC = state.customZone.draftCorners[0];
-                  const dFirst = gpsToMeters(latitude, longitude, firstC);
-                  if (Math.hypot(dFirst.x, dFirst.y) <= 5.5) {
-                    state.customZone.announcedLoopClose = true;
-                    playZoneLoopClosePing();
-                    haptic([25, 35, 25]);
-                    speakSystem(t().msgZoneNearStart, false);
-                  }
-                }
-                if ((state.headingMode === 'course' || (state.headingMode === 'auto' && acc <= 15 && (!state.hasAbsoluteCompass || jump >= 4.0))) && jump >= 1.5) {
-                  const courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
-                  const blend = state.headingMode === 'auto' ? 0.35 : 0.45;
-                  state.player.heading = smoothHeading(state.player.heading, courseDeg, blend);
-                }
-                // Auto-refresh OSM data along long walks in Linear / Area mode without disturbing active creatures
-                if ((state.outdoorAreaMode === 'linear' || state.outdoorAreaMode === 'area') && state.osm.mode !== 'off' && !state.osm.preset && state.tutorialStep === 0) {
-                  const fc = state.osm.fetchedCenter || { x: 0, y: 0 };
-                  const distFromFetch = Math.hypot(nx - fc.x, ny - fc.y);
-                  const triggerM = Math.max(65, (state.osm.fetchedRadiusM || 140) * 0.65);
-                  if (distFromFetch >= triggerM && nowPerf() - (state.osm.lastAutoFetchAt || 0) >= 30000) {
-                    fetchOsmMapForOrigin({ lat: latitude, lon: longitude }, { quiet: true, useGpsFrame: true });
-                  }
-                }
-                if (state.running) tick();
+              return;
+            } else if (filt.action === 'move') {
+              if (filt.jump >= 2.0) dismissLevelBanner();
+              state.lastGpsMoveAt = nowGps;
+              recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y);
+              state.player.x = filt.x;
+              state.player.y = filt.y;
+              if (state.linearRoute && state.linearRoute.recording) {
+                feedLinearRouteGpsPoint(latitude, longitude, acc);
               }
+              if (state.customZone && state.customZone.phase === 'recording' && GpsNav.checkLoopCloseAlert(state.customZone.draftCorners, latitude, longitude, state.customZone.announcedLoopClose, 5.5)) {
+                state.customZone.announcedLoopClose = true;
+                playZoneLoopClosePing();
+                haptic([25, 35, 25]);
+                speakSystem(t().msgZoneNearStart, false);
+              }
+              if (filt.headingUpdated) {
+                state.player.heading = filt.heading;
+              }
+              // Auto-refresh OSM data along long walks in Linear / Area mode without disturbing active creatures
+              if ((state.outdoorAreaMode === 'linear' || state.outdoorAreaMode === 'area') && state.osm.mode !== 'off' && !state.osm.preset && state.tutorialStep === 0) {
+                const fc = state.osm.fetchedCenter || { x: 0, y: 0 };
+                const distFromFetch = Math.hypot(filt.x - fc.x, filt.y - fc.y);
+                const triggerM = Math.max(65, (state.osm.fetchedRadiusM || 140) * 0.65);
+                if (distFromFetch >= triggerM && nowPerf() - (state.osm.lastAutoFetchAt || 0) >= 30000) {
+                  fetchOsmMapForOrigin({ lat: latitude, lon: longitude }, { quiet: true, useGpsFrame: true });
+                }
+              }
+              if (state.running) tick();
             }
             if (!isBrowsingMenus()) {
               updateGpsStatusUI();
