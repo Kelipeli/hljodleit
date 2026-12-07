@@ -1,0 +1,384 @@
+// =========================================================================
+// HljodleitSounds (Swappable Game Sound Pack)
+// All synthesized UI, beacon, navigation, and gameplay sound cues for Hljóðleit / SoundSeekers.
+// Built on AudioGameEngine.SpatialAudio primitives — swap or edit melodies here without touching engine/.
+// =========================================================================
+(function (root) {
+  'use strict';
+
+  function resolveAudioEngine(explicitAudio) {
+    if (explicitAudio) return explicitAudio;
+    if (typeof module !== 'undefined' && typeof require === 'function') {
+      try { return require('../engine/spatial-audio.js'); } catch (_) {}
+    }
+    if (root && root.AudioGameEngine && root.AudioGameEngine.SpatialAudio) {
+      return root.AudioGameEngine.SpatialAudio;
+    }
+    throw new Error('AudioGameEngine.SpatialAudio must be loaded before game/sounds.js');
+  }
+
+  function createSoundPack(hooks) {
+    const cfg = (hooks && typeof hooks === 'object') ? hooks : {};
+    const audio = resolveAudioEngine(cfg.audio);
+    const getCtx = typeof cfg.getCtx === 'function' ? cfg.getCtx : () => null;
+    const getSfxBus = typeof cfg.getSfxBus === 'function' ? cfg.getSfxBus : () => null;
+    const getVoiceBus = typeof cfg.getVoiceBus === 'function' ? cfg.getVoiceBus : () => null;
+    const isStepSoundsEnabled = typeof cfg.isStepSoundsEnabled === 'function' ? cfg.isStepSoundsEnabled : () => true;
+    const haptic = typeof cfg.haptic === 'function' ? cfg.haptic : (pattern) => audio.triggerHaptic(pattern);
+    const rng = typeof cfg.rng === 'function' ? cfg.rng : Math.random;
+
+    function playKalimbaNote(ctx, dest, freq, startTime, dur, vol) {
+      audio.playTone(ctx, dest, freq, startTime, dur, vol, 'sine');
+    }
+
+    function playAlignmentChime() {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      playKalimbaNote(ctx, sfx, 1046.5, ctx.currentTime, 0.35, 0.09);
+      haptic(18);
+    }
+
+    function playCelebrationFanfare() {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+        playKalimbaNote(ctx, sfx, f, now + i * 0.09, 0.45, 0.25);
+      });
+    }
+
+    function playLevelUpFanfare() {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+        playKalimbaNote(ctx, sfx, f, now + i * 0.085, 0.55, 0.26);
+      });
+    }
+
+    function playRespawnChime(dest) {
+      const ctx = getCtx();
+      const out = dest || getSfxBus();
+      if (!ctx || !out) return;
+      const now = ctx.currentTime;
+      [587.33, 880.0, 1174.66].forEach((f, i) => {
+        playKalimbaNote(ctx, out, f, now + i * 0.075, 0.28, 0.11);
+      });
+    }
+
+    function playTimerTick(urgent = false) {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const now = ctx.currentTime;
+      const freq = urgent ? 987.77 : 659.25;
+      playKalimbaNote(ctx, voice, freq, now, 0.06, 0.07);
+      playKalimbaNote(ctx, voice, freq, now + 0.11, 0.06, 0.07);
+    }
+
+    function playFootstepSound() {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx || !isStepSoundsEnabled()) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = audio.createNoiseBuffer(ctx, 1.2);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520 + rng() * 140, now);
+      bp.Q.value = 1.6;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+      src.connect(bp).connect(g).connect(sfx);
+      src.start(now, rng() * 0.4, 0.11);
+    }
+
+    function playCompassTick() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice || !isStepSoundsEnabled()) return;
+      playKalimbaNote(ctx, voice, 740, ctx.currentTime, 0.04, 0.045);
+    }
+
+    function playBoundaryRustle() {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = audio.createNoiseBuffer(ctx, 1.2);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.55);
+      bp.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+      src.connect(bp).connect(g).connect(sfx);
+      src.start(now);
+      src.stop(now + 0.6);
+    }
+
+    function playHomeBrookPulse(pannerInput, duckGain = 1.0) {
+      const ctx = getCtx();
+      if (!ctx || !pannerInput) return;
+      const now = ctx.currentTime;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const src = ctx.createBufferSource();
+      src.buffer = audio.createNoiseBuffer(ctx, 1.2);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600 + rng() * 900, now);
+      bp.Q.value = 2.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.07 * d, now + 0.2);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+      src.connect(bp).connect(g).connect(pannerInput);
+      src.start(now, rng() * 0.3, 0.85);
+
+      if (rng() < 0.45) {
+        const notes = [523.25, 587.33, 659.25, 783.99];
+        const freq = notes[Math.floor(rng() * notes.length)];
+        playKalimbaNote(ctx, pannerInput, freq, now + 0.12, 0.48, 0.055 * d);
+        playKalimbaNote(ctx, pannerInput, freq * 3, now + 0.12, 0.16, 0.025 * d);
+      }
+    }
+
+    function playScurrySound(ctx, dest) {
+      if (!ctx || !dest) return;
+      const now = ctx.currentTime;
+      for (let i = 0; i < 8; i++) {
+        playKalimbaNote(ctx, dest, 340 + i * 55, now + i * 0.075, 0.08, Math.max(0.04, 0.24 - i * 0.025));
+      }
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = audio.createNoiseBuffer(ctx, 1.2);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.65);
+      bp.Q.value = 2.0;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+      nSrc.connect(bp).connect(g).connect(dest);
+      nSrc.start(now);
+      nSrc.stop(now + 0.72);
+    }
+
+    function playCallHomeBeacon(pannerInput, duckGain = 1.0) {
+      const ctx = getCtx();
+      if (!ctx || !pannerInput) return;
+      const now = ctx.currentTime;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      playKalimbaNote(ctx, pannerInput, 587.33, now, 0.32, 0.34 * d);
+      playKalimbaNote(ctx, pannerInput, 1762.0, now, 0.14, 0.14 * d);
+      playKalimbaNote(ctx, pannerInput, 880.0, now + 0.14, 0.40, 0.32 * d);
+      playKalimbaNote(ctx, pannerInput, 2640.0, now + 0.14, 0.16, 0.14 * d);
+    }
+
+    function playFairytalePortalBeacon(pannerInput, duckGain = 1.0) {
+      const ctx = getCtx();
+      if (!ctx || !pannerInput) return;
+      const now = ctx.currentTime;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((hz, idx) => {
+        const t0 = now + idx * 0.095;
+        const baseVol = (0.24 - idx * 0.02) * d;
+        playKalimbaNote(ctx, pannerInput, hz, t0, 0.28, baseVol);
+        playKalimbaNote(ctx, pannerInput, hz * 3, t0, 0.11, baseVol * 0.48);
+      });
+    }
+
+    function playFairytalePortalOpenFanfare() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+      notes.forEach((hz, idx) => {
+        playKalimbaNote(ctx, voice, hz, now + idx * 0.075, 0.42, 0.22);
+      });
+    }
+
+    function playHeadsetAck(kind) {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const now = ctx.currentTime;
+      if (kind === 'confirm') {
+        playKalimbaNote(ctx, voice, 1174.66, now, 0.08, 0.16);
+      } else if (kind === 'beacon') {
+        playKalimbaNote(ctx, voice, 659.25, now, 0.09, 0.15);
+        playKalimbaNote(ctx, voice, 880.0, now + 0.08, 0.09, 0.13);
+      } else {
+        playKalimbaNote(ctx, voice, 880.0, now, 0.06, 0.13);
+      }
+    }
+
+    function playFallbackCreatureNote(dest, duckGain = 1.0) {
+      const ctx = getCtx();
+      if (!ctx || !dest) return;
+      const d = (typeof duckGain === 'number' && Number.isFinite(duckGain)) ? Math.max(0.01, Math.min(1.0, duckGain)) : 1.0;
+      playKalimbaNote(ctx, dest, 523.25, ctx.currentTime, 0.24, 0.28 * d);
+    }
+
+    // Named gameplay/navigation cues (100% of Hljóðleit synthesized sounds centralized here)
+    function playTestSweepTone(dest, freq) {
+      const ctx = getCtx();
+      if (!ctx || !dest) return;
+      playKalimbaNote(ctx, dest, freq, ctx.currentTime, 0.28, 0.45);
+    }
+
+    function playRoomCornerChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 523.25, t0, 0.11, 0.13);
+      playKalimbaNote(ctx, voice, 659.25, t0 + 0.09, 0.13, 0.13);
+    }
+
+    function playRoomFinishChord() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 523.25, t0, 0.10, 0.13);
+      playKalimbaNote(ctx, voice, 659.25, t0 + 0.08, 0.10, 0.13);
+      playKalimbaNote(ctx, voice, 783.99, t0 + 0.16, 0.16, 0.14);
+    }
+
+    function playLinearAutoTurnPing() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      playKalimbaNote(ctx, voice, 659.25, ctx.currentTime, 0.14, 0.14);
+    }
+
+    function playMovementStepNote(progressCount) {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const notes = [523.25, 587.33, 659.25, 783.99, 880.0];
+      const idx = Math.max(0, Math.min((progressCount || 1) - 1, notes.length - 1));
+      playKalimbaNote(ctx, voice, notes[idx], ctx.currentTime, 0.14, 0.16);
+    }
+
+    function playMovementMismatchTone() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      playKalimbaNote(ctx, voice, 330.0, ctx.currentTime, 0.12, 0.12);
+    }
+
+    function playJumpNearChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 587.33, t0, 0.12, 0.13);
+      playKalimbaNote(ctx, voice, 783.99, t0 + 0.10, 0.16, 0.14);
+    }
+
+    function playBeckonChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 587.33, t0, 0.14, 0.14);
+      playKalimbaNote(ctx, voice, 783.99, t0 + 0.11, 0.20, 0.15);
+    }
+
+    function playLinearEndChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 587.33, t0, 0.14, 0.14);
+      playKalimbaNote(ctx, voice, 783.99, t0 + 0.12, 0.18, 0.14);
+    }
+
+    function playLinearTurnAheadChime(isRight) {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, isRight ? 659.25 : 523.25, t0, 0.11, 0.12);
+      playKalimbaNote(ctx, voice, isRight ? 880.0 : 440.0, t0 + 0.09, 0.13, 0.12);
+    }
+
+    function playHomeCheckInChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 523.25, t0, 0.10, 0.12);
+      playKalimbaNote(ctx, voice, 659.25, t0 + 0.09, 0.13, 0.12);
+    }
+
+    function playZoneLoopClosePing() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      playKalimbaNote(ctx, voice, 587.33, ctx.currentTime, 0.14, 0.14);
+    }
+
+    function playIndoorJumpFallbackChime() {
+      const ctx = getCtx();
+      const voice = getVoiceBus();
+      if (!ctx || !voice) return;
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, voice, 523.25, t0, 0.08, 0.09);
+      playKalimbaNote(ctx, voice, 783.99, t0 + 0.08, 0.11, 0.09);
+    }
+
+    return {
+      playKalimbaNote,
+      playAlignmentChime,
+      playCelebrationFanfare,
+      playLevelUpFanfare,
+      playRespawnChime,
+      playTimerTick,
+      playFootstepSound,
+      playCompassTick,
+      playBoundaryRustle,
+      playHomeBrookPulse,
+      playScurrySound,
+      playCallHomeBeacon,
+      playFairytalePortalBeacon,
+      playFairytalePortalOpenFanfare,
+      playHeadsetAck,
+      playFallbackCreatureNote,
+      playTestSweepTone,
+      playRoomCornerChime,
+      playRoomFinishChord,
+      playLinearAutoTurnPing,
+      playMovementStepNote,
+      playMovementMismatchTone,
+      playJumpNearChime,
+      playBeckonChime,
+      playLinearEndChime,
+      playLinearTurnAheadChime,
+      playHomeCheckInChime,
+      playZoneLoopClosePing,
+      playIndoorJumpFallbackChime
+    };
+  }
+
+  const api = { createSoundPack };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.HljodleitSounds = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

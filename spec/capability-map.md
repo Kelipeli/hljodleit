@@ -19,7 +19,7 @@ Status: Approved (Phase 0)
   - Responsibility: GPS lat/lon to local meter projection, heading normalization and clock/direction math, room rectangle bounds, polygon containment and concave safe-center computation, polyline projection, Douglas-Peucker simplification, turn-point extraction, OpenStreetMap obstacle parsing and point safety, and compact share-link encoding.
   - Depends on: None
 - **`spatial-audio`** (`engine/spatial-audio.js`)
-  - Responsibility: `HeadShadowPanner` (ILD, ITD, head-shadow low-pass, front/back pinna EQ, indoor/outdoor distance curves), iOS Safari Web Audio unlock and `'interrupted'` auto-recovery, MediaSession silent anchor and headset button callbacks, bounded 40-clip LRU audio cache, speech ducking bus, and built-in acoustic chimes/beacons.
+  - Responsibility: Game-agnostic 3D Web Audio engine — `HeadShadowPanner` (ILD, ITD, head-shadow low-pass, front/back pinna shadow, indoor/outdoor distance curves), procedural stereo reverb, RMS buffer loudness normalization, iOS Safari Web Audio unlock and `'interrupted'` auto-recovery, 12-second silent WAV MediaSession anchor, bounded 40-clip `LruBufferCache`, base64-to-ArrayBuffer decoding, and low-level noise/tone synth primitives with zero game-specific melodies or DOM coupling.
   - Depends on: None
 - **`gps-navigator`** (`engine/gps-navigator.js`)
   - Responsibility: Geolocation watcher lifecycle, coarse-to-accurate origin refinement, accuracy-weighted smoothing with pedestrian speed-cap multipath rejection, compass-plus-course heading fusion, OpenStreetMap fetcher with bounded offline cache, walked-polygon recorder, and linear-trail recorder with turn-apex and off-trail/endpoint/turn-ahead triggers.
@@ -30,6 +30,9 @@ Status: Approved (Phase 0)
 
 ### Hljóðleit / SoundSeekers Game Layer (`game/`)
 
+- **`hljodleit-sounds`** (`game/sounds.js`)
+  - Responsibility: Swappable Hljóðleit sound pack containing all synthesized UI and gameplay cues (alignment chime, celebration and level-up fanfares, respawn chime, timer ticks, footsteps, compass tick, boundary rustle, home-base brook pulse, scurry sound, call-home bell, Fairytale Portal beacon and fanfare, headset acknowledgments, and fallback creature note). Easy to edit or replace without touching `engine/spatial-audio.js`.
+  - Depends on: `spatial-audio`
 - **`hljodleit-content`** (`game/i18n.js`, `game/content.js`)
   - Responsibility: Trilingual (`is`, `en`, `da`) copy, Help and FAQ, 7 creatures, riddles, 90 movement challenges, retry hints, and Storybook chapters.
   - Depends on: None
@@ -42,9 +45,9 @@ Status: Approved (Phase 0)
 
 ## Build and Extraction Order
 
-1. Build and test script-inlining plumbing (`embed_audio.py`, `tests/dom_harness.js`) + `pdr-motion`
-2. `spatial-geometry`
-3. `spatial-audio`
+1. Build and test script-inlining plumbing (`embed_audio.py`, `tests/dom_harness.js`) + `pdr-motion` (done)
+2. `spatial-geometry` (done)
+3. `spatial-audio` + `hljodleit-sounds`
 4. `gps-navigator`
 5. `audio-world`
 6. `hljodleit-content`

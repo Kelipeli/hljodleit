@@ -2264,6 +2264,8 @@
 
   <script src="engine/pdr-motion.js"></script>
   <script src="engine/spatial-geometry.js"></script>
+  <script src="engine/spatial-audio.js"></script>
+  <script src="game/sounds.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
     (() => {
@@ -2273,8 +2275,21 @@
       const Geo = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialGeometry)
         ? window.AudioGameEngine.SpatialGeometry
         : null;
+      const SpatialAudio = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialAudio)
+        ? window.AudioGameEngine.SpatialAudio
+        : null;
+      const HljodleitSounds = (typeof window !== 'undefined' && window.HljodleitSounds)
+        ? window.HljodleitSounds
+        : null;
       if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before index.html');
       if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before index.html');
+      if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before index.html');
+      if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before index.html');
+      const {
+        computeDistanceCues, HeadShadowPanner, createSoftReverb, computeBufferNormGain,
+        base64ToArrayBuffer, LruBufferCache, createAudioGraph, assertPlaybackAudioSession,
+        buildSilentWavDataUri, triggerHaptic: haptic
+      } = SpatialAudio;
       const {
         normalizeDeg, smoothHeading, relativeAngleDeg, clockFaceFromRelDeg, snapMetersForSpeech,
         gpsToMeters, computeLatLonPathMeters, roundCoord6,
@@ -5182,206 +5197,8 @@
       }
 
       // =========================================================================
-      // 3. Binaural Head-Shadow Spatializer (ILD + ITD + Front/Back Pinna Shadow)
+      // 3 & 4. Binaural Spatializer (engine/spatial-audio.js) & Sound Pack (game/sounds.js)
       // =========================================================================
-      function computeDistanceCues(distMeters, playRadiusM, isIndoor = false) {
-        // Indoor: true inverse-distance curve (refDist=0.85m, exp=1.0, floor=0.055) giving >13 dB separation
-        // across a typical 4m room (1m=0.85, 2m=0.43, 4m=0.21) so every step or jump-lure swells noticeably.
-        // Outdoor: balanced inverse-distance scaled to spawn distance (floor=0.075) keeping clear near/mid
-        // contrast while creatures at full spawn distance (15–50m) stay clearly audible over outdoor wind.
-        const targetSpan = Math.max(12, playRadiusM || 30);
-        const refDist = isIndoor ? 0.85 : Math.min(3.5, Math.max(1.8, targetSpan * 0.08));
-        const d = Math.max(refDist, distMeters || 0);
-        const atten = isIndoor
-          ? Math.min(1.0, Math.max(0.055, refDist / d))
-          : Math.min(1.0, Math.max(0.075, Math.pow(refDist / d, 0.78)));
-
-        const airM = Math.max(0, (distMeters || 0) - refDist);
-        const airDecay = isIndoor ? 4.5 : Math.max(12.0, targetSpan * 0.55);
-        const wetDecay = isIndoor ? 5.5 : Math.max(16.0, targetSpan * 0.75);
-        const airHz = 1800 + (18000 - 1800) * Math.exp(-airM / airDecay);
-
-        // Distance-coupled reverb send (keep indoor reverb subtle so stereo L/R cues stay razor-sharp!)
-        const wetRatio = isIndoor
-          ? Math.min(0.32, 0.02 + 0.30 * (1 - Math.exp(-airM / wetDecay)))
-          : Math.min(0.75, 0.03 + 0.72 * (1 - Math.exp(-airM / wetDecay)));
-        return { atten, airHz, wetRatio };
-      }
-
-      class HeadShadowPanner {
-        constructor(ctx, destination, wetDestination = null) {
-          this.ctx = ctx;
-          this.initialized = false;
-          this.input = ctx.createGain();
-          this.distGain = ctx.createGain();
-          this.pinnaLPF = ctx.createBiquadFilter();
-          this.pinnaLPF.type = 'lowpass';
-          this.pinnaLPF.frequency.value = 18000;
-
-          this.wetSend = wetDestination ? ctx.createGain() : null;
-          if (this.wetSend) {
-            this.wetSend.gain.value = 0.03;
-          }
-
-          this.leftDelay = ctx.createDelay(0.02);
-          this.leftShadow = ctx.createBiquadFilter();
-          this.leftShadow.type = 'lowpass';
-          this.leftShadow.frequency.value = 18000;
-          this.leftGain = ctx.createGain();
-
-          this.rightDelay = ctx.createDelay(0.02);
-          this.rightShadow = ctx.createBiquadFilter();
-          this.rightShadow.type = 'lowpass';
-          this.rightShadow.frequency.value = 18000;
-          this.rightGain = ctx.createGain();
-
-          this.merger = ctx.createChannelMerger(2);
-
-          this.input.connect(this.distGain).connect(this.pinnaLPF);
-          this.pinnaLPF.connect(this.leftDelay).connect(this.leftShadow).connect(this.leftGain);
-          this.pinnaLPF.connect(this.rightDelay).connect(this.rightShadow).connect(this.rightGain);
-          this.leftGain.connect(this.merger, 0, 0);
-          this.rightGain.connect(this.merger, 0, 1);
-          this.merger.connect(destination);
-          // Tap wet reverb POST-MERGER so room reflections preserve stereo left/right panning instead of flooding both ears in mono!
-          if (this.wetSend) {
-            this.merger.connect(this.wetSend).connect(wetDestination);
-          }
-        }
-
-        update(distMeters, relDeg, playRadiusM, useHeadShadow = true) {
-          const now = this.ctx.currentTime;
-          const setParam = (param, val, tc) => {
-            if (!this.initialized) param.setValueAtTime(val, now);
-            else param.setTargetAtTime(val, now, tc);
-          };
-
-          const relRad = (relDeg * Math.PI) / 180;
-          const sinA = Math.sin(relRad);
-          const cosA = Math.cos(relRad);
-
-          const { atten, airHz, wetRatio } = computeDistanceCues(distMeters, playRadiusM, state.mode === 'indoor');
-          setParam(this.distGain.gain, atten, 0.04);
-          if (this.wetSend) {
-            setParam(this.wetSend.gain, wetRatio, 0.05);
-          }
-
-          if (!useHeadShadow) {
-            setParam(this.leftGain.gain, Math.max(0.12, 0.5 - 0.5 * sinA), 0.04);
-            setParam(this.rightGain.gain, Math.max(0.12, 0.5 + 0.5 * sinA), 0.04);
-            setParam(this.leftDelay.delayTime, 0, 0.02);
-            setParam(this.rightDelay.delayTime, 0, 0.02);
-            setParam(this.leftShadow.frequency, 18000, 0.04);
-            setParam(this.rightShadow.frequency, 18000, 0.04);
-            setParam(this.pinnaLPF.frequency, Math.max(1600, airHz), 0.04);
-            this.initialized = true;
-            return;
-          }
-
-          // Front/back pinna shadow combined with realistic outdoor air absorption
-          const backFactor = Math.max(0, -cosA);
-          const pinnaHz = airHz * Math.pow(3200 / 18000, backFactor);
-          setParam(this.pinnaLPF.frequency, Math.max(1100, pinnaHz), 0.04);
-
-          // ITD (Woodworth head delay, max ~0.68ms)
-          const absSin = Math.abs(sinA);
-          const itdSec = 0.00068 * absSin;
-          setParam(this.leftDelay.delayTime, sinA > 0 ? itdSec : 0, 0.015);
-          setParam(this.rightDelay.delayTime, sinA < 0 ? itdSec : 0, 0.015);
-
-          // Head-shadow low-pass on far ear (18kHz -> 800Hz for clear binaural timbre shift even on chimes/beacons)
-          const shadowHz = 18000 * Math.pow(800 / 18000, absSin);
-          setParam(this.leftShadow.frequency, sinA > 0 ? shadowHz : 18000, 0.03);
-          setParam(this.rightShadow.frequency, sinA < 0 ? shadowHz : 18000, 0.03);
-
-          // ILD (near ear slight pinna boost, far ear -16 dB shadow for crisp headphone localization)
-          const nearG = 1.0 + 0.1 * absSin;
-          const farG = Math.pow(0.16, absSin);
-          setParam(this.leftGain.gain, sinA > 0 ? farG : nearG, 0.03);
-          setParam(this.rightGain.gain, sinA < 0 ? farG : nearG, 0.03);
-          this.initialized = true;
-        }
-
-        disconnect() {
-          try {
-            this.input.disconnect();
-            if (this.wetSend) this.wetSend.disconnect();
-            this.merger.disconnect();
-          } catch (_) {}
-        }
-      }
-
-      // =========================================================================
-      // 4. Musical UI Feedback Sounds (Chime, Fanfare, Scurry)
-      // =========================================================================
-      let noiseBuffer = null;
-      function getNoiseBuffer(ctx) {
-        if (noiseBuffer) return noiseBuffer;
-        const len = ctx.sampleRate * 1.2;
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-        noiseBuffer = buf;
-        return buf;
-      }
-
-      function playKalimbaNote(ctx, dest, freq, startTime, dur, vol) {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, startTime);
-        g.gain.setValueAtTime(0.0001, startTime);
-        g.gain.linearRampToValueAtTime(vol, startTime + 0.007);
-        g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-        osc.connect(g).connect(dest);
-        osc.start(startTime);
-        osc.stop(startTime + dur + 0.02);
-      }
-
-      function haptic(pattern) {
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try { navigator.vibrate(pattern); } catch (_) {}
-        }
-      }
-
-      function playAlignmentChime() {
-        if (!audioCtx || !sfxBus) return;
-        playKalimbaNote(audioCtx, sfxBus, 1046.5, audioCtx.currentTime, 0.35, 0.09);
-        haptic(18);
-      }
-
-      function playCelebrationFanfare() {
-        if (!audioCtx || !sfxBus) return;
-        const now = audioCtx.currentTime;
-        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
-          playKalimbaNote(audioCtx, sfxBus, f, now + i * 0.09, 0.45, 0.25);
-        });
-      }
-
-      function playLevelUpFanfare() {
-        if (!audioCtx || !sfxBus) return;
-        const now = audioCtx.currentTime;
-        [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
-          playKalimbaNote(audioCtx, sfxBus, f, now + i * 0.085, 0.55, 0.26);
-        });
-      }
-
-      function playRespawnChime(dest) {
-        if (!audioCtx || !(dest || sfxBus)) return;
-        const now = audioCtx.currentTime;
-        [587.33, 880.0, 1174.66].forEach((f, i) => {
-          playKalimbaNote(audioCtx, dest || sfxBus, f, now + i * 0.075, 0.28, 0.11);
-        });
-      }
-
-      function playTimerTick(urgent = false) {
-        if (!audioCtx || !voiceBus) return;
-        const now = audioCtx.currentTime;
-        const freq = urgent ? 987.77 : 659.25;
-        playKalimbaNote(audioCtx, voiceBus, freq, now, 0.06, 0.07);
-        playKalimbaNote(audioCtx, voiceBus, freq, now + 0.11, 0.06, 0.07);
-      }
-
       const CREATURE_FACTS = {
         cricket: {
           is: 'Engisprettur syngja með því að nudda vængjunum saman — og þær heyra með fótunum!',
@@ -5419,94 +5236,6 @@
           da: 'Honningbier fortæller vej til de bedste blomster ved at danse en særlig vrikkedans!'
         }
       };
-
-      function playFootstepSound() {
-        if (!audioCtx || !sfxBus || !chkStepSounds.checked) return;
-        const now = audioCtx.currentTime;
-        const src = audioCtx.createBufferSource();
-        src.buffer = getNoiseBuffer(audioCtx);
-        const bp = audioCtx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(520 + Math.random() * 140, now);
-        bp.Q.value = 1.6;
-        const g = audioCtx.createGain();
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.11, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
-        src.connect(bp).connect(g).connect(sfxBus);
-        src.start(now, Math.random() * 0.4, 0.11);
-      }
-
-      function playCompassTick() {
-        if (!audioCtx || !voiceBus || !chkStepSounds.checked) return;
-        playKalimbaNote(audioCtx, voiceBus, 740, audioCtx.currentTime, 0.04, 0.045);
-      }
-
-      function playBoundaryRustle() {
-        if (!audioCtx || !sfxBus) return;
-        const now = audioCtx.currentTime;
-        const src = audioCtx.createBufferSource();
-        src.buffer = getNoiseBuffer(audioCtx);
-        const bp = audioCtx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(900, now);
-        bp.frequency.exponentialRampToValueAtTime(420, now + 0.55);
-        bp.Q.value = 1.2;
-        const g = audioCtx.createGain();
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.14, now + 0.1);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
-        src.connect(bp).connect(g).connect(sfxBus);
-        src.start(now);
-        src.stop(now + 0.6);
-      }
-
-      function playHomeBrookPulse(pannerInput, duckGain = 1.0) {
-        if (!audioCtx || !pannerInput) return;
-        const now = audioCtx.currentTime;
-        const d = Math.max(0.1, Math.min(1.0, duckGain));
-        // Soft, soothing water-brook trickle + occasional pentatonic shimmer at home (parkCenter)
-        const src = audioCtx.createBufferSource();
-        src.buffer = getNoiseBuffer(audioCtx);
-        const bp = audioCtx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1600 + Math.random() * 900, now);
-        bp.Q.value = 2.4;
-        const g = audioCtx.createGain();
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.07 * d, now + 0.2);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
-        src.connect(bp).connect(g).connect(pannerInput);
-        src.start(now, Math.random() * 0.3, 0.85);
-
-        if (Math.random() < 0.45) {
-          const notes = [523.25, 587.33, 659.25, 783.99];
-          const freq = notes[Math.floor(Math.random() * notes.length)];
-          playKalimbaNote(audioCtx, pannerInput, freq, now + 0.12, 0.48, 0.055 * d);
-          playKalimbaNote(audioCtx, pannerInput, freq * 3, now + 0.12, 0.16, 0.025 * d);
-        }
-      }
-
-      function playScurrySound(ctx, dest) {
-        const now = ctx.currentTime;
-        for (let i = 0; i < 8; i++) {
-          playKalimbaNote(ctx, dest, 340 + i * 55, now + i * 0.075, 0.08, Math.max(0.04, 0.24 - i * 0.025));
-        }
-        const nSrc = ctx.createBufferSource();
-        nSrc.buffer = getNoiseBuffer(ctx);
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1600, now);
-        bp.frequency.exponentialRampToValueAtTime(420, now + 0.65);
-        bp.Q.value = 2.0;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.18, now + 0.12);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
-        nSrc.connect(bp).connect(g).connect(dest);
-        nSrc.start(now);
-        nSrc.stop(now + 0.7);
-      }
 
       // =========================================================================
       // 5. Game State & Embedded Piper/SFX Audio Engine
@@ -5716,37 +5445,32 @@
       let sfxLoadPromise = null;
       const sfxBuffers = {};
       const sfxNormGains = {};
-      const ttsBuffers = {};
-      const ttsBufferOrder = [];
       const MAX_TTS_BUFFER_CACHE = 40;
+      const ttsCache = new LruBufferCache(MAX_TTS_BUFFER_CACHE);
       const IS_STANDALONE_AUDIO = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.tts && Object.keys(EMBEDDED_AUDIO.tts).length > 0);
 
-      function getTtsBuffer(clipId) {
-        const buf = ttsBuffers[clipId];
-        if (!buf) return null;
-        const idx = ttsBufferOrder.indexOf(clipId);
-        if (idx >= 0) ttsBufferOrder.splice(idx, 1);
-        ttsBufferOrder.push(clipId);
-        return buf;
-      }
+      function getTtsBuffer(clipId) { return ttsCache.get(clipId); }
+      function setTtsBuffer(clipId, buf) { return ttsCache.set(clipId, buf); }
+      function clearTtsBuffers() { ttsCache.clear(); }
 
-      function setTtsBuffer(clipId, buf) {
-        if (!buf) return null;
-        ttsBuffers[clipId] = buf;
-        const idx = ttsBufferOrder.indexOf(clipId);
-        if (idx >= 0) ttsBufferOrder.splice(idx, 1);
-        ttsBufferOrder.push(clipId);
-        while (ttsBufferOrder.length > MAX_TTS_BUFFER_CACHE) {
-          const oldest = ttsBufferOrder.shift();
-          if (oldest && oldest !== clipId) delete ttsBuffers[oldest];
-        }
-        return buf;
-      }
-
-      function clearTtsBuffers() {
-        for (const k of Object.keys(ttsBuffers)) delete ttsBuffers[k];
-        ttsBufferOrder.length = 0;
-      }
+      const sounds = HljodleitSounds.createSoundPack({
+        audio: SpatialAudio,
+        getCtx: () => audioCtx,
+        getSfxBus: () => sfxBus,
+        getVoiceBus: () => voiceBus,
+        isStepSoundsEnabled: () => Boolean(chkStepSounds && chkStepSounds.checked),
+        haptic
+      });
+      const {
+        playKalimbaNote, playAlignmentChime, playCelebrationFanfare, playLevelUpFanfare,
+        playRespawnChime, playTimerTick, playFootstepSound, playCompassTick, playBoundaryRustle,
+        playHomeBrookPulse, playScurrySound, playCallHomeBeacon, playFairytalePortalBeacon,
+        playFairytalePortalOpenFanfare, playHeadsetAck, playFallbackCreatureNote,
+        playTestSweepTone, playRoomCornerChime, playRoomFinishChord, playLinearAutoTurnPing,
+        playMovementStepNote, playMovementMismatchTone, playJumpNearChime, playBeckonChime,
+        playLinearEndChime, playLinearTurnAheadChime, playHomeCheckInChime,
+        playZoneLoopClosePing, playIndoorJumpFallbackChime
+      } = sounds;
 
       const $ = (id) => document.getElementById(id);
       const t = () => I18N[state.lang];
@@ -6206,50 +5930,6 @@
         return Math.max(1.4, Math.min(3.5, Math.round((state.playRadiusM / 18) * 10) / 10));
       }
 
-      function base64ToArrayBuffer(b64) {
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return bytes.buffer;
-      }
-
-      function createSoftReverb(ctx) {
-        const convolver = ctx.createConvolver();
-        const len = Math.floor(ctx.sampleRate * 0.85);
-        const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-        for (let ch = 0; ch < 2; ch++) {
-          const data = buf.getChannelData(ch);
-          for (let i = 0; i < len; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8) * 0.25;
-          }
-        }
-        convolver.buffer = buf;
-        return convolver;
-      }
-
-      function computeBufferNormGain(audioBuffer) {
-        if (!audioBuffer || typeof audioBuffer.getChannelData !== 'function') return 1.0;
-        const data = audioBuffer.getChannelData(0);
-        if (!data || !data.length) return 1.0;
-        let peak = 0;
-        let sumSq = 0;
-        let activeCnt = 0;
-        for (let i = 0; i < data.length; i++) {
-          const s = Math.abs(data[i]);
-          if (s > peak) peak = s;
-          if (s > 0.01) {
-            sumSq += s * s;
-            activeCnt++;
-          }
-        }
-        if (activeCnt === 0) return 1.0;
-        const actRms = Math.sqrt(sumSq / activeCnt);
-        if (actRms <= 1e-5) return 1.0;
-        let gain = Math.min(1.6, Math.max(0.5, 0.15 / actRms));
-        if (peak > 0 && gain * peak > 0.95) gain = 0.95 / peak;
-        return gain;
-      }
-
       const audioLangPromises = {};
       let externalSfxPromise = null;
       let externalLegacyPromise = null;
@@ -6400,62 +6080,34 @@
       }
 
       function playSilentUnlockBuffer() {
-        if (!audioCtx || typeof audioCtx.createBuffer !== 'function' || typeof audioCtx.createBufferSource !== 'function') return;
-        try {
-          const buf = audioCtx.createBuffer(1, 1, 22050);
-          const src = audioCtx.createBufferSource();
-          src.buffer = buf;
-          src.connect(audioCtx.destination);
-          src.start(0);
-        } catch (_) {}
+        SpatialAudio.playSilentUnlockBuffer(audioCtx);
       }
 
       function initAudio() {
-        if (typeof navigator !== 'undefined' && navigator.audioSession) {
-          try { navigator.audioSession.type = 'playback'; } catch (_) {}
-        }
+        assertPlaybackAudioSession();
         if (!audioCtx) {
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          if (!AudioContextClass) return;
-          audioCtx = new AudioContextClass();
-
-          // Transparent safety peak limiter only (preserves full 20+ dB distance dynamic range!)
-          compressor = audioCtx.createDynamicsCompressor();
-          compressor.threshold.value = -2;
-          compressor.knee.value = 3;
-          compressor.ratio.value = 12;
-          compressor.attack.value = 0.002;
-          compressor.release.value = 0.12;
-
-          masterGain = audioCtx.createGain();
-          masterGain.gain.value = parseFloat(volSlider.value);
-
-          sfxBus = audioCtx.createGain();
-          reverbBus = audioCtx.createGain();
-          voiceBus = audioCtx.createGain();
-
-          reverbNode = createSoftReverb(audioCtx);
-          const wetGain = audioCtx.createGain();
-          wetGain.gain.value = 0.55;
-
-          sfxBus.connect(compressor);
-          reverbBus.connect(reverbNode).connect(wetGain).connect(compressor);
-          voiceBus.connect(compressor);
-          compressor.connect(masterGain).connect(audioCtx.destination);
-
-          if (typeof audioCtx.addEventListener === 'function') {
-            audioCtx.addEventListener('statechange', () => {
-              if (state.running && audioCtx && audioCtx.state !== 'running') {
-                try { audioCtx.resume(); } catch (_) {}
-              }
-            });
-          }
-
+          const graph = createAudioGraph(AudioContextClass, {
+            volume: parseFloat(volSlider.value),
+            wetGainValue: 0.55,
+            shouldResume: () => state.running
+          });
+          if (!graph) return;
+          audioCtx = graph.ctx;
+          compressor = graph.compressor;
+          masterGain = graph.masterGain;
+          sfxBus = graph.sfxBus;
+          reverbBus = graph.reverbBus;
+          voiceBus = graph.voiceBus;
+          reverbNode = graph.reverbNode;
           homePanner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
           loadEmbeddedSfx();
         }
         if (audioCtx && audioCtx.state !== 'running') {
-          try { audioCtx.resume(); } catch (_) {}
+          try {
+            const p = audioCtx.resume();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
         }
         playSilentUnlockBuffer();
       }
@@ -6492,56 +6144,7 @@
           src.connect(g).connect(tg.panner.input);
           src.start();
         } else {
-          playKalimbaNote(audioCtx, tg.panner.input, 523.25, audioCtx.currentTime, 0.24, 0.28 * duckGain);
-        }
-      }
-
-      function playCallHomeBeacon(pannerInput, duckGain = 1.0) {
-        if (!audioCtx || !pannerInput) return;
-        const now = audioCtx.currentTime;
-        const d = Math.max(0.1, Math.min(1.0, duckGain));
-        // Fundamental + crisp 3x/4x bell overtones (>2 kHz) so ITD, ILD, and Head-Shadow LPF localize sharply!
-        playKalimbaNote(audioCtx, pannerInput, 587.33, now, 0.32, 0.34 * d);
-        playKalimbaNote(audioCtx, pannerInput, 1762.0, now, 0.14, 0.14 * d);
-        playKalimbaNote(audioCtx, pannerInput, 880.0, now + 0.14, 0.40, 0.32 * d);
-        playKalimbaNote(audioCtx, pannerInput, 2640.0, now + 0.14, 0.16, 0.14 * d);
-      }
-
-      // Shimmering 3D Fairytale Portal music-box / bell beacon panned toward Home Base
-      // Includes crisp high-frequency sparkle partials (1.8-4.2 kHz) so Head-Shadow LPF + ILD/ITD make 3D direction unmistakable!
-      function playFairytalePortalBeacon(pannerInput, duckGain = 1.0) {
-        if (!audioCtx || !pannerInput) return;
-        const now = audioCtx.currentTime;
-        const d = Math.max(0.1, Math.min(1.0, duckGain));
-        const notes = [523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((hz, idx) => {
-          const t0 = now + idx * 0.095;
-          const baseVol = (0.24 - idx * 0.02) * d;
-          playKalimbaNote(audioCtx, pannerInput, hz, t0, 0.28, baseVol);
-          playKalimbaNote(audioCtx, pannerInput, hz * 3, t0, 0.11, baseVol * 0.48);
-        });
-      }
-
-      // Magical crystalline glissando when creatures step home through the Fairytale Portal
-      function playFairytalePortalOpenFanfare() {
-        if (!audioCtx || !voiceBus) return;
-        const now = audioCtx.currentTime;
-        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
-        notes.forEach((hz, idx) => {
-          playKalimbaNote(audioCtx, voiceBus, hz, now + idx * 0.075, 0.42, 0.22);
-        });
-      }
-
-      function playHeadsetAck(kind) {
-        if (!audioCtx || !voiceBus) return;
-        const now = audioCtx.currentTime;
-        if (kind === 'confirm') {
-          playKalimbaNote(audioCtx, voiceBus, 1174.66, now, 0.08, 0.16);
-        } else if (kind === 'beacon') {
-          playKalimbaNote(audioCtx, voiceBus, 659.25, now, 0.09, 0.15);
-          playKalimbaNote(audioCtx, voiceBus, 880.0, now + 0.08, 0.09, 0.13);
-        } else {
-          playKalimbaNote(audioCtx, voiceBus, 880.0, now, 0.06, 0.13);
+          playFallbackCreatureNote(tg.panner.input, duckGain);
         }
       }
 
@@ -6783,8 +6386,8 @@
           steps.forEach(({ deg, freq, delay }) => {
             testAudioTimers.push(schedTimeout(() => {
               if (!audioCtx || activeTestPanner !== testPanner) return;
-              testPanner.update(3.0, deg, 12, chkHeadShadow ? chkHeadShadow.checked : true);
-              playKalimbaNote(audioCtx, testPanner.input, freq, audioCtx.currentTime, 0.28, 0.45);
+              testPanner.update(3.0, deg, 12, chkHeadShadow ? chkHeadShadow.checked : true, state.mode === 'indoor');
+              playTestSweepTone(testPanner.input, freq);
             }, delay));
           });
           testAudioTimers.push(schedTimeout(() => {
@@ -7035,11 +6638,7 @@
         state.indoorRoom.legSteps = 0;
         state.indoorRoom.phase = 'wall2';
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
-        if (audioCtx && voiceBus) {
-          const t0 = audioCtx.currentTime;
-          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.11, 0.13);
-          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.09, 0.13, 0.13);
-        }
+        playRoomCornerChime();
         syncIndoorRoomUI();
         if (btnRoomFinish) focusSafely(btnRoomFinish);
         speakSystem(t().msgRoomCorner2(w1.toFixed(1)), true);
@@ -7066,12 +6665,7 @@
         state.hasPlayedIndoorBefore = true;
         state.sessionConfigured = false;
         savePrefs();
-        if (audioCtx && voiceBus) {
-          const t0 = audioCtx.currentTime;
-          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.10, 0.13);
-          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.08, 0.10, 0.13);
-          playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.16, 0.16, 0.14);
-        }
+        playRoomFinishChord();
         syncIndoorRoomUI();
         if (startPromptCard) {
           startPromptCard.classList.remove('hidden');
@@ -7885,8 +7479,8 @@
             if (!state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
             const buf = sfxBuffers[c.id];
             if (!buf) return;
-            const panner = createSpatialPanner(audioCtx);
-            panner.update(2.4, angles[idx], 8, chkHeadShadow.checked);
+            const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+            panner.update(2.4, angles[idx], 8, chkHeadShadow.checked, state.mode === 'indoor');
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
             const g = audioCtx.createGain();
@@ -9062,9 +8656,7 @@
           lr.draftPoints.push({ lat: turnPt.lat, lon: turnPt.lon, acc, auto: true });
           lr.refBearingDeg = localBearing;
           lr.prevLegPt = cur;
-          if (audioCtx && voiceBus) {
-            playKalimbaNote(audioCtx, voiceBus, 659.25, audioCtx.currentTime, 0.14, 0.14);
-          }
+          playLinearAutoTurnPing();
           haptic(25);
           speakSystem(t().msgLinearAutoTurn(lr.draftPoints.length, Math.round(turnDelta)), false);
           renderLinearRouteUI();
@@ -10267,7 +9859,7 @@
           const dist = Math.hypot(dx, dy);
           const relDeg = relativeAngleDeg(dx, dy, state.player.heading);
           const audioRangeM = state.mode === 'indoor' ? activeR : Math.max(15, getOutdoorSpawnRange().maxM);
-          tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
+          tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
           playRespawnChime(tg.panner.input);
         }
 
@@ -11115,11 +10707,7 @@
           mv.progress++;
           mv.turnAccumDeg = 0;
           mv.straySteps = 0;
-          if (audioCtx && voiceBus) {
-            const notes = [523.25, 587.33, 659.25, 783.99, 880.0];
-            const noteHz = notes[Math.min(mv.progress - 1, notes.length - 1)];
-            playKalimbaNote(audioCtx, voiceBus, noteHz, audioCtx.currentTime, 0.14, 0.16);
-          }
+          playMovementStepNote(mv.progress);
           haptic(25);
           if (mv.progress >= mv.challenge.targetCount) {
             mv.target._mvDone = true;
@@ -11149,9 +10737,7 @@
         clearMovementHintTimer();
         if (mv.hintsUsed < mv.maxHints) {
           mv.hintsUsed++;
-          if (audioCtx && voiceBus) {
-            playKalimbaNote(audioCtx, voiceBus, 330.0, audioCtx.currentTime, 0.12, 0.12);
-          }
+          playMovementMismatchTone();
           haptic(35);
           renderMovementCard();
           const hintId = getMismatchHintId(expected, actionType);
@@ -11745,11 +11331,7 @@
         const fromJump = !!(opts && opts.fromJump);
         if (nearest.dist <= capR) {
           if (fromJump) {
-            if (audioCtx && voiceBus) {
-              const t0 = audioCtx.currentTime;
-              playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.12, 0.13);
-              playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.10, 0.16, 0.14);
-            }
+            playJumpNearChime();
             speakSystem(t().msgNearPrompt(nearest.target.arch.names[state.lang]), true, ['near']);
             return true;
           }
@@ -11774,11 +11356,7 @@
         tg.x -= ux * stepCloser;
         tg.y -= uy * stepCloser;
 
-        if (audioCtx && voiceBus) {
-          const t0 = audioCtx.currentTime;
-          playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.14, 0.14);
-          playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.11, 0.20, 0.15);
-        }
+        playBeckonChime();
         haptic(25);
         const msg = t().msgBeckoned(tg.arch.names[state.lang]);
         if (fromJump) {
@@ -12035,14 +11613,14 @@
               dist = Math.hypot(dx, dy);
               relDeg = relativeAngleDeg(dx, dy, state.player.heading);
               if (tg.panner && audioCtx) {
-                tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
+                tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
                 playRespawnChime(tg.panner.input);
               }
               addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
             }
           }
 
-          if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked);
+          if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
 
           // Reset arrival announcement if player walked far away (supports dropped waypoints)
           if (tg.announcedNear && dist > capR + (state.mode === 'indoor' ? 1.5 : 4)) {
@@ -12094,7 +11672,7 @@
           const homeDist = Math.hypot(hdx, hdy);
           const homeRel = relativeAngleDeg(hdx, hdy, state.player.heading);
 
-          if (homePanner) homePanner.update(homeDist, homeRel, activeR, chkHeadShadow.checked);
+          if (homePanner) homePanner.update(homeDist, homeRel, activeR, chkHeadShadow.checked, state.mode === 'indoor');
           const homeBeaconDuck = isVoiceSpeaking() ? 0.22 : 1.0;
 
           if (state.callHomeActive && homePanner) {
@@ -12179,11 +11757,7 @@
               lr.leftStartEnough = false;
               lr.lastEndAnnouncedAt = now;
               lr.announcedTurnKeys = {};
-              if (audioCtx && voiceBus) {
-                const t0 = audioCtx.currentTime;
-                playKalimbaNote(audioCtx, voiceBus, 587.33, t0, 0.14, 0.14);
-                playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.12, 0.18, 0.14);
-              }
+              playLinearEndChime();
               haptic([35, 50, 35]);
               speakSystem(t().msgLinearEndReached(lr.activeRoute.name), true);
             } else if (closest.dist <= 10.0 && !isVoiceSpeaking() && Array.isArray(lr.turnVertices) && lr.turnVertices.length > 0 && now - (lr.lastTurnCueAt || 0) > 6000) {
@@ -12207,11 +11781,7 @@
                 lr.lastTurnCueAt = now;
                 const signedTurn = travelDir === 1 ? nextTurn.tv.signedForwardDeg : -nextTurn.tv.signedForwardDeg;
                 const isRight = signedTurn > 0;
-                if (audioCtx && voiceBus) {
-                  const t0 = audioCtx.currentTime;
-                  playKalimbaNote(audioCtx, voiceBus, isRight ? 659.25 : 523.25, t0, 0.11, 0.12);
-                  playKalimbaNote(audioCtx, voiceBus, isRight ? 880.0 : 440.0, t0 + 0.09, 0.13, 0.12);
-                }
+                playLinearTurnAheadChime(isRight);
                 haptic(25);
                 speakSystem(t().msgLinearTurnAhead(isRight), false);
               }
@@ -13427,59 +12997,9 @@
       }
 
       // =========================================================================
-      // Headset Media Controls Protocol (MediaSession + Silent WAV Anchor)
+      // Headset Media Controls Protocol (MediaSession + Silent WAV Anchor from engine/spatial-audio.js)
       // =========================================================================
-      let silentWavUri = null;
       const MEDIA_ANCHOR_DURATION_SEC = 12;
-      function buildSilentWavDataUri() {
-        if (silentWavUri) return silentWavUri;
-        // Build a 12-second 44.1 kHz 16-bit PCM mono WAV Blob URL (iOS Safari ignores <5s data: WAVs for Now Playing/AirPods)
-        const sampleRate = 44100;
-        const numSamples = sampleRate * MEDIA_ANCHOR_DURATION_SEC;
-        const dataBytes = numSamples * 2;
-        const buf = new Uint8Array(44 + dataBytes);
-        const wStr = (off, s) => { for (let i = 0; i < s.length; i++) buf[off + i] = s.charCodeAt(i); };
-        const w32 = (off, v) => {
-          buf[off] = v & 0xff; buf[off + 1] = (v >> 8) & 0xff;
-          buf[off + 2] = (v >> 16) & 0xff; buf[off + 3] = (v >> 24) & 0xff;
-        };
-        const w16 = (off, v) => { buf[off] = v & 0xff; buf[off + 1] = (v >> 8) & 0xff; };
-        wStr(0, 'RIFF');
-        w32(4, 36 + dataBytes);
-        wStr(8, 'WAVE');
-        wStr(12, 'fmt ');
-        w32(16, 16);
-        w16(20, 1); // PCM
-        w16(22, 1); // Mono
-        w32(24, sampleRate);
-        w32(28, sampleRate * 2);
-        w16(32, 2);
-        w16(34, 16); // 16-bit signed PCM
-        wStr(36, 'data');
-        w32(40, dataBytes);
-        // Sub-audible +/-2 LSB dither (~-84 dBFS) keeps iOS AVAudioSession & MediaSession alive without audible noise
-        for (let i = 0; i < numSamples; i++) {
-          const v = (i % 6 === 1) ? 2 : (i % 6 === 4 ? -2 : 0);
-          buf[44 + i * 2] = v & 0xff;
-          buf[44 + i * 2 + 1] = (v >> 8) & 0xff;
-        }
-        if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-          try {
-            silentWavUri = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-            return silentWavUri;
-          } catch (_) {}
-        }
-        if (typeof btoa === 'function') {
-          // Compact fallback for test environments without Blob URL support
-          let bin = '';
-          const step = 8192;
-          for (let i = 0; i < Math.min(buf.length, 44 + 8000); i += step) {
-            bin += String.fromCharCode.apply(null, buf.subarray(i, Math.min(buf.length, i + step)));
-          }
-          silentWavUri = 'data:audio/wav;base64,' + btoa(bin);
-        }
-        return silentWavUri || '';
-      }
 
       function hasMediaSessionApi() {
         return typeof navigator !== 'undefined' && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function';
@@ -13966,11 +13486,7 @@
         if (activeLeft === 0 && state.pendingRespawns.length === 0) {
           spawnParkTargets(false);
         }
-        if (audioCtx && voiceBus) {
-          const t0 = audioCtx.currentTime;
-          playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.10, 0.12);
-          playKalimbaNote(audioCtx, voiceBus, 659.25, t0 + 0.09, 0.13, 0.12);
-        }
+        playHomeCheckInChime();
         tick();
         renderUI(undefined, true);
         if (!silent) {
@@ -14196,9 +13712,7 @@
                   const dFirst = gpsToMeters(latitude, longitude, firstC);
                   if (Math.hypot(dFirst.x, dFirst.y) <= 5.5) {
                     state.customZone.announcedLoopClose = true;
-                    if (audioCtx && voiceBus) {
-                      playKalimbaNote(audioCtx, voiceBus, 587.33, audioCtx.currentTime, 0.14, 0.14);
-                    }
+                    playZoneLoopClosePing();
                     haptic([25, 35, 25]);
                     speakSystem(t().msgZoneNearStart, false);
                   }
@@ -14665,10 +14179,8 @@
 
         if (state.mode === 'indoor' && res.jump) {
           const lured = beckonNearestCreature({ fromJump: true, stepM: state.jumpLureM });
-          if (!lured && !isPortalDeliveryPending() && state.indoorStepTick && audioCtx && voiceBus) {
-            const t0 = audioCtx.currentTime;
-            playKalimbaNote(audioCtx, voiceBus, 523.25, t0, 0.08, 0.09);
-            playKalimbaNote(audioCtx, voiceBus, 783.99, t0 + 0.08, 0.11, 0.09);
+          if (!lured && !isPortalDeliveryPending() && state.indoorStepTick) {
+            playIndoorJumpFallbackChime();
           }
           return;
         }
@@ -15829,7 +15341,7 @@
             homePortalOverride: state.homePortalOverride,
             portalCarryCap: getPortalCarryCapacity(),
             portalDeliveredTotal: state.portalDeliveredTotal,
-            ttsBufferCount: Object.keys(ttsBuffers).length,
+            ttsBufferCount: ttsCache.size,
             carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
             activeMovement: state.activeMovement ? {
               creatureId: state.activeMovement.target.arch.id,
@@ -16389,7 +15901,7 @@
               if (!EMBEDDED_AUDIO[kind]) EMBEDDED_AUDIO[kind] = {};
               if (b64 === null || b64 === undefined) delete EMBEDDED_AUDIO[kind][key];
               else EMBEDDED_AUDIO[kind][key] = b64;
-              if (kind === 'tts') delete ttsBuffers[key];
+              if (kind === 'tts') ttsCache.delete(key);
               if (kind === 'sfx') { delete sfxBuffers[key]; sfxLoadPromise = null; }
             }
           },
