@@ -2635,12 +2635,12 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
   });
 
   it('guards all audit edge cases: Portal bonus level-up, focus restore, beckon block, reset/mode cleanup, Calm close, bank sync & headset gestures', async () => {
-    // 1. Embedded MOVEMENT_CHALLENGES & MOVEMENT_HINTS in index.html must stay 100% synced with scripts/movement_challenges_bank.json
-    const { fullHtml } = getGameParts();
+    // 1. Embedded MOVEMENT_CHALLENGES & MOVEMENT_HINTS in game/content.js (resolved via getGameParts) must stay 100% synced with scripts/movement_challenges_bank.json
+    const { scriptCode } = getGameParts();
     const bank = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'scripts', 'movement_challenges_bank.json'), 'utf8'));
-    const mHints = fullHtml.match(/const MOVEMENT_HINTS = (\{[^\n]+\});/);
-    const mCh = fullHtml.match(/const MOVEMENT_CHALLENGES = (\[[^\n]+\]);/);
-    assert.ok(mHints && mCh, 'Embedded MOVEMENT_HINTS and MOVEMENT_CHALLENGES must exist in index.html');
+    const mHints = scriptCode.match(/const MOVEMENT_HINTS = (\{[^\n]+\});/);
+    const mCh = scriptCode.match(/const MOVEMENT_CHALLENGES = (\[[^\n]+\]);/);
+    assert.ok(mHints && mCh, 'Embedded MOVEMENT_HINTS and MOVEMENT_CHALLENGES must exist in resolved game script');
     const embeddedCh = JSON.parse(mCh[1]);
     assert.deepEqual(embeddedCh, bank.challenges, 'Embedded MOVEMENT_CHALLENGES must match scripts/movement_challenges_bank.json');
     const embeddedHints = JSON.parse(mHints[1]);
