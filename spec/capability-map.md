@@ -21,6 +21,9 @@ Status: Approved (Phase 0)
 - **`spatial-audio`** (`engine/spatial-audio.js`)
   - Responsibility: Game-agnostic 3D Web Audio engine — `HeadShadowPanner` (ILD, ITD, head-shadow low-pass, front/back pinna shadow, indoor/outdoor distance curves), procedural stereo reverb, RMS buffer loudness normalization, iOS Safari Web Audio unlock and `'interrupted'` auto-recovery, 12-second silent WAV MediaSession anchor, bounded 40-clip `LruBufferCache`, base64-to-ArrayBuffer decoding, and low-level noise/tone synth primitives with zero game-specific melodies or DOM coupling.
   - Depends on: None
+- **`voice-player`** (`engine/voice-player.js`)
+  - Responsibility: Reusable multi-language offline audio pack loader (`audio_sfx.json` + `audio_<lang>.json` with legacy fallback and inactive-language pruning), 40-clip LRU voice cache, single-channel Web Audio voice queue, and iOS Safari HTMLAudio Blob fallback with guaranteed URL revocation.
+  - Depends on: `spatial-audio`
 - **`gps-navigator`** (`engine/gps-navigator.js`)
   - Responsibility: Geolocation watcher lifecycle, coarse-to-accurate origin refinement, accuracy-weighted smoothing with pedestrian speed-cap multipath rejection, compass-plus-course heading fusion, OpenStreetMap fetcher with bounded offline cache, walked-polygon recorder, and linear-trail recorder with turn-apex and off-trail/endpoint/turn-ahead triggers.
   - Depends on: `spatial-geometry`
@@ -37,8 +40,11 @@ Status: Approved (Phase 0)
   - Responsibility: Trilingual (`is`, `en`, `da`) copy, Help and FAQ, 7 creatures, riddles, 90 movement challenges, retry hints, and Storybook chapters.
   - Depends on: None
 - **`hljodleit-rules`** (`game/rules.js`)
-  - Responsibility: Level progression, age-profile scoring (Under-6 Star Tokens/Crowns, 6-12 Adventure Points, Adult O&M Precision), riddle and movement-challenge evaluation, Fairytale Portal rules, 5-step tutorial state machine, collection storage, and O&M reports.
+  - Responsibility: Level progression, age-profile scoring (Under-6 Star Tokens/Crowns, 6-12 Adventure Points, Adult O&M Precision), riddle and movement-challenge evaluation, Fairytale Portal rules, 5-step tutorial state machine, and O&M reports.
   - Depends on: `hljodleit-content`, `audio-world`
+- **`hljodleit-storage`** (`game/storage.js`)
+  - Responsibility: Centralized, corruption-resilient `localStorage` persistence for preferences, collection, score records, saved routes, custom walked zones, linear trails, and bounded used riddle/movement histories.
+  - Depends on: `spatial-geometry`
 - **`hljodleit-ui`** (`index.html`, `game/ui.js`)
   - Responsibility: Screen-reader-first HTML/CSS shell, tabs, Quick Settings, Pre-Start Prompt, Two-Wall Room Mapping UI, radar display, VoiceOver focus protection, and DOM/touch listeners wired to engine and rules callbacks.
   - Depends on: `pdr-motion`, `spatial-geometry`, `spatial-audio`, `gps-navigator`, `audio-world`, `hljodleit-content`, `hljodleit-rules`

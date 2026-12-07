@@ -9,6 +9,9 @@
   const SpatialAudio = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialAudio)
     ? window.AudioGameEngine.SpatialAudio
     : null;
+  const VoicePlayer = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.VoicePlayer)
+    ? window.AudioGameEngine.VoicePlayer
+    : null;
   const GpsNav = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.GpsNavigator)
     ? window.AudioGameEngine.GpsNavigator
     : null;
@@ -27,21 +30,27 @@
   const HljodleitRules = (typeof window !== 'undefined' && window.HljodleitRules)
     ? window.HljodleitRules
     : null;
+  const HljodleitStorage = (typeof window !== 'undefined' && window.HljodleitStorage)
+    ? window.HljodleitStorage
+    : null;
   if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before game/app.js');
   if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before game/app.js');
   if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before game/app.js');
+  if (!VoicePlayer) throw new Error('AudioGameEngine.VoicePlayer must be loaded before game/app.js');
   if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before game/app.js');
   if (!AudioWorld) throw new Error('AudioGameEngine.AudioWorld must be loaded before game/app.js');
   if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before game/app.js');
   if (!HljodleitI18N) throw new Error('HljodleitI18N must be loaded before game/app.js');
   if (!HljodleitContent) throw new Error('HljodleitContent must be loaded before game/app.js');
   if (!HljodleitRules) throw new Error('HljodleitRules must be loaded before game/app.js');
+  if (!HljodleitStorage) throw new Error('HljodleitStorage must be loaded before game/app.js');
+  const storage = HljodleitStorage.createStorage(typeof localStorage !== 'undefined' ? localStorage : null);
   const { I18N, HELP_CONTENT } = HljodleitI18N;
   const { CREATURES, CREATURE_FACTS, MOVEMENT_HINTS, MOVEMENT_CHALLENGES, STORYBOOK_CHAPTERS, OSM_PRESETS } = HljodleitContent;
   const { getLevelConfig, getLevelForScore, getMismatchHintId } = HljodleitRules;
   const {
     computeDistanceCues, HeadShadowPanner, computeBufferNormGain,
-    base64ToArrayBuffer, LruBufferCache, createAudioGraph, assertPlaybackAudioSession,
+    base64ToArrayBuffer, createAudioGraph, assertPlaybackAudioSession,
     buildSilentWavDataUri, triggerHaptic: haptic
   } = SpatialAudio;
   const {
@@ -400,18 +409,50 @@
   let reverbNode = null;
   let homePanner = null;
   let tickTimer = null;
-  let currentVoiceSource = null;
-  let currentVoiceCancel = null;
+  function startTickLoop() {
+    if (!tickTimer) tickTimer = setInterval(tick, 65);
+  }
+  function stopTickLoop() {
+    if (tickTimer) {
+      clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  }
   let sfxLoadPromise = null;
   const sfxBuffers = {};
   const sfxNormGains = {};
   const MAX_TTS_BUFFER_CACHE = 40;
-  const ttsCache = new LruBufferCache(MAX_TTS_BUFFER_CACHE);
   const IS_STANDALONE_AUDIO = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.tts && Object.keys(EMBEDDED_AUDIO.tts).length > 0);
 
-  function getTtsBuffer(clipId) { return ttsCache.get(clipId); }
-  function setTtsBuffer(clipId, buf) { return ttsCache.set(clipId, buf); }
-  function clearTtsBuffers() { ttsCache.clear(); }
+  const voice = VoicePlayer.createVoicePlayer({
+    bundle: EMBEDDED_AUDIO,
+    isStandalone: IS_STANDALONE_AUDIO,
+    maxTtsCache: MAX_TTS_BUFFER_CACHE,
+    getCtx: () => audioCtx,
+    getVoiceBus: () => voiceBus,
+    getLang: () => state.lang,
+    getVolume: () => (volSlider ? parseFloat(volSlider.value) : 0.85),
+    isSpeechAllowed: () => !chkSrMode.checked && chkSpeech.checked,
+    ensureAudioRunning: () => ensureAudioRunning(),
+    onSfxUpdated: () => {
+      if (audioCtx) {
+        sfxLoadPromise = null;
+        loadEmbeddedSfx();
+      }
+    },
+    onStopAll: () => {
+      state.voiceSeqId++;
+      state.collectionPreviewPlaying = false;
+      clearTestAudioTimers();
+      if (state.riddleAudioTimerId) {
+        clearSchedTimeout(state.riddleAudioTimerId);
+        state.riddleAudioTimerId = null;
+      }
+    },
+    nowPerf: () => nowPerf()
+  });
+
+  function clearTtsBuffers() { voice.clearTtsBuffers(); }
 
   const sounds = HljodleitSounds.createSoundPack({
     audio: SpatialAudio,
@@ -794,128 +835,9 @@
     return Math.max(1.4, Math.min(3.5, Math.round((state.playRadiusM / 18) * 10) / 10));
   }
 
-  const audioLangPromises = {};
-  let externalSfxPromise = null;
-  let externalLegacyPromise = null;
-
-  function pruneInactiveWebAudioLangs(activeLang) {
-    if (IS_STANDALONE_AUDIO || !EMBEDDED_AUDIO || !EMBEDDED_AUDIO.tts) return;
-    const keepPrefix = `${activeLang}|`;
-    for (const k of Object.keys(EMBEDDED_AUDIO.tts)) {
-      if (!k.startsWith(keepPrefix)) delete EMBEDDED_AUDIO.tts[k];
-    }
-    for (const langKey of Object.keys(audioLangPromises)) {
-      if (langKey !== activeLang) delete audioLangPromises[langKey];
-    }
-  }
-
-  function hasEmbeddedLangAudio(lang) {
-    if (!EMBEDDED_AUDIO || !EMBEDDED_AUDIO.tts) return false;
-    const prefix = `${lang}|`;
-    return Object.keys(EMBEDDED_AUDIO.tts).some((k) => k.startsWith(prefix));
-  }
-
-  function fetchLegacyAudioBundle() {
-    if (externalLegacyPromise) return externalLegacyPromise;
-    externalLegacyPromise = fetch('./audio_bundle.json')
-      .then((res) => (res && res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data || typeof data !== 'object') {
-          externalLegacyPromise = null;
-          return false;
-        }
-        if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
-        if (data.tts && typeof data.tts === 'object') Object.assign(EMBEDDED_AUDIO.tts, data.tts);
-        if (audioCtx) {
-          sfxLoadPromise = null;
-          loadEmbeddedSfx();
-        }
-        return true;
-      })
-      .catch(() => {
-        externalLegacyPromise = null;
-        return false;
-      });
-    return externalLegacyPromise;
-  }
-
-  function loadExternalAudioBundle(targetLang) {
-    const lang = ['is', 'en', 'da'].includes(targetLang) ? targetLang : (state.lang || 'is');
-    const hasSfx = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.sfx && Object.keys(EMBEDDED_AUDIO.sfx).length > 0);
-    const hasLang = hasEmbeddedLangAudio(lang);
-    if (hasSfx && hasLang) return Promise.resolve(true);
-    if (typeof fetch !== 'function' || typeof location === 'undefined' || !location.protocol.startsWith('http')) {
-      return Promise.resolve(false);
-    }
-
-    const tasks = [];
-
-    if (!hasSfx) {
-      if (!externalSfxPromise) {
-        externalSfxPromise = fetch('./audio_sfx.json')
-          .then((res) => {
-            if (res && res.status === 404) return '404';
-            return res && res.ok ? res.json() : null;
-          })
-          .then((data) => {
-            if (data === '404') {
-              externalSfxPromise = null;
-              return '404';
-            }
-            if (!data || typeof data !== 'object') {
-              externalSfxPromise = null;
-              return 'err';
-            }
-            if (data.sfx && typeof data.sfx === 'object') Object.assign(EMBEDDED_AUDIO.sfx, data.sfx);
-            if (audioCtx) {
-              sfxLoadPromise = null;
-              loadEmbeddedSfx();
-            }
-            return 'ok';
-          })
-          .catch(() => {
-            externalSfxPromise = null;
-            return 'err';
-          });
-      }
-      tasks.push(externalSfxPromise);
-    }
-
-    if (!hasLang) {
-      if (!audioLangPromises[lang]) {
-        audioLangPromises[lang] = fetch(`./audio_${lang}.json`)
-          .then((res) => {
-            if (res && res.status === 404) return '404';
-            return res && res.ok ? res.json() : null;
-          })
-          .then((data) => {
-            if (data === '404') {
-              delete audioLangPromises[lang];
-              return '404';
-            }
-            if (!data || typeof data !== 'object') {
-              delete audioLangPromises[lang];
-              return 'err';
-            }
-            if (data.tts && typeof data.tts === 'object') {
-              Object.assign(EMBEDDED_AUDIO.tts, data.tts);
-              pruneInactiveWebAudioLangs(state.lang);
-            }
-            return 'ok';
-          })
-          .catch(() => {
-            delete audioLangPromises[lang];
-            return 'err';
-          });
-      }
-      tasks.push(audioLangPromises[lang]);
-    }
-
-    return Promise.all(tasks).then((results) => {
-      if (results.includes('404')) return fetchLegacyAudioBundle();
-      return results.every((r) => r === 'ok');
-    });
-  }
+  function pruneInactiveWebAudioLangs(activeLang) { voice.pruneInactiveLangs(activeLang); }
+  function hasEmbeddedLangAudio(lang) { return voice.hasLangAudio(lang); }
+  function loadExternalAudioBundle(targetLang) { return voice.loadExternalBundle(targetLang); }
 
   async function loadEmbeddedSfx() {
     if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
@@ -924,7 +846,8 @@
     if (needSfx) {
       // Trigger both fetches, but only await the tiny SFX pack so creature audio never waits behind a 14 MB TTS download
       loadExternalAudioBundle(state.lang);
-      if (externalSfxPromise) await externalSfxPromise;
+      const sfxP = voice.getExternalSfxPromise();
+      if (sfxP) await sfxP;
     } else if (needLang) {
       loadExternalAudioBundle(state.lang);
     }
@@ -983,15 +906,7 @@
     }
   }
 
-  let voiceSafetyUntil = 0;
-  let synthSpeakUntil = 0;
-  function isVoiceSpeaking() {
-    const now = nowPerf();
-    const synthSpeaking = typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis
-      && Boolean(window.speechSynthesis.speaking) && now < synthSpeakUntil;
-    const clipSpeaking = Boolean(currentVoiceSource || currentHtmlAudio || currentVoiceCancel) && now < voiceSafetyUntil;
-    return Boolean(synthSpeaking || clipSpeaking);
-  }
+  function isVoiceSpeaking() { return voice.isSpeaking(); }
 
   function playCreatureSfx(tg, duckGain = 1.0) {
     if (!audioCtx || !tg.panner) return;
@@ -1024,34 +939,8 @@
     }
   }
 
-  function stopActiveVoiceNodesOnly() {
-    synthSpeakUntil = 0;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch (_) {}
-    }
-    if (currentVoiceSource) {
-      try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
-      currentVoiceSource = null;
-    }
-    if (typeof stopHtmlFallbackAudio === 'function') stopHtmlFallbackAudio();
-  }
-
-  function stopAllVoice() {
-    state.voiceSeqId++;
-    voiceSafetyUntil = 0;
-    state.collectionPreviewPlaying = false;
-    clearTestAudioTimers();
-    if (state.riddleAudioTimerId) {
-      clearSchedTimeout(state.riddleAudioTimerId);
-      state.riddleAudioTimerId = null;
-    }
-    if (currentVoiceCancel) {
-      const cancel = currentVoiceCancel;
-      currentVoiceCancel = null;
-      try { cancel(); } catch (_) {}
-    }
-    stopActiveVoiceNodesOnly();
-  }
+  function stopActiveVoiceNodesOnly() { voice.stopActiveNodesOnly(); }
+  function stopAllVoice() { voice.stopAll(); }
 
   function hasNativeSpeechVoice(locale) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis.getVoices) return false;
@@ -1060,180 +949,19 @@
     return voices.some((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
   }
 
-  async function playSysClipQueue(sysKeys, onEnded = null) {
-    if (chkSrMode.checked || !chkSpeech.checked || !sysKeys || !sysKeys.length) {
-      if (onEnded) onEnded();
-      return;
-    }
-    const mySeq = state.voiceSeqId;
-    let cancelled = false;
-    const queueSentinel = () => { cancelled = true; };
-    currentVoiceCancel = queueSentinel;
-    voiceSafetyUntil = nowPerf() + 9000;
-    try {
-      const targetLang = state.lang;
-      await ensureAudioRunning();
-      if (!hasEmbeddedLangAudio(targetLang)) {
-        await loadExternalAudioBundle(targetLang);
-      }
-      if (cancelled || mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked || !audioCtx || !voiceBus || !sysKeys || !sysKeys.length) {
-        if (!cancelled && mySeq === state.voiceSeqId && onEnded) onEnded();
-        return;
-      }
-      for (let i = 0; i < sysKeys.length; i++) {
-        if (cancelled || mySeq !== state.voiceSeqId) return;
-        const key = sysKeys[i];
-        const clipId = `${state.lang}|sys|${key}`;
-        const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
-        if (!b64) continue;
-        try {
-          let clipBuf = getTtsBuffer(clipId);
-          if (!clipBuf) {
-            clipBuf = setTtsBuffer(clipId, await audioCtx.decodeAudioData(base64ToArrayBuffer(b64)));
-          }
-          if (cancelled || mySeq !== state.voiceSeqId) return;
-          await new Promise((resolve) => {
-            let settled = false;
-            let gapTimer = null;
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
-              if (currentVoiceCancel === cancelCurrent) currentVoiceCancel = null;
-              resolve();
-            };
-            const cancelCurrent = () => { cancelled = true; finish(); };
-            currentVoiceCancel = cancelCurrent;
-            stopActiveVoiceNodesOnly();
-            const src = audioCtx.createBufferSource();
-            src._isVoice = true;
-            src.buffer = clipBuf;
-            const g = audioCtx.createGain();
-            g.gain.value = 1.15;
-            src.connect(g).connect(voiceBus);
-            const clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
-            voiceSafetyUntil = nowPerf() + Math.min(9000, Math.max(3000, clipMs + 1500));
-            currentVoiceSource = src;
-            src.onended = () => {
-              if (currentVoiceSource === src) currentVoiceSource = null;
-              if (i < sysKeys.length - 1) gapTimer = setTimeout(finish, 90);
-              else finish();
-            };
-            try { src.start(); } catch (_) { finish(); }
-          });
-        } catch (_) {}
-      }
-      if (!cancelled && mySeq === state.voiceSeqId && onEnded) onEnded();
-    } finally {
-      if (currentVoiceCancel === queueSentinel) currentVoiceCancel = null;
-    }
+  function playSysClipQueue(sysKeys, onEnded = null) {
+    return voice.playClipQueue(sysKeys, { onEnded, category: 'sys' });
   }
 
-  let currentHtmlAudio = null;
-  function stopHtmlFallbackAudio() {
-    if (currentHtmlAudio) {
-      try {
-        currentHtmlAudio.pause();
-        if (currentHtmlAudio._blobUrl) URL.revokeObjectURL(currentHtmlAudio._blobUrl);
-      } catch (_) {}
-      currentHtmlAudio = null;
-    }
-  }
-
-  async function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
+  function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
     if (fallbackText) addLog(`${fallbackText} 🗣️`);
-    if (chkSrMode.checked || !chkSpeech.checked) {
-      if (onEnded) onEnded();
-      return;
-    }
-
-    // Synchronously preempt any in-flight voice BEFORE awaiting so two clips can NEVER race or overlap!
-    if (interrupt) {
-      stopAllVoice();
-      stopHtmlFallbackAudio();
-    }
-    const mySeq = state.voiceSeqId;
-    const targetLang = state.lang;
-    voiceSafetyUntil = nowPerf() + 9000;
-    await ensureAudioRunning();
-    if (mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
-    const clipId = `${targetLang}|${creatureId}|${lineKey}`;
-    if (!(EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId]) && !hasEmbeddedLangAudio(targetLang)) {
-      await loadExternalAudioBundle(targetLang);
-      if (mySeq !== state.voiceSeqId || state.lang !== targetLang || chkSrMode.checked || !chkSpeech.checked) return;
-    }
-    const b64 = EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[clipId];
-    if (b64) {
-      if (audioCtx && voiceBus) {
-        try {
-          let clipBuf = getTtsBuffer(clipId);
-          if (!clipBuf) {
-            clipBuf = setTtsBuffer(clipId, await audioCtx.decodeAudioData(base64ToArrayBuffer(b64)));
-          }
-          if (mySeq !== state.voiceSeqId) return;
-          if (audioCtx.state !== 'running') {
-            try { await audioCtx.resume(); } catch (_) {}
-          }
-          if (mySeq !== state.voiceSeqId) return;
-          // Single-channel voice mutex: stop any active clip/synth right before starting new BufferSource
-          stopActiveVoiceNodesOnly();
-          const src = audioCtx.createBufferSource();
-          src._isVoice = true;
-          src.buffer = clipBuf;
-          const g = audioCtx.createGain();
-          g.gain.value = 1.25;
-          src.connect(g).connect(voiceBus);
-          src.onended = () => {
-            if (currentVoiceSource === src) currentVoiceSource = null;
-            if (mySeq === state.voiceSeqId && onEnded) onEnded();
-          };
-          src.start();
-          const clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
-          voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
-          currentVoiceSource = src;
-          return;
-        } catch (err) {
-          console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);
-        }
+    return voice.playClip(creatureId, lineKey, {
+      onEnded,
+      interrupt,
+      onFallback: (shouldInt) => {
+        if (fallbackText) speakSystem(fallbackText, shouldInt, null, true);
       }
-
-      // Reliable iOS Safari HTML <audio> Blob fallback if Web Audio decode ever fails
-      if (typeof Audio !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-        try {
-          if (mySeq !== state.voiceSeqId) return;
-          stopActiveVoiceNodesOnly();
-          const blob = new Blob([base64ToArrayBuffer(b64)], { type: 'audio/mpeg' });
-          const blobUrl = URL.createObjectURL(blob);
-          const el = new Audio(blobUrl);
-          el._blobUrl = blobUrl;
-          el.playsInline = true;
-          el.volume = Math.min(1, Math.max(0.1, parseFloat(volSlider ? volSlider.value : '0.85') || 0.85));
-          voiceSafetyUntil = nowPerf() + 15000;
-          currentHtmlAudio = el;
-          el.onended = () => {
-            if (currentHtmlAudio === el) currentHtmlAudio = null;
-            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-            if (mySeq === state.voiceSeqId && onEnded) onEnded();
-          };
-          el.onerror = () => {
-            if (currentHtmlAudio === el) currentHtmlAudio = null;
-            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-            if (mySeq === state.voiceSeqId) {
-              if (fallbackText) speakSystem(fallbackText, false, null, true);
-              if (onEnded) onEnded();
-            }
-          };
-          await el.play();
-          return;
-        } catch (htmlErr) {
-          stopHtmlFallbackAudio();
-          voiceSafetyUntil = 0;
-          console.warn('HTMLAudio fallback error:', clipId, htmlErr);
-        }
-      }
-    }
-    if (fallbackText) speakSystem(fallbackText, interrupt, null, true);
-    if (onEnded) onEnded();
+    });
   }
 
   async function testAudio3D() {
@@ -1828,92 +1556,22 @@
   }
 
   // =========================================================================
-  // 5b. Collection ("Hljóðsafn"), Saved Park Routes & O&M Summary
+  // 5b. Collection ("Hljóðsafn"), Saved Park Routes & Persistence (game/storage.js)
   // =========================================================================
-  const COLLECTION_KEY = 'soundseekers_collection_v1';
-  const ROUTES_KEY = 'soundseekers_routes_v1';
-  const CUSTOM_ZONES_KEY = 'soundseekers_custom_zones_v1';
-  const LINEAR_ROUTES_KEY = 'soundseekers_linear_routes_v1';
-  const PREFS_KEY = 'soundseekers_prefs_v1';
-  const SCORE_KEY = 'soundseekers_score_v1';
-  const OSM_CACHE_KEY = 'soundseekers_osm_cache_v1';
-  const USED_RIDDLES_KEY = 'soundseekers_used_riddles_v1';
-  const USED_MOVEMENT_KEY = 'soundseekers_used_movement_v1';
+  const OSM_CACHE_KEY = storage.KEYS.OSM_CACHE;
+  const PREFS_SCHEMA_VERSION = storage.PREFS_SCHEMA_VERSION;
 
-  function loadUsedMovementIds() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(USED_MOVEMENT_KEY) || 'null');
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        const clean = {};
-        for (const [k, v] of Object.entries(raw)) {
-          if (Array.isArray(v)) clean[k] = v.filter((x) => typeof x === 'string').slice(-120);
-        }
-        return clean;
-      }
-    } catch (_) {}
-    return {};
-  }
-
-  function saveUsedMovementIds() {
-    try { localStorage.setItem(USED_MOVEMENT_KEY, JSON.stringify(state.usedMovementIds || {})); } catch (_) {}
-  }
-
-  function loadUsedRiddleKeys() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(USED_RIDDLES_KEY) || 'null');
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        const clean = {};
-        for (const [k, v] of Object.entries(raw)) {
-          if (Array.isArray(v)) clean[k] = v.filter((x) => typeof x === 'string').slice(-120);
-        }
-        return clean;
-      }
-    } catch (_) {}
-    return {};
-  }
-
-  function saveUsedRiddleKeys() {
-    try { localStorage.setItem(USED_RIDDLES_KEY, JSON.stringify(state.usedRiddleKeys || {})); } catch (_) {}
-  }
-
-  function loadScoreRecord() {
-    try {
-      const rec = JSON.parse(localStorage.getItem(SCORE_KEY) || 'null');
-      if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
-        const bestScore = (typeof rec.bestScore === 'number' && Number.isFinite(rec.bestScore) && rec.bestScore >= 0)
-          ? Math.floor(rec.bestScore)
-          : 0;
-        const bestLevel = (typeof rec.bestLevel === 'number' && Number.isFinite(rec.bestLevel) && rec.bestLevel >= 1)
-          ? Math.min(6, Math.floor(rec.bestLevel))
-          : 1;
-        const starTokens = (typeof rec.starTokens === 'number' && Number.isFinite(rec.starTokens) && rec.starTokens >= 0)
-          ? Math.floor(rec.starTokens)
-          : 0;
-        return { bestScore, bestLevel, starTokens };
-      }
-    } catch (_) {}
-    return { bestScore: 0, bestLevel: 1, starTokens: 0 };
-  }
-
-  function saveScoreRecord(score, level) {
-    const rec = loadScoreRecord();
-    const safeScore = (typeof score === 'number' && Number.isFinite(score) && score >= 0) ? Math.floor(score) : 0;
-    const safeLevel = (typeof level === 'number' && Number.isFinite(level) && level >= 1) ? Math.min(6, Math.floor(level)) : 1;
-    const safeStars = (typeof state.starTokens === 'number' && Number.isFinite(state.starTokens) && state.starTokens >= 0) ? Math.floor(state.starTokens) : 0;
-    rec.bestScore = Math.max(rec.bestScore || 0, safeScore);
-    rec.bestLevel = Math.max(rec.bestLevel || 1, safeLevel);
-    rec.starTokens = Math.max(rec.starTokens || 0, safeStars);
-    try { localStorage.setItem(SCORE_KEY, JSON.stringify(rec)); } catch (_) {}
-    return rec;
-  }
-
-  const PREFS_SCHEMA_VERSION = 3;
+  function loadUsedMovementIds() { return storage.loadUsedMovementIds(); }
+  function saveUsedMovementIds() { storage.saveUsedMovementIds(state.usedMovementIds); }
+  function loadUsedRiddleKeys() { return storage.loadUsedRiddleKeys(); }
+  function saveUsedRiddleKeys() { storage.saveUsedRiddleKeys(state.usedRiddleKeys); }
+  function loadScoreRecord() { return storage.loadScoreRecord(); }
+  function saveScoreRecord(score, level) { return storage.saveScoreRecord(score, level, state.starTokens); }
 
   function savePrefs() {
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({
-        prefsVersion: PREFS_SCHEMA_VERSION,
-        lang: state.lang,
+    storage.savePrefsRaw({
+      prefsVersion: PREFS_SCHEMA_VERSION,
+      lang: state.lang,
         difficulty: state.difficulty,
         playRadiusM: state.playRadiusM,
         outdoorAreaMode: state.outdoorAreaMode,
@@ -1973,8 +1631,7 @@
         avoidStairs: state.osm.avoidStairs,
         osmPreset: state.osm.preset,
         onboardingDone: !!state.onboardingDone
-      }));
-    } catch (_) {}
+    });
   }
 
   function applyThemeFlags() {
@@ -1985,8 +1642,8 @@
 
   function loadPrefs() {
     try {
-      const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
-      if (!p || typeof p !== 'object' || Array.isArray(p)) { applyThemeFlags(); return; }
+      const p = storage.loadPrefsRaw();
+      if (!p) { applyThemeFlags(); return; }
       const needsV2Migration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 2;
       const needsV3GyroMigration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 3;
       if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
@@ -2210,39 +1867,9 @@
 
   // STORYBOOK_CHAPTERS loaded from game/content.js
 
-  function loadCollection() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(COLLECTION_KEY) || '{"counts":{},"total":0,"portalDelivered":0}');
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { counts: {}, total: 0, portalDelivered: 0 };
-      const rawCounts = (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) ? parsed.counts : {};
-      const counts = {};
-      for (const [k, v] of Object.entries(rawCounts)) {
-        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) counts[k] = Math.floor(v);
-      }
-      const total = (typeof parsed.total === 'number' && Number.isFinite(parsed.total) && parsed.total >= 0)
-        ? Math.floor(parsed.total)
-        : Object.values(counts).reduce((a, b) => a + b, 0);
-      const portalDelivered = (typeof parsed.portalDelivered === 'number' && Number.isFinite(parsed.portalDelivered) && parsed.portalDelivered >= 0)
-        ? Math.floor(parsed.portalDelivered)
-        : 0;
-      return { counts, total, portalDelivered };
-    } catch (_) {
-      return { counts: {}, total: 0, portalDelivered: 0 };
-    }
-  }
-
-  function recordDiscovery(creatureId) {
-    const col = loadCollection();
-    col.counts[creatureId] = (col.counts[creatureId] || 0) + 1;
-    col.total = (col.total || 0) + 1;
-    try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(col)); } catch (_) {}
-  }
-
-  function recordPortalDelivery(count = 1) {
-    const col = loadCollection();
-    col.portalDelivered = (col.portalDelivered || 0) + Math.max(0, Math.floor(count));
-    try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(col)); } catch (_) {}
-  }
+  function loadCollection() { return storage.loadCollection(); }
+  function recordDiscovery(creatureId) { storage.recordDiscovery(creatureId); }
+  function recordPortalDelivery(count = 1) { storage.recordPortalDelivery(count); }
 
   function stopFairytaleChorus() {
     if (Array.isArray(state.collectionChorusTimers)) {
@@ -2421,22 +2048,7 @@
     switchTab('collection');
   }
 
-  function loadSavedRoutes() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(ROUTES_KEY) || '[]');
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((rt) => rt && typeof rt === 'object' && !Array.isArray(rt) && Array.isArray(rt.targets))
-        .map((rt, idx) => ({
-          ...rt,
-          name: String(rt.name || `#${idx + 1}`),
-          radius: (typeof rt.radius === 'number' && Number.isFinite(rt.radius)) ? Math.min(250, Math.max(2, rt.radius)) : 35,
-          targets: rt.targets.filter((pt) => pt && typeof pt.x === 'number' && Number.isFinite(pt.x) && typeof pt.y === 'number' && Number.isFinite(pt.y))
-        }));
-    } catch (_) {
-      return [];
-    }
-  }
+  function loadSavedRoutes() { return storage.loadSavedRoutes(); }
 
   let lastRoutesSig = '';
   function renderRoutes() {
@@ -2507,7 +2119,7 @@
       btnDel.addEventListener('click', () => {
         const list = loadSavedRoutes();
         list.splice(idx, 1);
-        try { localStorage.setItem(ROUTES_KEY, JSON.stringify(list)); } catch (_) {}
+        storage.saveRoutesList(list, 8);
         renderRoutes();
       });
       actions.appendChild(btnLoad);
@@ -2548,7 +2160,7 @@
         y: Math.round((tg.y - state.parkCenter.y) * 10) / 10
       }))
     });
-    try { localStorage.setItem(ROUTES_KEY, JSON.stringify(routes.slice(0, 8))); } catch (_) {}
+    storage.saveRoutesList(routes, 8);
     if (routeNameInput) routeNameInput.value = '';
     renderRoutes();
     addLog(t().routeSaved(name));
@@ -2652,7 +2264,7 @@
       && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
     if (hasOfflineKeys) {
       stopAllVoice();
-      voiceSafetyUntil = nowPerf() + 9000;
+      voice.setVoiceSafetyUntil(nowPerf() + 9000);
       playSysClipQueue(sysKeys, onEnded);
       return;
     }
@@ -2667,7 +2279,7 @@
       const mySeq = state.voiceSeqId;
       let doneFired = false;
       const finishUtt = () => {
-        synthSpeakUntil = 0;
+        voice.setSynthSpeakUntil(0);
         if (!doneFired) {
           doneFired = true;
           if (mySeq === state.voiceSeqId && typeof onEnded === 'function') onEnded();
@@ -2677,7 +2289,7 @@
       utt.lang = t().locale;
       utt.rate = 1.0;
       utt.pitch = 1.04;
-      synthSpeakUntil = nowPerf() + Math.min(9000, Math.max(4000, String(text || '').length * 80));
+      voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, String(text || '').length * 80)));
       utt.onend = finishUtt;
       utt.onerror = finishUtt;
       window.speechSynthesis.speak(utt);
@@ -2773,34 +2385,8 @@
     return Boolean(state.customZone && state.customZone.activeZone && Array.isArray(state.customZone.localPoly) && state.customZone.localPoly.length >= 3);
   }
 
-  function loadSavedCustomZones() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(CUSTOM_ZONES_KEY) || '[]');
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((z) => z && typeof z === 'object' && Array.isArray(z.corners) && z.corners.length >= 3 && z.home && Number.isFinite(z.home.lat) && Number.isFinite(z.home.lon))
-        .map((z, idx) => ({
-          id: String(z.id || `cz-${idx}`),
-          name: String(z.name || t().customZoneDefaultName(idx + 1)),
-          corners: z.corners.filter((c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon)).map((c) => ({ lat: c.lat, lon: c.lon })),
-          home: { lat: z.home.lat, lon: z.home.lon },
-          homeMode: z.homeMode === 'here' ? 'here' : 'center',
-          widthM: Number.isFinite(z.widthM) ? Math.round(z.widthM) : 20,
-          heightM: Number.isFinite(z.heightM) ? Math.round(z.heightM) : 20,
-          areaM2: Number.isFinite(z.areaM2) ? Math.round(z.areaM2) : 400
-        }))
-        .filter((z) => z.corners.length >= 3)
-        .slice(0, 12);
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function saveCustomZoneRecord(zone) {
-    const zones = loadSavedCustomZones().filter((z) => z.id !== zone.id);
-    zones.unshift(zone);
-    try { localStorage.setItem(CUSTOM_ZONES_KEY, JSON.stringify(zones.slice(0, 12))); } catch (_) {}
-  }
+  function loadSavedCustomZones() { return storage.loadSavedCustomZones((n) => t().customZoneDefaultName(n)); }
+  function saveCustomZoneRecord(zone) { storage.saveCustomZoneRecord(zone, (n) => t().customZoneDefaultName(n)); }
 
   function reprojectActiveCustomZone() {
     const cz = state.customZone;
@@ -3138,8 +2724,7 @@
 
   function deleteCustomZoneById(id) {
     const hadFocus = isFocusInside(customZoneList);
-    const zones = loadSavedCustomZones().filter((z) => z.id !== id);
-    try { localStorage.setItem(CUSTOM_ZONES_KEY, JSON.stringify(zones)); } catch (_) {}
+    storage.deleteCustomZoneRecord(id, (n) => t().customZoneDefaultName(n));
     if (state.customZone.activeZoneId === id) {
       state.customZone.activeZoneId = null;
       state.customZone.activeZone = null;
@@ -3162,36 +2747,8 @@
     return Boolean(state.linearRoute && state.linearRoute.activeRoute && Array.isArray(state.linearRoute.localLine) && state.linearRoute.localLine.length >= 2);
   }
 
-  function loadSavedLinearRoutes() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(LINEAR_ROUTES_KEY) || '[]');
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((rt) => rt && typeof rt === 'object' && Array.isArray(rt.points) && rt.points.length >= 2)
-        .map((rt, idx) => {
-          const points = rt.points
-            .filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon))
-            .map((p) => ({ lat: p.lat, lon: p.lon }));
-          return {
-            id: String(rt.id || `lr-${idx}`),
-            name: String(rt.name || t().linearRouteDefaultName(idx + 1)),
-            points,
-            turnAngleDeg: [25, 45, 90].includes(Number(rt.turnAngleDeg)) ? Number(rt.turnAngleDeg) : 25,
-            lengthM: Number.isFinite(rt.lengthM) ? Math.round(rt.lengthM) : Math.round(computeLatLonPathMeters(points))
-          };
-        })
-        .filter((rt) => rt.points.length >= 2)
-        .slice(0, 12);
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function saveLinearRouteRecord(route) {
-    const list = loadSavedLinearRoutes().filter((r) => r.id !== route.id);
-    list.unshift(route);
-    try { localStorage.setItem(LINEAR_ROUTES_KEY, JSON.stringify(list.slice(0, 12))); } catch (_) {}
-  }
+  function loadSavedLinearRoutes() { return storage.loadSavedLinearRoutes((n) => t().linearRouteDefaultName(n)); }
+  function saveLinearRouteRecord(route) { storage.saveLinearRouteRecord(route, (n) => t().linearRouteDefaultName(n)); }
 
   function reprojectActiveLinearRoute(opts = {}) {
     const lr = state.linearRoute;
@@ -3520,8 +3077,7 @@
 
   function deleteLinearRouteById(id) {
     const hadFocus = isFocusInside(linearRouteList);
-    const routes = loadSavedLinearRoutes().filter((r) => r.id !== id);
-    try { localStorage.setItem(LINEAR_ROUTES_KEY, JSON.stringify(routes)); } catch (_) {}
+    storage.deleteLinearRouteRecord(id, (n) => t().linearRouteDefaultName(n));
     if (state.linearRoute.activeRouteId === id) {
       state.linearRoute.activeRouteId = null;
       state.linearRoute.activeRoute = null;
@@ -4430,7 +3986,7 @@
     btnStart.classList.remove('primary');
     btnStart.classList.add('warn');
     btnAnnounce.disabled = false;
-    if (!tickTimer) tickTimer = setInterval(tick, 65);
+    startTickLoop();
 
     clearTargets();
     state.player.x = 0;
@@ -7641,7 +7197,8 @@
       btnStart.classList.add('warn');
       btnAnnounce.disabled = false;
     }
-    if (!tickTimer) tickTimer = setInterval(tick, 65);
+    if (state.running) startTickLoop();
+    else stopTickLoop();
     if (modeChanged || autoStart || state.targets.length === 0) {
       spawnParkTargets(false);
     }
@@ -7700,7 +7257,8 @@
       state.player.y = 0;
       state.parkCenter = { x: 0, y: 0 };
       simControls.classList.add('hidden');
-      if (!tickTimer) tickTimer = setInterval(tick, 65);
+      if (state.running) startTickLoop();
+      else stopTickLoop();
       if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
       applyLanguage();
       if (!(opts && opts.keepTab)) closeSettings();
@@ -8846,13 +8404,14 @@
       } else {
         speakSystem(t().msgResume);
       }
-      if (!tickTimer) tickTimer = setInterval(tick, 65);
+      startTickLoop();
       setLabelWithIcon(btnStart, t().pause);
       renderUI(undefined, true);
       tick();
       focusGameStage();
     } else if (!shouldRun && state.running) {
       state.running = false;
+      stopTickLoop();
       indoorPdr.onPause();
       clearMovementHintTimer();
       cancelRadarPeek();
@@ -9358,6 +8917,7 @@
         lang: state.lang,
         mode: state.mode,
         running: state.running,
+        tickLoopActive: Boolean(tickTimer),
         activeTab: state.activeTab,
         onboardingDone: state.onboardingDone,
         cviFocus: state.cviFocus,
@@ -9411,7 +8971,7 @@
         homePortalOverride: state.homePortalOverride,
         portalCarryCap: getPortalCarryCapacity(),
         portalDeliveredTotal: state.portalDeliveredTotal,
-        ttsBufferCount: ttsCache.size,
+        ttsBufferCount: voice.getTtsBufferCount(),
         carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
         activeMovement: state.activeMovement ? {
           creatureId: state.activeMovement.target.arch.id,
@@ -9971,7 +9531,7 @@
           if (!EMBEDDED_AUDIO[kind]) EMBEDDED_AUDIO[kind] = {};
           if (b64 === null || b64 === undefined) delete EMBEDDED_AUDIO[kind][key];
           else EMBEDDED_AUDIO[kind][key] = b64;
-          if (kind === 'tts') ttsCache.delete(key);
+          if (kind === 'tts') voice.deleteTtsBuffer(key);
           if (kind === 'sfx') { delete sfxBuffers[key]; sfxLoadPromise = null; }
         }
       },

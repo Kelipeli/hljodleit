@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 18,
-  "patch": 0,
-  "last_content_hash": "4e606c9410f11f3cec62f33a4686c7db96c6d9b17ebafd437ad879487e83571e",
-  "last_built_sha256": "c71df842917ed80c2b10ac903d95070a8a863c3c070cfca59cd14611f0175694",
+  "patch": 1,
+  "last_content_hash": "96dc9cfa52e6bad7c674ed6b032c6cbc92a188757215da90d89dbedd459b5404",
+  "last_built_sha256": "a642eb7f298247a8f677c101e97a1c5ef04cd5bdfac961bdf44156537fff8f94",
   "history": [
     {
       "version": "v1.0.0",
@@ -463,6 +463,15 @@
       "sha256": "c71df842917ed80c2b10ac903d95070a8a863c3c070cfca59cd14611f0175694",
       "content_hash": "4e606c9410f11f3cec62f33a4686c7db96c6d9b17ebafd437ad879487e83571e",
       "note": "Modular reusable engine/ and game/ architecture + audit fixes"
+    },
+    {
+      "version": "v1.18.1",
+      "timestamp": "2026-12-07 15:17 UTC",
+      "filename": "soundseekers-poc-v1.18.1.html",
+      "size_kb": 45925.5,
+      "sha256": "a642eb7f298247a8f677c101e97a1c5ef04cd5bdfac961bdf44156537fff8f94",
+      "content_hash": "96dc9cfa52e6bad7c674ed6b032c6cbc92a188757215da90d89dbedd459b5404",
+      "note": "Extract game/storage.js and engine/voice-player.js, pause 65ms tick loop when paused, add static I18N key guard"
     }
   ],
   "last_audio_sha": "86258d7de2"

@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const I18nMod = require('../game/i18n.js');
 const ContentMod = require('../game/content.js');
@@ -37,5 +39,22 @@ test.describe('Game Layer Unit Tests: game/i18n.js + game/content.js', () => {
     }
     assert.equal(STORYBOOK_CHAPTERS.length, 5);
     assert.ok(OSM_PRESETS.klambratun && OSM_PRESETS.klambratun.lat);
+  });
+
+  test('verifies every L.<key> and t().<key> referenced in game/app.js exists in is, en, and da', () => {
+    const appSrc = fs.readFileSync(path.join(__dirname, '..', 'game', 'app.js'), 'utf8');
+    const missing = [];
+    const lines = appSrc.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      for (const m of lines[i].matchAll(/\b(?:L|t\(\))\.([A-Za-z0-9_]+)/g)) {
+        const key = m[1];
+        for (const lang of ['is', 'en', 'da']) {
+          if (!(key in I18nMod.I18N[lang])) {
+            missing.push(`${lang}.${key} (game/app.js:${i + 1})`);
+          }
+        }
+      }
+    }
+    assert.deepEqual(missing, [], `Missing I18N keys referenced in game/app.js: ${missing.join(', ')}`);
   });
 });

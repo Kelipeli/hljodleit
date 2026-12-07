@@ -3977,6 +3977,7 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     const env = createGameEnv();
     try {
       const doc = env.document;
+      env.dev.setSeed(1153);
       env.dev.advanceTime(10);
       env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
       env.dev.world.setNetworkMode('offline');
@@ -4067,6 +4068,7 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     const env = createGameEnv();
     try {
       const doc = env.document;
+      env.dev.setSeed(1153);
       env.dev.advanceTime(10);
       doc.getElementById('langSelect').value = 'en';
       doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
@@ -4579,6 +4581,11 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         assert.ok(hintTxt.length > 0, `btnCviHint must have non-empty label in ${lang}`);
         assert.ok(actTxt.length > 0, `btnCviAction must have non-empty label in ${lang}`);
       }
+      assert.equal(env.dev.getState().tickLoopActive, true, 'Tick loop must run while playing');
+      env.dev.actions.pause();
+      assert.equal(env.dev.getState().tickLoopActive, false, 'Tick loop must pause cleanly when paused to save battery');
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().tickLoopActive, true, 'Tick loop must restart on resume');
     } finally { env.cleanup(); }
   });
 });
