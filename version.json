@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 17,
-  "patch": 0,
-  "last_content_hash": "fdab53fc67bceecd9d245f8b20994a141a4498f78a242be68ae608d02646c538",
-  "last_built_sha256": "995cd095fd8dbb17919afc5b563ca7d591705338ed92b620996209fa05254a42",
+  "patch": 1,
+  "last_content_hash": "a40a55a2327931d2d80723ade189161bf26d10e804c6b9ca6f42c7ef7eaa3863",
+  "last_built_sha256": "a33f16633125bbd8cc46b532aa533633f30603e338e070e0e4f4b8924d33a525",
   "history": [
     {
       "version": "v1.0.0",
@@ -411,6 +411,15 @@
       "note": ""
     },
     {
+      "version": "v1.16.1",
+      "timestamp": "2026-12-04 18:47 UTC",
+      "filename": "soundseekers-poc-v1.16.1.html",
+      "size_kb": 45865.0,
+      "sha256": "0657231eae53e474d64684b7366defadd3ffcb29115eeaf8bc72849f9ebb7b6c",
+      "content_hash": "5cb6c172735763820e86541bb0eb17bf6c37fc3ce3ac05e00dbdc42b17637441",
+      "note": "Add trilingual Help and FAQ, clarify GPS fallback, and protect in-progress sessions from accidental tutorial resets."
+    },
+    {
       "version": "v1.17.0",
       "timestamp": "2026-12-07 07:56 UTC",
       "filename": "soundseekers-poc-v1.17.0.html",
@@ -418,6 +427,15 @@
       "sha256": "995cd095fd8dbb17919afc5b563ca7d591705338ed92b620996209fa05254a42",
       "content_hash": "fdab53fc67bceecd9d245f8b20994a141a4498f78a242be68ae608d02646c538",
       "note": ""
+    },
+    {
+      "version": "v1.17.1",
+      "timestamp": "2026-12-07 08:00 UTC",
+      "filename": "soundseekers-poc-v1.17.1.html",
+      "size_kb": 45904.8,
+      "sha256": "a33f16633125bbd8cc46b532aa533633f30603e338e070e0e4f4b8924d33a525",
+      "content_hash": "a40a55a2327931d2d80723ade189161bf26d10e804c6b9ca6f42c7ef7eaa3863",
+      "note": "Merge Help & FAQ (v1.16.1) with iPhone indoor silent-start fixes and Two-Wall Indoor Room Mapping"
     }
   ],
   "last_audio_sha": "86258d7de2"

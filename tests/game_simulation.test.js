@@ -13,6 +13,17 @@ function loadAudioBundle() {
   if (fs.existsSync(bundlePath)) {
     return JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
   }
+  const docsDir = path.resolve(__dirname, '..', 'docs');
+  const packs = ['audio_sfx.json', 'audio_is.json', 'audio_en.json', 'audio_da.json'];
+  if (packs.every((name) => fs.existsSync(path.join(docsDir, name)))) {
+    const bundle = { sfx: {}, tts: {} };
+    for (const name of packs) {
+      const part = JSON.parse(fs.readFileSync(path.join(docsDir, name), 'utf8'));
+      Object.assign(bundle.sfx, part.sfx || {});
+      Object.assign(bundle.tts, part.tts || {});
+    }
+    return bundle;
+  }
   const docsHtml = fs.readFileSync(path.resolve(__dirname, '..', 'docs', 'index.html'), 'utf8');
   const m = docsHtml.match(/const EMBEDDED_AUDIO = (\{[\s\S]*?\});\r?\n/);
   if (!m) throw new Error('Neither audio_cache/audio_bundle.json nor embedded docs/index.html bundle found');
@@ -1079,7 +1090,9 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
 
   it('verifies sw.js caches same-origin GET assets, serves query-string offline navigation from cache, and returns 503 Response on uncached offline misses', async () => {
     const vm = require('node:vm');
-    const swCode = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf8');
+    const swCode = fs.readFileSync(path.resolve(__dirname, '..', 'docs', 'sw.js'), 'utf8');
+    const appCacheName = swCode.match(/const CACHE_NAME = '([^']+)'/)[1];
+    const audioCacheName = swCode.match(/const AUDIO_CACHE_NAME = '([^']+)'/)[1];
     const store = new Map();
     const listeners = {};
     let networkOnline = true;
@@ -1188,8 +1201,8 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     listeners.activate({ waitUntil: (p) => { activatePromise = p; } });
     await activatePromise;
     assert.ok(deletedCaches.includes('old-cache') && deletedCaches.includes('hljodleit-pwa-v3'), 'Obsolete caches must be cleaned up on activate');
-    assert.ok(namedStores.has('hljodleit-audio-v5'), 'Separate audio cache must be preserved across activate');
-    assert.ok(!namedStores.get('hljodleit-pwa-v5').has('http://localhost:8767/audio_is.json'), 'App shell cache must not duplicate audio_is.json');
+    assert.ok(namedStores.has(audioCacheName), 'Separate audio cache must be preserved across activate');
+    assert.ok(!namedStores.get(appCacheName).has('http://localhost:8767/audio_is.json'), 'App shell cache must not duplicate audio_is.json');
 
     // 2. Offline navigation with query string (?devsim=1 or ?lang=en) resolves cached index shell
     networkOnline = false;
@@ -3412,13 +3425,13 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     }
 
     // 8. PWA manifest icons exist and are pre-cached in sw.js; ttsBuffers clears cleanly on language switch
-    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'manifest.json'), 'utf8'));
     assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2, 'manifest.json must declare 192 and 512 icons');
     for (const ic of manifest.icons) {
-      const iconFile = path.join(__dirname, '..', ic.src.replace(/^\.\//, ''));
+      const iconFile = path.join(__dirname, '..', 'docs', ic.src.replace(/^\.\//, ''));
       assert.ok(fs.existsSync(iconFile) && fs.statSync(iconFile).size > 1000, `Missing or empty PWA icon: ${ic.src}`);
     }
-    const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'sw.js'), 'utf8');
     assert.ok(swSrc.includes('icon-192.png') && swSrc.includes('icon-512.png'), 'sw.js must pre-cache PWA icons');
     assert.equal(env.dev.getState().ttsBufferCount, 0, 'Language switch must clear decoded ttsBuffers cache');
     } finally {
@@ -4403,3 +4416,61 @@ describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery',
 
 
 
+
+describe('20. Audit fixes: help, fallback and tutorial safety', () => {
+  it('keeps first-run choices focused and translates every FAQ question and answer', () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      assert.ok(doc.body.classList.contains('first-run'));
+      for (const lang of ['is', 'en', 'da']) {
+        doc.getElementById('langSelect').value = lang;
+        doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+        assert.ok(doc.getElementById('faqHeading').textContent);
+        for (let i = 0; i < 10; i++) {
+          assert.ok(doc.getElementById(`faqQ${i}`).textContent, `${lang} question ${i}`);
+          assert.ok(doc.getElementById(`faqA${i}`).textContent, `${lang} answer ${i}`);
+        }
+      }
+      doc.getElementById('btnWelcomeDone').click();
+      assert.equal(doc.body.classList.contains('first-run'), false);
+    } finally { env.cleanup(); }
+  });
+
+  it('identifies simulation after GPS denial and allows GPS to be retried', async () => {
+    const env = createGameEnv();
+    try {
+      env.dev.permissions.set({ geolocation: 'denied', orientation: 'granted', motion: 'granted' });
+      await env.dev.actions.enableGps();
+      const notice = env.document.getElementById('simulationModeNotice');
+      assert.equal(env.dev.getState().mode, 'sim');
+      assert.equal(notice.hidden, false);
+      assert.match(notice.textContent, /hermir/i);
+      env.dev.permissions.set({ geolocation: 'granted' });
+      await env.dev.actions.enableGps();
+      assert.equal(env.dev.getState().mode, 'gps');
+      assert.equal(notice.hidden, true);
+    } finally { env.cleanup(); }
+  });
+
+  it('lets a player cancel the tutorial reset and restores paused state after skipping', async () => {
+    const env = createGameEnv();
+    try {
+      await env.dev.actions.enableIndoor(true);
+      env.dev.actions.pause();
+      const before = env.dev.getState();
+      let prompt = '';
+      env.window.confirm = (message) => { prompt = message; return false; };
+      env.dev.actions.startTutorial();
+      assert.match(prompt, /lotu/i);
+      assert.equal(env.dev.getState().tutorialStep, 0);
+      assert.equal(env.dev.getState().running, false);
+      assert.equal(env.dev.getState().targets[0].uid, before.targets[0].uid);
+      env.window.confirm = () => true;
+      env.dev.actions.startTutorial();
+      assert.equal(env.dev.getState().tutorialStep, 1);
+      env.dev.actions.skipTutorial();
+      assert.equal(env.dev.getState().running, false);
+    } finally { env.cleanup(); }
+  });
+});
