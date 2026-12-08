@@ -56,7 +56,8 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          const cacheKey = e.request.mode === 'navigate' ? './index.html' : e.request;
+          const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
+          const cacheKey = isMainAppNav ? './index.html' : e.request;
           caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;

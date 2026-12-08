@@ -78,7 +78,7 @@
 
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
     var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
-    if (stepGatedStill && jump <= Math.max(4.5, acc * 0.85)) {
+    if (stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
       return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
     }
     if (jump < minJump) {

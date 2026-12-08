@@ -55,9 +55,9 @@ test.describe('Engine Unit Tests: engine/gps-navigator.js', () => {
     assert.equal(clamped.headingUpdated, true);
     assert.ok(clamped.heading < 90, 'course heading should blend toward North (0 deg)');
 
-    // Step-gated standing-still suppression: blocks 4m GPS drift when motion sensors confirm 0 steps,
-    // while still moving gently if user glides > accuracy threshold (e.g. wheelchair) or takes a step.
-    const driftPt = Geom.metersOffsetToLatLon(0, 4.0, origin);
+    // Step-gated standing-still suppression: blocks 2.0m GPS drift when motion sensors confirm 0 steps,
+    // while allowing smooth walking/gliding > 3m (e.g. steady cane hand or wheelchair) and immediate stepping.
+    const driftPt = Geom.metersOffsetToLatLon(0, 2.0, origin);
     const heldStill = GpsNav.filterGpsPosition({
       lat: driftPt.lat, lon: driftPt.lon, acc: 5, origin, originAccuracy: 5,
       playerX: 0, playerY: 0, lastMoveAtMs: 1000, nowMs: 2000,
@@ -65,6 +65,14 @@ test.describe('Engine Unit Tests: engine/gps-navigator.js', () => {
     });
     assert.equal(heldStill.action, 'jitter');
     assert.equal(heldStill.stepGated, true);
+
+    const smoothWalkPt = Geom.metersOffsetToLatLon(0, 3.6, origin);
+    const smoothWalking = GpsNav.filterGpsPosition({
+      lat: smoothWalkPt.lat, lon: smoothWalkPt.lon, acc: 10, origin, originAccuracy: 10,
+      playerX: 0, playerY: 0, lastMoveAtMs: 1000, nowMs: 2000,
+      gateBySpeed: true, motionActive: true, recentStep: false
+    });
+    assert.equal(smoothWalking.action, 'move');
 
     const walking = GpsNav.filterGpsPosition({
       lat: driftPt.lat, lon: driftPt.lon, acc: 5, origin, originAccuracy: 5,

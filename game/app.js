@@ -2521,8 +2521,11 @@
     const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
     const verEl = $('appVersionBadge');
     const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
     return diag.formatReport({
       version: verStr,
+      platform,
       lang: state.lang,
       ageProfile: state.ageProfile,
       mode: state.mode,
@@ -6146,6 +6149,8 @@
     setTxt('lblHighContrast', L.highContrastOpt);
     setTxt('lblCviFocus', L.cviFocusOpt);
     setAria('cviFocusCard', L.cviFocusAria);
+    if (btnCviHint) setTextIfChanged(btnCviHint, stripTrailingIcon(L.announceBtn));
+    if (btnCviAction && !state.running) setTextIfChanged(btnCviAction, stripTrailingIcon(L.allFoundBtn));
     if (btnCviPause) setTextIfChanged(btnCviPause, stripTrailingIcon(L.pause));
     setTxt('btnCviExit', L.cviExitBtn);
     if (btnRadarPeek) setLabelWithIcon(btnRadarPeek, L.radarPeekBtn);
@@ -8778,11 +8783,7 @@
     if (!btn) return;
     btn.addEventListener('click', () => {
       if (state.lang !== lang) {
-        state.lang = lang;
-        if (langSelect) langSelect.value = lang;
-        loadExternalAudioBundle(state.lang);
-        applyLanguage({ langChanged: true });
-        savePrefs();
+        handleLanguageSelection(lang);
       } else {
         syncWelcomeCard();
       }

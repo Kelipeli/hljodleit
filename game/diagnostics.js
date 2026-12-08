@@ -34,7 +34,7 @@
       var s = (snapshot && typeof snapshot === 'object') ? snapshot : {};
       var lines = [
         'Hljodleit / SoundSeekers Local Diagnostics',
-        'Version: ' + String(s.version || 'unknown'),
+        'Version: ' + String(s.version || 'unknown') + (s.platform ? (' | Platform: ' + String(s.platform)) : ''),
         'Lang: ' + String(s.lang || 'is') + ' | Age: ' + String(s.ageProfile || 'age6to12') + ' | Mode: ' + String(s.mode || 'indoor') + ' (' + String(s.subMode || 'radius') + ')',
         'Running: ' + Boolean(s.running) + ' | Configured: ' + Boolean(s.sessionConfigured) + ' | StartedOnce: ' + Boolean(s.hasStartedOnce),
         'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a'),

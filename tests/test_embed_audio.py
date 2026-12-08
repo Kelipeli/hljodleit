@@ -27,6 +27,13 @@ class TestEmbedAudioSafety(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             embed_audio.assert_no_external_scripts('<script src="https://cdn.example/x.js"></script>', 'test')
 
+    def test_sw_does_not_overwrite_index_on_subpage_navigation(self):
+        sw_path = os.path.join(self.base_dir, 'sw.js')
+        with open(sw_path, 'r', encoding='utf-8') as f:
+            sw = f.read()
+        self.assertIn("reqUrl.pathname.endsWith('/index.html')", sw)
+        self.assertNotIn("e.request.mode === 'navigate' ? './index.html'", sw)
+
 
 if __name__ == '__main__':
     unittest.main()

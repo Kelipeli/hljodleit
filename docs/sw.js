@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.19.3';
+const CACHE_NAME = 'hljodleit-pwa-v1.19.4';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-ec2d1bc07b';
 const ASSETS = ['./index.html', './motion-lab.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
@@ -56,7 +56,8 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          const cacheKey = e.request.mode === 'navigate' ? './index.html' : e.request;
+          const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
+          const cacheKey = isMainAppNav ? './index.html' : e.request;
           caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;
