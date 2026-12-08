@@ -1735,6 +1735,7 @@
       const secOut = $('secGps');
       if (secIn) secIn.open = (state.mode === 'indoor');
       if (secOut) secOut.open = (state.mode === 'gps');
+      if (typeof flushPendingLogs === 'function') flushPendingLogs();
       if (typeof updateSummaryBox === 'function') updateSummaryBox();
       if (typeof renderLevelRules === 'function') renderLevelRules();
       if (typeof renderRoutes === 'function') renderRoutes();
@@ -2550,10 +2551,28 @@
     });
   }
 
+  const pendingLogEntries = [];
+  function flushPendingLogs() {
+    if (!logBox || pendingLogEntries.length === 0) return;
+    while (pendingLogEntries.length > 0) {
+      const el = document.createElement('div');
+      el.textContent = pendingLogEntries.shift();
+      logBox.prepend(el);
+      while (logBox.children.length > 35) logBox.removeChild(logBox.lastChild);
+    }
+  }
+
   function addLog(text) {
-    const el = document.createElement('div');
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    el.textContent = `[${time}] ${text}`;
+    const entry = `[${time}] ${text}`;
+    if (isBrowsingMenus()) {
+      pendingLogEntries.push(entry);
+      if (pendingLogEntries.length > 35) pendingLogEntries.shift();
+      return;
+    }
+    if (!logBox) return;
+    const el = document.createElement('div');
+    el.textContent = entry;
     logBox.prepend(el);
     while (logBox.children.length > 35) logBox.removeChild(logBox.lastChild);
   }
@@ -3735,7 +3754,7 @@
     if (!opts.quiet) {
       state.osm.statusKey = 'osmLoading';
       state.osm.statusArgs = [];
-      updateOsmStatusUI();
+      if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
     }
     state.osm.lastAutoFetchAt = nowPerf();
 
@@ -3754,29 +3773,29 @@
       applyOsmDataToState(parsed, frameOrigin);
       state.osm.fetchedCenter = { x: state.player.x, y: state.player.y };
       state.osm.fetchedRadiusM = queryRadius;
-      updateOsmStatusUI();
+      if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
       if (!opts.quiet) addLog(osmStatusText ? osmStatusText.textContent : 'OSM ready');
       const playerMovedM = Math.hypot((state.player.x || 0) - (state.parkCenter.x || 0), (state.player.y || 0) - (state.parkCenter.y || 0));
       const usingRecordedArea = (state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) || (state.outdoorAreaMode === 'custom' && hasActiveCustomZone());
       if (!opts.quiet && state.tutorialStep === 0 && state.running && state.targets.length > 0 && state.mode !== 'indoor' && (opts.forceRespawn || (playerMovedM <= 2.5 && !usingRecordedArea))) {
         spawnParkTargets(false);
       }
-      renderUI();
+      if (!isBrowsingMenus()) renderUI();
       return parsed;
     } catch (err) {
       const cached = GpsNav.readOsmCache(localStorage, cacheKey, OSM_CACHE_KEY);
       if (cached) {
         applyOsmDataToState(cached, frameOrigin);
-        updateOsmStatusUI();
-        renderUI();
+        if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
+        if (!isBrowsingMenus()) renderUI();
         return cached;
       }
       if (!opts.quiet) {
         state.osm.active = false;
         state.osm.statusKey = 'osmStatusOffline';
         state.osm.statusArgs = [];
-        updateOsmStatusUI();
-        renderUI();
+        if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
+        if (!isBrowsingMenus()) renderUI();
       }
       return null;
     }
@@ -5892,10 +5911,9 @@
     const el = $('indoorSensorStatus');
     if (!el) return;
     const now = nowPerf();
-    const srQuiet = Boolean(chkSrMode && chkSrMode.checked);
-    // Only allow live sensor preview while Quick Settings is open AND game is paused (zero background DOM churn while running for VoiceOver!)
-    const allowPausedPreview = !state.running && state.quickDrawerOpen && state.activeTab === 'play' && !srQuiet;
-    if (!force && ((isBrowsingMenus() && !allowPausedPreview) || now - lastSensorStatusAt < 400)) return;
+    // Never live-mutate #indoorSensorStatus from background sensors while Quick Settings or Settings is open
+    // (even when paused and even if Screen Reader Mode is unchecked, to keep VoiceOver / TalkBack focus rock-solid).
+    if (!force && (isBrowsingMenus() || now - lastSensorStatusAt < 400)) return;
     lastSensorStatusAt = now;
     const L = t();
     const h = Math.round(normalizeDeg(state.player.heading));
@@ -7114,7 +7132,6 @@
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
         if (state.running && state.activeMovement) feedMovementHeading(state.player.heading);
         const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-        if (state.quickDrawerOpen) updateIndoorSensorStatus(false);
         if (state.running && hDiff >= 0.8) tick();
       } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
         const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
@@ -7805,8 +7822,7 @@
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
     const roomRec = isIndoorRoomRecording();
     const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
-    const allowPreview = state.mode === 'indoor' && state.quickDrawerOpen && (!chkSrMode || !chkSrMode.checked);
-    if (!state.running && !allowPreview && !roomRec && !strideCalActive) return;
+    if (!state.running && !roomRec && !strideCalActive) return;
     const now = nowPerf();
     const prevHeading = state.player.heading;
     indoorPdr.headingDeg = prevHeading;
@@ -7850,10 +7866,6 @@
         syncIndoorRoomUI();
       }
       return;
-    }
-    if (allowPreview) {
-      updateIndoorSensorStatus(false);
-      if (!state.running) return;
     }
     // Keep 3D Gyro heading locked while thinking about a riddle, while ignoring steps/jumps/shakes
     if (state.activeRiddle) return;
@@ -8753,12 +8765,12 @@
       state.osm.preset = e.target.value;
       savePrefs();
       if (state.osm.preset && OSM_PRESETS[state.osm.preset]) {
-        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true });
+        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true });
       }
     });
   }
   if (btnFetchOsm) {
-    btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true }));
+    btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true }));
   }
   btnRespawn.addEventListener('click', () => {
     if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }

@@ -2930,10 +2930,11 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     assert.equal(env.dev.audio.inspect().lastSpokenText, spokenAfterCatch, 'Post-catch indoor grace must prevent boundary alert from chopping off win voice');
     env.dev.actions.deliverPortal();
 
-    // 5. Live #indoorSensorStatus updates while Quick Settings drawer is open (when SR mode OFF)
+    // 5. Zero background #indoorSensorStatus or #logBox churn while Quick Settings / Settings is open (even paused & SR mode OFF)
     env.dev.actions.pause();
     doc.getElementById('btnQuickSettings').click();
     const beforeTxt = doc.getElementById('indoorSensorStatus').textContent;
+    const beforeLogs = doc.getElementById('logBox').children.length;
     env.dev.advanceTime(500);
     for (let i = 0; i < 30; i++) {
       env.dev.advanceTime(16.67);
@@ -2944,7 +2945,8 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
       });
     }
     const afterTxt = doc.getElementById('indoorSensorStatus').textContent;
-    assert.notEqual(afterTxt, beforeTxt, `Quick Settings #indoorSensorStatus must update live for sighted parents, stayed: ${afterTxt}`);
+    assert.equal(afterTxt, beforeTxt, `Quick Settings #indoorSensorStatus must NOT churn live while drawer is open (protects VoiceOver/TalkBack focus), changed to: ${afterTxt}`);
+    assert.equal(doc.getElementById('logBox').children.length, beforeLogs, 'Background events must not mutate #logBox while Quick Settings is open');
     env.cleanup();
   });
 });
