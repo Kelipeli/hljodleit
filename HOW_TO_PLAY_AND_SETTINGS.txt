@@ -548,3 +548,11 @@ A. Yes. Once the game and your chosen language's audio pack have
    language or fetching fresh OpenStreetMap parks requires an internet
    connection. You can check for new releases in Advanced Settings
    with Check for Update.
+
+Q17. Something acted strangely during testing. How do I send a
+     diagnostics log?
+A. Open Settings, General Settings, and Advanced Settings, then tap
+   Copy Diagnostics. This copies a short, 100 percent local summary
+   (app version, audio and sensor state, and the last 50 GPS and
+   start/pause events) to your clipboard so you can paste it into a
+   message or email. Nothing is ever uploaded automatically.

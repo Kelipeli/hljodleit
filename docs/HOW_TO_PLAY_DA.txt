@@ -38,14 +38,16 @@ Indendørs tilstand og kortlægning af rum
 ----------------------------------------
 Indendørs tilstand måler skridt og 3D-drejninger med telefonens sensorer
 uden brug af GPS. Spil i en cirkel (5,0 m radius som standard, 2 til 20 m)
-eller brug Kortlæg rum (2 vægge) til aflange rum: stå i hjørne 1 langs
-første væg, gå til hjørne 2 og tryk på Marker hjørne 2, drej 90 grader langs
-næste væg til hjørne 3, og tryk på Afslut rum. Hvis bløde skridt i strømper
-ikke tælles, skift Skridtfølsomhed til Let eller Meget let (eller Fast i
-lommen) og tilpas skridtlængden under Indstillinger → Indendørs tilstand.
-Hvis et møbel er i vejen, tryk på Lokkelyd eller lav et lille hop på stedet.
-Hvis små skridtafvigelser samler sig, kan du trykke på nulstil-banneret uden
-at miste væsner eller gå til hjemmebasen og trykke på Ved hjemmebase.
+eller brug Kortlæg rum (2 vægge) til aflange rum: skriv evt. et rumnavn, stå
+i hjørne 1 langs første væg, gå til hjørne 2 og tryk på Marker hjørne 2,
+drej 90 grader langs næste væg til hjørne 3, og tryk på Afslut rum. Op til 8
+navngivne rum kan gemmes og indlæses igen i hurtigindstillinger. Hvis bløde
+skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let
+(eller Fast i lommen) og brug Mål skridtlængde (5 m) under Indstillinger →
+Indendørs tilstand. Hvis et møbel er i vejen, tryk på Lokkelyd eller lav et
+lille hop på stedet. Hvis små skridtafvigelser samler sig, kan du trykke på
+nulstil-banneret uden at miste væsner eller gå til hjemmebasen og trykke på
+Ved hjemmebase.
 
 Udendørs GPS, tilpassede områder og gangruter
 ---------------------------------------------
@@ -77,17 +79,18 @@ gådevalg, og Forrige nummer (3 klik) skifter Kald hjem.
 Indstillingsoversigt og standardværdier
 ---------------------------------------
 Øverst på skærmen: Sprog (Islandsk standard), Indendørs/Udendørs valg og
-Tilpas (hurtigindstillinger). Spilskærm: Start/Pause, Hvor er det?, Red,
+Tilpas (hurtigindstillinger). Spilskærm: Start/Pause, Hvor er det?, Sig hej,
 Lokkelyd, Kald hjem og Ved hjemmebase (indendørs). Hurtigindstillinger:
-Indendørs radius (5,0 m) og Kortlæg rum; Udendørs tilstand (Radius 35 m,
-afstand 15 til 30 m, gåmål fra); afstands- og retningsstil,
+Indendørs radius (5,0 m), Kortlæg rum og gemte rum; Udendørs tilstand
+(Radius 35 m, afstand 15 til 30 m, gåmål fra); afstands- og retningsstil,
 hovedtelefon-knapper (Håndfri), Skærmlæsertilstand, Rolig tilstand,
 Eventyrport (til indendørs), Høj kontrast og CVI enkelt fokus.
 Indstillinger-fanen: Aldersprofil (6 til 12 år standard), Griberadius
-indendørs (1,0 m, op til 1,5 m), Skridtprofil (0,52 m) og Skridtfølsomhed
-(Mellem), 3D-gyroskop, hop-lokning (50 cm), Sikre steder, Gåder og
-Bevægelsesudfordringer, lydstyrke (85%), fokusdæmpning, O&M-oversigt/CSV og
-Søg efter opdatering.
+indendørs (1,0 m, op til 1,5 m), Skridtprofil (0,52 m), Mål skridtlængde (5
+m) og Skridtfølsomhed (Mellem), 3D-gyroskop, hop-lokning (50 cm), Sikre
+steder, Gåder og Bevægelsesudfordringer, lydstyrke (85%), fokusdæmpning,
+valgfri blid engbrise, O&M-oversigt/CSV, Kopiér diagnostik og Søg efter
+opdatering.
 
 Gåder, Eventyrbog, Samling og lærerværktøjer
 --------------------------------------------
@@ -96,9 +99,12 @@ indtalte kapitler i Eventyrbogen under Samling (samt et 3D-kor i Eventyrland
 hvor reddede venner synger sammen). Gåder besvares med knapper, stryg til
 venstre/op/højre eller hovedtelefon-knapper. Bevægelsesudfordringer har
 altid en tilgængelig +1-knap og Spring over. O&M-undervisere kan oprette
-Sikre steder, dele gåede områder og ruter, høre en oplæst O&M-oversigt,
-eksportere CSV-rapporter og bruge spillet helt offline, når sprogets
-lydpakke er hentet.
+Sikre steder, dele gåede områder og ruter, høre en oplæst O&M-oversigt og
+eksportere CSV-rapporter. Hvis noget opfører sig uventet under test, åbn
+Indstillinger → Generelle indstillinger → Avancerede indstillinger og tryk
+på Kopiér diagnostik for at kopiere en 100 procent lokal fejllog (seneste 50
+GPS-, lyd- og start/pause-hændelser — sendes aldrig automatisk) og indsæt
+den i en besked til udvikleren.
 
 Hjælp og ofte stillede spørgsmål
 ================================
@@ -202,3 +208,10 @@ A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
    Gået område og optagne gangruter helt uden internet. Et nyt sprog og nye
    OpenStreetMap-kort kræver internet. Du kan tjekke for nye versioner med
    Søg efter opdatering under Avancerede indstillinger.
+
+Q17. Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?
+A. Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger,
+   og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt
+   (version, lyd- og sensorstatus samt de seneste 50 GPS- og
+   start/pause-hændelser) til udklipsholderen, som du kan indsætte i en
+   besked. Intet sendes automatisk.

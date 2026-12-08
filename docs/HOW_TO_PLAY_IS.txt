@@ -40,14 +40,16 @@ Innanhúss hamur og kortlagning herbergis
 ----------------------------------------
 Innanhúss hamur notar skref- og 3D snúningsskynjara símans án GPS. Þú getur
 spilað í hring (sjálfgefið 5,0 m radíus, stillanlegt 2–20 m) eða notað
-Kortleggja herbergi (2 veggir) fyrir löng og mjó rými: stattu í horni 1,
-gakktu að horni 2 og ýttu á Merkja horn 2, snúðu 90 gráður að horni 3 og
-ýttu á Ljúka herbergi. Ef mjúk skref á sokkum greinast illa skaltu lækka
-Skrefnæmi í Létt eða Mjög létt (eða Stinnt ef síminn er í vasa) og stilla
-skreflengd í Stillingar → Innanhúss. Ef húsgagn er fyrir skaltu nota
-Lokkahljóð eða taka lítið hopp á staðnum. Ef skrefaskekkja safnast upp á
-langri göngu birtist einn takki til að endurstilla miðju hér án þess að týna
-verum, eða þú getur gengið á heimareit og ýtt á Á heimareit.
+Kortleggja herbergi (2 veggir) fyrir löng og mjó rými: nefndu herbergið
+(valfrjálst), stattu í horni 1, gakktu að horni 2 og ýttu á Merkja horn 2,
+snúðu 90 gráður að horni 3 og ýttu á Ljúka herbergi. Hægt er að vista allt
+að 8 nefnd herbergi og hlaða þeim aftur í flýtistillingum. Ef mjúk skref á
+sokkum greinast illa skaltu lækka Skrefnæmi í Létt eða Mjög létt (eða Stinnt
+ef síminn er í vasa) og nota Mæla skreflengd (5 m) undir Stillingar →
+Innanhúss. Ef húsgagn er fyrir skaltu nota Lokkahljóð eða taka lítið hopp á
+staðnum. Ef skrefaskekkja safnast upp á langri göngu birtist einn takki til
+að endurstilla miðju hér án þess að týna verum, eða þú getur gengið á
+heimareit og ýtt á Á heimareit.
 
 Utandyra, GPS, sérsniðin svæði og gönguleiðir
 ---------------------------------------------
@@ -80,16 +82,18 @@ smellir).
 Yfirlit yfir stillingar og sjálfgefin gildi
 -------------------------------------------
 Efst á skjánum: Tungumál (Íslenska sjálfgefið), Innanhúss/Utandyra val og
-Stilla (flýtistillingar). Á leikskjánum: Byrja/Pása, Hvar er hún?, Bjarga,
+Stilla (flýtistillingar). Á leikskjánum: Byrja/Pása, Hvar er hún?, Segja hæ,
 Lokkahljóð, Heimakall og Á heimareit (inni). Flýtistillingar: Innanhúss
-radíus (5,0 m) og Kortleggja herbergi; Utandyra svæðishamur (Radíus 35 m,
-fjarlægð vera 15–30 m, göngumarkmið slökkt); vegalengdar- og
-áttavísbendingar, heyrnartólatakkar (Handfrjálst), Skjálesarahamur, Rólegur
-hamur, Ævintýrahlið (kveikt inni), Skýr birtuskil og CVI fókus.
-Stillingarflipi: Aldurssnið (6–12 ára sjálfgefið), Grípiradíus inni (1,0 m,
-allt að 1,5 m), skrefasnið (0,52 m) og skrefnæmi (Miðlungs), 3D
-Snúningsnemi, hopplokk (50 cm), Örugg svæði, gátur og hreyfiþrautir,
-hljóðstyrkur (85%), fókusdempun, O&M yfirlit/CSV og Athuga uppfærslu.
+radíus (5,0 m), Kortleggja herbergi og listi yfir vistuð herbergi; Utandyra
+svæðishamur (Radíus 35 m, fjarlægð vera 15–30 m, göngumarkmið slökkt);
+vegalengdar- og áttavísbendingar, heyrnartólatakkar (Handfrjálst),
+Skjálesarahamur, Rólegur hamur, Ævintýrahlið (kveikt inni), Skýr birtuskil
+og CVI fókus. Stillingarflipi: Aldurssnið (6–12 ára sjálfgefið), Grípiradíus
+inni (1,0 m, allt að 1,5 m), skrefasnið (0,52 m), Mæla skreflengd (5 m) og
+skrefnæmi (Miðlungs), 3D Snúningsnemi, hopplokk (50 cm), Örugg svæði, gátur
+og hreyfiþrautir, hljóðstyrkur (85%), fókusdempun, mjúkur engjablær í
+bakgrunni (valfrjálst), O&M yfirlit/CSV, Afrita greiningarskrá og Athuga
+uppfærslu.
 
 Gátur, Ævintýrabók, Hljóðsafn og kennaratól
 -------------------------------------------
@@ -99,9 +103,12 @@ upplestnum köflum í Ævintýrabókinni í Hljóðsafni (auk 3D heimsóknar í
 svör með því að ýta á takka, strjúka til vinstri/upp/hægri eða nota
 heyrnartólatakka. Hreyfiþrautir bjóða alltaf upp á aðgengilegan +1 takka og
 Sleppa þraut. Kennarar og O&M ráðgjafar geta skráð Örugg svæði, deilt
-sérsniðnum útisvæðum og gönguleiðum, hlustað á upplesið O&M yfirlit, flutt
-út CSV-skýrslu og keyrt leikinn alfarið án nets eftir að hljóðpakki
-tungumálsins hefur hlaðist.
+sérsniðnum útisvæðum og gönguleiðum, hlustað á upplesið O&M yfirlit og flutt
+út CSV-skýrslu. Ef eitthvað hagar sér undarlega við prófun skaltu opna
+Stillingar → Almennar stillingar → Ítarlegar stillingar og ýta á Afrita
+greiningarskrá til að afrita stutta staðbundna skýrslu (síðustu 50 GPS-,
+hljóð- og stöðuatburði — aldrei send sjálfkrafa) og líma hana í skilaboð til
+þróunaraðila.
 
 Hjálp og algengar spurningar
 ============================
@@ -202,3 +209,10 @@ A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann 
    svæði og uppteknar gönguleiðir alveg án nets. Nýtt tungumál og ný
    OpenStreetMap kort þurfa nettengingu. Þú getur sótt nýjustu útgáfu með
    Athuga uppfærslu undir Ítarlegar stillingar.
+
+Q17. Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?
+A. Opnaðu Stillingar, Almennar stillingar og Ítarlegar stillingar og ýttu á
+   Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu
+   (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði)
+   á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa
+   af símanum.

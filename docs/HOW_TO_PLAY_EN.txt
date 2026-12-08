@@ -40,14 +40,15 @@ Indoor Mode & Two-Wall Room Mapping
 -----------------------------------
 Indoor Mode tracks steps and 3D turns with your phone sensors without
 needing GPS. Play in a circle (5.0 m radius default, 2 to 20 m) or use Map
-Room (Walk 2 Walls) for rectangular rooms: stand in Corner 1 along Wall 1,
-walk to Corner 2 and tap Mark Corner 2, turn 90 degrees along Wall 2 to
-Corner 3, and tap Finish Room. If soft steps in socks miss, set Step
-Sensitivity to Light or Very Light (or Firm in a pocket) and match Stride
-Length under Settings → Indoor Mode. If furniture is in the way, tap Lure
-Sound or hop lightly in place. If small step errors add up on a long walk,
-tap the one-tap reset banner to clear drift without losing creatures, or
-return to Home Base and tap On Home Base.
+Room (Walk 2 Walls) for rectangular rooms: enter an optional room name,
+stand in Corner 1 along Wall 1, walk to Corner 2 and tap Mark Corner 2, turn
+90 degrees along Wall 2 to Corner 3, and tap Finish Room. Up to 8 named
+rooms can be saved and reloaded in Indoor Setup. If soft steps in socks
+miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and
+run Measure Stride (5 m) under Settings → Indoor Mode. If furniture is in
+the way, tap Lure Sound or hop lightly in place. If small step errors add up
+on a long walk, tap the one-tap reset banner to clear drift without losing
+creatures, or return to Home Base and tap On Home Base.
 
 Outdoor GPS, Custom Yards & Linear Trails
 -----------------------------------------
@@ -79,16 +80,18 @@ Previous Track (3 clicks) toggles Call Home.
 Settings Reference & Defaults
 -----------------------------
 Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and
-Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Rescue, Lure
-Sound, Call Home, and On Home Base (indoors). Quick Settings: Indoor Radius
-(5.0 m) and Map Room; Outdoor Area Mode (Radius 35 m, spawn distance 15 to
-30 m, Walk Goal off); distance and direction styles, Headset Controls
-(Hands-Free), Screen Reader Mode, Calm Mode, Fairytale Portal (on indoors),
-High Contrast, and CVI Simple Focus. Settings tab: Age Profile (6 to 12
-default), Indoor Catch Radius (1.0 m, up to 1.5 m), Stride Profile (0.52 m)
-and Step Sensitivity (Medium), 3D Gyro tracking, Jump Lure (50 cm), Safe
-Spots, Riddles and Movement Challenges, Volume (85%), Focus Ducking, Spoken
-O&M Summary / CSV export, and Check for Update.
+Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello,
+Lure Sound, Call Home, and On Home Base (indoors). Quick Settings: Indoor
+Radius (5.0 m), Map Room, and Saved Rooms list; Outdoor Area Mode (Radius 35
+m, spawn distance 15 to 30 m, Walk Goal off); distance and direction styles,
+Headset Controls (Hands-Free), Screen Reader Mode, Calm Mode, Fairytale
+Portal (on indoors), High Contrast, and CVI Simple Focus. Settings tab: Age
+Profile (6 to 12 default), Indoor Catch Radius (1.0 m, up to 1.5 m), Stride
+Profile (0.52 m), Measure Stride (5 m), and Step Sensitivity (Medium), 3D
+Gyro tracking, Jump Lure (50 cm), Safe Spots, Riddles and Movement
+Challenges, Volume (85%), Focus Ducking, optional Gentle Meadow Breeze
+ambience, Spoken O&M Summary / CSV export, Copy Diagnostics, and Check for
+Update.
 
 Riddles, Storybook, Collection & Teacher Tools
 ----------------------------------------------
@@ -98,8 +101,11 @@ Fairytale Land chorus where rescued friends sing together). Riddles can be
 answered by tapping choices, swiping left/up/right, or using headset
 buttons. Movement Challenges always include an accessible +1 button and Skip
 option. O&M teachers can add Safe Spots, share walked boundaries and trails,
-hear a Spoken O&M Summary, export CSV reports, and run the game completely
-offline once the language audio pack is loaded.
+hear a Spoken O&M Summary, and export CSV reports. If something behaves
+unexpectedly during testing, open Settings → General Settings → Advanced
+Settings and tap Copy Diagnostics to copy a 100 percent local
+troubleshooting summary (last 50 GPS, audio, and start/pause events — never
+uploaded automatically) and paste it into a message for the developer.
 
 Help and frequently asked questions
 ===================================
@@ -204,3 +210,10 @@ A. Yes. Once the game and your language's audio pack have loaded on your
    offline. Downloading a new language or fetching fresh OpenStreetMap parks
    requires internet. You can check for new releases with Check for Update
    under Advanced Settings.
+
+Q17. Something acted strangely during testing. How do I send a diagnostics log?
+A. Open Settings, General Settings, and Advanced Settings, then tap Copy
+   Diagnostics. This copies a short local summary (app version, audio and
+   sensor status, and the last 50 GPS and start/pause events) to your
+   clipboard so you can paste it into a message. Nothing is ever uploaded
+   automatically.

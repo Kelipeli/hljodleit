@@ -4519,7 +4519,7 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         doc.getElementById('langSelect').value = lang;
         doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
         assert.ok(doc.getElementById('faqHeading').textContent);
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < 17; i++) {
           assert.ok(doc.getElementById(`faqQ${i}`).textContent, `${lang} question ${i}`);
           assert.ok(doc.getElementById(`faqA${i}`).textContent, `${lang} answer ${i}`);
         }
