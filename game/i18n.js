@@ -597,7 +597,6 @@
           ageSummaryUnder6: 'Yngri en 6 ára: Einfaldar áttir (Vinstri/Hægri), einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt), rólegur hamur án tímamarka, létt skrefnæmi (0.38 m) og gátur af (má kveikja hvenær sem er).',
           ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.52 m) og gátur opnast á stigi 2.',
           ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
-          secGuide: 'Leiðarvísir og notendahandbók 📖',
           grpQuickStart: 'Flýtileiðarvísir (60 sekúndur)',
           quickStartItems: [
             'Veldu tungumál (Íslenska, English eða Dansk) efst á skjánum. Leikurinn virkar vel í hátalara símans með mjúkum framvísunartóni og best með opnum heyrnartólum eða heyrnartólum með höfuðrakningu.',
@@ -1222,7 +1221,6 @@
           ageSummaryUnder6: 'Under 6: Simple directions (Left/Right), simple distance words (far / pretty close / very close), Calm Mode without timers, Light step sensitivity (0.38 m), and riddles OFF (toggle ON anytime).',
           ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.52 m), and riddles unlock at Level 2.',
           ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
-          secGuide: 'Quick Start & User Manual 📖',
           grpQuickStart: 'Quick Start Guide (60 seconds)',
           quickStartItems: [
             'Choose your language (Íslenska, English, or Dansk) at the top of the screen. The game plays cleanly on your phone speaker using the front-facing chime, and works best with open-ear or head-tracking headphones.',
@@ -1847,7 +1845,6 @@
           ageSummaryUnder6: 'Under 6 år: Enkle retninger (Venstre/Højre), enkle afstandsord (langt væk / ret tæt på / meget tæt på), rolig tilstand uden tidsgrænse, let skridtfølsomhed (0.38 m) og gåder slået fra (kan slås til når som helst).',
           ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.52 m) og gåder låses op på niveau 2.',
           ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
-          secGuide: 'Hurtig guide og brugervejledning 📖',
           grpQuickStart: 'Hurtig guide (60 sekunder)',
           quickStartItems: [
             'Vælg sprog (Íslenska, English eller Dansk) øverst på skærmen. Spillet virker direkte på telefonens højttaler med den bløde fremad-tone, og bedst med åbne hovedtelefoner eller hovedtelefoner med hovedsporing.',

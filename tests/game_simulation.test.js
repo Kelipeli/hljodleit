@@ -4630,6 +4630,31 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       doc.getElementById('btnCopyDiag').click();
       await new Promise((r) => setTimeout(r, 15));
       assert.ok(copiedDiag.includes('Local Diagnostics') && copiedDiag.includes('Recent events'), 'Copy Diagnostics must copy local report');
+
+      // Abandoning unfinished stride calibration or room mapping must cancel cleanly on Start so walking works
+      doc.getElementById('btnStrideCalStart').click();
+      await new Promise((r) => setTimeout(r, 15));
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().running, true);
+      const beforeStepY = env.dev.getState().player.y;
+      env.dev.sensors.walkIndoorSteps(3);
+      assert.ok(env.dev.getState().player.y > beforeStepY, 'Steps must work after abandoning unfinished stride calibration');
+
+      // Deleting the currently active saved indoor room falls back to radius mode
+      const delBtn = doc.getElementById('indoorRoomList').querySelectorAll('button').find((b) => String(b.className || '').includes('warn'));
+      assert.ok(delBtn, 'Saved indoor room must have Delete button');
+      delBtn.click();
+      assert.equal(env.dev.getState().indoorPlayMode, 'radius', 'Deleting active room must fall back to radius mode');
+
+      // Never-resolving audioCtx.resume() (iOS Safari post-permission hang) must NOT hang enableIndoorMode(true)
+      env.dev.actions.pause();
+      const ctxHang = env.audioContexts[0];
+      ctxHang.state = 'suspended';
+      ctxHang.resume = () => new Promise(() => {});
+      const t0 = Date.now();
+      await env.dev.actions.enableIndoor(true);
+      assert.equal(env.dev.getState().running, true, 'Indoor start must complete even when audioCtx.resume() hangs');
+      assert.ok(Date.now() - t0 < 1500, 'Resume timeout guard must finish promptly');
     } finally { env.cleanup(); }
   });
 

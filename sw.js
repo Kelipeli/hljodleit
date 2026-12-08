@@ -56,7 +56,8 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
+          const cacheKey = e.request.mode === 'navigate' ? './index.html' : e.request;
+          caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
         }
         return res;
       })

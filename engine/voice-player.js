@@ -180,13 +180,14 @@
     function stopActiveNodesOnly(opts) {
       var cancelSynth = !(opts && opts.cancelSynth === false);
       if (cancelSynth) {
+        var inGrace = nowPerf() < synthStartGraceUntil;
         synthSpeakUntil = 0;
         synthStartGraceUntil = 0;
         var ss = (typeof root !== 'undefined' && root && root.speechSynthesis)
           ? root.speechSynthesis
           : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
-        // Only invoke speechSynthesis.cancel() when speech is actually active/pending so iOS Safari does not trigger its cancel-race cutoff bug
-        if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending)) {
+        // Only invoke speechSynthesis.cancel() when speech is actually active, pending, or within iOS startup grace
+        if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending || inGrace)) {
           try { ss.cancel(); } catch (_) {}
         }
       }
@@ -200,8 +201,6 @@
     function stopAll() {
       seqId++;
       voiceSafetyUntil = 0;
-      synthSpeakUntil = 0;
-      synthStartGraceUntil = 0;
       if (onStopAll) {
         try { onStopAll(); } catch (_) {}
       }

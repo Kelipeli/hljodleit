@@ -138,7 +138,10 @@ test.describe('Engine Unit Tests: engine/voice-player.js', () => {
       globalThis.speechSynthesis.pending = true;
       assert.equal(vp.isSpeaking(), true);
 
-      // Interrupting stopAll cancels active/pending speech once
+      // Interrupting stopAll during startup grace (even while ss.speaking/pending still report false on iOS) cancels once
+      vp.setSynthSpeakUntil(now + 4000);
+      globalThis.speechSynthesis.speaking = false;
+      globalThis.speechSynthesis.pending = false;
       vp.stopAll();
       assert.equal(cancelCount, 1);
       assert.equal(vp.isSpeaking(), false);

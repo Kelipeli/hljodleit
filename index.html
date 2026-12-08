@@ -1389,6 +1389,7 @@
     }
 
     .hidden { display: none !important; }
+    body.first-run .header-actions,
     body.first-run #modeSwitchBar, body.first-run #mainTabList,
     body.first-run #mainPlayCard { display: none !important; }
   </style>
@@ -1861,11 +1862,11 @@
           </div>
 
           <div class="quick-actions-row">
-            <button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button>
-            <button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button>
-            <button id="btnCallHome" class="small" type="button">Heimakall 🏠</button>
-            <button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button>
-            <button id="btnTutorial" class="small" type="button">Kennsla 🎓</button>
+            <span id="btnBeckonWrap"><button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button></span>
+            <span id="btnHomeCheckInPlayWrap"><button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button></span>
+            <button id="btnCallHome" class="small" type="button">Heimakall <span aria-hidden="true">🏠</span></button>
+            <span id="btnRadarPeekWrap"><button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button></span>
+            <button id="btnTutorial" class="small" type="button">Kennsla <span aria-hidden="true">🎓</span></button>
           </div>
 
           <!-- Optional Visual Creature List (hidden in Simple mode) -->

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.19.1" />
+  <meta name="app-version" content="v1.19.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1389,6 +1389,7 @@
     }
 
     .hidden { display: none !important; }
+    body.first-run .header-actions,
     body.first-run #modeSwitchBar, body.first-run #mainTabList,
     body.first-run #mainPlayCard { display: none !important; }
   </style>
@@ -1399,7 +1400,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.19.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.19.2</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -1861,11 +1862,11 @@
           </div>
 
           <div class="quick-actions-row">
-            <button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button>
-            <button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button>
-            <button id="btnCallHome" class="small" type="button">Heimakall 🏠</button>
-            <button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button>
-            <button id="btnTutorial" class="small" type="button">Kennsla 🎓</button>
+            <span id="btnBeckonWrap"><button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button></span>
+            <span id="btnHomeCheckInPlayWrap"><button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button></span>
+            <button id="btnCallHome" class="small" type="button">Heimakall <span aria-hidden="true">🏠</span></button>
+            <span id="btnRadarPeekWrap"><button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button></span>
+            <button id="btnTutorial" class="small" type="button">Kennsla <span aria-hidden="true">🎓</span></button>
           </div>
 
           <!-- Optional Visual Creature List (hidden in Simple mode) -->
@@ -4366,13 +4367,14 @@
     function stopActiveNodesOnly(opts) {
       var cancelSynth = !(opts && opts.cancelSynth === false);
       if (cancelSynth) {
+        var inGrace = nowPerf() < synthStartGraceUntil;
         synthSpeakUntil = 0;
         synthStartGraceUntil = 0;
         var ss = (typeof root !== 'undefined' && root && root.speechSynthesis)
           ? root.speechSynthesis
           : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
-        // Only invoke speechSynthesis.cancel() when speech is actually active/pending so iOS Safari does not trigger its cancel-race cutoff bug
-        if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending)) {
+        // Only invoke speechSynthesis.cancel() when speech is actually active, pending, or within iOS startup grace
+        if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending || inGrace)) {
           try { ss.cancel(); } catch (_) {}
         }
       }
@@ -4386,8 +4388,6 @@
     function stopAll() {
       seqId++;
       voiceSafetyUntil = 0;
-      synthSpeakUntil = 0;
-      synthStartGraceUntil = 0;
       if (onStopAll) {
         try { onStopAll(); } catch (_) {}
       }
@@ -6782,7 +6782,6 @@
           ageSummaryUnder6: 'Yngri en 6 ára: Einfaldar áttir (Vinstri/Hægri), einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt), rólegur hamur án tímamarka, létt skrefnæmi (0.38 m) og gátur af (má kveikja hvenær sem er).',
           ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.52 m) og gátur opnast á stigi 2.',
           ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
-          secGuide: 'Leiðarvísir og notendahandbók 📖',
           grpQuickStart: 'Flýtileiðarvísir (60 sekúndur)',
           quickStartItems: [
             'Veldu tungumál (Íslenska, English eða Dansk) efst á skjánum. Leikurinn virkar vel í hátalara símans með mjúkum framvísunartóni og best með opnum heyrnartólum eða heyrnartólum með höfuðrakningu.',
@@ -7407,7 +7406,6 @@
           ageSummaryUnder6: 'Under 6: Simple directions (Left/Right), simple distance words (far / pretty close / very close), Calm Mode without timers, Light step sensitivity (0.38 m), and riddles OFF (toggle ON anytime).',
           ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.52 m), and riddles unlock at Level 2.',
           ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
-          secGuide: 'Quick Start & User Manual 📖',
           grpQuickStart: 'Quick Start Guide (60 seconds)',
           quickStartItems: [
             'Choose your language (Íslenska, English, or Dansk) at the top of the screen. The game plays cleanly on your phone speaker using the front-facing chime, and works best with open-ear or head-tracking headphones.',
@@ -8032,7 +8030,6 @@
           ageSummaryUnder6: 'Under 6 år: Enkle retninger (Venstre/Højre), enkle afstandsord (langt væk / ret tæt på / meget tæt på), rolig tilstand uden tidsgrænse, let skridtfølsomhed (0.38 m) og gåder slået fra (kan slås til når som helst).',
           ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.52 m) og gåder låses op på niveau 2.',
           ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
-          secGuide: 'Hurtig guide og brugervejledning 📖',
           grpQuickStart: 'Hurtig guide (60 sekunder)',
           quickStartItems: [
             'Vælg sprog (Íslenska, English eller Dansk) øverst på skærmen. Spillet virker direkte på telefonens højttaler med den bløde fremad-tone, og bedst med åbne hovedtelefoner eller hovedtelefoner med hovedsporing.',
@@ -11582,8 +11579,20 @@
 
   function deleteSavedIndoorRoomById(id) {
     const hadFocus = isFocusInside(indoorRoomList);
+    const prevRooms = loadSavedIndoorRooms();
+    const targetRoom = prevRooms.find((r) => r.id === id);
     storage.deleteIndoorRoomRecord(id, (n) => t().indoorRoomDefaultName(n));
     lastIndoorRoomsSig = '';
+    const deletedActive = Boolean(
+      targetRoom &&
+      state.indoorPlayMode === 'room' &&
+      ((state.indoorRoom.name && state.indoorRoom.name === targetRoom.name) ||
+        (Math.abs((state.indoorRoom.widthM || 0) - targetRoom.widthM) < 0.05 && Math.abs((state.indoorRoom.lengthM || 0) - targetRoom.lengthM) < 0.05))
+    );
+    if (deletedActive) {
+      state.indoorRoom.name = '';
+      clearIndoorRoomMode(false);
+    }
     renderIndoorRoomList();
     if (hadFocus && btnQuickMapRoom) focusSafely(btnQuickMapRoom);
     speakSystem(t().msgRoomDeleted, true);
@@ -11644,13 +11653,13 @@
     return true;
   }
 
-  function cancelStrideCalibration() {
+  function cancelStrideCalibration(announce = true) {
     if (!state.strideCal || !state.strideCal.active) return;
     state.strideCal.active = false;
     state.strideCal.steps = 0;
     syncStrideCalUI();
-    if (btnStrideCalStart) focusSafely(btnStrideCalStart);
-    speakSystem(t().msgStrideCalCancelled, true);
+    if (announce && btnStrideCalStart) focusSafely(btnStrideCalStart);
+    if (announce) speakSystem(t().msgStrideCalCancelled, true);
   }
 
   function syncIndoorRoomUI() {
@@ -11777,7 +11786,7 @@
     return true;
   }
 
-  function cancelIndoorRoomMapping(restoreFocus = true) {
+  function cancelIndoorRoomMapping(restoreFocus = true, announce = true) {
     if (!isIndoorRoomRecording()) return;
     const hadFocus = isFocusInside(indoorRoomCard);
     state.indoorRoom.phase = 'idle';
@@ -11785,7 +11794,7 @@
     state.indoorRoom.legSteps = 0;
     syncIndoorRoomUI();
     if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
-    speakSystem(t().msgRoomCancelled, true);
+    if (announce) speakSystem(t().msgRoomCancelled, true);
   }
 
   function clearIndoorRoomMode(announce = true) {
@@ -11978,14 +11987,17 @@
     const showPhonePad = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls && !state.showComputerControls);
     const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls);
     if (radarCard) radarCard.classList.toggle('hidden', !(state.showRadar || state.radarPeekActive));
-    if (btnRadarPeek) btnRadarPeek.classList.toggle('hidden', !!state.showRadar);
+    const radarPeekWrap = $('btnRadarPeekWrap');
+    if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!state.showRadar);
     if (levelHud) levelHud.classList.toggle('hidden', !state.showHud);
     if (statsGrid) statsGrid.classList.toggle('hidden', !state.showStats);
     if (creatureList) creatureList.classList.toggle('hidden', !state.showCreatures);
     if (phoneSimPad) phoneSimPad.classList.toggle('hidden', !showPhonePad);
     if (simControls) simControls.classList.toggle('hidden', !showCompCard);
-    if (btnHomeCheckInPlay) btnHomeCheckInPlay.classList.toggle('hidden', state.mode !== 'indoor');
-    if (btnBeckon) btnBeckon.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
+    const homeCheckWrap = $('btnHomeCheckInPlayWrap');
+    if (homeCheckWrap) homeCheckWrap.classList.toggle('hidden', state.mode !== 'indoor');
+    const beckonWrap = $('btnBeckonWrap');
+    if (beckonWrap) beckonWrap.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
     if (displayModeSelect) displayModeSelect.value = state.displayMode;
     if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
     if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
@@ -12007,6 +12019,7 @@
     state.collectionOpen = (target === 'collection');
     if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
     if (target !== 'play') cancelRadarPeek();
+    if (target !== 'settings') cancelStrideCalibration(false);
 
     if (leavingCollection || target !== 'collection') {
       if (state.collectionPreviewTimerId) {
@@ -12084,7 +12097,7 @@
         indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
         savedIndoorRoom: hasActiveIndoorRoom()
-          ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
           : null,
         hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
         activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
@@ -12170,6 +12183,7 @@
         const w = Number(p.savedIndoorRoom.widthM);
         const l = Number(p.savedIndoorRoom.lengthM);
         if (Number.isFinite(w) && Number.isFinite(l) && w >= 1.5 && l >= 1.5 && w <= 25 && l <= 25) {
+          state.indoorRoom.name = typeof p.savedIndoorRoom.name === 'string' ? p.savedIndoorRoom.name.slice(0, 28) : '';
           state.indoorRoom.widthM = w;
           state.indoorRoom.lengthM = l;
           state.indoorRoom.halfW = w / 2;
@@ -12810,6 +12824,9 @@
       activeSynthUtterances.add(utt);
       utt.onend = finishUtt;
       utt.onerror = finishUtt;
+      if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+      }
       window.speechSynthesis.speak(utt);
     } catch (_) {
       if (typeof onEnded === 'function') onEnded();
@@ -16855,7 +16872,7 @@
           } else {
             if (rem <= 6) badgeClass = 'urgent';
             else if (rem <= 12) badgeClass = 'warn';
-            badgeText = `${dist}m • ${rem}s ⏱`;
+            badgeText = `${dist}m • ${rem}s <span aria-hidden="true">⏱</span>`;
           }
         }
         return `<div class="${cls}"><span>${tg.arch.names[state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${badgeClass}">${badgeText}</span></div>`;
@@ -17481,6 +17498,8 @@
     if (state.indoorStarting) return;
     state.indoorStarting = true;
     try {
+      cancelStrideCalibration(false);
+      if (autoStart) cancelIndoorRoomMapping(false, false);
       // Unlock Web Audio and iOS MediaSession anchor synchronously INSIDE the tap gesture BEFORE any await!
       initAudio();
       if (autoStart) startMediaAnchor();
@@ -17584,6 +17603,8 @@
 
       releasePortalQueue(false);
       closeStartPrompt(false);
+      cancelIndoorRoomMapping(false, false);
+      cancelStrideCalibration(false);
       state.sessionConfigured = false;
       if (!state.running) state.hasStartedOnce = false;
       state.mode = 'gps';
@@ -17591,6 +17612,8 @@
       state.gpsOriginAccuracy = Infinity;
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
+      state.lastOutdoorStepAt = 0;
+      state.outdoorMotionSeenAt = 0;
       state.player.x = 0;
       state.player.y = 0;
       state.parkCenter = { x: 0, y: 0 };
@@ -18728,6 +18751,8 @@
     recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
     if (shouldRun && !state.running) {
+      cancelIndoorRoomMapping(false, false);
+      cancelStrideCalibration(false);
       setQuickDrawerOpen(false);
       dismissWelcomeCard(false);
       closeStartPrompt(false);
@@ -19330,7 +19355,7 @@
         indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
         savedIndoorRoom: hasActiveIndoorRoom()
-          ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
           : null,
         hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
         activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,

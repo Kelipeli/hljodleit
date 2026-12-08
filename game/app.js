@@ -1258,8 +1258,20 @@
 
   function deleteSavedIndoorRoomById(id) {
     const hadFocus = isFocusInside(indoorRoomList);
+    const prevRooms = loadSavedIndoorRooms();
+    const targetRoom = prevRooms.find((r) => r.id === id);
     storage.deleteIndoorRoomRecord(id, (n) => t().indoorRoomDefaultName(n));
     lastIndoorRoomsSig = '';
+    const deletedActive = Boolean(
+      targetRoom &&
+      state.indoorPlayMode === 'room' &&
+      ((state.indoorRoom.name && state.indoorRoom.name === targetRoom.name) ||
+        (Math.abs((state.indoorRoom.widthM || 0) - targetRoom.widthM) < 0.05 && Math.abs((state.indoorRoom.lengthM || 0) - targetRoom.lengthM) < 0.05))
+    );
+    if (deletedActive) {
+      state.indoorRoom.name = '';
+      clearIndoorRoomMode(false);
+    }
     renderIndoorRoomList();
     if (hadFocus && btnQuickMapRoom) focusSafely(btnQuickMapRoom);
     speakSystem(t().msgRoomDeleted, true);
@@ -1320,13 +1332,13 @@
     return true;
   }
 
-  function cancelStrideCalibration() {
+  function cancelStrideCalibration(announce = true) {
     if (!state.strideCal || !state.strideCal.active) return;
     state.strideCal.active = false;
     state.strideCal.steps = 0;
     syncStrideCalUI();
-    if (btnStrideCalStart) focusSafely(btnStrideCalStart);
-    speakSystem(t().msgStrideCalCancelled, true);
+    if (announce && btnStrideCalStart) focusSafely(btnStrideCalStart);
+    if (announce) speakSystem(t().msgStrideCalCancelled, true);
   }
 
   function syncIndoorRoomUI() {
@@ -1453,7 +1465,7 @@
     return true;
   }
 
-  function cancelIndoorRoomMapping(restoreFocus = true) {
+  function cancelIndoorRoomMapping(restoreFocus = true, announce = true) {
     if (!isIndoorRoomRecording()) return;
     const hadFocus = isFocusInside(indoorRoomCard);
     state.indoorRoom.phase = 'idle';
@@ -1461,7 +1473,7 @@
     state.indoorRoom.legSteps = 0;
     syncIndoorRoomUI();
     if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
-    speakSystem(t().msgRoomCancelled, true);
+    if (announce) speakSystem(t().msgRoomCancelled, true);
   }
 
   function clearIndoorRoomMode(announce = true) {
@@ -1654,14 +1666,17 @@
     const showPhonePad = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls && !state.showComputerControls);
     const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls);
     if (radarCard) radarCard.classList.toggle('hidden', !(state.showRadar || state.radarPeekActive));
-    if (btnRadarPeek) btnRadarPeek.classList.toggle('hidden', !!state.showRadar);
+    const radarPeekWrap = $('btnRadarPeekWrap');
+    if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!state.showRadar);
     if (levelHud) levelHud.classList.toggle('hidden', !state.showHud);
     if (statsGrid) statsGrid.classList.toggle('hidden', !state.showStats);
     if (creatureList) creatureList.classList.toggle('hidden', !state.showCreatures);
     if (phoneSimPad) phoneSimPad.classList.toggle('hidden', !showPhonePad);
     if (simControls) simControls.classList.toggle('hidden', !showCompCard);
-    if (btnHomeCheckInPlay) btnHomeCheckInPlay.classList.toggle('hidden', state.mode !== 'indoor');
-    if (btnBeckon) btnBeckon.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
+    const homeCheckWrap = $('btnHomeCheckInPlayWrap');
+    if (homeCheckWrap) homeCheckWrap.classList.toggle('hidden', state.mode !== 'indoor');
+    const beckonWrap = $('btnBeckonWrap');
+    if (beckonWrap) beckonWrap.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
     if (displayModeSelect) displayModeSelect.value = state.displayMode;
     if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
     if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
@@ -1683,6 +1698,7 @@
     state.collectionOpen = (target === 'collection');
     if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
     if (target !== 'play') cancelRadarPeek();
+    if (target !== 'settings') cancelStrideCalibration(false);
 
     if (leavingCollection || target !== 'collection') {
       if (state.collectionPreviewTimerId) {
@@ -1760,7 +1776,7 @@
         indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
         savedIndoorRoom: hasActiveIndoorRoom()
-          ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
           : null,
         hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
         activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
@@ -1846,6 +1862,7 @@
         const w = Number(p.savedIndoorRoom.widthM);
         const l = Number(p.savedIndoorRoom.lengthM);
         if (Number.isFinite(w) && Number.isFinite(l) && w >= 1.5 && l >= 1.5 && w <= 25 && l <= 25) {
+          state.indoorRoom.name = typeof p.savedIndoorRoom.name === 'string' ? p.savedIndoorRoom.name.slice(0, 28) : '';
           state.indoorRoom.widthM = w;
           state.indoorRoom.lengthM = l;
           state.indoorRoom.halfW = w / 2;
@@ -2486,6 +2503,9 @@
       activeSynthUtterances.add(utt);
       utt.onend = finishUtt;
       utt.onerror = finishUtt;
+      if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+      }
       window.speechSynthesis.speak(utt);
     } catch (_) {
       if (typeof onEnded === 'function') onEnded();
@@ -6531,7 +6551,7 @@
           } else {
             if (rem <= 6) badgeClass = 'urgent';
             else if (rem <= 12) badgeClass = 'warn';
-            badgeText = `${dist}m • ${rem}s ⏱`;
+            badgeText = `${dist}m • ${rem}s <span aria-hidden="true">⏱</span>`;
           }
         }
         return `<div class="${cls}"><span>${tg.arch.names[state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${badgeClass}">${badgeText}</span></div>`;
@@ -7157,6 +7177,8 @@
     if (state.indoorStarting) return;
     state.indoorStarting = true;
     try {
+      cancelStrideCalibration(false);
+      if (autoStart) cancelIndoorRoomMapping(false, false);
       // Unlock Web Audio and iOS MediaSession anchor synchronously INSIDE the tap gesture BEFORE any await!
       initAudio();
       if (autoStart) startMediaAnchor();
@@ -7260,6 +7282,8 @@
 
       releasePortalQueue(false);
       closeStartPrompt(false);
+      cancelIndoorRoomMapping(false, false);
+      cancelStrideCalibration(false);
       state.sessionConfigured = false;
       if (!state.running) state.hasStartedOnce = false;
       state.mode = 'gps';
@@ -7267,6 +7291,8 @@
       state.gpsOriginAccuracy = Infinity;
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
+      state.lastOutdoorStepAt = 0;
+      state.outdoorMotionSeenAt = 0;
       state.player.x = 0;
       state.player.y = 0;
       state.parkCenter = { x: 0, y: 0 };
@@ -8404,6 +8430,8 @@
     recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
     if (shouldRun && !state.running) {
+      cancelIndoorRoomMapping(false, false);
+      cancelStrideCalibration(false);
       setQuickDrawerOpen(false);
       dismissWelcomeCard(false);
       closeStartPrompt(false);
@@ -9006,7 +9034,7 @@
         indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
         savedIndoorRoom: hasActiveIndoorRoom()
-          ? { widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
           : null,
         hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
         activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
