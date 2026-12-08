@@ -1151,14 +1151,13 @@
   }
 
   function dismissWelcomeCard(restoreFocus = false) {
-    const wasFocusedInside = isFocusInside(welcomeCard);
     if (!state.onboardingDone) {
       state.onboardingDone = true;
       if (typeof savePrefs === 'function') savePrefs();
     }
     if (welcomeCard) welcomeCard.classList.add('hidden');
     if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    if (restoreFocus && wasFocusedInside && btnStart) {
+    if (restoreFocus && btnStart) {
       focusSafely(btnStart);
     }
   }
@@ -1549,9 +1548,8 @@
 
   function closeStartPrompt(restoreFocus = false) {
     if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-    const hadFocus = isFocusInside(startPromptCard);
     startPromptCard.classList.add('hidden');
-    if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
+    if (restoreFocus && btnStart) focusSafely(btnStart);
   }
 
   function updateAgeProfileSummary() {
@@ -8574,7 +8572,7 @@
   }
   if (btnStartPromptIndoorSame) {
     btnStartPromptIndoorSame.addEventListener('click', () => {
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
     });
@@ -8583,7 +8581,7 @@
     btnStartPromptIndoorGo.addEventListener('click', () => {
       state.indoorPlayMode = 'radius';
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
     });
@@ -8624,7 +8622,7 @@
   }
   if (btnStartPromptSame) {
     btnStartPromptSame.addEventListener('click', () => {
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       state.hasPlayedOutdoorBefore = true;
       savePrefs();
@@ -8640,7 +8638,7 @@
       state.hasPlayedOutdoorBefore = true;
       state.sessionConfigured = true;
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
       setGameRunning(true, false);
     });
@@ -8672,7 +8670,7 @@
       state.hasPlayedOutdoorBefore = true;
       state.sessionConfigured = true;
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
       setGameRunning(true, false);
     });

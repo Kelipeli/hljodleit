@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.19.4" />
+  <meta name="app-version" content="v1.19.5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1400,7 +1400,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.19.4</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.19.5</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -11485,14 +11485,13 @@
   }
 
   function dismissWelcomeCard(restoreFocus = false) {
-    const wasFocusedInside = isFocusInside(welcomeCard);
     if (!state.onboardingDone) {
       state.onboardingDone = true;
       if (typeof savePrefs === 'function') savePrefs();
     }
     if (welcomeCard) welcomeCard.classList.add('hidden');
     if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    if (restoreFocus && wasFocusedInside && btnStart) {
+    if (restoreFocus && btnStart) {
       focusSafely(btnStart);
     }
   }
@@ -11883,9 +11882,8 @@
 
   function closeStartPrompt(restoreFocus = false) {
     if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-    const hadFocus = isFocusInside(startPromptCard);
     startPromptCard.classList.add('hidden');
-    if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
+    if (restoreFocus && btnStart) focusSafely(btnStart);
   }
 
   function updateAgeProfileSummary() {
@@ -18908,7 +18906,7 @@
   }
   if (btnStartPromptIndoorSame) {
     btnStartPromptIndoorSame.addEventListener('click', () => {
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
     });
@@ -18917,7 +18915,7 @@
     btnStartPromptIndoorGo.addEventListener('click', () => {
       state.indoorPlayMode = 'radius';
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
     });
@@ -18958,7 +18956,7 @@
   }
   if (btnStartPromptSame) {
     btnStartPromptSame.addEventListener('click', () => {
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       state.sessionConfigured = true;
       state.hasPlayedOutdoorBefore = true;
       savePrefs();
@@ -18974,7 +18972,7 @@
       state.hasPlayedOutdoorBefore = true;
       state.sessionConfigured = true;
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
       setGameRunning(true, false);
     });
@@ -19006,7 +19004,7 @@
       state.hasPlayedOutdoorBefore = true;
       state.sessionConfigured = true;
       savePrefs();
-      closeStartPrompt(false);
+      closeStartPrompt(true);
       if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
       setGameRunning(true, false);
     });
