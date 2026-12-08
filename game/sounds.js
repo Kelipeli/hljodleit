@@ -342,6 +342,38 @@
       playKalimbaNote(ctx, voice, 783.99, t0 + 0.08, 0.11, 0.09);
     }
 
+    // Subtle distance-reactive "almost there!" 3D sparkle when nearing catch range
+    function playNearExcitementChirp(pannerInput, duckGain = 1.0) {
+      const ctx = getCtx();
+      const dest = pannerInput || getSfxBus();
+      if (!ctx || !dest) return;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, dest, 1174.66, t0, 0.12, 0.065 * d);
+      playKalimbaNote(ctx, dest, 1567.98, t0 + 0.085, 0.16, 0.07 * d);
+    }
+
+    // Optional soft ambient meadow breeze (ducks automatically while voices speak)
+    function playAmbientBreezePulse(duckGain = 1.0) {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = audio.createNoiseBuffer(ctx, 1.8);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(360 + rng() * 160, now);
+      bp.Q.value = 1.3;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.022 * d, now + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+      src.connect(bp).connect(g).connect(sfx);
+      src.start(now, rng() * 0.2, 1.6);
+    }
+
     return {
       playKalimbaNote,
       playAlignmentChime,
@@ -371,7 +403,9 @@
       playLinearTurnAheadChime,
       playHomeCheckInChime,
       playZoneLoopClosePing,
-      playIndoorJumpFallbackChime
+      playIndoorJumpFallbackChime,
+      playNearExcitementChirp,
+      playAmbientBreezePulse
     };
   }
 

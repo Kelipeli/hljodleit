@@ -3950,26 +3950,29 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     env.dev.advanceTime(9500);
     env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
     env.dev.advanceTime(120);
-    assert.ok(env.utterances.some((u) => /Left turn coming up/i.test(u.text) && !/\d/.test(u.text)), `Expected 'Left turn coming up.' preview cue without meters, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    assert.ok(/Left turn coming up/i.test(env.dev.audio.inspect().lastSpokenText) && !/\d/.test(env.dev.audio.inspect().lastSpokenText), `Expected 'Left turn coming up.' preview cue without meters, got: ${env.dev.audio.inspect().lastSpokenText}`);
 
     // Reverse at (21, 10) facing East (walking back along the return leg toward (30, 10)) -> approaching 90 deg RIGHT turn South!
+    ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
     env.speechSynthesis.cancel();
     env.dev.advanceTime(9500);
     env.dev.setPlayer({ x: 21, y: 10, heading: 90 });
     env.dev.advanceTime(120);
-    assert.ok(env.utterances.some((u) => /Right turn coming up/i.test(u.text) && !/\d/.test(u.text)), `Expected 'Right turn coming up.' reverse preview cue without meters, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    assert.ok(/Right turn coming up/i.test(env.dev.audio.inspect().lastSpokenText) && !/\d/.test(env.dev.audio.inspect().lastSpokenText), `Expected 'Right turn coming up.' reverse preview cue without meters, got: ${env.dev.audio.inspect().lastSpokenText}`);
 
     // Icelandic phrasing uses "Næsta beygja er til hægri/vinstri."
     doc.getElementById('langSelect').value = 'is';
     doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+    ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
     env.speechSynthesis.cancel();
     env.dev.setPlayer({ x: 1, y: 10, heading: 270 });
     env.dev.advanceTime(16000); // reach start endpoint to reset announcedTurnKeys
+    ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
     env.speechSynthesis.cancel();
     env.dev.advanceTime(9500);
     env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
     env.dev.advanceTime(120);
-    assert.ok(env.utterances.some((u) => /Næsta beygja er til vinstri/i.test(u.text) && !/\d/.test(u.text)), `Expected Icelandic 'Næsta beygja er til vinstri.' cue, got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+    assert.ok(/Næsta beygja er til vinstri/i.test(env.dev.audio.inspect().lastSpokenText) && !/\d/.test(env.dev.audio.inspect().lastSpokenText), `Expected Icelandic 'Næsta beygja er til vinstri.' cue, got: ${env.dev.audio.inspect().lastSpokenText}`);
     env.cleanup();
   });
 
@@ -4597,12 +4600,36 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       cancelCalls = 0;
       env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
       env.dev.advanceTime(120);
-      assert.ok(env.utterances.some((u) => /Left turn coming up/i.test(u.text)), `Upcoming turn utterance must speak; got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+      assert.ok(/Left turn coming up/i.test(env.dev.audio.inspect().lastSpokenText), `Upcoming turn cue must play; got: ${env.dev.audio.inspect().lastSpokenText}`);
       const cancelsAfterTurn = cancelCalls;
-      // Walk closer toward the creature and advance ticks while turn utterance is still speaking — must NOT call speechSynthesis.cancel()
+      // Walk closer toward the creature and advance ticks while turn cue is still playing — must NOT call speechSynthesis.cancel()
       env.dev.setPlayer({ x: 26, y: 0, heading: 90 });
       env.dev.advanceTime(400, 65);
-      assert.equal(cancelCalls, cancelsAfterTurn, 'Active upcoming-turn TTS must not be cancelled mid-sentence by tick updates');
+      assert.equal(cancelCalls, cancelsAfterTurn, 'Active upcoming-turn cue must not be cancelled mid-sentence by tick updates');
+
+      // 5m Indoor Stride Calibration computes accurate stride length from steps and persists it
+      doc.getElementById('btnStrideCalStart').click();
+      await new Promise((r) => setTimeout(r, 15));
+      env.dev.sensors.walkIndoorSteps(10);
+      doc.getElementById('btnStrideCalFinish').click();
+      assert.equal(env.dev.getState().strideM, 0.5, '10 steps over 5m must calibrate stride to 0.50m');
+
+      // Named indoor room saves to list, reloads, and deletes cleanly
+      doc.getElementById('indoorRoomNameInput').value = 'Hallway';
+      doc.getElementById('btnQuickMapRoom').click();
+      await new Promise((r) => setTimeout(r, 15));
+      env.dev.sensors.walkIndoorSteps(8);
+      doc.getElementById('btnRoomCorner2').click();
+      env.dev.sensors.walkIndoorSteps(6);
+      doc.getElementById('btnRoomFinish').click();
+      assert.ok(doc.getElementById('indoorRoomList').textContent.includes('Hallway'), 'Saved named indoor room must appear in indoorRoomList');
+
+      // Local Copy Diagnostics button produces a report without error
+      let copiedDiag = '';
+      env.window.navigator.clipboard = { writeText: async (txt) => { copiedDiag = txt; } };
+      doc.getElementById('btnCopyDiag').click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.ok(copiedDiag.includes('Local Diagnostics') && copiedDiag.includes('Recent events'), 'Copy Diagnostics must copy local report');
     } finally { env.cleanup(); }
   });
 

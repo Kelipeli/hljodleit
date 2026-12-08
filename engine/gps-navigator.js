@@ -77,11 +77,16 @@
     }
 
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
+    var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
+    if (stepGatedStill && jump <= Math.max(4.5, acc * 0.85)) {
+      return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+    }
     if (jump < minJump) {
       return { action: 'jitter', jump: jump, acc: acc };
     }
 
     var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
+    if (stepGatedStill) alpha *= 0.55;
     var dxStep = (p.x - prevX) * alpha;
     var dyStep = (p.y - prevY) * alpha;
     var stepDist = Math.hypot(dxStep, dyStep);

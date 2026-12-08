@@ -313,8 +313,10 @@ D. Settings Tab -> Guide and User Manual
 ----------------------------------------
 - Help and Frequently Asked Questions: Expandable answers in Icelandic,
   English, and Danish.
-- 30-Second Quick Start and 4-Part User Manual (Indoor, Outdoor and
-  Safety, Screen Reader and Voice, Riddles / Scoring / Teacher Tools).
+- 60-Second Quick Start and 6-Part User Manual (How to Play and Age
+  Profiles, Indoor Mode and Room Mapping, Outdoor GPS and Linear Trails,
+  Accessibility and Headset Controls, Settings Reference, and Riddles /
+  Storybook / Teacher Tools).
 
 E. Settings Tab -> Indoor Mode
 ------------------------------
@@ -325,6 +327,12 @@ E. Settings Tab -> Indoor Mode
   (0.52 m, default), Adult (0.66 m), or Custom.
 - Stride Length slider (0.32 m to 0.85 m): Fine-tunes how far each
   detected step moves you indoors.
+- Measure Stride (5 m): Guided 15-second helper — walk 5 meters straight
+  ahead and tap Finish Calibration to calculate your real stride length
+  automatically.
+- Named Indoor Rooms (in Indoor Quick Settings): Save up to 8 named
+  two-wall mapped rooms (such as Living Room or Hallway) and reload or
+  delete them anytime.
 - Step Sensitivity: Very Light (soft sock steps), Light (gentle indoor
   steps), Medium (normal handheld walking, default), or Firm (phone in
   pocket or fewer false steps).
@@ -391,6 +399,8 @@ Audio and Interaction Toggles:
   and ready-to-catch milestones as you approach.
 - Home Base Ambient Sound (default on): Soft babbling-brook sound at
   Home Base when more than 2.5 m away.
+- Gentle Meadow Breeze Ambience (default off): Optional soft meadow
+  breeze background that ducks automatically while voices speak.
 - Step and Compass Ticks (default on): Subtle audio cues for turns and
   steps.
 - Shake Phone to Rescue (default on): Shake to rescue when close.
@@ -407,7 +417,9 @@ Seated / Phone Mode Controls (Optional):
 Teacher Tools and O&M Reports:
 - Level Rules list (Levels 1 to 5 breakdown).
 - O&M Summary box with Speak O&M Summary, Copy O&M Report, Download
-  CSV, Reset Score Run, Check for Update, and Event Log.
+  CSV, Reset Score Run, Copy Diagnostics (100 percent local log of the
+  last 50 GPS, audio, and start/pause events), Check for Update, and
+  Event Log.
 
 
 ======================================================================

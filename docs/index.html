@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.18.2" />
+  <meta name="app-version" content="v1.19.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1399,7 +1399,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.18.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.19.1</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -1464,6 +1464,7 @@
           <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
           <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
         </div>
+        <div class="route-list" id="indoorRoomList"></div>
       </div>
 
       <!-- Outdoor Quick Pane (shown when Outdoor mode is selected) -->
@@ -1776,6 +1777,7 @@
         <section class="card welcome-card hidden" id="indoorRoomCard" role="region" aria-label="Kortleggja herbergi" style="margin-bottom: 14px;">
           <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
           <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
+          <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
           <div class="btn-row">
             <span id="roomCorner2Wrap"><button id="btnRoomCorner2" class="small primary" type="button">Merkja horn 2</button></span>
             <span id="roomFinishWrap" class="hidden"><button id="btnRoomFinish" class="small primary" type="button">Ljúka herbergi</button></span>
@@ -2035,6 +2037,14 @@
                 <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
                 <span id="strideVal">0.52 m</span>
               </div>
+              <div class="btn-row" id="strideCalRow">
+                <span id="strideCalStartWrap"><button id="btnStrideCalStart" class="small" type="button">Mæla skreflengd (5 m)</button></span>
+                <span id="strideCalActiveWrap" class="hidden">
+                  <button id="btnStrideCalFinish" class="small primary" type="button">Ljúka mælingu</button>
+                  <button id="btnStrideCalCancel" class="small" type="button">Hætta við</button>
+                </span>
+              </div>
+              <p class="hint-text" id="strideCalStatus" style="text-align:left; margin:0;"></p>
               <div>
                 <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
                 <select id="stepSensSelect">
@@ -2228,6 +2238,7 @@
                     <label><input type="checkbox" id="chkFocusSparkle" checked /> <span id="lblFocusSparkle">Mjúkur tónn þegar horft er á veru (±15°)</span></label>
                     <label><input type="checkbox" id="chkAutoAnnounce" checked /> <span id="lblAutoAnnounce">Sjálfvirkar vegalengdartilkynningar</span></label>
                     <label><input type="checkbox" id="chkHomeAnchor" checked /> <span id="lblHomeAnchor">Heimahljóð í miðju (lítill lækur)</span></label>
+                    <label><input type="checkbox" id="chkAmbientBreeze" /> <span id="lblAmbientBreeze">Mjúkur engjablær í bakgrunni (valfrjálst)</span></label>
                     <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk</span></label>
                     <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að bjarga veru</span></label>
                   </div>
@@ -2274,6 +2285,7 @@
                       <button id="btnCopyOm" class="small" type="button">Afrita O&amp;M skýrslu 📋</button>
                       <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
                       <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
+                      <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
                       <button id="btnCheckUpdate" class="small" type="button">Athuga uppfærslu 🔄</button>
                     </div>
                   </div>
@@ -4703,11 +4715,16 @@
     }
 
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
+    var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
+    if (stepGatedStill && jump <= Math.max(4.5, acc * 0.85)) {
+      return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+    }
     if (jump < minJump) {
       return { action: 'jitter', jump: jump, acc: acc };
     }
 
     var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
+    if (stepGatedStill) alpha *= 0.55;
     var dxStep = (p.x - prevX) * alpha;
     var dyStep = (p.y - prevY) * alpha;
     var stepDist = Math.hypot(dxStep, dyStep);
@@ -6089,6 +6106,38 @@
       playKalimbaNote(ctx, voice, 783.99, t0 + 0.08, 0.11, 0.09);
     }
 
+    // Subtle distance-reactive "almost there!" 3D sparkle when nearing catch range
+    function playNearExcitementChirp(pannerInput, duckGain = 1.0) {
+      const ctx = getCtx();
+      const dest = pannerInput || getSfxBus();
+      if (!ctx || !dest) return;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const t0 = ctx.currentTime;
+      playKalimbaNote(ctx, dest, 1174.66, t0, 0.12, 0.065 * d);
+      playKalimbaNote(ctx, dest, 1567.98, t0 + 0.085, 0.16, 0.07 * d);
+    }
+
+    // Optional soft ambient meadow breeze (ducks automatically while voices speak)
+    function playAmbientBreezePulse(duckGain = 1.0) {
+      const ctx = getCtx();
+      const sfx = getSfxBus();
+      if (!ctx || !sfx) return;
+      const d = Math.max(0.1, Math.min(1.0, Number.isFinite(duckGain) ? duckGain : 1.0));
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = audio.createNoiseBuffer(ctx, 1.8);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(360 + rng() * 160, now);
+      bp.Q.value = 1.3;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.022 * d, now + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+      src.connect(bp).connect(g).connect(sfx);
+      src.start(now, rng() * 0.2, 1.6);
+    }
+
     return {
       playKalimbaNote,
       playAlignmentChime,
@@ -6118,7 +6167,9 @@
       playLinearTurnAheadChime,
       playHomeCheckInChime,
       playZoneLoopClosePing,
-      playIndoorJumpFallbackChime
+      playIndoorJumpFallbackChime,
+      playNearExcitementChirp,
+      playAmbientBreezePulse
     };
   }
 
@@ -6157,6 +6208,7 @@
           routeSaved: (name) => `Leið vistuð: ${name}`,
           routeLoaded: (name) => `Hlaðin leið: ${name}`,
           homeAnchorOpt: 'Heimahljóð í miðju (lítill lækur við upphafspunkt)',
+          ambientBreezeOpt: 'Mjúkur engjablær í bakgrunni (lækkar sjálfkrafa þegar rödd talar)',
           stepSoundsOpt: 'Fótatak og áttavitatikk í hermi',
           shakeGreetOpt: 'Hrista síma til að segja hæ',
           summaryGroup: 'O&M yfirlit',
@@ -6200,6 +6252,19 @@
             : `Herbergi kortlagt: ${w} sinnum ${l} metrar! Gakktu nú í miðju herbergisins og ýttu á Sama og síðast til að byrja.`,
           msgRoomCancelled: 'Herbergiskortlagningu hætt.',
           msgRoomSwitchedRadius: 'Skipt aftur yfir í innanhúss radíus.',
+          indoorRoomNamePlaceholder: 'Heiti herbergis (t.d. Stofa)...',
+          indoorRoomNameAria: 'Heiti herbergis',
+          indoorRoomDefaultName: (n) => `Herbergi ${n}`,
+          msgRoomLoaded: (name, w, l) => `Hlaðið herbergi: ${name}, ${w} sinnum ${l} metrar.`,
+          msgRoomDeleted: 'Herbergi eytt.',
+          strideCalStartBtn: 'Mæla skreflengd (5 m)',
+          strideCalFinishBtn: 'Ljúka mælingu',
+          strideCalCancelBtn: 'Hætta við',
+          strideCalStatusActive: (steps) => `Gakktu 5 metra beint áfram... Skref talin: ${steps}`,
+          msgStrideCalStart: 'Skreflengdarmæling hafin. Gakktu 5 metra beint áfram og ýttu á Ljúka mælingu.',
+          msgStrideCalNeedSteps: 'Taktu að minnsta kosti 3 skref áður en þú lýkur mælingu.',
+          msgStrideCalDone: (strideStr, steps) => `Skreflengd mæld: ${strideStr} metrar úr ${steps} skrefum.`,
+          msgStrideCalCancelled: 'Hætt við skreflengdarmælingu.',
           indoorRoomModePill: (w, l) => `Herbergi ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radíus ${m} m`,
           lastOutdoorArea: 'Garðsvæði (OSM)',
@@ -6628,6 +6693,8 @@
           indoorHeadingCompass: 'Áttaviti / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Stefna: ${h}° ${c} • Skref: ${steps} • Skynjari: ${src} • Hljóð: ${aud}`,
           checkUpdateBtn: 'Athuga uppfærslu 🔄',
+          copyDiagBtn: 'Afrita greiningarskrá',
+          diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
           msgIndoorCenterReady: (r, c) => `Innanhúss hamur virkur frá miðju! Radíus ${r} metrar, grípiradíus ${c} metri. Hlustaðu eftir verunum!`,
@@ -6766,6 +6833,7 @@
           routeSaved: (name) => `Saved route: ${name}`,
           routeLoaded: (name) => `Loaded route: ${name}`,
           homeAnchorOpt: 'Home-base audio anchor (soft brook at start)',
+          ambientBreezeOpt: 'Gentle meadow breeze ambience (ducks automatically during speech)',
           stepSoundsOpt: 'Footsteps & compass tick in simulator',
           shakeGreetOpt: 'Shake phone to say hello',
           summaryGroup: 'O&M Session Summary',
@@ -6809,6 +6877,19 @@
             : `Room mapped: ${w} by ${l} meters! Now walk to the middle of your room and tap Same as last time to start.`,
           msgRoomCancelled: 'Room mapping cancelled.',
           msgRoomSwitchedRadius: 'Switched back to indoor radius mode.',
+          indoorRoomNamePlaceholder: 'Room name (e.g. Living Room)...',
+          indoorRoomNameAria: 'Room name',
+          indoorRoomDefaultName: (n) => `Room ${n}`,
+          msgRoomLoaded: (name, w, l) => `Loaded room: ${name}, ${w} by ${l} meters.`,
+          msgRoomDeleted: 'Saved room deleted.',
+          strideCalStartBtn: 'Measure Stride (5 m)',
+          strideCalFinishBtn: 'Finish Calibration',
+          strideCalCancelBtn: 'Cancel',
+          strideCalStatusActive: (steps) => `Walk 5 meters straight ahead... Steps counted: ${steps}`,
+          msgStrideCalStart: 'Stride calibration started. Walk 5 meters straight ahead and tap Finish Calibration.',
+          msgStrideCalNeedSteps: 'Take at least 3 steps before finishing calibration.',
+          msgStrideCalDone: (strideStr, steps) => `Stride length calibrated to ${strideStr} meters from ${steps} steps.`,
+          msgStrideCalCancelled: 'Stride calibration cancelled.',
           indoorRoomModePill: (w, l) => `Room ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radius ${m} m`,
           lastOutdoorArea: 'Park area (OSM)',
@@ -7237,6 +7318,8 @@
           indoorHeadingCompass: 'Magnetic Compass / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Heading: ${h}° ${c} • Steps: ${steps} • Sensor: ${src} • Audio: ${aud}`,
           checkUpdateBtn: 'Check for Update 🔄',
+          copyDiagBtn: 'Copy diagnostics',
+          diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateLatest: 'You are on the latest version!',
           msgIndoorCenterReady: (r, c) => `Indoor mode started from center! Radius ${r} meters, catch radius ${c} meter. Listen for the creatures!`,
@@ -7375,6 +7458,7 @@
           routeSaved: (name) => `Rute gemt: ${name}`,
           routeLoaded: (name) => `Rute indlæst: ${name}`,
           homeAnchorOpt: 'Hjemmelyd i midten (blid bæk ved start)',
+          ambientBreezeOpt: 'Blid engbrise i baggrunden (dæmpes automatisk ved tale)',
           stepSoundsOpt: 'Fodtrin og kompastik i simulator',
           shakeGreetOpt: 'Ryst telefonen for at sige hej',
           summaryGroup: 'O&M-oversigt',
@@ -7418,6 +7502,19 @@
             : `Rum kortlagt: ${w} gange ${l} meter! Gå nu til midten af rummet og tryk på Samme som sidst for at starte.`,
           msgRoomCancelled: 'Rumkortlægning annulleret.',
           msgRoomSwitchedRadius: 'Skiftet tilbage til indendørs radius.',
+          indoorRoomNamePlaceholder: 'Navn på rum (f.eks. Stue)...',
+          indoorRoomNameAria: 'Navn på rum',
+          indoorRoomDefaultName: (n) => `Rum ${n}`,
+          msgRoomLoaded: (name, w, l) => `Indlæst rum: ${name}, ${w} gange ${l} meter.`,
+          msgRoomDeleted: 'Gemt rum slettet.',
+          strideCalStartBtn: 'Mål skridtlængde (5 m)',
+          strideCalFinishBtn: 'Afslut måling',
+          strideCalCancelBtn: 'Annuller',
+          strideCalStatusActive: (steps) => `Gå 5 meter lige frem... Skridt talt: ${steps}`,
+          msgStrideCalStart: 'Skridtmåling startet. Gå 5 meter lige frem og tryk på Afslut måling.',
+          msgStrideCalNeedSteps: 'Tag mindst 3 skridt, før du afslutter målingen.',
+          msgStrideCalDone: (strideStr, steps) => `Skridtlængde målt til ${strideStr} meter ud fra ${steps} skridt.`,
+          msgStrideCalCancelled: 'Skridtmåling annulleret.',
           indoorRoomModePill: (w, l) => `Rum ${w}×${l} m`,
           lastOutdoorRadius: (m) => `Radius ${m} m`,
           lastOutdoorArea: 'Parkområde (OSM)',
@@ -7846,6 +7943,8 @@
           indoorHeadingCompass: 'Magnetisk kompas / CoreMotion',
           sensorStatusLine: (h, c, steps, src, aud) => `Retning: ${h}° ${c} • Skridt: ${steps} • Sensor: ${src} • Lyd: ${aud}`,
           checkUpdateBtn: 'Søg efter opdatering 🔄',
+          copyDiagBtn: 'Kopiér diagnostik',
+          diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateLatest: 'Du har den nyeste version!',
           msgIndoorCenterReady: (r, c) => `Indendørs tilstand aktiv fra midten! Radius ${r} meter, fangeradius ${c} meter. Lyt efter væsnerne!`,
@@ -9484,6 +9583,7 @@
     ROUTES: 'soundseekers_routes_v1',
     CUSTOM_ZONES: 'soundseekers_custom_zones_v1',
     LINEAR_ROUTES: 'soundseekers_linear_routes_v1',
+    INDOOR_ROOMS: 'soundseekers_indoor_rooms_v1',
     PREFS: 'soundseekers_prefs_v1',
     SCORE: 'soundseekers_score_v1',
     OSM_CACHE: 'soundseekers_osm_cache_v1',
@@ -9734,6 +9834,48 @@
       return safeSet(KEYS.LINEAR_ROUTES, list);
     }
 
+    function loadSavedIndoorRooms(defaultNameFn) {
+      var mkName = typeof defaultNameFn === 'function' ? defaultNameFn : function (n) { return 'Room ' + n; };
+      try {
+        var parsed = JSON.parse(safeGet(KEYS.INDOOR_ROOMS, '[]'));
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter(function (r) {
+            return r && typeof r === 'object' &&
+              Number.isFinite(r.widthM) && r.widthM >= 1.5 && r.widthM <= 25 &&
+              Number.isFinite(r.lengthM) && r.lengthM >= 1.5 && r.lengthM <= 25;
+          })
+          .map(function (r, idx) {
+            return {
+              id: String(r.id || ('room-' + idx)),
+              name: String(r.name || mkName(idx + 1)).trim() || mkName(idx + 1),
+              widthM: Math.round(r.widthM * 10) / 10,
+              lengthM: Math.round(r.lengthM * 10) / 10
+            };
+          })
+          .slice(0, 8);
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveIndoorRoomRecord(room, defaultNameFn) {
+      if (!room || !Number.isFinite(room.widthM) || !Number.isFinite(room.lengthM)) return false;
+      var list = loadSavedIndoorRooms(defaultNameFn).filter(function (r) { return r.id !== room.id; });
+      list.unshift({
+        id: String(room.id || ('room-' + Date.now())),
+        name: String(room.name || '').trim() || (typeof defaultNameFn === 'function' ? defaultNameFn(list.length + 1) : ('Room ' + (list.length + 1))),
+        widthM: Math.min(25, Math.max(1.5, Math.round(room.widthM * 10) / 10)),
+        lengthM: Math.min(25, Math.max(1.5, Math.round(room.lengthM * 10) / 10))
+      });
+      return safeSet(KEYS.INDOOR_ROOMS, list.slice(0, 8));
+    }
+
+    function deleteIndoorRoomRecord(id, defaultNameFn) {
+      var list = loadSavedIndoorRooms(defaultNameFn).filter(function (r) { return r.id !== id; });
+      return safeSet(KEYS.INDOOR_ROOMS, list);
+    }
+
     return {
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
@@ -9755,7 +9897,10 @@
       deleteCustomZoneRecord: deleteCustomZoneRecord,
       loadSavedLinearRoutes: loadSavedLinearRoutes,
       saveLinearRouteRecord: saveLinearRouteRecord,
-      deleteLinearRouteRecord: deleteLinearRouteRecord
+      deleteLinearRouteRecord: deleteLinearRouteRecord,
+      loadSavedIndoorRooms: loadSavedIndoorRooms,
+      saveIndoorRoomRecord: saveIndoorRoomRecord,
+      deleteIndoorRoomRecord: deleteIndoorRoomRecord
     };
   }
 
@@ -9769,6 +9914,406 @@
     module.exports = api;
   } else {
     root.HljodleitStorage = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
+
+</script>
+  <script>/* __INLINED__: game/diagnostics.js */
+// =========================================================================
+// HljodleitDiagnostics
+// Bounded 100% local diagnostics ring buffer & plain-text field report builder.
+// Zero external dependencies, zero network access, zero DOM coupling.
+// =========================================================================
+(function (root) {
+  'use strict';
+
+  function createDiagnosticsLogger(opts) {
+    var cfg = (opts && typeof opts === 'object') ? opts : {};
+    var maxEntries = (typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 5)
+      ? Math.floor(cfg.maxEntries)
+      : 50;
+    var nowPerf = typeof cfg.nowPerf === 'function'
+      ? cfg.nowPerf
+      : function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
+    var events = [];
+
+    function record(tag, detail) {
+      var tSec = (nowPerf() / 1000).toFixed(1);
+      events.push('[' + tSec + 's] ' + String(tag || 'info') + ': ' + String(detail || ''));
+      if (events.length > maxEntries) events.shift();
+    }
+
+    function getEvents() {
+      return events.slice();
+    }
+
+    function clear() {
+      events.length = 0;
+    }
+
+    function formatReport(snapshot) {
+      var s = (snapshot && typeof snapshot === 'object') ? snapshot : {};
+      var lines = [
+        'Hljodleit / SoundSeekers Local Diagnostics',
+        'Version: ' + String(s.version || 'unknown'),
+        'Lang: ' + String(s.lang || 'is') + ' | Age: ' + String(s.ageProfile || 'age6to12') + ' | Mode: ' + String(s.mode || 'indoor') + ' (' + String(s.subMode || 'radius') + ')',
+        'Running: ' + Boolean(s.running) + ' | Configured: ' + Boolean(s.sessionConfigured) + ' | StartedOnce: ' + Boolean(s.hasStartedOnce),
+        'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a'),
+        'Perms: geo=' + String(s.permGeo || 'unknown') + ', motion=' + String(s.permMotion || 'unknown') + ', orient=' + String(s.permOrient || 'unknown'),
+        'Player: x=' + Number(s.playerX || 0).toFixed(1) + 'm, y=' + Number(s.playerY || 0).toFixed(1) + 'm, h=' + Math.round(Number(s.playerHeading || 0)) + 'deg',
+        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium'),
+        'Outdoor: r=' + String(s.playRadiusM) + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive),
+        'Recent events (' + events.length + '):'
+      ];
+      for (var i = 0; i < events.length; i++) lines.push(events[i]);
+      return lines.join('\n');
+    }
+
+    return {
+      record: record,
+      getEvents: getEvents,
+      clear: clear,
+      formatReport: formatReport
+    };
+  }
+
+  var api = { createDiagnosticsLogger: createDiagnosticsLogger };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.HljodleitDiagnostics = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
+
+</script>
+  <script>/* __INLINED__: game/radar-renderer.js */
+// =========================================================================
+// HljodleitRadarRenderer
+// Pure 2D canvas radar renderer for Hljóðleit / SoundSeekers (optional visual/sighted helper).
+// Zero external dependencies, zero state mutation, testable in Node with mock 2D context.
+// =========================================================================
+(function (root) {
+  'use strict';
+
+  function drawRadarFrame(params) {
+    if (!params || !params.radarCtx || !params.radarCanvas || !params.state) return false;
+    var radarCtx = params.radarCtx;
+    var radarCanvas = params.radarCanvas;
+    var state = params.state;
+    var nearest = params.nearest || null;
+    var activeR = Number.isFinite(params.activeRadiusM) ? params.activeRadiusM : 15;
+    var capR = Number.isFinite(params.captureRadiusM) ? params.captureRadiusM : 2.5;
+    var portalR = Number.isFinite(params.portalRadiusM) ? params.portalRadiusM : 2.0;
+    var gpsToMeters = typeof params.gpsToMeters === 'function' ? params.gpsToMeters : function () { return { x: 0, y: 0 }; };
+    var now = Number.isFinite(params.nowMs) ? params.nowMs : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+    var cardinals = Array.isArray(params.cardinals) && params.cardinals.length >= 7 ? params.cardinals : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    var rulesNow = params.rules || { calmMode: false, level: 1 };
+
+    var w = radarCanvas.width;
+    var h = radarCanvas.height;
+    var cx = w / 2;
+    var cy = h / 2;
+    var maxRangeM = activeR * 1.1;
+    var scale = (w * 0.44) / Math.max(0.5, maxRangeM);
+
+    radarCtx.clearRect(0, 0, w, h);
+
+    // Scaled range rings centered on player (25%, 50%, 75%, 100% of play radius)
+    radarCtx.strokeStyle = '#1e293b';
+    radarCtx.lineWidth = 1;
+    [0.25, 0.5, 0.75, 1.0].forEach(function (frac) {
+      var r = activeR * frac;
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, r * scale, 0, Math.PI * 2);
+      radarCtx.stroke();
+    });
+
+    // OpenStreetMap parks, paths & hazard outlines (outdoor)
+    if (state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off') {
+      var toRx = function (wx) { return cx + (wx - state.player.x) * scale; };
+      var toRy = function (wy) { return cy - (wy - state.player.y) * scale; };
+      var drawPoly = function (poly, fill, stroke) {
+        if (!poly || poly.length < 3) return;
+        radarCtx.beginPath();
+        radarCtx.moveTo(toRx(poly[0].x), toRy(poly[0].y));
+        for (var i = 1; i < poly.length; i++) radarCtx.lineTo(toRx(poly[i].x), toRy(poly[i].y));
+        radarCtx.closePath();
+        if (fill) { radarCtx.fillStyle = fill; radarCtx.fill(); }
+        if (stroke) { radarCtx.strokeStyle = stroke; radarCtx.lineWidth = 1; radarCtx.stroke(); }
+      };
+      var drawLine = function (line, stroke, width, dash) {
+        if (!line || line.length < 2) return;
+        radarCtx.save();
+        radarCtx.setLineDash(dash || []);
+        radarCtx.strokeStyle = stroke;
+        radarCtx.lineWidth = width || 1.5;
+        radarCtx.beginPath();
+        radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
+        for (var i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
+        radarCtx.stroke();
+        radarCtx.restore();
+      };
+      (state.osm.parks || []).forEach(function (p) { drawPoly(p, 'rgba(34, 197, 94, 0.14)', 'rgba(34, 197, 94, 0.35)'); });
+      (state.osm.hazards || []).forEach(function (hz) { drawPoly(hz, 'rgba(239, 68, 68, 0.20)', 'rgba(239, 68, 68, 0.45)'); });
+      (state.osm.paths || []).forEach(function (ln) { drawLine(ln, 'rgba(203, 213, 225, 0.55)', 1.5, [3, 3]); });
+      (state.osm.streetLines || []).forEach(function (ln) { drawLine(ln, 'rgba(248, 113, 113, 0.72)', 2.0, []); });
+      if (state.osm.avoidStairs) {
+        (state.osm.stairPaths || []).forEach(function (ln) { drawLine(ln, 'rgba(245, 158, 11, 0.85)', 2.2, [2, 2]); });
+      }
+    }
+
+    // User-defined Safe Spots with custom radii
+    if (state.safeSpots && state.safeSpots.length > 0) {
+      state.safeSpots.forEach(function (sp) {
+        var sx = cx + (sp.x - state.player.x) * scale;
+        var sy = cy - (sp.y - state.player.y) * scale;
+        var sr = Math.max(4, sp.radius * scale);
+        radarCtx.save();
+        radarCtx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        radarCtx.strokeStyle = '#38bdf8';
+        radarCtx.lineWidth = 1.5;
+        radarCtx.setLineDash([4, 4]);
+        radarCtx.beginPath();
+        radarCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+        radarCtx.fill();
+        radarCtx.stroke();
+        radarCtx.setLineDash([]);
+        radarCtx.fillStyle = '#bae6fd';
+        radarCtx.font = '10px system-ui';
+        radarCtx.textAlign = 'center';
+        radarCtx.fillText(sp.name, sx, sy - sr - 4);
+        radarCtx.restore();
+      });
+    }
+
+    // Recorded Linear Trail Route outline + turn waypoints
+    if (state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && (params.hasActiveLinearRoute || (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2))) {
+      var isDraftLr = state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2;
+      var refOrig = state.gpsOrigin || state.linearRoute.draftPoints[0] || (state.linearRoute.activeRoute && state.linearRoute.activeRoute.points[0]);
+      var lrPts = isDraftLr
+        ? state.linearRoute.draftPoints.map(function (p) { return gpsToMeters(p.lat, p.lon, refOrig); })
+        : state.linearRoute.localLine;
+      if (lrPts && lrPts.length >= 2) {
+        radarCtx.save();
+        radarCtx.strokeStyle = isDraftLr ? '#fbbf24' : '#a78bfa';
+        radarCtx.lineWidth = 2.5;
+        radarCtx.setLineDash(isDraftLr ? [6, 4] : []);
+        radarCtx.beginPath();
+        radarCtx.moveTo(cx + (lrPts[0].x - state.player.x) * scale, cy - (lrPts[0].y - state.player.y) * scale);
+        for (var li = 1; li < lrPts.length; li++) {
+          radarCtx.lineTo(cx + (lrPts[li].x - state.player.x) * scale, cy - (lrPts[li].y - state.player.y) * scale);
+        }
+        radarCtx.stroke();
+        radarCtx.setLineDash([]);
+        lrPts.forEach(function (pt, idx) {
+          var px = cx + (pt.x - state.player.x) * scale;
+          var py = cy - (pt.y - state.player.y) * scale;
+          radarCtx.fillStyle = isDraftLr ? '#fbbf24' : '#c4b5fd';
+          radarCtx.beginPath();
+          radarCtx.arc(px, py, 3.2, 0, Math.PI * 2);
+          radarCtx.fill();
+          radarCtx.font = 'bold 9px system-ui';
+          radarCtx.textAlign = 'center';
+          radarCtx.fillText(String(idx + 1), px, py - 6);
+        });
+        radarCtx.restore();
+      }
+    }
+
+    // True park boundary & Home-Base Anchor marker centered at parkCenter
+    var homePx = cx + (state.parkCenter.x - state.player.x) * scale;
+    var homePy = cy - (state.parkCenter.y - state.player.y) * scale;
+    var drawCustomPoly = state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && (params.hasActiveCustomZone || (state.customZone && state.customZone.draftCorners.length >= 2));
+    if (drawCustomPoly) {
+      var isDraft = state.customZone.phase === 'recording' && state.customZone.draftCorners.length >= 2;
+      var refOrigC = state.gpsOrigin || state.customZone.draftCorners[0] || (state.customZone.activeZone && state.customZone.activeZone.home);
+      var pts = isDraft
+        ? state.customZone.draftCorners.map(function (c) { return gpsToMeters(c.lat, c.lon, refOrigC); })
+        : state.customZone.localPoly;
+      if (pts && pts.length >= 2) {
+        radarCtx.save();
+        radarCtx.strokeStyle = isDraft ? '#fbbf24' : '#34d399';
+        radarCtx.fillStyle = isDraft ? 'rgba(251, 191, 36, 0.10)' : 'rgba(52, 211, 153, 0.14)';
+        radarCtx.lineWidth = 2;
+        radarCtx.setLineDash([6, 4]);
+        radarCtx.beginPath();
+        radarCtx.moveTo(cx + (pts[0].x - state.player.x) * scale, cy - (pts[0].y - state.player.y) * scale);
+        for (var ci = 1; ci < pts.length; ci++) {
+          radarCtx.lineTo(cx + (pts[ci].x - state.player.x) * scale, cy - (pts[ci].y - state.player.y) * scale);
+        }
+        if (!isDraft && pts.length >= 3) {
+          radarCtx.closePath();
+          radarCtx.fill();
+        }
+        radarCtx.stroke();
+        radarCtx.setLineDash([]);
+        pts.forEach(function (pt, idx) {
+          var px = cx + (pt.x - state.player.x) * scale;
+          var py = cy - (pt.y - state.player.y) * scale;
+          radarCtx.fillStyle = isDraft ? '#fbbf24' : '#34d399';
+          radarCtx.beginPath();
+          radarCtx.arc(px, py, 3.5, 0, Math.PI * 2);
+          radarCtx.fill();
+          radarCtx.font = 'bold 9px system-ui';
+          radarCtx.textAlign = 'center';
+          radarCtx.fillText(String(idx + 1), px, py - 6);
+        });
+        radarCtx.restore();
+      }
+    } else if (params.isIndoorRoomActive && state.indoorRoom && state.indoorRoom.halfW > 0 && state.indoorRoom.halfL > 0) {
+      radarCtx.save();
+      radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      radarCtx.setLineDash([5, 4]);
+      radarCtx.lineWidth = 2;
+      var rw = state.indoorRoom.halfW * 2 * scale;
+      var rl = state.indoorRoom.halfL * 2 * scale;
+      radarCtx.strokeRect(homePx - rw / 2, homePy - rl / 2, rw, rl);
+      radarCtx.restore();
+    } else {
+      radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      radarCtx.setLineDash([5, 5]);
+      radarCtx.beginPath();
+      radarCtx.arc(homePx, homePy, activeR * scale, 0, Math.PI * 2);
+      radarCtx.stroke();
+      radarCtx.setLineDash([]);
+    }
+
+    if (params.isHomePortalActive) {
+      var carrying = state.carriedCreatures && state.carriedCreatures.length > 0;
+      var pR = Math.max(8, portalR * scale);
+      var pulse = carrying ? (0.55 + 0.35 * Math.sin(now / 260)) : 0.35;
+      radarCtx.save();
+      radarCtx.fillStyle = 'rgba(251, 191, 36, ' + (carrying ? 0.24 : 0.12) + ')';
+      radarCtx.strokeStyle = 'rgba(251, 191, 36, ' + pulse + ')';
+      radarCtx.lineWidth = carrying ? 2.5 : 1.5;
+      radarCtx.beginPath();
+      radarCtx.arc(homePx, homePy, pR, 0, Math.PI * 2);
+      radarCtx.fill();
+      radarCtx.stroke();
+      radarCtx.fillStyle = '#fde68a';
+      radarCtx.font = 'bold 13px system-ui';
+      radarCtx.textAlign = 'center';
+      radarCtx.fillText('✦', homePx, homePy + 5);
+      radarCtx.restore();
+    } else if (params.homeAnchorEnabled) {
+      radarCtx.fillStyle = '#38bdf8';
+      radarCtx.font = 'bold 14px system-ui';
+      radarCtx.textAlign = 'center';
+      radarCtx.fillText('⌂', homePx, homePy + 5);
+    }
+
+    // Outer play-radius ring label
+    radarCtx.fillStyle = '#475569';
+    radarCtx.font = '10px system-ui';
+    radarCtx.textAlign = 'left';
+    radarCtx.fillText((state.mode === 'indoor' ? activeR.toFixed(1) : Math.round(activeR)) + 'm', cx + activeR * scale - 26, cy - 6);
+
+    // Capture ring
+    radarCtx.strokeStyle = 'rgba(34, 197, 94, 0.4)';
+    radarCtx.setLineDash([4, 4]);
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, capR * scale, 0, Math.PI * 2);
+    radarCtx.stroke();
+    radarCtx.setLineDash([]);
+
+    // Compass cardinals
+    radarCtx.fillStyle = '#64748b';
+    radarCtx.font = 'bold 12px system-ui';
+    radarCtx.textAlign = 'center';
+    radarCtx.fillText(cardinals[0], cx, 15);
+    radarCtx.fillText(cardinals[4], cx, h - 5);
+    radarCtx.fillText(cardinals[2], w - 12, cy + 4);
+    radarCtx.fillText(cardinals[6], 12, cy + 4);
+
+    // Player facing cone
+    var headRad = ((state.player.heading - 90) * Math.PI) / 180;
+    var coneHalf = (15 * Math.PI) / 180;
+    radarCtx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy);
+    radarCtx.arc(cx, cy, maxRangeM * scale, headRad - coneHalf, headRad + coneHalf);
+    radarCtx.closePath();
+    radarCtx.fill();
+
+    // Creatures + expanding acoustic ripple waves + short-name labels
+    (state.targets || []).forEach(function (tg) {
+      var px = cx + (tg.x - state.player.x) * scale;
+      var py = cy - (tg.y - state.player.y) * scale;
+
+      if (!tg.found && tg.lastRippleAt && now - tg.lastRippleAt < 1100) {
+        var p = (now - tg.lastRippleAt) / 1100;
+        var ripR = 8 + p * 26;
+        radarCtx.save();
+        radarCtx.globalAlpha = 0.75 * (1 - p);
+        radarCtx.strokeStyle = tg.arch.color;
+        radarCtx.lineWidth = 2;
+        radarCtx.beginPath();
+        radarCtx.arc(px, py, ripR, 0, Math.PI * 2);
+        radarCtx.stroke();
+        radarCtx.restore();
+      }
+
+      radarCtx.beginPath();
+      radarCtx.arc(px, py, tg.found ? 6 : 11, 0, Math.PI * 2);
+      radarCtx.fillStyle = tg.found ? '#334155' : tg.arch.color;
+      radarCtx.fill();
+      if (nearest && nearest.target === tg && !tg.found) {
+        radarCtx.strokeStyle = '#ffffff';
+        radarCtx.lineWidth = 2.5;
+        radarCtx.stroke();
+      }
+
+      if (!tg.found && tg.arch.icon) {
+        radarCtx.font = '13px system-ui';
+        radarCtx.textAlign = 'center';
+        radarCtx.fillText(tg.arch.icon, px, py + 4.5);
+      }
+
+      if (!tg.found && state.tutorialStep === 0 && !tg.noTimeout && !rulesNow.calmMode && rulesNow.level >= 2 && tg.timeLimitSec > 0) {
+        var remFrac = Math.max(0, 1 - (tg.elapsedSec || 0) / tg.timeLimitSec);
+        radarCtx.beginPath();
+        radarCtx.arc(px, py, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remFrac);
+        radarCtx.strokeStyle = remFrac > 0.4 ? '#4ade80' : remFrac > 0.2 ? '#f59e0b' : '#ef4444';
+        radarCtx.lineWidth = 2.5;
+        radarCtx.stroke();
+        if (remFrac <= 0.2) {
+          radarCtx.save();
+          radarCtx.translate(px, py);
+          radarCtx.rotate(Math.PI / 4);
+          radarCtx.strokeStyle = '#fde047';
+          radarCtx.lineWidth = 1.8;
+          radarCtx.strokeRect(-13, -13, 26, 26);
+          radarCtx.restore();
+        }
+      }
+
+      if (!tg.found && tg.arch && tg.arch.names && tg.arch.names[state.lang]) {
+        radarCtx.fillStyle = '#e2e8f0';
+        radarCtx.font = 'bold 11px system-ui';
+        radarCtx.textAlign = 'center';
+        radarCtx.fillText(tg.arch.names[state.lang].split(/[\s-]/)[0], px, py - 16);
+      }
+    });
+
+    // Player dot + arrow
+    radarCtx.fillStyle = '#38bdf8';
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, 6, 0, Math.PI * 2);
+    radarCtx.fill();
+    radarCtx.strokeStyle = '#ffffff';
+    radarCtx.lineWidth = 2.5;
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy);
+    radarCtx.lineTo(cx + Math.cos(headRad) * 18, cy + Math.sin(headRad) * 18);
+    radarCtx.stroke();
+    return true;
+  }
+
+  var api = { drawRadarFrame: drawRadarFrame };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.HljodleitRadarRenderer = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
 
@@ -10062,6 +10607,11 @@
       legDistM: 0,
       legSteps: 0
     },
+    strideCal: {
+      active: false,
+      steps: 0,
+      targetDistM: 5.0
+    },
     outdoorSpawnMinM: 15,
     outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
     walkGoalCount: 0, // 0 = off | 3 | 5 | 8 outdoor rescues
@@ -10071,6 +10621,8 @@
     gpsAccuracy: null,
     gpsLatestLatLon: null,
     lastGpsMoveAt: 0,
+    lastOutdoorStepAt: 0,
+    outdoorMotionSeenAt: 0,
     customZone: {
       phase: 'idle', // 'idle' | 'recording' | 'choose_home'
       draftCorners: [], // [{ lat, lon, acc }]
@@ -10253,7 +10805,8 @@
     playTestSweepTone, playRoomCornerChime, playRoomFinishChord, playLinearAutoTurnPing,
     playMovementStepNote, playMovementMismatchTone, playJumpNearChime, playBeckonChime,
     playLinearEndChime, playLinearTurnAheadChime, playHomeCheckInChime,
-    playZoneLoopClosePing, playIndoorJumpFallbackChime
+    playZoneLoopClosePing, playIndoorJumpFallbackChime,
+    playNearExcitementChirp, playAmbientBreezePulse
   } = sounds;
 
   const $ = (id) => document.getElementById(id);
@@ -10356,6 +10909,7 @@
   const indoorHeadingSelect = $('indoorHeadingSelect');
   const chkIndoorStepTick = $('chkIndoorStepTick');
   const btnCheckUpdate = $('btnCheckUpdate');
+  const btnCopyDiag = $('btnCopyDiag');
   const langSelect = $('langSelect');
   const diffSelect = $('diffSelect');
   const toneStyleSelect = $('toneStyleSelect');
@@ -10470,6 +11024,7 @@
   const chkHighContrast = $('chkHighContrast');
   const chkSrMode = $('chkSrMode');
   const chkHomeAnchor = $('chkHomeAnchor');
+  const chkAmbientBreeze = $('chkAmbientBreeze');
   const chkStepSounds = $('chkStepSounds');
   const chkShakeGreet = $('chkShakeGreet');
   const chkHeadShadow = $('chkHeadShadow');
@@ -10519,6 +11074,8 @@
   const indoorRoomCard = $('indoorRoomCard');
   const indoorRoomTitle = $('indoorRoomTitle');
   const indoorRoomStatus = $('indoorRoomStatus');
+  const indoorRoomNameInput = $('indoorRoomNameInput');
+  const indoorRoomList = $('indoorRoomList');
   const roomCorner2Wrap = $('roomCorner2Wrap');
   const btnRoomCorner2 = $('btnRoomCorner2');
   const roomFinishWrap = $('roomFinishWrap');
@@ -10527,6 +11084,12 @@
   const btnQuickMapRoom = $('btnQuickMapRoom');
   const btnClearRoomWrap = $('btnClearRoomWrap');
   const btnClearIndoorRoom = $('btnClearIndoorRoom');
+  const strideCalStartWrap = $('strideCalStartWrap');
+  const btnStrideCalStart = $('btnStrideCalStart');
+  const strideCalActiveWrap = $('strideCalActiveWrap');
+  const btnStrideCalFinish = $('btnStrideCalFinish');
+  const btnStrideCalCancel = $('btnStrideCalCancel');
+  const strideCalStatus = $('strideCalStatus');
 
   function getOutdoorSpawnRange() {
     const minM = Math.max(5, Math.min(120, Number(state.outdoorSpawnMinM) || 15));
@@ -10955,11 +11518,151 @@
     return L.lastIndoorRadius((state.indoorRadiusM || 5.0).toFixed(1));
   }
 
+  let lastIndoorRoomsSig = '';
+  function loadSavedIndoorRooms() { return storage.loadSavedIndoorRooms((n) => t().indoorRoomDefaultName(n)); }
+
+  function renderIndoorRoomList() {
+    if (!indoorRoomList) return;
+    const L = t();
+    const rooms = loadSavedIndoorRooms();
+    const sig = `${state.lang}|${state.indoorPlayMode}|${state.indoorRoom.name || ''}|${JSON.stringify(rooms.map((r) => [r.id, r.name, r.widthM, r.lengthM]))}`;
+    if (sig === lastIndoorRoomsSig) return;
+    lastIndoorRoomsSig = sig;
+    indoorRoomList.innerHTML = '';
+    rooms.forEach((rm) => {
+      const row = document.createElement('div');
+      row.className = 'route-item';
+      const span = document.createElement('span');
+      span.textContent = `${rm.name} (${rm.widthM.toFixed(1)}×${rm.lengthM.toFixed(1)} m)`;
+      const acts = document.createElement('div');
+      acts.className = 'btn-row';
+      acts.style.gap = '6px';
+      const btnLoad = document.createElement('button');
+      btnLoad.type = 'button';
+      btnLoad.className = 'small';
+      btnLoad.textContent = L.loadRouteBtn;
+      btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rm.name}`);
+      btnLoad.addEventListener('click', () => loadSavedIndoorRoomById(rm.id));
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'small warn';
+      btnDel.textContent = L.deleteRouteBtn;
+      btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rm.name}`);
+      btnDel.addEventListener('click', () => deleteSavedIndoorRoomById(rm.id));
+      acts.appendChild(btnLoad);
+      acts.appendChild(btnDel);
+      row.appendChild(span);
+      row.appendChild(acts);
+      indoorRoomList.appendChild(row);
+    });
+  }
+
+  function loadSavedIndoorRoomById(id) {
+    const rooms = loadSavedIndoorRooms();
+    const found = rooms.find((r) => r.id === id);
+    if (!found) return false;
+    state.indoorRoom.name = found.name;
+    state.indoorRoom.widthM = found.widthM;
+    state.indoorRoom.lengthM = found.lengthM;
+    state.indoorRoom.halfW = found.widthM / 2;
+    state.indoorRoom.halfL = found.lengthM / 2;
+    state.indoorRoom.phase = 'idle';
+    state.indoorPlayMode = 'room';
+    state.hasPlayedIndoorBefore = true;
+    savePrefs();
+    syncIndoorRoomUI();
+    syncStartPromptCard();
+    if (state.mode === 'indoor' && state.targets.length > 0 && state.tutorialStep === 0) {
+      spawnParkTargets(false);
+    }
+    renderUI(undefined, true);
+    speakSystem(t().msgRoomLoaded(found.name, found.widthM.toFixed(1), found.lengthM.toFixed(1)), true, ['room_done']);
+    return true;
+  }
+
+  function deleteSavedIndoorRoomById(id) {
+    const hadFocus = isFocusInside(indoorRoomList);
+    storage.deleteIndoorRoomRecord(id, (n) => t().indoorRoomDefaultName(n));
+    lastIndoorRoomsSig = '';
+    renderIndoorRoomList();
+    if (hadFocus && btnQuickMapRoom) focusSafely(btnQuickMapRoom);
+    speakSystem(t().msgRoomDeleted, true);
+  }
+
+  function syncStrideCalUI() {
+    const L = t();
+    const active = Boolean(state.strideCal && state.strideCal.active);
+    if (btnStrideCalStart) setTextIfChanged(btnStrideCalStart, L.strideCalStartBtn);
+    if (btnStrideCalFinish) setTextIfChanged(btnStrideCalFinish, L.strideCalFinishBtn);
+    if (btnStrideCalCancel) setTextIfChanged(btnStrideCalCancel, L.strideCalCancelBtn);
+    if (strideCalStartWrap) strideCalStartWrap.classList.toggle('hidden', active);
+    if (strideCalActiveWrap) strideCalActiveWrap.classList.toggle('hidden', !active);
+    if (strideCalStatus) {
+      setTextIfChanged(strideCalStatus, active ? L.strideCalStatusActive(state.strideCal.steps || 0) : '');
+    }
+  }
+
+  async function startStrideCalibration() {
+    initAudio();
+    if (state.running) setGameRunning(false, false);
+    const perm = await requestMotionPermissions();
+    await ensureAudioRunning();
+    attachIndoorOrientationListeners();
+    if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
+      speakSystem(t().msgMotionDenied, true);
+      return false;
+    }
+    if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    state.strideCal = { active: true, steps: 0, targetDistM: 5.0 };
+    syncStrideCalUI();
+    if (btnStrideCalFinish) focusSafely(btnStrideCalFinish);
+    speakSystem(t().msgStrideCalStart, true, ['stride_cal_start']);
+    return true;
+  }
+
+  function finishStrideCalibration() {
+    if (!state.strideCal || !state.strideCal.active) return false;
+    const steps = state.strideCal.steps || 0;
+    if (steps < 3) {
+      speakSystem(t().msgStrideCalNeedSteps, true);
+      return false;
+    }
+    const measured = Math.min(0.85, Math.max(0.32, Math.round(((state.strideCal.targetDistM || 5.0) / steps) * 100) / 100));
+    state.strideCal.active = false;
+    state.strideM = measured;
+    state.strideProfile = 'custom';
+    if (strideProfileSelect) setValIfChanged(strideProfileSelect, 'custom');
+    if (strideSlider) strideSlider.value = measured.toFixed(2);
+    if (strideVal) setTextIfChanged(strideVal, `${measured.toFixed(2)} m`);
+    syncSliderAria();
+    syncStrideCalUI();
+    savePrefs();
+    playRoomFinishChord();
+    recordDiag('stride_cal', `steps=${steps} stride=${measured.toFixed(2)}m`);
+    if (btnStrideCalStart) focusSafely(btnStrideCalStart);
+    speakSystem(t().msgStrideCalDone(measured.toFixed(2), steps), true, ['stride_cal_done']);
+    return true;
+  }
+
+  function cancelStrideCalibration() {
+    if (!state.strideCal || !state.strideCal.active) return;
+    state.strideCal.active = false;
+    state.strideCal.steps = 0;
+    syncStrideCalUI();
+    if (btnStrideCalStart) focusSafely(btnStrideCalStart);
+    speakSystem(t().msgStrideCalCancelled, true);
+  }
+
   function syncIndoorRoomUI() {
     const L = t();
     if (btnQuickMapRoom && L.startPromptMapRoomBtn) setTextIfChanged(btnQuickMapRoom, L.startPromptMapRoomBtn);
     if (btnClearIndoorRoom && L.clearIndoorRoomBtn) setTextIfChanged(btnClearIndoorRoom, L.clearIndoorRoomBtn);
     if (btnClearRoomWrap) btnClearRoomWrap.classList.toggle('hidden', !(state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
+    if (indoorRoomNameInput) {
+      if (indoorRoomNameInput.placeholder !== L.indoorRoomNamePlaceholder) indoorRoomNameInput.placeholder = L.indoorRoomNamePlaceholder;
+      setAttrIfChanged(indoorRoomNameInput, 'aria-label', L.indoorRoomNameAria);
+    }
+    renderIndoorRoomList();
     if (!indoorRoomCard) return;
     const rec = isIndoorRoomRecording();
     indoorRoomCard.classList.toggle('hidden', !rec);
@@ -11011,7 +11714,7 @@
       return false;
     }
     requestWakeLock();
-    speakSystem(t().msgRoomStart, true);
+    speakSystem(t().msgRoomStart, true, ['room_start']);
     return true;
   }
 
@@ -11030,7 +11733,7 @@
     playRoomCornerChime();
     syncIndoorRoomUI();
     if (btnRoomFinish) focusSafely(btnRoomFinish);
-    speakSystem(t().msgRoomCorner2(w1.toFixed(1)), true);
+    speakSystem(t().msgRoomCorner2(w1.toFixed(1)), true, ['room_corner2']);
     return true;
   }
 
@@ -11042,6 +11745,10 @@
     }
     const w2 = Math.min(25, Math.max(1.5, Math.round(state.indoorRoom.legDistM * 10) / 10));
     const w1 = state.indoorRoom.wall1M || 3.0;
+    const existingRooms = loadSavedIndoorRooms();
+    const rawRoomName = indoorRoomNameInput ? indoorRoomNameInput.value.trim() : '';
+    const roomName = rawRoomName || t().indoorRoomDefaultName(existingRooms.length + 1);
+    state.indoorRoom.name = roomName;
     state.indoorRoom.wall2M = w2;
     state.indoorRoom.lengthM = w1;
     state.indoorRoom.widthM = w2;
@@ -11053,6 +11760,10 @@
     state.indoorPlayMode = 'room';
     state.hasPlayedIndoorBefore = true;
     state.sessionConfigured = false;
+    storage.saveIndoorRoomRecord({ id: `room-${nowEpoch()}`, name: roomName, widthM: w2, lengthM: w1 }, (n) => t().indoorRoomDefaultName(n));
+    if (indoorRoomNameInput) indoorRoomNameInput.value = '';
+    lastIndoorRoomsSig = '';
+    recordDiag('room', `saved "${roomName}" ${w2.toFixed(1)}x${w1.toFixed(1)}m`);
     savePrefs();
     playRoomFinishChord();
     syncIndoorRoomUI();
@@ -11062,7 +11773,7 @@
       if (startPromptTitle) focusSafely(startPromptTitle);
     }
     renderUI(undefined, true);
-    speakSystem(t().msgRoomDone(w2.toFixed(1), w1.toFixed(1), isHomePortalActive()), true);
+    speakSystem(t().msgRoomDone(w2.toFixed(1), w1.toFixed(1), isHomePortalActive()), true, ['room_done']);
     return true;
   }
 
@@ -11398,6 +12109,7 @@
         volume: parseFloat(volSlider.value),
         srMode: chkSrMode.checked,
         homeAnchor: chkHomeAnchor.checked,
+        ambientBreeze: Boolean(chkAmbientBreeze && chkAmbientBreeze.checked),
         stepSounds: chkStepSounds.checked,
         shakeGreet: chkShakeGreet.checked,
         headShadow: chkHeadShadow.checked,
@@ -11602,6 +12314,7 @@
         if (indoorHeadingSelect) indoorHeadingSelect.value = 'gyro';
       }
       if (typeof p.homeAnchor === 'boolean') chkHomeAnchor.checked = p.homeAnchor;
+      if (typeof p.ambientBreeze === 'boolean' && chkAmbientBreeze) chkAmbientBreeze.checked = p.ambientBreeze;
       if (typeof p.stepSounds === 'boolean') chkStepSounds.checked = p.stepSounds;
       if (typeof p.shakeGreet === 'boolean') chkShakeGreet.checked = p.shakeGreet;
       if (typeof p.headShadow === 'boolean') chkHeadShadow.checked = p.headShadow;
@@ -12101,6 +12814,43 @@
     } catch (_) {
       if (typeof onEnded === 'function') onEnded();
     }
+  }
+
+  const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
+    ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 50, nowPerf: () => nowPerf() })
+    : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
+  function recordDiag(tag, detail) { diag.record(tag, detail); }
+
+  function buildDiagnosticsReport() {
+    const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
+    const verEl = $('appVersionBadge');
+    const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+    return diag.formatReport({
+      version: verStr,
+      lang: state.lang,
+      ageProfile: state.ageProfile,
+      mode: state.mode,
+      subMode: state.mode === 'gps' ? state.outdoorAreaMode : state.indoorPlayMode,
+      running: state.running,
+      sessionConfigured: state.sessionConfigured,
+      hasStartedOnce: state.hasStartedOnce,
+      audioState: audioCtx ? audioCtx.state : 'none',
+      voiceSpeaking: isVoiceSpeaking(),
+      synthState: ss ? `${ss.speaking}/${ss.pending}` : 'n/a',
+      permGeo: state.permissions.geolocation,
+      permMotion: state.permissions.motion,
+      permOrient: state.permissions.orientation,
+      playerX: state.player.x,
+      playerY: state.player.y,
+      playerHeading: state.player.heading,
+      indoorRadiusM: state.indoorRadiusM,
+      indoorCatchRadiusM: state.indoorCatchRadiusM,
+      strideM: state.strideM,
+      indoorStepSens: state.indoorStepSens,
+      playRadiusM: state.playRadiusM,
+      gpsAccuracy: state.gpsAccuracy,
+      stepGateActive: state.outdoorMotionSeenAt > 0
+    });
   }
 
   function addLog(text) {
@@ -15234,6 +15984,13 @@
       if (tg.announcedNear && dist > capR + (state.mode === 'indoor' ? 1.5 : 4)) {
         tg.announcedNear = false;
       }
+      // Subtle distance-reactive "almost there!" 3D sparkle when nearing catch range
+      if (tg.playedNearChirp && dist > capR * 2.2) {
+        tg.playedNearChirp = false;
+      } else if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && tg.panner && audioCtx && dist <= capR * 1.45 && dist > capR && !tg.playedNearChirp) {
+        tg.playedNearChirp = true;
+        playNearExcitementChirp(tg.panner.input, isVoiceSpeaking() ? 0.25 : 1.0);
+      }
 
       const dynamicInterval = AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, state.mode === 'indoor');
 
@@ -15309,6 +16066,12 @@
         }
       }
 
+      // Optional gentle ambient meadow breeze (off by default, ducks cleanly during speech)
+      if (chkAmbientBreeze && chkAmbientBreeze.checked && now - (state.lastAmbientBreezeAt || 0) >= 3400) {
+        state.lastAmbientBreezeAt = now;
+        playAmbientBreezePulse(homeBeaconDuck);
+      }
+
       // Fairytale Portal arrival detection (auto-delivers when player returns to Home Base from outside)
       if (isHomePortalActive() && state.carriedCreatures.length > 0) {
         const pRad = portalRadiusM();
@@ -15341,7 +16104,7 @@
         haptic([40, 60, 40]);
         const allowBoundaryInterrupt = !isVoiceSpeaking();
         if (state.mode === 'indoor') {
-          speakSystem(t().msgBoundaryIndoor(directionPhrase(homeRel)), allowBoundaryInterrupt);
+          speakSystem(t().msgBoundaryIndoor(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary_indoor', directionSysKey(homeRel)]);
         } else {
           speakSystem(t().msgBoundary(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary', directionSysKey(homeRel)]);
         }
@@ -15371,21 +16134,21 @@
           state.lastBoundaryWarnAt = now;
           playBoundaryRustle();
           haptic([40, 60, 40]);
-          speakSystem(t().msgLinearOffTrail(Math.round(guide.offTrail.distM), directionPhrase(guide.offTrail.backRelDeg)), allowGuideInterrupt);
+          speakSystem(t().msgLinearOffTrail(Math.round(guide.offTrail.distM), directionPhrase(guide.offTrail.backRelDeg)), allowGuideInterrupt, ['off_trail', directionSysKey(guide.offTrail.backRelDeg)]);
         } else if (guide.endpointReached) {
           lr.lastEndpointReached = guide.endpointReached;
           lr.lastEndAnnouncedAt = now;
           lr.announcedTurnKeys = {};
           playLinearEndChime();
           haptic([35, 50, 35]);
-          speakSystem(t().msgLinearEndReached(lr.activeRoute.name), allowGuideInterrupt);
+          speakSystem(t().msgLinearEndReached(lr.activeRoute.name), allowGuideInterrupt, ['route_end']);
         } else if (guide.upcomingTurn) {
           if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
           lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
           lr.lastTurnCueAt = now;
           playLinearTurnAheadChime(guide.upcomingTurn.isRight);
           haptic(25);
-          speakSystem(t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false);
+          speakSystem(t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false, [guide.upcomingTurn.isRight ? 'turn_right_ahead' : 'turn_left_ahead']);
         }
       }
     }
@@ -15588,6 +16351,7 @@
     setTxt('optIndoorCompass', L.indoorHeadingCompass);
     if (btnCalibrateHeadingIndoor) setLabelWithIcon(btnCalibrateHeadingIndoor, L.calibrateBtn);
     if (btnCheckUpdate) setLabelWithIcon(btnCheckUpdate, L.checkUpdateBtn);
+    if (btnCopyDiag) setTextIfChanged(btnCopyDiag, L.copyDiagBtn);
     setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
     setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
     setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
@@ -15597,6 +16361,7 @@
     }
     setLabelWithIcon(btnSaveRoute, L.saveRouteBtn);
     setTxt('lblHomeAnchor', L.homeAnchorOpt);
+    setTxt('lblAmbientBreeze', L.ambientBreezeOpt);
     setTxt('lblStepSounds', L.stepSoundsOpt);
     setTxt('lblShakeGreet', L.shakeGreetOpt);
     setTxt('lblSummaryGroup', L.summaryGroup);
@@ -15679,6 +16444,7 @@
     if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
     if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
     if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
+    if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
     setTxt('lblCalmMode', L.calmModeOpt);
     setTxt('lblFocusDuck', L.focusDuckOpt);
     setTxt('lblHighContrast', L.highContrastOpt);
@@ -15949,6 +16715,7 @@
     }
     if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
     if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
+    if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
 
     let rLabel;
     if (state.mode === 'indoor') {
@@ -16101,299 +16868,25 @@
   }
 
   function drawRadar(nearest) {
-    const w = radarCanvas.width;
-    const h = radarCanvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const activeR = activePlayRadiusM();
-    const maxRangeM = activeR * 1.1;
-    const scale = (w * 0.44) / maxRangeM;
-    const now = performance.now();
-
-    radarCtx.clearRect(0, 0, w, h);
-
-    // Scaled range rings centered on player (25%, 50%, 75%, 100% of play radius)
-    radarCtx.strokeStyle = '#1e293b';
-    radarCtx.lineWidth = 1;
-    [0.25, 0.5, 0.75, 1.0].forEach((frac) => {
-      const r = activeR * frac;
-      radarCtx.beginPath();
-      radarCtx.arc(cx, cy, r * scale, 0, Math.PI * 2);
-      radarCtx.stroke();
+    if (typeof HljodleitRadarRenderer === 'undefined' || !HljodleitRadarRenderer) return;
+    HljodleitRadarRenderer.drawRadarFrame({
+      radarCtx,
+      radarCanvas,
+      state,
+      nearest,
+      activeRadiusM: activePlayRadiusM(),
+      captureRadiusM: captureRadius(),
+      portalRadiusM: portalRadiusM(),
+      gpsToMeters,
+      nowMs: performance.now(),
+      cardinals: t().cardinals,
+      rules: getActiveLevelRules(),
+      isIndoorRoomActive: isIndoorRoomActive(),
+      hasActiveLinearRoute: hasActiveLinearRoute(),
+      hasActiveCustomZone: hasActiveCustomZone(),
+      isHomePortalActive: isHomePortalActive(),
+      homeAnchorEnabled: Boolean(chkHomeAnchor && chkHomeAnchor.checked)
     });
-
-    // OpenStreetMap parks, paths & hazard outlines (outdoor)
-    if (state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off') {
-      const toRx = (wx) => cx + (wx - state.player.x) * scale;
-      const toRy = (wy) => cy - (wy - state.player.y) * scale;
-      const drawPoly = (poly, fill, stroke) => {
-        if (!poly || poly.length < 3) return;
-        radarCtx.beginPath();
-        radarCtx.moveTo(toRx(poly[0].x), toRy(poly[0].y));
-        for (let i = 1; i < poly.length; i++) radarCtx.lineTo(toRx(poly[i].x), toRy(poly[i].y));
-        radarCtx.closePath();
-        if (fill) { radarCtx.fillStyle = fill; radarCtx.fill(); }
-        if (stroke) { radarCtx.strokeStyle = stroke; radarCtx.lineWidth = 1; radarCtx.stroke(); }
-      };
-      const drawLine = (line, stroke, width = 1.5, dash = []) => {
-        if (!line || line.length < 2) return;
-        radarCtx.save();
-        radarCtx.setLineDash(dash);
-        radarCtx.strokeStyle = stroke;
-        radarCtx.lineWidth = width;
-        radarCtx.beginPath();
-        radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
-        for (let i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
-        radarCtx.stroke();
-        radarCtx.restore();
-      };
-      state.osm.parks.forEach((p) => drawPoly(p, 'rgba(34, 197, 94, 0.14)', 'rgba(34, 197, 94, 0.35)'));
-      state.osm.hazards.forEach((hz) => drawPoly(hz, 'rgba(239, 68, 68, 0.20)', 'rgba(239, 68, 68, 0.45)'));
-      state.osm.paths.forEach((ln) => drawLine(ln, 'rgba(203, 213, 225, 0.55)', 1.5, [3, 3]));
-      state.osm.streetLines.forEach((ln) => drawLine(ln, 'rgba(248, 113, 113, 0.72)', 2.0, []));
-      if (state.osm.avoidStairs) {
-        state.osm.stairPaths.forEach((ln) => drawLine(ln, 'rgba(245, 158, 11, 0.85)', 2.2, [2, 2]));
-      }
-    }
-
-    // User-defined Safe Spots with custom radii
-    if (state.safeSpots && state.safeSpots.length > 0) {
-      state.safeSpots.forEach((sp) => {
-        const sx = cx + (sp.x - state.player.x) * scale;
-        const sy = cy - (sp.y - state.player.y) * scale;
-        const sr = Math.max(4, sp.radius * scale);
-        radarCtx.save();
-        radarCtx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-        radarCtx.strokeStyle = '#38bdf8';
-        radarCtx.lineWidth = 1.5;
-        radarCtx.setLineDash([4, 4]);
-        radarCtx.beginPath();
-        radarCtx.arc(sx, sy, sr, 0, Math.PI * 2);
-        radarCtx.fill();
-        radarCtx.stroke();
-        radarCtx.setLineDash([]);
-        radarCtx.fillStyle = '#bae6fd';
-        radarCtx.font = '10px system-ui';
-        radarCtx.textAlign = 'center';
-        radarCtx.fillText(sp.name, sx, sy - sr - 4);
-        radarCtx.restore();
-      });
-    }
-
-    // Recorded Linear Trail Route outline + turn waypoints (when in Linear Mode)
-    if (state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && (hasActiveLinearRoute() || (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2))) {
-      const isDraftLr = state.linearRoute.recording && state.linearRoute.draftPoints.length >= 2;
-      const refOrig = state.gpsOrigin || state.linearRoute.draftPoints[0] || (state.linearRoute.activeRoute && state.linearRoute.activeRoute.points[0]);
-      const lrPts = isDraftLr
-        ? state.linearRoute.draftPoints.map((p) => gpsToMeters(p.lat, p.lon, refOrig))
-        : state.linearRoute.localLine;
-      if (lrPts && lrPts.length >= 2) {
-        radarCtx.save();
-        radarCtx.strokeStyle = isDraftLr ? '#fbbf24' : '#a78bfa';
-        radarCtx.lineWidth = 2.5;
-        radarCtx.setLineDash(isDraftLr ? [6, 4] : []);
-        radarCtx.beginPath();
-        radarCtx.moveTo(cx + (lrPts[0].x - state.player.x) * scale, cy - (lrPts[0].y - state.player.y) * scale);
-        for (let i = 1; i < lrPts.length; i++) {
-          radarCtx.lineTo(cx + (lrPts[i].x - state.player.x) * scale, cy - (lrPts[i].y - state.player.y) * scale);
-        }
-        radarCtx.stroke();
-        radarCtx.setLineDash([]);
-        lrPts.forEach((pt, idx) => {
-          const px = cx + (pt.x - state.player.x) * scale;
-          const py = cy - (pt.y - state.player.y) * scale;
-          radarCtx.fillStyle = isDraftLr ? '#fbbf24' : '#c4b5fd';
-          radarCtx.beginPath();
-          radarCtx.arc(px, py, 3.2, 0, Math.PI * 2);
-          radarCtx.fill();
-          radarCtx.font = 'bold 9px system-ui';
-          radarCtx.textAlign = 'center';
-          radarCtx.fillText(String(idx + 1), px, py - 6);
-        });
-        radarCtx.restore();
-      }
-    }
-
-    // True park boundary & Home-Base Anchor marker centered at parkCenter
-    const homePx = cx + (state.parkCenter.x - state.player.x) * scale;
-    const homePy = cy - (state.parkCenter.y - state.player.y) * scale;
-    const drawCustomPoly = state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && (hasActiveCustomZone() || (state.customZone && state.customZone.draftCorners.length >= 2));
-    if (drawCustomPoly) {
-      const isDraft = state.customZone.phase === 'recording' && state.customZone.draftCorners.length >= 2;
-      const refOrig = state.gpsOrigin || state.customZone.draftCorners[0] || (state.customZone.activeZone && state.customZone.activeZone.home);
-      const pts = isDraft
-        ? state.customZone.draftCorners.map((c) => gpsToMeters(c.lat, c.lon, refOrig))
-        : state.customZone.localPoly;
-      if (pts && pts.length >= 2) {
-        radarCtx.save();
-        radarCtx.strokeStyle = isDraft ? '#fbbf24' : '#34d399';
-        radarCtx.fillStyle = isDraft ? 'rgba(251, 191, 36, 0.10)' : 'rgba(52, 211, 153, 0.14)';
-        radarCtx.lineWidth = 2;
-        radarCtx.setLineDash([6, 4]);
-        radarCtx.beginPath();
-        radarCtx.moveTo(cx + (pts[0].x - state.player.x) * scale, cy - (pts[0].y - state.player.y) * scale);
-        for (let i = 1; i < pts.length; i++) {
-          radarCtx.lineTo(cx + (pts[i].x - state.player.x) * scale, cy - (pts[i].y - state.player.y) * scale);
-        }
-        if (!isDraft && pts.length >= 3) {
-          radarCtx.closePath();
-          radarCtx.fill();
-        }
-        radarCtx.stroke();
-        radarCtx.setLineDash([]);
-        pts.forEach((pt, idx) => {
-          const px = cx + (pt.x - state.player.x) * scale;
-          const py = cy - (pt.y - state.player.y) * scale;
-          radarCtx.fillStyle = isDraft ? '#fbbf24' : '#34d399';
-          radarCtx.beginPath();
-          radarCtx.arc(px, py, 3.5, 0, Math.PI * 2);
-          radarCtx.fill();
-          radarCtx.font = 'bold 9px system-ui';
-          radarCtx.textAlign = 'center';
-          radarCtx.fillText(String(idx + 1), px, py - 6);
-        });
-        radarCtx.restore();
-      }
-    } else {
-      radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      radarCtx.setLineDash([5, 5]);
-      radarCtx.beginPath();
-      radarCtx.arc(homePx, homePy, activeR * scale, 0, Math.PI * 2);
-      radarCtx.stroke();
-      radarCtx.setLineDash([]);
-    }
-
-    if (isHomePortalActive()) {
-      const carrying = state.carriedCreatures.length > 0;
-      const pR = Math.max(8, portalRadiusM() * scale);
-      const pulse = carrying ? (0.55 + 0.35 * Math.sin(now / 260)) : 0.35;
-      radarCtx.save();
-      radarCtx.fillStyle = `rgba(251, 191, 36, ${carrying ? 0.24 : 0.12})`;
-      radarCtx.strokeStyle = `rgba(251, 191, 36, ${pulse})`;
-      radarCtx.lineWidth = carrying ? 2.5 : 1.5;
-      radarCtx.beginPath();
-      radarCtx.arc(homePx, homePy, pR, 0, Math.PI * 2);
-      radarCtx.fill();
-      radarCtx.stroke();
-      radarCtx.fillStyle = '#fde68a';
-      radarCtx.font = 'bold 13px system-ui';
-      radarCtx.textAlign = 'center';
-      radarCtx.fillText('✦', homePx, homePy + 5);
-      radarCtx.restore();
-    } else if (chkHomeAnchor.checked) {
-      radarCtx.fillStyle = '#38bdf8';
-      radarCtx.font = 'bold 14px system-ui';
-      radarCtx.textAlign = 'center';
-      radarCtx.fillText('⌂', homePx, homePy + 5);
-    }
-
-    // Outer play-radius ring label
-    radarCtx.fillStyle = '#475569';
-    radarCtx.font = '10px system-ui';
-    radarCtx.textAlign = 'left';
-    radarCtx.fillText(`${state.mode === 'indoor' ? activeR.toFixed(1) : Math.round(activeR)}m`, cx + activeR * scale - 26, cy - 6);
-
-    // Capture ring
-    radarCtx.strokeStyle = 'rgba(34, 197, 94, 0.4)';
-    radarCtx.setLineDash([4, 4]);
-    radarCtx.beginPath();
-    radarCtx.arc(cx, cy, captureRadius() * scale, 0, Math.PI * 2);
-    radarCtx.stroke();
-    radarCtx.setLineDash([]);
-
-    // Compass cardinals
-    const c = t().cardinals;
-    radarCtx.fillStyle = '#64748b';
-    radarCtx.font = 'bold 12px system-ui';
-    radarCtx.textAlign = 'center';
-    radarCtx.fillText(c[0], cx, 15);
-    radarCtx.fillText(c[4], cx, h - 5);
-    radarCtx.fillText(c[2], w - 12, cy + 4);
-    radarCtx.fillText(c[6], 12, cy + 4);
-
-    // Player facing cone
-    const headRad = ((state.player.heading - 90) * Math.PI) / 180;
-    const coneHalf = (15 * Math.PI) / 180;
-    radarCtx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-    radarCtx.beginPath();
-    radarCtx.moveTo(cx, cy);
-    radarCtx.arc(cx, cy, maxRangeM * scale, headRad - coneHalf, headRad + coneHalf);
-    radarCtx.closePath();
-    radarCtx.fill();
-
-    // Creatures + expanding acoustic ripple waves + short-name labels
-    const rulesNow = getActiveLevelRules();
-    state.targets.forEach((tg) => {
-      const px = cx + (tg.x - state.player.x) * scale;
-      const py = cy - (tg.y - state.player.y) * scale;
-
-      if (!tg.found && tg.lastRippleAt && now - tg.lastRippleAt < 1100) {
-        const p = (now - tg.lastRippleAt) / 1100;
-        const ripR = 8 + p * 26;
-        radarCtx.save();
-        radarCtx.globalAlpha = 0.75 * (1 - p);
-        radarCtx.strokeStyle = tg.arch.color;
-        radarCtx.lineWidth = 2;
-        radarCtx.beginPath();
-        radarCtx.arc(px, py, ripR, 0, Math.PI * 2);
-        radarCtx.stroke();
-        radarCtx.restore();
-      }
-
-      radarCtx.beginPath();
-      radarCtx.arc(px, py, tg.found ? 6 : 11, 0, Math.PI * 2);
-      radarCtx.fillStyle = tg.found ? '#334155' : tg.arch.color;
-      radarCtx.fill();
-      if (nearest && nearest.target === tg && !tg.found) {
-        radarCtx.strokeStyle = '#ffffff';
-        radarCtx.lineWidth = 2.5;
-        radarCtx.stroke();
-      }
-
-      if (!tg.found && tg.arch.icon) {
-        radarCtx.font = '13px system-ui';
-        radarCtx.textAlign = 'center';
-        radarCtx.fillText(tg.arch.icon, px, py + 4.5);
-      }
-
-      if (!tg.found && state.tutorialStep === 0 && !tg.noTimeout && !rulesNow.calmMode && rulesNow.level >= 2 && tg.timeLimitSec > 0) {
-        const remFrac = Math.max(0, 1 - (tg.elapsedSec || 0) / tg.timeLimitSec);
-        radarCtx.beginPath();
-        radarCtx.arc(px, py, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remFrac);
-        radarCtx.strokeStyle = remFrac > 0.4 ? '#4ade80' : remFrac > 0.2 ? '#f59e0b' : '#ef4444';
-        radarCtx.lineWidth = 2.5;
-        radarCtx.stroke();
-        if (remFrac <= 0.2) {
-          // Non-color shape diamond outline for colorblind/low-vision urgent cue
-          radarCtx.save();
-          radarCtx.translate(px, py);
-          radarCtx.rotate(Math.PI / 4);
-          radarCtx.strokeStyle = '#fde047';
-          radarCtx.lineWidth = 1.8;
-          radarCtx.strokeRect(-13, -13, 26, 26);
-          radarCtx.restore();
-        }
-      }
-
-      if (!tg.found) {
-        radarCtx.fillStyle = '#e2e8f0';
-        radarCtx.font = 'bold 11px system-ui';
-        radarCtx.textAlign = 'center';
-        radarCtx.fillText(tg.arch.names[state.lang].split(/[\s-]/)[0], px, py - 16);
-      }
-    });
-
-    // Player dot + arrow
-    radarCtx.fillStyle = '#38bdf8';
-    radarCtx.beginPath();
-    radarCtx.arc(cx, cy, 6, 0, Math.PI * 2);
-    radarCtx.fill();
-    radarCtx.strokeStyle = '#ffffff';
-    radarCtx.lineWidth = 2.5;
-    radarCtx.beginPath();
-    radarCtx.moveTo(cx, cy);
-    radarCtx.lineTo(cx + Math.cos(headRad) * 18, cy + Math.sin(headRad) * 18);
-    radarCtx.stroke();
   }
 
   // =========================================================================
@@ -16459,7 +16952,7 @@
       const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
       speakSystem(t().msgCallHomeOn(directionPhrase(rel), dist), true, ['home_beacon', directionSysKey(rel)]);
     } else {
-      speakSystem(t().msgCallHomeOff, true);
+      speakSystem(t().msgCallHomeOff, true, ['call_home_off']);
     }
     renderUI();
     updateMediaMetadata(true);
@@ -16968,7 +17461,7 @@
     renderUI(undefined, true);
     if (!silent) {
       const L = t();
-      speakSystem(L.msgHomeCheckedIn ? L.msgHomeCheckedIn(driftM) : L.msgRecenteredHome, true);
+      speakSystem(L.msgHomeCheckedIn ? L.msgHomeCheckedIn(driftM) : L.msgRecenteredHome, true, ['home_checkin']);
     }
     return driftM;
   }
@@ -17117,7 +17610,7 @@
         state.permissions.geolocation = 'granted';
         if (state.gpsSignalLost) {
           state.gpsSignalLost = false;
-          speakSystem(t().msgGpsRecovered, false);
+          speakSystem(t().msgGpsRecovered, false, ['gps_recovered']);
         }
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         const nowGps = nowPerf();
@@ -17134,6 +17627,8 @@
           nowMs: nowGps,
           canRefineOrigin: !anyProgress && state.tutorialStep === 0,
           gateBySpeed: state.running && !isOutdoorRecordingActive(),
+          motionActive: Boolean(state.running && !isOutdoorRecordingActive() && state.outdoorMotionSeenAt > 0 && (nowGps - state.outdoorMotionSeenAt) <= 4000),
+          recentStep: Boolean(state.lastOutdoorStepAt > 0 && (nowGps - state.lastOutdoorStepAt) <= 3200),
           headingMode: state.headingMode,
           hasAbsoluteCompass: state.hasAbsoluteCompass
         });
@@ -17143,6 +17638,7 @@
         state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc };
 
         if (filt.action === 'lock') {
+          recordDiag('gps', `lock acc=${Math.round(acc)}m`);
           state.gpsOrigin = filt.origin;
           state.gpsOriginAccuracy = filt.originAccuracy;
           state.player.x = 0;
@@ -17174,6 +17670,7 @@
             fetchOsmMapForOrigin(state.gpsOrigin);
           }
         } else if (filt.action === 'rejected_spike') {
+          recordDiag('gps', `spike jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
             renderUI(undefined, true);
@@ -17192,7 +17689,7 @@
             state.customZone.announcedLoopClose = true;
             playZoneLoopClosePing();
             haptic([25, 35, 25]);
-            speakSystem(t().msgZoneNearStart, false);
+            speakSystem(t().msgZoneNearStart, false, ['zone_near_start']);
           }
           if (filt.headingUpdated) {
             state.player.heading = filt.heading;
@@ -17398,6 +17895,19 @@
     });
   }
 
+  if (btnCopyDiag) {
+    btnCopyDiag.addEventListener('click', async () => {
+      const report = buildDiagnosticsReport();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(report);
+        }
+      } catch (_) {}
+      addLog(t().diagCopied);
+      speakSystem(t().diagCopied, true);
+    });
+  }
+
   btnCopyOm.addEventListener('click', async () => {
     const text = buildOmReportText();
     try {
@@ -17589,8 +18099,9 @@
   function handleDeviceMotionEvent(ev) {
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
     const roomRec = isIndoorRoomRecording();
+    const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
     const allowPreview = state.mode === 'indoor' && state.quickDrawerOpen && (!chkSrMode || !chkSrMode.checked);
-    if (!state.running && !allowPreview && !roomRec) return;
+    if (!state.running && !allowPreview && !roomRec && !strideCalActive) return;
     const now = nowPerf();
     const prevHeading = state.player.heading;
     indoorPdr.headingDeg = prevHeading;
@@ -17609,8 +18120,21 @@
       allowGyroHeading: useGyroHeading || !!state.activeMovement
     });
 
+    if (state.mode === 'gps' && state.running) {
+      state.outdoorMotionSeenAt = now;
+      if (res.step) state.lastOutdoorStepAt = now;
+    }
+
     if (useGyroHeading && res.gyroUpdated) {
       state.player.heading = res.headingDeg;
+    }
+    if (strideCalActive) {
+      if (res.step) {
+        state.strideCal.steps = (state.strideCal.steps || 0) + (res.stepCount || 1);
+        if (state.indoorStepTick) playFootstepSound();
+        syncStrideCalUI();
+      }
+      return;
     }
     if (roomRec) {
       if (res.step) {
@@ -18201,6 +18725,7 @@
   });
 
   function setGameRunning(shouldRun, fromHeadset = false) {
+    recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
     if (shouldRun && !state.running) {
       setQuickDrawerOpen(false);
@@ -18372,6 +18897,9 @@
   if (btnRoomCancel) {
     btnRoomCancel.addEventListener('click', () => { cancelIndoorRoomMapping(true); });
   }
+  if (btnStrideCalStart) btnStrideCalStart.addEventListener('click', () => { startStrideCalibration(); });
+  if (btnStrideCalFinish) btnStrideCalFinish.addEventListener('click', () => { finishStrideCalibration(); });
+  if (btnStrideCalCancel) btnStrideCalCancel.addEventListener('click', () => { cancelStrideCalibration(); });
   if (startPromptOutdoorRadius) {
     startPromptOutdoorRadius.addEventListener('input', (e) => {
       const parsed = parseInt(e.target.value, 10);
@@ -18618,7 +19146,7 @@
       savePrefs();
     });
   }
-  [chkFocusDuck, chkSrMode, chkHomeAnchor, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].forEach((chk) => {
+  [chkFocusDuck, chkSrMode, chkHomeAnchor, chkAmbientBreeze, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].filter(Boolean).forEach((chk) => {
     chk.addEventListener('change', savePrefs);
   });
 

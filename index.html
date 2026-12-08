@@ -1464,6 +1464,7 @@
           <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
           <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
         </div>
+        <div class="route-list" id="indoorRoomList"></div>
       </div>
 
       <!-- Outdoor Quick Pane (shown when Outdoor mode is selected) -->
@@ -1776,6 +1777,7 @@
         <section class="card welcome-card hidden" id="indoorRoomCard" role="region" aria-label="Kortleggja herbergi" style="margin-bottom: 14px;">
           <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
           <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
+          <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
           <div class="btn-row">
             <span id="roomCorner2Wrap"><button id="btnRoomCorner2" class="small primary" type="button">Merkja horn 2</button></span>
             <span id="roomFinishWrap" class="hidden"><button id="btnRoomFinish" class="small primary" type="button">Ljúka herbergi</button></span>
@@ -2035,6 +2037,14 @@
                 <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
                 <span id="strideVal">0.52 m</span>
               </div>
+              <div class="btn-row" id="strideCalRow">
+                <span id="strideCalStartWrap"><button id="btnStrideCalStart" class="small" type="button">Mæla skreflengd (5 m)</button></span>
+                <span id="strideCalActiveWrap" class="hidden">
+                  <button id="btnStrideCalFinish" class="small primary" type="button">Ljúka mælingu</button>
+                  <button id="btnStrideCalCancel" class="small" type="button">Hætta við</button>
+                </span>
+              </div>
+              <p class="hint-text" id="strideCalStatus" style="text-align:left; margin:0;"></p>
               <div>
                 <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
                 <select id="stepSensSelect">
@@ -2228,6 +2238,7 @@
                     <label><input type="checkbox" id="chkFocusSparkle" checked /> <span id="lblFocusSparkle">Mjúkur tónn þegar horft er á veru (±15°)</span></label>
                     <label><input type="checkbox" id="chkAutoAnnounce" checked /> <span id="lblAutoAnnounce">Sjálfvirkar vegalengdartilkynningar</span></label>
                     <label><input type="checkbox" id="chkHomeAnchor" checked /> <span id="lblHomeAnchor">Heimahljóð í miðju (lítill lækur)</span></label>
+                    <label><input type="checkbox" id="chkAmbientBreeze" /> <span id="lblAmbientBreeze">Mjúkur engjablær í bakgrunni (valfrjálst)</span></label>
                     <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk</span></label>
                     <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að bjarga veru</span></label>
                   </div>
@@ -2274,6 +2285,7 @@
                       <button id="btnCopyOm" class="small" type="button">Afrita O&amp;M skýrslu 📋</button>
                       <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
                       <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
+                      <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
                       <button id="btnCheckUpdate" class="small" type="button">Athuga uppfærslu 🔄</button>
                     </div>
                   </div>
@@ -2304,6 +2316,8 @@
   <script src="game/content.js"></script>
   <script src="game/rules.js"></script>
   <script src="game/storage.js"></script>
+  <script src="game/diagnostics.js"></script>
+  <script src="game/radar-renderer.js"></script>
   <script>
     const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };
   </script>

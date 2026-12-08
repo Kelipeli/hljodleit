@@ -14,6 +14,7 @@
     ROUTES: 'soundseekers_routes_v1',
     CUSTOM_ZONES: 'soundseekers_custom_zones_v1',
     LINEAR_ROUTES: 'soundseekers_linear_routes_v1',
+    INDOOR_ROOMS: 'soundseekers_indoor_rooms_v1',
     PREFS: 'soundseekers_prefs_v1',
     SCORE: 'soundseekers_score_v1',
     OSM_CACHE: 'soundseekers_osm_cache_v1',
@@ -264,6 +265,48 @@
       return safeSet(KEYS.LINEAR_ROUTES, list);
     }
 
+    function loadSavedIndoorRooms(defaultNameFn) {
+      var mkName = typeof defaultNameFn === 'function' ? defaultNameFn : function (n) { return 'Room ' + n; };
+      try {
+        var parsed = JSON.parse(safeGet(KEYS.INDOOR_ROOMS, '[]'));
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter(function (r) {
+            return r && typeof r === 'object' &&
+              Number.isFinite(r.widthM) && r.widthM >= 1.5 && r.widthM <= 25 &&
+              Number.isFinite(r.lengthM) && r.lengthM >= 1.5 && r.lengthM <= 25;
+          })
+          .map(function (r, idx) {
+            return {
+              id: String(r.id || ('room-' + idx)),
+              name: String(r.name || mkName(idx + 1)).trim() || mkName(idx + 1),
+              widthM: Math.round(r.widthM * 10) / 10,
+              lengthM: Math.round(r.lengthM * 10) / 10
+            };
+          })
+          .slice(0, 8);
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveIndoorRoomRecord(room, defaultNameFn) {
+      if (!room || !Number.isFinite(room.widthM) || !Number.isFinite(room.lengthM)) return false;
+      var list = loadSavedIndoorRooms(defaultNameFn).filter(function (r) { return r.id !== room.id; });
+      list.unshift({
+        id: String(room.id || ('room-' + Date.now())),
+        name: String(room.name || '').trim() || (typeof defaultNameFn === 'function' ? defaultNameFn(list.length + 1) : ('Room ' + (list.length + 1))),
+        widthM: Math.min(25, Math.max(1.5, Math.round(room.widthM * 10) / 10)),
+        lengthM: Math.min(25, Math.max(1.5, Math.round(room.lengthM * 10) / 10))
+      });
+      return safeSet(KEYS.INDOOR_ROOMS, list.slice(0, 8));
+    }
+
+    function deleteIndoorRoomRecord(id, defaultNameFn) {
+      var list = loadSavedIndoorRooms(defaultNameFn).filter(function (r) { return r.id !== id; });
+      return safeSet(KEYS.INDOOR_ROOMS, list);
+    }
+
     return {
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
@@ -285,7 +328,10 @@
       deleteCustomZoneRecord: deleteCustomZoneRecord,
       loadSavedLinearRoutes: loadSavedLinearRoutes,
       saveLinearRouteRecord: saveLinearRouteRecord,
-      deleteLinearRouteRecord: deleteLinearRouteRecord
+      deleteLinearRouteRecord: deleteLinearRouteRecord,
+      loadSavedIndoorRooms: loadSavedIndoorRooms,
+      saveIndoorRoomRecord: saveIndoorRoomRecord,
+      deleteIndoorRoomRecord: deleteIndoorRoomRecord
     };
   }
 

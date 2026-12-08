@@ -54,6 +54,24 @@ test.describe('Engine Unit Tests: engine/gps-navigator.js', () => {
     assert.ok(clamped.stepDist <= 4.501, `expected clamped <= 4.5m, got ${clamped.stepDist}`);
     assert.equal(clamped.headingUpdated, true);
     assert.ok(clamped.heading < 90, 'course heading should blend toward North (0 deg)');
+
+    // Step-gated standing-still suppression: blocks 4m GPS drift when motion sensors confirm 0 steps,
+    // while still moving gently if user glides > accuracy threshold (e.g. wheelchair) or takes a step.
+    const driftPt = Geom.metersOffsetToLatLon(0, 4.0, origin);
+    const heldStill = GpsNav.filterGpsPosition({
+      lat: driftPt.lat, lon: driftPt.lon, acc: 5, origin, originAccuracy: 5,
+      playerX: 0, playerY: 0, lastMoveAtMs: 1000, nowMs: 2000,
+      gateBySpeed: true, motionActive: true, recentStep: false
+    });
+    assert.equal(heldStill.action, 'jitter');
+    assert.equal(heldStill.stepGated, true);
+
+    const walking = GpsNav.filterGpsPosition({
+      lat: driftPt.lat, lon: driftPt.lon, acc: 5, origin, originAccuracy: 5,
+      playerX: 0, playerY: 0, lastMoveAtMs: 1000, nowMs: 2000,
+      gateBySpeed: true, motionActive: true, recentStep: true
+    });
+    assert.equal(walking.action, 'move');
   });
 
   test('fetches Overpass with OSM v0.6 bbox fallback and bounds offline cache to 4 entries', async () => {
