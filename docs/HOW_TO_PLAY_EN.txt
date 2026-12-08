@@ -1,0 +1,206 @@
+SoundSeekers — User Manual
+==========================
+Follow the 3D sounds and solve the riddles — playable on speaker, works best
+with head-tracking headphones!
+
+Quick Start Guide (60 seconds)
+------------------------------
+1. Choose your language (Íslenska, English, or Dansk) at the top of the
+   screen. The game plays cleanly on your phone speaker using the
+   front-facing chime, and works best with open-ear or head-tracking
+   headphones.
+2. Choose Indoor (room or hallway) or Outdoor (park, yard, or trail) at the
+   top of the home screen, and tap Setup if you want to adjust area size or
+   accessibility options.
+3. Tap Start Audio Adventure, pick your setup (radius, mapped room, or
+   trail), and allow motion and location permissions when your phone asks.
+4. Turn slowly until the creature sounds straight ahead, walk toward it, and
+   tap Rescue (or shake your phone / single-click your headset) when you
+   arrive within reach.
+5. Complete a quick movement challenge or riddle, then follow the shimmering
+   chimes back to the Fairytale Portal at Home Base to deliver your friend
+   and unlock Storybook chapters.
+
+How to Play, Age Profiles & Scoring
+-----------------------------------
+Magical creatures call in 3D space around you. With headphones you hear
+left, right, front, and behind (sounds behind you are softer and darker). On
+a phone speaker, a soft front-facing chime rings whenever you aim within 15
+degrees of the nearest creature. When you reach catch range, tap Rescue,
+shake your phone, or press Play/Pause once on your headset. Three Age
+Profiles tailor the experience: Under 6 uses Calm Mode with no escape
+timers, simple direction words, riddles off by default, and awards Star
+Tokens and Star Crowns; Ages 6 to 12 uses Adventure Points, 10 levels,
+clock-face hints, and riddles from Level 2; Adult tracks O&M path precision
+with no rush penalty on Easy or Medium and riddles on from the start. With
+Fairytale Portal on, escorting rescued creatures back to Home Base awards a
+bonus and resets indoor drift.
+
+Indoor Mode & Two-Wall Room Mapping
+-----------------------------------
+Indoor Mode tracks steps and 3D turns with your phone sensors without
+needing GPS. Play in a circle (5.0 m radius default, 2 to 20 m) or use Map
+Room (Walk 2 Walls) for rectangular rooms: stand in Corner 1 along Wall 1,
+walk to Corner 2 and tap Mark Corner 2, turn 90 degrees along Wall 2 to
+Corner 3, and tap Finish Room. If soft steps in socks miss, set Step
+Sensitivity to Light or Very Light (or Firm in a pocket) and match Stride
+Length under Settings → Indoor Mode. If furniture is in the way, tap Lure
+Sound or hop lightly in place. If small step errors add up on a long walk,
+tap the one-tap reset banner to clear drift without losing creatures, or
+return to Home Base and tap On Home Base.
+
+Outdoor GPS, Custom Yards & Linear Trails
+-----------------------------------------
+Always play in an open, safe space using your phone speaker or open-ear
+headphones, with supervision when needed. In Outdoor Setup choose between
+four area modes: Radius (12 to 250 m circle), Area (OpenStreetMap parks and
+paths), Walked Custom Boundary (walk 3 to 8 GPS corners around a yard or
+park so creatures stay strictly inside), or Trail / Linear (places creatures
+ahead along OpenStreetMap paths or your own recorded GPS trail with
+automatic 25, 45, or 90 degree turn detection). On recorded trails, the game
+announces upcoming left and right turns, guides you back if you drift
+off-trail, and chimes at the end. Share saved zones and trails between
+phones with Share and Import, set creature spawn range (15 to 30 m default),
+and use Call Home anytime.
+
+Accessibility, Screen Reader & Headset Controls
+-----------------------------------------------
+Screen Reader Mode (VoiceOver / TalkBack) and built-in game speech are
+strictly mutually exclusive so they never talk over each other: with Screen
+Reader Mode OFF, built-in offline voices speak; with Screen Reader Mode ON,
+VoiceOver or TalkBack handles all announcements and menus never steal focus
+during play. Turn on High Contrast for bright sunlight, CVI Simple Focus for
+a pure-black single-symbol screen, or Calm Cane-Safe Mode to remove escape
+timers and jump challenges for white-cane walking. With Bluetooth or wired
+headsets in Hands-Free mode (default), Play/Pause (1 click) rescues or
+confirms, Next Track (2 clicks) gives a hint or cycles riddle choices, and
+Previous Track (3 clicks) toggles Call Home.
+
+Settings Reference & Defaults
+-----------------------------
+Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and
+Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Rescue, Lure
+Sound, Call Home, and On Home Base (indoors). Quick Settings: Indoor Radius
+(5.0 m) and Map Room; Outdoor Area Mode (Radius 35 m, spawn distance 15 to
+30 m, Walk Goal off); distance and direction styles, Headset Controls
+(Hands-Free), Screen Reader Mode, Calm Mode, Fairytale Portal (on indoors),
+High Contrast, and CVI Simple Focus. Settings tab: Age Profile (6 to 12
+default), Indoor Catch Radius (1.0 m, up to 1.5 m), Stride Profile (0.52 m)
+and Step Sensitivity (Medium), 3D Gyro tracking, Jump Lure (50 cm), Safe
+Spots, Riddles and Movement Challenges, Volume (85%), Focus Ducking, Spoken
+O&M Summary / CSV export, and Check for Update.
+
+Riddles, Storybook, Collection & Teacher Tools
+----------------------------------------------
+Seven magical creatures share 189 unique riddles, 90 movement challenges,
+and 5 narrated Fairytale Storybook chapters inside Collection (plus a 3D
+Fairytale Land chorus where rescued friends sing together). Riddles can be
+answered by tapping choices, swiping left/up/right, or using headset
+buttons. Movement Challenges always include an accessible +1 button and Skip
+option. O&M teachers can add Safe Spots, share walked boundaries and trails,
+hear a Spoken O&M Summary, export CSV reports, and run the game completely
+offline once the language audio pack is loaded.
+
+Help and frequently asked questions
+===================================
+Q1. I cannot hear the creature. What can I do?
+A. Turn up your phone volume, check the mute switch, and try Test 3D audio
+   in quick setup or General Settings. Tap Where is it? on the Play screen
+   for a spoken hint. On iPhone, tap Pause then Resume if audio stops after
+   switching apps.
+
+Q2. Can I play through the phone speaker without headphones?
+A. Yes. Turn slowly in place and listen for the soft front-facing chime that
+   plays whenever you point within 15 degrees of the creature. Open-ear or
+   head-tracking headphones give fuller left, right, front, and behind 3D
+   cues.
+
+Q3. Why do other creatures get quieter while a voice speaks or when I face one?
+A. That is intentional voice ducking and focus ducking so spoken hints,
+   riddles, and the nearest creature stay clear. You can turn Focus Ducking
+   off under Advanced Settings if you prefer equal volume for all creatures.
+
+Q4. The creature sounds like it is behind a wall or furniture.
+A. Tap Lure Sound (or do a small hop indoors) to bring the creature into the
+   open. For long or narrow rooms, use Map Room (Walk 2 Walls) instead of a
+   circle, or lower Indoor Radius in Quick Settings.
+
+Q5. How do I map a rectangular room indoors?
+A. Open Quick Settings (or the Pre-Start card) in Indoor Mode and tap Map
+   Room (Walk 2 Walls). Stand in Corner 1 along Wall 1, walk to Corner 2 and
+   tap Mark Corner 2, turn 90 degrees along Wall 2 to Corner 3, and tap
+   Finish Room. Your room size is saved across sessions.
+
+Q6. My steps or turns are not detected accurately indoors.
+A. Make sure motion and orientation permissions were allowed. Adjust Step
+   Sensitivity (Light for soft steps, or Firm if the phone is in a pocket),
+   set Stride Length to match the player, and keep Indoor Turn Tracking on
+   3D Gyro so metal does not pull heading. Tap Calibrate Forward if forward
+   feels shifted.
+
+Q7. The game says I am outside the indoor room, even though I am still inside.
+A. Small step errors can add up over a long walk. Tap the one-tap reset
+   banner to clear drift without losing creatures, or walk back to your real
+   Home Base and tap On Home Base. Keeping Fairytale Portal on also resets
+   drift automatically every time you deliver a creature.
+
+Q8. How can I make creatures easier to reach indoors?
+A. Open Settings, Indoor Mode, and raise Indoor Catch Radius up to 1.5 m.
+   You can also use Lure Sound or Jump Lure, or add Safe Spots for the exact
+   open areas you want to use.
+
+Q9. Why did Outdoor Mode switch to Phone Simulation?
+A. GPS was unavailable or location permission was denied. Check your phone
+   browser's location permission, step outdoors with a clear view of the
+   sky, and select Outdoor again to retry GPS.
+
+Q10. How does Outdoor Linear / Trail Mode work, and how do I record my own path?
+A. Linear Mode places creatures ahead along footpaths instead of in a
+   circle, using OpenStreetMap paths by default. To record your own offline
+   trail, choose Linear Mode in Outdoor Quick Settings, pick a turn angle
+   (25, 45, or 90 degrees), tap Record Trail Route, walk the route, and tap
+   Save Route. During play, the game announces upcoming turns, warns if you
+   drift off-trail, and chimes at the end.
+
+Q11. How do I walk and share a custom outdoor boundary?
+A. In Outdoor Quick Settings, choose Walked Custom Boundary and tap Walk New
+   Boundary. Walk around the safe edges of your yard or park, tapping Mark
+   Corner at 3 to 8 corners, then tap Finish Zone. Tap Share next to any
+   saved zone or recorded trail to copy a compact link that another phone
+   can open or paste into Import.
+
+Q12. What is the difference between the three Age Profiles?
+A. Under 6 uses Calm Mode with no escape timers, simple direction words,
+   riddles off by default, and awards Star Tokens and Star Crowns instead of
+   points. Ages 6 to 12 uses Adventure Points, levels, clock-face hints, and
+   riddles from Level 2. Adult tracks O&M path precision with no rush
+   penalty on Easy or Medium, riddles on from the start, and adult stride
+   length.
+
+Q13. What is the Fairytale Portal, and what does Call Home do?
+A. The Fairytale Portal is your Home Base where rescued creatures are
+   returned safely (on by default indoors, optional outdoors). Call Home
+   turns on a steady 3D bell beacon from Home Base anytime you want help
+   finding your way back to your starting spot.
+
+Q14. What are Movement Challenges and Calm Mode?
+A. Movement Challenges ask you to hop, march, or turn left or right when
+   rescuing a creature (you can also tap the accessible +1 button or turn
+   them off in General Settings). Calm Mode removes all escape timers and
+   filters out jump challenges so cane users and younger children can move
+   at a steady, safe pace.
+
+Q15. How do I use VoiceOver, TalkBack, CVI Focus, High Contrast, and Headset Controls?
+A. Turn on Screen Reader Mode in quick setup or Quick Settings so VoiceOver
+   or TalkBack never clashes with game speech. Turn on High Contrast for
+   bright sunlight or CVI Simple Focus for a pure-black single-symbol view.
+   With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next
+   Track gives a hint or next choice, and Previous Track toggles Call Home.
+
+Q16. Can I play offline, and how do I get updates?
+A. Yes. Once the game and your language's audio pack have loaded on your
+   phone (or if you open the standalone single-file HTML build), Indoor
+   Mode, Walked Custom Boundaries, and Recorded Trails work completely
+   offline. Downloading a new language or fetching fresh OpenStreetMap parks
+   requires internet. You can check for new releases with Check for Update
+   under Advanced Settings.

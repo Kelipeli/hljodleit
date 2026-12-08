@@ -4516,13 +4516,93 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         doc.getElementById('langSelect').value = lang;
         doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
         assert.ok(doc.getElementById('faqHeading').textContent);
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 16; i++) {
           assert.ok(doc.getElementById(`faqQ${i}`).textContent, `${lang} question ${i}`);
           assert.ok(doc.getElementById(`faqA${i}`).textContent, `${lang} answer ${i}`);
         }
+        for (const manId of ['manSumHowTo', 'manBodyHowTo', 'manSumIndoor', 'manBodyIndoor', 'manSumOutdoor', 'manBodyOutdoor', 'manSumVoice', 'manBodyVoice', 'manSumSettings', 'manBodySettings', 'manSumGame', 'manBodyGame']) {
+          assert.ok(doc.getElementById(manId).textContent, `${lang} manual ${manId}`);
+        }
+        assert.equal(doc.getElementById('homeLangSelect').value, lang);
       }
+      // Home screen language selector stays synced with Settings language selector
+      const homeLang = doc.getElementById('homeLangSelect');
+      homeLang.value = 'da';
+      homeLang.dispatchEvent({ type: 'change', target: homeLang });
+      assert.equal(doc.getElementById('langSelect').value, 'da');
+      assert.equal(env.dev.getState().lang, 'da');
+      homeLang.value = 'is';
+      homeLang.dispatchEvent({ type: 'change', target: homeLang });
+      assert.equal(doc.getElementById('langSelect').value, 'is');
       doc.getElementById('btnWelcomeDone').click();
       assert.equal(doc.body.classList.contains('first-run'), false);
+    } finally { env.cleanup(); }
+  });
+
+  it('prevents start/resume loops in indoor and outdoor modes, starts linear mode directly, and speed-clamps first GPS move after lock', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Fresh indoor start opens prompt once; tapping btnStart again while prompt is open starts instead of looping
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      assert.ok(!/resume/i.test(doc.getElementById('btnStart').textContent), 'Unstarted session must never say Resume');
+      doc.getElementById('btnStart').click();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(env.dev.getState().running, true, 'Second tap on Start while prompt is open must start instead of looping');
+      assert.equal(env.dev.getState().startPromptOpen, false);
+
+      // Pause -> Outdoor switch must not label Start as Resume and must start Linear Mode immediately
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().running, false);
+      env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+      await env.dev.actions.enableGps();
+      assert.ok(!/resume/i.test(doc.getElementById('btnStart').textContent), 'Unstarted Outdoor mode must say Start, not Resume');
+
+      // Initial GPS lock must arm lastGpsMoveAt so a 14m cold-start jump 1s later is speed-clamped (not teleporting 8m)
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 8 });
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      doc.getElementById('btnStartPromptLinear').click();
+      assert.equal(env.dev.getState().running, true, 'Choosing Linear Trail from Pre-Start Prompt must start play immediately');
+      assert.equal(env.dev.getState().outdoorAreaMode, 'linear');
+
+      env.dev.advanceTime(1000);
+      env.dev.gps.emitLocalMeters({ x: 0, y: 14, accuracy: 8 });
+      assert.ok(env.dev.getState().player.y <= 3.0, `First GPS move 1s after lock must be speed-clamped <=2.8m, moved ${env.dev.getState().player.y.toFixed(2)}m`);
+
+      // Non-interrupting upcoming turn TTS must NOT be cut off by concurrent tick updates or non-interrupting cues
+      const origCancel = env.speechSynthesis.cancel.bind(env.speechSynthesis);
+      let cancelCalls = 0;
+      env.speechSynthesis.cancel = () => { cancelCalls++; return origCancel(); };
+      env.dev.actions.pause();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      doc.getElementById('btnLinearStart').click();
+      env.dev.advanceTime(800);
+      env.dev.gps.emitLocalMeters({ x: 30, y: 0, accuracy: 5 });
+      doc.getElementById('btnLinearMarkPt').click();
+      env.dev.advanceTime(800);
+      env.dev.gps.emitLocalMeters({ x: 30, y: 25, accuracy: 5 });
+      doc.getElementById('btnLinearMarkPt').click();
+      doc.getElementById('btnLinearFinish').click();
+      env.dev.actions.start();
+      env.dev.setCreatures([{ id: 'cricket', x: 30, y: 15, noTimeout: false }]);
+      env.audioContexts[0].activeBufferSources.slice().forEach((s) => s.finishPlayback());
+      env.speechSynthesis.finishLatest();
+      env.dev.advanceTime(9500);
+      cancelCalls = 0;
+      env.dev.setPlayer({ x: 21, y: 0, heading: 90 });
+      env.dev.advanceTime(120);
+      assert.ok(env.utterances.some((u) => /Left turn coming up/i.test(u.text)), `Upcoming turn utterance must speak; got: ${env.utterances.map((u) => u.text).slice(-5).join(' | ')}`);
+      const cancelsAfterTurn = cancelCalls;
+      // Walk closer toward the creature and advance ticks while turn utterance is still speaking — must NOT call speechSynthesis.cancel()
+      env.dev.setPlayer({ x: 26, y: 0, heading: 90 });
+      env.dev.advanceTime(400, 65);
+      assert.equal(cancelCalls, cancelsAfterTurn, 'Active upcoming-turn TTS must not be cancelled mid-sentence by tick updates');
     } finally { env.cleanup(); }
   });
 

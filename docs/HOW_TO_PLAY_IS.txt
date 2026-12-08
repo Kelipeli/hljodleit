@@ -1,0 +1,204 @@
+Hljóðleit — Notendahandbók
+==========================
+Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með
+heyrnartólum með höfuðrakningu!
+
+Flýtileiðarvísir (60 sekúndur)
+------------------------------
+1. Veldu tungumál (Íslenska, English eða Dansk) efst á skjánum. Leikurinn
+   virkar vel í hátalara símans með mjúkum framvísunartóni og best með opnum
+   heyrnartólum eða heyrnartólum með höfuðrakningu.
+2. Veldu Innanhúss (í herbergi) eða Utandyra (á opnu svæði eða gönguleið)
+   efst á heimaskjánum og ýttu á Stilla ef þú vilt breyta stærð svæðis eða
+   aðgengisstillingum.
+3. Ýttu á Byrja hljóðævintýri, veldu upphafsstillingu (radíus, kortlagt
+   herbergi eða gönguleið) og leyfðu hreyfi- og staðsetningarskynjara ef
+   síminn biður um það.
+4. Snúðu þér hægt í hring þar til hljóðið er beint framundan, gakktu að
+   verunni og ýttu á Bjarga (eða hristu símann / ýttu einu sinni á
+   heyrnartól) þegar þú ert komin nógu nálægt.
+5. Leystu stutta hreyfiþraut eða gátu og fylgdu síðan töfrabjöllunum til
+   baka að Ævintýrahliðinu á heimareit til að skila verunni heim og opna
+   kafla í Ævintýrabókinni.
+
+Hvernig á að spila, aldurssnið og stig
+--------------------------------------
+Töfraverur gefa frá sér 3D hljóð umhverfis þig. Í heyrnartólum heyrirðu
+hvort veran er til vinstri, hægri, fyrir framan eða aftan (hljóð að aftan
+eru dempuð og dýpri). Í hátalara símans hljómar mjúkur framvísunartónn þegar
+þú snýrð innan við 15 gráður að verunni. Þegar þú ert í grípifjarlægð ýtirðu
+á Bjarga, hristir símann eða smellir einu sinni á Play/Pause á heyrnartólum.
+Þrjú aldurssnið laga leikinn að leikmanni: Yngri en 6 notar Rólegan gönguham
+án flóttatímamælinga, einföld stefnuorð, engar gátur sjálfgefið og veitir
+stjörnutákn og stjörnukórónur; 6 til 12 ára notar ævintýrastig, 10 borð,
+klukkustefnu og gátur frá borði 2; Fullorðinn mælir O&M nákvæmni gönguleiðar
+án hraðarefsingar á auðveldu og miðlungs stigi með gátur virkar strax. Með
+Ævintýrahliðið kveikt fylgirðu verum aftur á heimareit til að fá bónus og
+hreinsa skrefaskekkju.
+
+Innanhúss hamur og kortlagning herbergis
+----------------------------------------
+Innanhúss hamur notar skref- og 3D snúningsskynjara símans án GPS. Þú getur
+spilað í hring (sjálfgefið 5,0 m radíus, stillanlegt 2–20 m) eða notað
+Kortleggja herbergi (2 veggir) fyrir löng og mjó rými: stattu í horni 1,
+gakktu að horni 2 og ýttu á Merkja horn 2, snúðu 90 gráður að horni 3 og
+ýttu á Ljúka herbergi. Ef mjúk skref á sokkum greinast illa skaltu lækka
+Skrefnæmi í Létt eða Mjög létt (eða Stinnt ef síminn er í vasa) og stilla
+skreflengd í Stillingar → Innanhúss. Ef húsgagn er fyrir skaltu nota
+Lokkahljóð eða taka lítið hopp á staðnum. Ef skrefaskekkja safnast upp á
+langri göngu birtist einn takki til að endurstilla miðju hér án þess að týna
+verum, eða þú getur gengið á heimareit og ýtt á Á heimareit.
+
+Utandyra, GPS, sérsniðin svæði og gönguleiðir
+---------------------------------------------
+Spilaðu alltaf á opnu, öruggu svæði í hátalara eða með opin heyrnartól og
+fylgd ef þörf er á. Í flýtistillingum úti velurðu á milli fjögurra
+svæðishama: Radíus (hringur 12–250 m), Svæði (OpenStreetMap garðar og
+stígar), Gengið svæði (gakktu 3 til 8 horn í kringum lóð eða garð og merktu
+hvert horn til að halda verum alfarið innan marka) og Gönguleið / línuleg
+(setur verur framundan á OpenStreetMap stígum eða þinni eigin uppteknu GPS
+gönguleið með 25°, 45° eða 90° beygjuskynjun). Á upptekinni gönguleið
+tilkynnir leikurinn næstu beygjur, varar við ef þú víkur af stíg og hringir
+við endamark. Hægt er að deila vistuðum svæðum og gönguleiðum milli síma með
+Deila og Flytja inn, stilla lágmarks- og hámarksfjarlægð vera (sjálfgefið
+15–30 m) og nota Heimakall hvenær sem er.
+
+Aðgengi, skjálesari og heyrnartólatakkar
+----------------------------------------
+Skjálesarahamur (VoiceOver / TalkBack) og innbyggð leikrödd tala aldrei ofan
+í hvor aðra: þegar slökkt er á Skjálesaraham talar innbyggða
+íslenska/enska/danska röddin, en þegar kveikt er á Skjálesaraham tekur
+VoiceOver eða TalkBack alfarið yfir og valmyndir ræna aldrei fókus meðan
+leikur er í gangi. Skýr birtuskil (Sólskinshamur) hjálpa úti í sól, CVI
+einfaldur fókus sýnir svartan skjá með einu skýru tákni og Rólegur
+gönguhamur (O&M) fjarlægir flóttatímamörk og hoppþrautir fyrir stafnotendur.
+Með Bluetooth eða snúruheyrnartólum í Handfrjálsum ham (sjálfgefið) bjargar
+eða staðfestir Play/Pause (1 smellur), Næsta lag gefur vísbendingu eða næsta
+gátuval (2 smellir) og Fyrra lag kveikir eða slekkur á Heimakalli (3
+smellir).
+
+Yfirlit yfir stillingar og sjálfgefin gildi
+-------------------------------------------
+Efst á skjánum: Tungumál (Íslenska sjálfgefið), Innanhúss/Utandyra val og
+Stilla (flýtistillingar). Á leikskjánum: Byrja/Pása, Hvar er hún?, Bjarga,
+Lokkahljóð, Heimakall og Á heimareit (inni). Flýtistillingar: Innanhúss
+radíus (5,0 m) og Kortleggja herbergi; Utandyra svæðishamur (Radíus 35 m,
+fjarlægð vera 15–30 m, göngumarkmið slökkt); vegalengdar- og
+áttavísbendingar, heyrnartólatakkar (Handfrjálst), Skjálesarahamur, Rólegur
+hamur, Ævintýrahlið (kveikt inni), Skýr birtuskil og CVI fókus.
+Stillingarflipi: Aldurssnið (6–12 ára sjálfgefið), Grípiradíus inni (1,0 m,
+allt að 1,5 m), skrefasnið (0,52 m) og skrefnæmi (Miðlungs), 3D
+Snúningsnemi, hopplokk (50 cm), Örugg svæði, gátur og hreyfiþrautir,
+hljóðstyrkur (85%), fókusdempun, O&M yfirlit/CSV og Athuga uppfærslu.
+
+Gátur, Ævintýrabók, Hljóðsafn og kennaratól
+-------------------------------------------
+Sjö töfraverur fela sig með 189 einstökum gátum, 90 hreyfiþrautum og 5
+upplestnum köflum í Ævintýrabókinni í Hljóðsafni (auk 3D heimsóknar í
+Ævintýraland þar sem bjargaðar verur syngja saman). Í gátum er hægt að velja
+svör með því að ýta á takka, strjúka til vinstri/upp/hægri eða nota
+heyrnartólatakka. Hreyfiþrautir bjóða alltaf upp á aðgengilegan +1 takka og
+Sleppa þraut. Kennarar og O&M ráðgjafar geta skráð Örugg svæði, deilt
+sérsniðnum útisvæðum og gönguleiðum, hlustað á upplesið O&M yfirlit, flutt
+út CSV-skýrslu og keyrt leikinn alfarið án nets eftir að hljóðpakki
+tungumálsins hefur hlaðist.
+
+Hjálp og algengar spurningar
+============================
+Q1. Ég heyri ekki veruna. Hvað get ég gert?
+A. Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð
+   í flýtiuppsetningu eða almennum stillingum. Ýttu á Hvar er hún? á
+   leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og
+   aftur á Halda áfram eftir að skipt er um forrit.
+
+Q2. Get ég spilað í hátalara símans án heyrnartóla?
+A. Já. Snúðu þér hægt í hring og hlustaðu eftir mjúka framvísunartóninum sem
+   hljómar þegar þú snýrð innan við 15 gráður að verunni. Heyrnartól með
+   höfuðrakningu eða opin heyrnartól gefa samt nákvæmari 3D stefnuskynjun.
+
+Q3. Af hverju lækkar í öðrum verum þegar rödd talar eða ég miða á veru?
+A. Það er viljandi hljóðdempun svo raddvísbendingar, gátur og næsta vera
+   heyrist skýrt. Þú getur slökkt á fókusdempun undir Ítarlegar stillingar
+   ef þú vilt jafnan hljóðstyrk á öllum verum.
+
+Q4. Veran virðist vera bak við vegg eða húsgögn.
+A. Notaðu Lokkahljóð (eða taktu lítið hopp innanhúss) til að kalla veruna
+   nær. Í löngum eða mjóum herbergjum er best að nota Kortleggja herbergi (2
+   veggir) í stað hrings, eða minnka innanhúss radíus í flýtistillingum.
+
+Q5. Hvernig kortleggi ég rétthyrnt herbergi innanhúss?
+A. Veldu Kortleggja herbergi (2 veggir) í flýtistillingum eða á
+   upphafsspjaldinu. Stattu í horni 1 meðfram fyrsta vegg, gakktu að horni 2
+   og ýttu á Merkja horn 2, snúðu 90 gráður meðfram næsta vegg að horni 3 og
+   ýttu á Ljúka herbergi. Stærðin vistast milli lota.
+
+Q6. Skref eða snúningar greinast ekki nógu vel innanhúss.
+A. Gakktu úr skugga um að hreyfi- og stefnuskynjarar hafi heimild. Prófaðu
+   léttara skrefnæmi fyrir mjúk skref (eða stinnara ef síminn er í vasa),
+   stilltu skreflengd fyrir leikmanninn og hafðu stefnuskynjun á 3D
+   Snúningsnema svo málmur trufli ekki áttavitann. Ýttu á Stilla fram ef
+   stefnan reikar.
+
+Q7. Leikurinn segir að ég sé utan herbergis þótt ég sé enn inni.
+A. Lítil skrefaskekkja getur safnast upp á langri göngu. Ýttu á Endurstilla
+   miðju í rauða borðanum án þess að týna verum, eða gakktu á heimareitinn
+   og ýttu á Á heimareit. Ævintýrahliðið hreinsar líka skekkju sjálfkrafa í
+   hvert sinn sem þú skilar veru.
+
+Q8. Hvernig geri ég auðveldara að ná veru innanhúss?
+A. Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni allt að 1,5
+   metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði
+   á nákvæmlega þeim opnu stöðum sem þú vilt nota.
+
+Q9. Af hverju fór leikurinn í símahermi úti?
+A. GPS merki var ekki tiltækt eða staðsetningarheimild var hafnað. Athugaðu
+   staðsetningarheimildir vafrans í símanum, farðu út undir bert loft og
+   veldu Utandyra aftur til að reyna GPS á ný.
+
+Q10. Hvernig virkar Gönguleið (línuleg) og hvernig tek ég upp eigin stíg?
+A. Gönguleið setur verur framundan á stígum í stað hrings og notar
+   OpenStreetMap stíga sjálfgefið. Til að taka upp eigin leið án nets velur
+   þú Gönguleið í útistillingum, velur beygjuhorn (25, 45 eða 90 gráður),
+   ýtir á Taka upp gönguleið, gengur stíginn og ýtir á Vista leið. Leikurinn
+   tilkynnir næstu beygjur, varar við ef þú ferð út af stíg og hringir í lok
+   leiðar.
+
+Q11. Hvernig geng ég og deili sérsniðnu útisvæði?
+A. Veldu Gengið svæði í flýtistillingum úti og ýttu á Ganga nýtt svæði.
+   Gakktu eftir öruggum jaðri lóðar eða garðs, ýttu á Merkja horn við 3 til
+   8 horn og ýttu á Ljúka svæði. Ýttu á Deila við vistað svæði eða gönguleið
+   til að afrita tengil sem annar sími getur opnað eða límt í Flytja inn.
+
+Q12. Hver er munurinn á þremur aldurssniðum leiksins?
+A. Yngri en 6 notar Rólegan gönguham án tímamælinga, einföld stefnuorð,
+   engar gátur sjálfgefið og veitir stjörnutákn og stjörnukórónur í stað
+   stiga. 6 til 12 ára notar ævintýrastig, klukkustefnu og gátur frá stigi
+   2. Fullorðinn mælir nákvæmni gönguleiðar án hraðarefsingar á auðveldu og
+   miðlungs stigi, með gátur virkar strax og lengri skreflengd.
+
+Q13. Hvað er Ævintýrahliðið og hvað gerir Heimakall?
+A. Ævintýrahliðið er heimareiturinn þar sem björguðum verum er skilað
+   örugglega heim (sjálfgefið kveikt innanhúss, valfrjálst úti). Heimakall
+   kveikir hvenær sem er á skýru 3D bjöllumerki frá heimareitnum ef þú vilt
+   hjálp við að rata til baka á upphafsstað.
+
+Q14. Hvað eru Hreyfiþrautir og Rólegur gönguhamur?
+A. Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri
+   eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á
+   þeim í almennum stillingum). Rólegur gönguhamur fjarlægir allar
+   flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn
+   geti farið örugglega á eigin hraða.
+
+Q15. Hvernig nota ég skjálesara, CVI einfaldan fókus, skýr birtuskil og heyrnartólatakka?
+A. Veldu skjálesaraham í flýtiuppsetningu eða flýtistillingum til að nota
+   VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í
+   sólskini eða CVI einföldum fókus fyrir svartan skjá með einu skýru tákni.
+   Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause,
+   Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli.
+
+Q16. Virkar leikurinn án nets og hvernig fæ ég uppfærslur?
+A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða
+   ef þú opnar sjálfstæðu ein-skráar útgáfuna) virka Innanhúss hamur, Gengið
+   svæði og uppteknar gönguleiðir alveg án nets. Nýtt tungumál og ný
+   OpenStreetMap kort þurfa nettengingu. Þú getur sótt nýjustu útgáfu með
+   Athuga uppfærslu undir Ítarlegar stillingar.

@@ -101,4 +101,50 @@ test.describe('Engine Unit Tests: engine/voice-player.js', () => {
     vp.stopAll();
     assert.equal(vp.isSpeaking(), false);
   });
+
+  test('protects active/pending speechSynthesis from non-interrupting stops and idle cancel races', () => {
+    let now = 1000;
+    let cancelCount = 0;
+    const prevSS = globalThis.speechSynthesis;
+    globalThis.speechSynthesis = {
+      speaking: false,
+      pending: false,
+      cancel() { cancelCount++; this.speaking = false; this.pending = false; }
+    };
+    try {
+      const vp = VoicePlayer.createVoicePlayer({
+        bundle: { sfx: {}, tts: {} },
+        isStandalone: true,
+        nowPerf: () => now
+      });
+
+      // Idle stopActiveNodesOnly must not invoke speechSynthesis.cancel() (avoids iOS Safari cancel race)
+      vp.stopActiveNodesOnly();
+      assert.equal(cancelCount, 0);
+
+      // Startup grace window treats newly queued speech as active even before ss.speaking flips true on iOS
+      vp.setSynthSpeakUntil(now + 4000);
+      assert.equal(vp.isSpeaking(), true);
+
+      // Non-interrupting node stop must NEVER cancel speechSynthesis or clear synthSpeakUntil
+      globalThis.speechSynthesis.speaking = true;
+      vp.stopActiveNodesOnly({ cancelSynth: false });
+      assert.equal(cancelCount, 0);
+      assert.equal(vp.isSpeaking(), true);
+
+      // Pending utterance is still treated as speaking past the 600ms startup grace window
+      now += 1000;
+      globalThis.speechSynthesis.speaking = false;
+      globalThis.speechSynthesis.pending = true;
+      assert.equal(vp.isSpeaking(), true);
+
+      // Interrupting stopAll cancels active/pending speech once
+      vp.stopAll();
+      assert.equal(cancelCount, 1);
+      assert.equal(vp.isSpeaking(), false);
+    } finally {
+      if (prevSS === undefined) delete globalThis.speechSynthesis;
+      else globalThis.speechSynthesis = prevSS;
+    }
+  });
 });

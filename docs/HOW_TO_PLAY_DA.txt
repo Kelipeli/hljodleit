@@ -1,0 +1,204 @@
+Lydjagt — Brugervejledning
+==========================
+Følg 3D-lydene og løs gåderne — virker på højttaler og bedst med
+head-tracking hovedtelefoner!
+
+Hurtig guide (60 sekunder)
+--------------------------
+1. Vælg sprog (Íslenska, English eller Dansk) øverst på skærmen. Spillet
+   virker direkte på telefonens højttaler med den bløde fremad-tone, og
+   bedst med åbne hovedtelefoner eller hovedtelefoner med hovedsporing.
+2. Vælg Indendørs (rum eller gang) eller Udendørs (park, gård eller sti)
+   øverst på startskærmen, og tryk på Tilpas for at justere områdestørrelse
+   eller tilgængelighed.
+3. Tryk på Start lydeventyr, vælg opstart (radius, kortlagt rum eller sti),
+   og tillad bevægelses- og placeringssensorer, når telefonen spørger.
+4. Drej langsomt rundt, indtil lyden er lige foran dig, gå hen mod væsnet,
+   og tryk på Red (eller ryst telefonen / klik én gang på hovedtelefoner),
+   når du er tæt nok på.
+5. Gennemfør en kort bevægelsesudfordring eller gåde, og følg derefter de
+   magiske klokker tilbage til Eventyrporten ved hjemmebasen for at aflevere
+   din ven og åbne kapitler i Eventyrbogen.
+
+Sådan spiller du, aldersprofiler og point
+-----------------------------------------
+Magiske væsner kalder i 3D omkring dig. Med hovedtelefoner hører du venstre,
+højre, foran og bagved (lyde bag dig er blødere og dybere). På telefonens
+højttaler lyder en blød fremad-tone, når du peger inden for 15 grader af
+nærmeste væsen. Når du er inden for rækkevidde, trykker du på Red, ryster
+telefonen eller trykker én gang på Afspil/Pause på hovedtelefoner. Tre
+aldersprofiler tilpasser spillet: Under 6 år bruger rolig tilstand uden
+flugt-tid, enkle retningsord, ingen gåder som standard samt stjernetegn og
+stjernekroner; 6 til 12 år bruger eventyrpoint, 10 niveauer, ur-retninger og
+gåder fra niveau 2; Voksen måler O&M-gangpræcision uden hastværk på let og
+mellem niveau med gåder fra start. Med Eventyrporten slået til følger du
+væsner hjem til hjemmebasen for bonus og nulstilling af indendørs afvigelse.
+
+Indendørs tilstand og kortlægning af rum
+----------------------------------------
+Indendørs tilstand måler skridt og 3D-drejninger med telefonens sensorer
+uden brug af GPS. Spil i en cirkel (5,0 m radius som standard, 2 til 20 m)
+eller brug Kortlæg rum (2 vægge) til aflange rum: stå i hjørne 1 langs
+første væg, gå til hjørne 2 og tryk på Marker hjørne 2, drej 90 grader langs
+næste væg til hjørne 3, og tryk på Afslut rum. Hvis bløde skridt i strømper
+ikke tælles, skift Skridtfølsomhed til Let eller Meget let (eller Fast i
+lommen) og tilpas skridtlængden under Indstillinger → Indendørs tilstand.
+Hvis et møbel er i vejen, tryk på Lokkelyd eller lav et lille hop på stedet.
+Hvis små skridtafvigelser samler sig, kan du trykke på nulstil-banneret uden
+at miste væsner eller gå til hjemmebasen og trykke på Ved hjemmebase.
+
+Udendørs GPS, tilpassede områder og gangruter
+---------------------------------------------
+Spil altid på et åbent, sikkert område med telefonens højttaler eller åbne
+hovedtelefoner og en hjælper efter behov. I udendørs hurtigindstillinger
+vælger du mellem fire områdetilstande: Radius (12 til 250 m cirkel), Område
+(OpenStreetMap-parker og stier), Gået område (gå 3 til 8 GPS-hjørner omkring
+en gård eller park, så væsner bliver inde i zonen) eller Sti / Lineær
+(placerer væsner foran dig langs OpenStreetMap-stier eller din egen optagne
+GPS-rute med automatisk 25, 45 eller 90 graders drejeregistrering). På
+optagne ruter melder spillet kommende drej, guider dig tilbage hvis du
+kommer af stien, og ringer ved slutningen. Del gemte zoner og ruter mellem
+telefoner med Del og Importér, indstil min./maks. afstand (15 til 30 m som
+standard), og brug Kald hjem når som helst.
+
+Tilgængelighed, skærmlæser og hovedtelefon-knapper
+--------------------------------------------------
+Skærmlæsertilstand (VoiceOver / TalkBack) og spillets egen stemme taler
+aldrig oven i hinanden: når Skærmlæsertilstand er FRA, taler de indbyggede
+offline-stemmer; når Skærmlæsertilstand er TIL, overtager VoiceOver eller
+TalkBack alle beskeder, og menuer stjæler aldrig fokus under spil. Slå Høj
+kontrast til i sollys, CVI enkelt fokus for en sort skærm med ét tydeligt
+symbol, eller Rolig stokke-tilstand for at fjerne flugt-timere og
+hop-udfordringer til tryg træning med hvid stok. Med Bluetooth- eller
+kabelhovedtelefoner i Håndfri tilstand (standard) redder eller bekræfter
+Afspil/Pause (1 klik), Næste nummer (2 klik) giver et hint eller næste
+gådevalg, og Forrige nummer (3 klik) skifter Kald hjem.
+
+Indstillingsoversigt og standardværdier
+---------------------------------------
+Øverst på skærmen: Sprog (Islandsk standard), Indendørs/Udendørs valg og
+Tilpas (hurtigindstillinger). Spilskærm: Start/Pause, Hvor er det?, Red,
+Lokkelyd, Kald hjem og Ved hjemmebase (indendørs). Hurtigindstillinger:
+Indendørs radius (5,0 m) og Kortlæg rum; Udendørs tilstand (Radius 35 m,
+afstand 15 til 30 m, gåmål fra); afstands- og retningsstil,
+hovedtelefon-knapper (Håndfri), Skærmlæsertilstand, Rolig tilstand,
+Eventyrport (til indendørs), Høj kontrast og CVI enkelt fokus.
+Indstillinger-fanen: Aldersprofil (6 til 12 år standard), Griberadius
+indendørs (1,0 m, op til 1,5 m), Skridtprofil (0,52 m) og Skridtfølsomhed
+(Mellem), 3D-gyroskop, hop-lokning (50 cm), Sikre steder, Gåder og
+Bevægelsesudfordringer, lydstyrke (85%), fokusdæmpning, O&M-oversigt/CSV og
+Søg efter opdatering.
+
+Gåder, Eventyrbog, Samling og lærerværktøjer
+--------------------------------------------
+Syv magiske væsner deler 189 unikke gåder, 90 bevægelsesudfordringer og 5
+indtalte kapitler i Eventyrbogen under Samling (samt et 3D-kor i Eventyrland
+hvor reddede venner synger sammen). Gåder besvares med knapper, stryg til
+venstre/op/højre eller hovedtelefon-knapper. Bevægelsesudfordringer har
+altid en tilgængelig +1-knap og Spring over. O&M-undervisere kan oprette
+Sikre steder, dele gåede områder og ruter, høre en oplæst O&M-oversigt,
+eksportere CSV-rapporter og bruge spillet helt offline, når sprogets
+lydpakke er hentet.
+
+Hjælp og ofte stillede spørgsmål
+================================
+Q1. Jeg kan ikke høre væsnet. Hvad kan jeg gøre?
+A. Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd i hurtig
+   opsætning eller generelle indstillinger. Tryk på Hvor er det? på
+   spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter
+   Fortsæt, hvis lyden stopper efter app-skift.
+
+Q2. Kan jeg spille med telefonens højttaler uden hovedtelefoner?
+A. Ja. Drej langsomt rundt, og lyt efter den bløde fremad-tone, der lyder,
+   når du peger inden for 15 grader af væsnet. Åbne hovedtelefoner eller
+   hovedtelefoner med hovedsporing giver dog mere præcis 3D-retningslyd.
+
+Q3. Hvorfor bliver andre væsner lavere, når en stemme taler eller jeg peger på et væsen?
+A. Det er bevidst lyddæmpning, så talte hints, gåder og det nærmeste væsen
+   høres tydeligt. Du kan slå fokusdæmpning fra under Avancerede
+   indstillinger, hvis du vil have samme lydstyrke på alle væsner.
+
+Q4. Væsnet lyder som om det er bag en væg eller møbler.
+A. Tryk på Lokkelyd (eller lav et lille hop indendørs) for at få væsnet
+   nærmere. I lange eller smalle rum er det bedst at bruge Kortlæg rum (2
+   vægge) i stedet for en cirkel, eller mindske indendørs radius i
+   hurtigindstillinger.
+
+Q5. Hvordan kortlægger jeg et rektangulært rum indendørs?
+A. Åbn Hurtigindstillinger (eller startkortet) i Indendørs tilstand, og tryk
+   på Kortlæg rum (2 vægge). Stå i hjørne 1 langs første væg, gå til hjørne
+   2 og tryk på Marker hjørne 2, drej 90 grader langs næste væg til hjørne
+   3, og tryk på Afslut rum. Rumstørrelsen gemmes mellem spil.
+
+Q6. Mine skridt eller drejninger registreres ikke præcist indendørs.
+A. Sørg for, at bevægelses- og retningstilladelser er givet. Justér
+   skridtfølsomhed (let til bløde skridt eller fast hvis telefonen er i
+   lommen), indstil skridtlængde til spilleren, og hold drejningssporing på
+   3D-gyroskop, så metal ikke forstyrrer kompasset. Tryk på Kalibrer frem,
+   hvis retningen føles forskudt.
+
+Q7. Spillet siger, at jeg er uden for rummet, selv om jeg stadig er inde.
+A. Små skridtafvigelser kan samle sig på en længere gåtur. Tryk på
+   nulstil-knappen i banneret for at rydde afvigelsen uden at miste væsner,
+   eller gå tilbage til hjemmebasen og tryk på Ved hjemmebase. Eventyrporten
+   nulstiller også afvigelse automatisk, hver gang du afleverer et væsen.
+
+Q8. Hvordan gør jeg det lettere at nå et væsen indendørs?
+A. Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs op til
+   1,5 m. Du kan også bruge Lokkelyd eller hop-lokning, eller tilføje Sikre
+   steder på de præcise åbne områder, du vil bruge.
+
+Q9. Hvorfor skiftede udendørsspil til telefonsimulation?
+A. GPS var ikke tilgængelig, eller placeringstilladelsen blev afvist. Tjek
+   browserens placeringstilladelse i telefonen, gå ud under åben himmel, og
+   vælg Udendørs igen for at prøve GPS på ny.
+
+Q10. Hvordan virker Sti / Lineær tilstand, og hvordan optager jeg min egen rute?
+A. Sti / Lineær placerer væsner foran dig langs stier i stedet for i en
+   cirkel og bruger som standard OpenStreetMap-stier. For at optage din egen
+   offline rute skal du vælge Sti / Lineær i udendørs hurtigindstillinger,
+   vælge drejevinkel (25, 45 eller 90 grader), trykke på Optag gangrute, gå
+   ruten og trykke på Gem rute. Under spillet melder det kommende drej,
+   advarer hvis du kommer af stien, og ringer ved rutens slutning.
+
+Q11. Hvordan går og deler jeg et tilpasset udendørs område?
+A. Vælg Gået område i udendørs hurtigindstillinger, og tryk på Gå nyt
+   område. Gå langs de sikre kanter af din gård eller park, tryk på Markér
+   hjørne ved 3 til 8 hjørner, og tryk på Afslut område. Tryk på Del ved et
+   gemt område eller en optaget rute for at kopiere et link, som en anden
+   telefon kan åbne eller indsætte under Importér.
+
+Q12. Hvad er forskellen på de tre aldersprofiler?
+A. Under 6 år bruger rolig tilstand uden flugt-tid, enkle retningsord, ingen
+   gåder som standard og giver stjernetegn og stjernekroner i stedet for
+   point. 6 til 12 år bruger eventyrpoint, niveauer, ur-retninger og gåder
+   fra niveau 2. Voksen måler gangpræcision uden hastværk på let og mellem
+   niveau, med gåder fra start og voksen skridtlængde.
+
+Q13. Hvad er Eventyrporten, og hvad gør Kald hjem?
+A. Eventyrporten er hjemmebasen, hvor reddede væsner afleveres sikkert (til
+   som standard indendørs, valgfri udendørs). Kald hjem tænder et tydeligt
+   3D-klokkesignal fra hjemmebasen, når som helst du vil have hjælp til at
+   finde tilbage til dit startpunkt.
+
+Q14. Hvad er Bevægelsesudfordringer og Rolig stokke-tilstand?
+A. Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre
+   eller højre, når du redder et væsen (du kan også bruge +1-knappen eller
+   slå dem fra i generelle indstillinger). Rolig stokke-tilstand fjerner
+   alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og
+   yngre børn kan gå i et roligt, sikkert tempo.
+
+Q15. Hvordan bruger jeg skærmlæser, CVI enkelt fokus, høj kontrast og hovedtelefon-knapper?
+A. Slå skærmlæsertilstand til i hurtig opsætning eller hurtigindstillinger,
+   så VoiceOver eller TalkBack ikke overlapper med spillets stemme. Slå Høj
+   kontrast til i sollys eller CVI enkelt fokus for en sort skærm med ét
+   tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller
+   bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige
+   skifter Kald hjem.
+
+Q16. Kan jeg spille uden internet, og hvordan får jeg opdateringer?
+A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
+   du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand,
+   Gået område og optagne gangruter helt uden internet. Et nyt sprog og nye
+   OpenStreetMap-kort kræver internet. Du kan tjekke for nye versioner med
+   Søg efter opdatering under Avancerede indstillinger.

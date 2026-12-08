@@ -55,6 +55,7 @@
     var seqId = 0;
     var voiceSafetyUntil = 0;
     var synthSpeakUntil = 0;
+    var synthStartGraceUntil = 0;
     var currentVoiceSource = null;
     var currentVoiceCancel = null;
     var currentHtmlAudio = null;
@@ -176,13 +177,18 @@
       }
     }
 
-    function stopActiveNodesOnly() {
-      synthSpeakUntil = 0;
-      var ss = (typeof root !== 'undefined' && root && root.speechSynthesis)
-        ? root.speechSynthesis
-        : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
-      if (ss && typeof ss.cancel === 'function') {
-        try { ss.cancel(); } catch (_) {}
+    function stopActiveNodesOnly(opts) {
+      var cancelSynth = !(opts && opts.cancelSynth === false);
+      if (cancelSynth) {
+        synthSpeakUntil = 0;
+        synthStartGraceUntil = 0;
+        var ss = (typeof root !== 'undefined' && root && root.speechSynthesis)
+          ? root.speechSynthesis
+          : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
+        // Only invoke speechSynthesis.cancel() when speech is actually active/pending so iOS Safari does not trigger its cancel-race cutoff bug
+        if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending)) {
+          try { ss.cancel(); } catch (_) {}
+        }
       }
       if (currentVoiceSource) {
         try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
@@ -194,6 +200,8 @@
     function stopAll() {
       seqId++;
       voiceSafetyUntil = 0;
+      synthSpeakUntil = 0;
+      synthStartGraceUntil = 0;
       if (onStopAll) {
         try { onStopAll(); } catch (_) {}
       }
@@ -202,7 +210,7 @@
         currentVoiceCancel = null;
         try { cancel(); } catch (_) {}
       }
-      stopActiveNodesOnly();
+      stopActiveNodesOnly({ cancelSynth: true });
     }
 
     function isSpeaking() {
@@ -210,7 +218,7 @@
       var ss = (typeof root !== 'undefined' && root && root.speechSynthesis)
         ? root.speechSynthesis
         : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
-      var synthSpeaking = Boolean(ss && ss.speaking) && now < synthSpeakUntil;
+      var synthSpeaking = now < synthSpeakUntil && (Boolean(ss && (ss.speaking || ss.pending)) || now < synthStartGraceUntil);
       var clipSpeaking = Boolean(currentVoiceSource || currentHtmlAudio || currentVoiceCancel) && now < voiceSafetyUntil;
       return Boolean(synthSpeaking || clipSpeaking);
     }
@@ -410,7 +418,16 @@
       deleteTtsBuffer: function (id) { return ttsCache.delete(id); },
       clearTtsBuffers: function () { ttsCache.clear(); },
       getTtsBufferCount: function () { return ttsCache.size; },
-      setSynthSpeakUntil: function (ms) { synthSpeakUntil = ms; },
+      setSynthSpeakUntil: function (ms) {
+        var val = Number(ms) || 0;
+        synthSpeakUntil = val;
+        if (val > 0) {
+          synthStartGraceUntil = Math.min(val, nowPerf() + 600);
+        } else {
+          synthStartGraceUntil = 0;
+        }
+      },
+      getSynthSpeakUntil: function () { return synthSpeakUntil; },
       setVoiceSafetyUntil: function (ms) { voiceSafetyUntil = ms; },
       isSpeaking: isSpeaking,
       stopHtmlFallbackAudio: stopHtmlFallbackAudio,

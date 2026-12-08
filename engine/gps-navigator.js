@@ -45,7 +45,11 @@
       };
     }
 
-    if (params.canRefineOrigin && originAcc > 25 && acc < 20 && Math.hypot(prevX, prevY) <= 2.5) {
+    if (
+      params.canRefineOrigin &&
+      Math.hypot(prevX, prevY) <= 2.5 &&
+      ((originAcc > 25 && acc < 20) || (originAcc > 12 && acc <= 10 && acc <= originAcc * 0.6))
+    ) {
       return {
         action: 'refine',
         origin: { lat: lat, lon: lon },
@@ -66,18 +70,18 @@
     var lastMoveAtMs = Number.isFinite(params.lastMoveAtMs) ? params.lastMoveAtMs : 0;
     var dtGps = lastMoveAtMs > 0 ? (nowMs - lastMoveAtMs) / 1000 : 0;
     var gateBySpeed = Boolean(params.gateBySpeed) && dtGps >= 0.15 && dtGps <= 15;
-    var maxPlausibleStep = Math.max(4.5, dtGps * 4.2);
+    var maxPlausibleStep = Math.max(2.8, dtGps * 2.8);
 
     if ((acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
 
-    var minJump = acc <= 10 ? 0.45 : (acc <= 20 ? 0.8 : 1.5);
+    var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
     if (jump < minJump) {
       return { action: 'jitter', jump: jump, acc: acc };
     }
 
-    var alpha = acc <= 10 ? 0.55 : (acc <= 20 ? 0.42 : 0.28);
+    var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
     var dxStep = (p.x - prevX) * alpha;
     var dyStep = (p.y - prevY) * alpha;
     var stepDist = Math.hypot(dxStep, dyStep);

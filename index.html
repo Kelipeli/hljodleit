@@ -78,6 +78,15 @@
       gap: 8px;
     }
 
+    .header-lang-select {
+      width: auto;
+      min-height: 44px;
+      padding: 8px 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      border-radius: 10px;
+    }
+
     .mode-pill {
       display: inline-flex;
       align-items: center;
@@ -1394,6 +1403,14 @@
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
+      <div class="header-actions">
+        <label for="homeLangSelect" id="lblHomeLang" class="sr-only">Tungumál</label>
+        <select id="homeLangSelect" class="header-lang-select">
+          <option value="is">Íslenska</option>
+          <option value="en">English</option>
+          <option value="da">Dansk</option>
+        </select>
+      </div>
     </header>
 
     <!-- Top Mode Bar: Indoor (Default), Outdoor Radio Group & Mode-Aware Quick Settings -->
@@ -1934,6 +1951,12 @@
                 <details><summary id="faqQ7"></summary><p id="faqA7"></p></details>
                 <details><summary id="faqQ8"></summary><p id="faqA8"></p></details>
                 <details><summary id="faqQ9"></summary><p id="faqA9"></p></details>
+                <details><summary id="faqQ10"></summary><p id="faqA10"></p></details>
+                <details><summary id="faqQ11"></summary><p id="faqA11"></p></details>
+                <details><summary id="faqQ12"></summary><p id="faqA12"></p></details>
+                <details><summary id="faqQ13"></summary><p id="faqA13"></p></details>
+                <details><summary id="faqQ14"></summary><p id="faqA14"></p></details>
+                <details><summary id="faqQ15"></summary><p id="faqA15"></p></details>
               </div>
             </div>
             <div class="settings-group">
@@ -1949,20 +1972,28 @@
 
             <div class="settings-group manual-sub">
               <h3 class="group-heading" id="grpUserManual">Notendahandbók</h3>
+              <details id="manSecHowTo">
+                <summary id="manSumHowTo">Hvernig á að spila og aldurssnið</summary>
+                <p id="manBodyHowTo"></p>
+              </details>
               <details id="manSecIndoor">
-                <summary id="manSumIndoor">Innanhúss hamur 🏠</summary>
+                <summary id="manSumIndoor">Innanhúss hamur og kortlagning herbergis</summary>
                 <p id="manBodyIndoor"></p>
               </details>
               <details id="manSecOutdoor">
-                <summary id="manSumOutdoor">Utandyra og öryggi 🌍</summary>
+                <summary id="manSumOutdoor">Utandyra, GPS og gönguleiðir</summary>
                 <p id="manBodyOutdoor"></p>
               </details>
               <details id="manSecVoice">
-                <summary id="manSumVoice">Skjálesari (VoiceOver) og leikrödd 🗣️</summary>
+                <summary id="manSumVoice">Aðgengi, skjálesari og heyrnartól</summary>
                 <p id="manBodyVoice"></p>
               </details>
+              <details id="manSecSettings">
+                <summary id="manSumSettings">Yfirlit yfir stillingar og sjálfgefin gildi</summary>
+                <p id="manBodySettings"></p>
+              </details>
               <details id="manSecGame">
-                <summary id="manSumGame">Gátur, stig, borð og kennaratól 🏆</summary>
+                <summary id="manSumGame">Gátur, Ævintýrabók og kennaratól</summary>
                 <p id="manBodyGame"></p>
               </details>
             </div>
