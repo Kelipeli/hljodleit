@@ -964,7 +964,8 @@
         klambratun: { lat: 64.1381, lon: -21.9144 },
         laugardalur: { lat: 64.1422, lon: -21.8780 },
         tjornin: { lat: 64.1424, lon: -21.9422 },
-        vedurstofuhaed: { lat: 64.1277, lon: -21.9045 }
+        vedurstofuhaed: { lat: 64.1277, lon: -21.9045 },
+        raudavatn: { lat: 64.1145, lon: -21.7636, radiusM: 3000, hasOfflinePaths: true }
       };
 
   var api = {

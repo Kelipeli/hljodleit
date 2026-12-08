@@ -4722,4 +4722,71 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(env.dev.getState().tickLoopActive, true, 'Tick loop must restart on resume');
     } finally { env.cleanup(); }
   });
+
+  it('loads offline 3 km Rauðavatn (Paradísardalur / Skálinn) walking paths and spawns creatures close to recorded paths', async () => {
+    const OfflineMaps = require('../game/raudavatn-paths.js');
+    const Geo = require('../engine/spatial-geometry.js');
+    assert.ok(OfflineMaps && OfflineMaps.raudavatn, 'game/raudavatn-paths.js must export raudavatn map');
+    assert.equal(OfflineMaps.raudavatn.radiusM, 3000);
+    assert.ok(OfflineMaps.raudavatn.paths.length >= 500, `Expected rich 3 km trail network, got ${OfflineMaps.raudavatn.paths.length}`);
+
+    const minDistToRecordedPath = (x, y, frameOrigin) => {
+      const shift = Geo.gpsToMeters(OfflineMaps.raudavatn.origin.lat, OfflineMaps.raudavatn.origin.lon, frameOrigin);
+      let best = Infinity;
+      for (const flat of OfflineMaps.raudavatn.paths) {
+        const line = [];
+        for (let i = 0; i < flat.length; i += 2) line.push({ x: flat[i] + shift.x, y: flat[i + 1] + shift.y });
+        const d = Geo.pointToPolylineDist(x, y, line);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      // Force completely offline network so we prove 0 Overpass/HTTP calls are required!
+      env.dev.world.setNetworkMode('offline');
+      const presetSel = doc.getElementById('osmPresetSelect');
+      assert.ok(Array.from(presetSel.options).some((o) => o.value === 'raudavatn'), 'osmPresetSelect must include raudavatn');
+
+      // Switch to Outdoor GPS mode and select Rauðavatn
+      env.dev.actions.enableGps();
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      await env.dev.advanceTime(250);
+
+      const stSkalinn = env.dev.getState();
+      assert.equal(stSkalinn.osm.mode, 'paths_only', 'Selecting Rauðavatn must switch to walking-paths-only mode');
+      assert.equal(stSkalinn.osm.active, true, 'Rauðavatn offline paths must activate without internet');
+      assert.equal(stSkalinn.osm.statusKey, 'osmStatusOfflinePaths');
+      assert.ok(stSkalinn.osm.counts.paths >= 10, `Expected nearby paths around Skálinn, got ${stSkalinn.osm.counts.paths}`);
+
+      // Lock live GPS down near Rauðavatn shore (~800 m SW of Skálinn, well inside 3 km radius)
+      const lakeOrigin = { lat: 64.1088, lon: -21.7712 };
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5, origin: lakeOrigin });
+      env.dev.actions.start();
+      env.dev.advanceTime(300);
+
+      const stLake = env.dev.getState();
+      assert.equal(stLake.osm.active, true, 'Offline paths must reproject to live GPS near Rauðavatn shore');
+      assert.ok(stLake.osm.counts.paths >= 5, `Expected recorded paths near Rauðavatn shore, got ${stLake.osm.counts.paths}`);
+      assert.ok(stLake.targets.length > 0, 'Creatures must spawn in Outdoor mode');
+      for (const tg of stLake.targets) {
+        const dPath = minDistToRecordedPath(tg.x, tg.y, stLake.gpsOrigin);
+        assert.ok(dPath <= 6.5, `Creature ${tg.archId} at (${tg.x.toFixed(1)}, ${tg.y.toFixed(1)}) must spawn close to a recorded Rauðavatn path, got ${dPath.toFixed(1)}m`);
+      }
+
+      // Verify persistence across reload
+      const savedStore = Object.fromEntries(env.storage._map.entries());
+      env.cleanup();
+      const env2 = createGameEnv({ initialStorage: savedStore });
+      try {
+        assert.equal(env2.document.getElementById('osmPresetSelect').value, 'raudavatn');
+        assert.equal(env2.dev.getState().osm.active, true, 'Reloading with saved Rauðavatn preset must preload offline paths');
+      } finally { env2.cleanup(); }
+    } finally {
+      try { env.cleanup(); } catch (_) {}
+    }
+  });
 });

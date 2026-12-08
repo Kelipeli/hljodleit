@@ -255,6 +255,25 @@
     }
 
     // 3. RADIUS MODE (and graceful fallback)
+    // When walking-path-only mode has recorded paths (e.g. offline Rauðavatn trails),
+    // sample points directly along nearby paths first so creatures reliably spawn close to trails.
+    if (hasOsmPaths && osm.mode === 'paths_only') {
+      var pBest = null;
+      var pBestScore = -Infinity;
+      var pPts = sampleOsmPaths(osm, 4.0);
+      for (var pp = 0; pp < pPts.length; pp++) {
+        var ppt = pPts[pp];
+        var pd = Math.hypot(ppt.x - anchor.x, ppt.y - anchor.y);
+        if (pd < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || pd > effMax + Math.max(tol, 4)) continue;
+        if (mode === 'radius' && Math.hypot(ppt.x - homeCenter.x, ppt.y - homeCenter.y) > playBound) continue;
+        if (!isPointSafe(ppt.x, ppt.y, true)) continue;
+        var pRel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
+        var pSc = scoreCandidate(ppt.x, ppt.y, (1 - pRel / 180) * 55 + rand() * 35);
+        if (pSc > pBestScore) { pBestScore = pSc; pBest = { x: ppt.x, y: ppt.y }; }
+      }
+      if (pBest) return pBest;
+    }
+
     var rBest = null;
     var rBestScore = -Infinity;
     var rFallback = null;

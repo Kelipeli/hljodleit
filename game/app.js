@@ -2054,7 +2054,7 @@
       } else {
         state.onboardingDone = true;
       }
-      if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed'].includes(p.osmPreset)) {
+      if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed', 'raudavatn'].includes(p.osmPreset)) {
         state.osm.preset = p.osmPreset;
         osmPresetSelect.value = p.osmPreset;
       }
@@ -3643,6 +3643,78 @@
   // 5c. Pure Geometry, Safe Spots & OpenStreetMap (Overpass) Safety Engine
   // =========================================================================
   // OSM_PRESETS loaded from game/content.js
+  // Pre-recorded offline trail maps loaded from game/raudavatn-paths.js
+  const OFFLINE_PRESET_MAPS = (typeof HljodleitOfflineMaps !== 'undefined' && HljodleitOfflineMaps) ? HljodleitOfflineMaps : {};
+
+  function getOfflinePresetMap(presetKey) {
+    return (presetKey && OFFLINE_PRESET_MAPS[presetKey]) ? OFFLINE_PRESET_MAPS[presetKey] : null;
+  }
+
+  function applyOfflinePresetPaths(presetKey, frameOrigin, opts = {}) {
+    const map = getOfflinePresetMap(presetKey);
+    if (!map || !map.origin || !Array.isArray(map.paths)) return null;
+    const refOrigin = (frameOrigin && Number.isFinite(frameOrigin.lat) && Number.isFinite(frameOrigin.lon))
+      ? frameOrigin
+      : map.origin;
+    const shift = Geo.gpsToMeters(map.origin.lat, map.origin.lon, refOrigin);
+    // If live GPS is far outside the 3 km area (> radius + 300 m), keep preset anchored on its own center for preview/testing
+    const distFromAreaCenter = Math.hypot(shift.x, shift.y);
+    const useOwnFrame = Boolean(opts.fallbackToPresetOrigin && distFromAreaCenter > (map.radiusM || 3000) + 300);
+    const effOrigin = useOwnFrame ? map.origin : refOrigin;
+    const sx = useOwnFrame ? 0 : shift.x;
+    const sy = useOwnFrame ? 0 : shift.y;
+
+    const cx = useOwnFrame ? 0 : (Number(state.player.x) || 0);
+    const cy = useOwnFrame ? 0 : (Number(state.player.y) || 0);
+    const spawnMax = getOutdoorSpawnRange().maxM;
+    const windowR = Math.max(state.playRadiusM || 35, spawnMax * 2.2, 220) + 60;
+    const minX = cx - windowR, maxX = cx + windowR;
+    const minY = cy - windowR, maxY = cy + windowR;
+
+    const localPaths = [];
+    for (let i = 0; i < map.paths.length; i++) {
+      const flat = map.paths[i];
+      if (!Array.isArray(flat) || flat.length < 4) continue;
+      let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+      for (let j = 0; j < flat.length; j += 2) {
+        const px = flat[j] + sx;
+        const py = flat[j + 1] + sy;
+        if (px < pMinX) pMinX = px;
+        if (px > pMaxX) pMaxX = px;
+        if (py < pMinY) pMinY = py;
+        if (py > pMaxY) pMaxY = py;
+      }
+      if (pMaxX < minX || pMinX > maxX || pMaxY < minY || pMinY > maxY) continue;
+      const line = [];
+      for (let j = 0; j < flat.length; j += 2) {
+        line.push({ x: flat[j] + sx, y: flat[j + 1] + sy });
+      }
+      localPaths.push(line);
+    }
+
+    const totalRecorded = map.pathCount || map.paths.length;
+    state.osm.parks = [];
+    state.osm.paths = localPaths;
+    state.osm.hazards = [];
+    state.osm.streetLines = [];
+    state.osm.majorStreetLines = [];
+    state.osm.barrierLines = [];
+    state.osm.stairPaths = [];
+    state.osm.counts = { parks: 0, paths: localPaths.length, hazards: 0, stairs: 0 };
+    state.osm.origin = effOrigin;
+    state.osm.fetchedCenter = { x: cx, y: cy };
+    state.osm.fetchedRadiusM = windowR;
+    state.osm.active = localPaths.length > 0;
+    state.osm.statusKey = localPaths.length > 0 ? 'osmStatusOfflinePaths' : 'osmStatusNone';
+    state.osm.statusArgs = localPaths.length > 0 ? [localPaths.length, totalRecorded] : [];
+    if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
+    if (!opts.quiet) addLog(osmStatusText ? osmStatusText.textContent : `Offline paths (${localPaths.length})`);
+    if (opts.forceRespawn && state.tutorialStep === 0 && state.targets.length > 0 && state.mode !== 'indoor') {
+      spawnParkTargets(false);
+    }
+    if (!isBrowsingMenus()) renderUI();
+    return { paths: localPaths, counts: state.osm.counts };
+  }
 
   function applyOsmDataToState(parsed, origin) {
     state.osm.parks = parsed.parks || [];
@@ -3744,6 +3816,14 @@
   }
 
   async function fetchOsmMapForOrigin(forceOrigin = null, opts = {}) {
+    if (!forceOrigin && getOfflinePresetMap(state.osm.preset)) {
+      const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : OSM_PRESETS[state.osm.preset];
+      return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
+    }
+    if (forceOrigin && state.osm.preset && getOfflinePresetMap(state.osm.preset) && forceOrigin === OSM_PRESETS[state.osm.preset]) {
+      const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : forceOrigin;
+      return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
+    }
     const queryOrigin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
     const frameOrigin = (opts.useGpsFrame && state.gpsOrigin) ? state.gpsOrigin : queryOrigin;
     const cacheKey = `${queryOrigin.lat.toFixed(3)},${queryOrigin.lon.toFixed(3)}`;
@@ -6215,6 +6295,7 @@
         else if (opt.value === 'laugardalur') setTextIfChanged(opt, L.presetLaugardalur);
         else if (opt.value === 'tjornin') setTextIfChanged(opt, L.presetTjornin);
         else if (opt.value === 'vedurstofuhaed') setTextIfChanged(opt, L.presetVedurstofuhaed);
+        else if (opt.value === 'raudavatn') setTextIfChanged(opt, L.presetRaudavatn);
       }
     }
     if (btnFetchOsm) setLabelWithIcon(btnFetchOsm, L.fetchOsmBtn);
@@ -7372,6 +7453,9 @@
             state.linearRoute.draftPoints[0] = { lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true };
             state.linearRoute.prevLegPt = { lat: latitude, lon: longitude };
           }
+          if (state.osm.mode !== 'off' && getOfflinePresetMap(state.osm.preset)) {
+            applyOfflinePresetPaths(state.osm.preset, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: true });
+          }
           if (state.tutorialStep === 0) spawnParkTargets(true);
           addLog(`GPS lock (±${Math.round(acc)}m)`);
           if (state.osm.mode !== 'off' && !state.osm.preset && !autoFetchedOsmForOrigin) {
@@ -7386,6 +7470,9 @@
           state.lastGpsMoveAt = nowGps;
           reprojectActiveCustomZone();
           reprojectActiveLinearRoute({ anchorHome: true });
+          if (state.osm.mode !== 'off' && getOfflinePresetMap(state.osm.preset)) {
+            applyOfflinePresetPaths(state.osm.preset, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: true });
+          }
           spawnParkTargets(false);
           addLog(`GPS refined (±${Math.round(acc)}m)`);
           if (state.osm.mode !== 'off' && !state.osm.preset) {
@@ -7415,6 +7502,13 @@
           }
           if (filt.headingUpdated) {
             state.player.heading = filt.heading;
+          }
+          // Slide offline recorded preset path window along with the walker across the 3 km area (zero network)
+          if (state.osm.mode !== 'off' && getOfflinePresetMap(state.osm.preset) && state.tutorialStep === 0) {
+            const fc = state.osm.fetchedCenter || { x: 0, y: 0 };
+            if (Math.hypot(filt.x - fc.x, filt.y - fc.y) >= 65) {
+              applyOfflinePresetPaths(state.osm.preset, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: true });
+            }
           }
           // Auto-refresh OSM data along long walks in Linear / Area mode without disturbing active creatures
           if ((state.outdoorAreaMode === 'linear' || state.outdoorAreaMode === 'area') && state.osm.mode !== 'off' && !state.osm.preset && state.tutorialStep === 0) {
@@ -8763,6 +8857,10 @@
   if (osmPresetSelect) {
     osmPresetSelect.addEventListener('change', (e) => {
       state.osm.preset = e.target.value;
+      if (getOfflinePresetMap(state.osm.preset) && state.osm.mode !== 'paths_only') {
+        state.osm.mode = 'paths_only';
+        if (osmModeSelect) osmModeSelect.value = 'paths_only';
+      }
       savePrefs();
       if (state.osm.preset && OSM_PRESETS[state.osm.preset]) {
         fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true });
@@ -9677,6 +9775,9 @@
   }
   if (state.linearRoute.activeRouteId) {
     loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
+  }
+  if (state.osm.preset && getOfflinePresetMap(state.osm.preset) && state.osm.mode !== 'off') {
+    applyOfflinePresetPaths(state.osm.preset, OSM_PRESETS[state.osm.preset], { quiet: true, fallbackToPresetOrigin: true });
   }
   loadExternalAudioBundle(state.lang);
   if (state.mode === 'indoor') attachIndoorOrientationListeners();
