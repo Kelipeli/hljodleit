@@ -9,6 +9,6 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = OFFLINE_PRESET_MAPS;
   } else {
-    root.HljodleitOfflineMaps = OFFLINE_PRESET_MAPS;
+    root.HljodleitOfflineMaps = Object.assign(root.HljodleitOfflineMaps || {}, OFFLINE_PRESET_MAPS);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));

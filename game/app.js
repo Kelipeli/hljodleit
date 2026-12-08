@@ -2054,7 +2054,7 @@
       } else {
         state.onboardingDone = true;
       }
-      if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed', 'raudavatn'].includes(p.osmPreset)) {
+      if (typeof p.osmPreset === 'string' && osmPresetSelect && ['', 'klambratun', 'laugardalur', 'tjornin', 'vedurstofuhaed', 'raudavatn', 'oskjuhlid'].includes(p.osmPreset)) {
         state.osm.preset = p.osmPreset;
         osmPresetSelect.value = p.osmPreset;
       }
@@ -3693,6 +3693,7 @@
     }
 
     const totalRecorded = map.pathCount || map.paths.length;
+    const placeName = map.name || (presetKey === 'oskjuhlid' ? 'Öskjuhlíð' : 'Rauðavatn');
     state.osm.parks = [];
     state.osm.paths = localPaths;
     state.osm.hazards = [];
@@ -3706,7 +3707,7 @@
     state.osm.fetchedRadiusM = windowR;
     state.osm.active = localPaths.length > 0;
     state.osm.statusKey = localPaths.length > 0 ? 'osmStatusOfflinePaths' : 'osmStatusNone';
-    state.osm.statusArgs = localPaths.length > 0 ? [localPaths.length, totalRecorded] : [];
+    state.osm.statusArgs = localPaths.length > 0 ? [placeName, localPaths.length, totalRecorded] : [];
     if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
     if (!opts.quiet) addLog(osmStatusText ? osmStatusText.textContent : `Offline paths (${localPaths.length})`);
     if (opts.forceRespawn && state.tutorialStep === 0 && state.targets.length > 0 && state.mode !== 'indoor') {
@@ -6296,6 +6297,7 @@
         else if (opt.value === 'tjornin') setTextIfChanged(opt, L.presetTjornin);
         else if (opt.value === 'vedurstofuhaed') setTextIfChanged(opt, L.presetVedurstofuhaed);
         else if (opt.value === 'raudavatn') setTextIfChanged(opt, L.presetRaudavatn);
+        else if (opt.value === 'oskjuhlid') setTextIfChanged(opt, L.presetOskjuhlid);
       }
     }
     if (btnFetchOsm) setLabelWithIcon(btnFetchOsm, L.fetchOsmBtn);
