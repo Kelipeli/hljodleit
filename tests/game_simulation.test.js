@@ -5202,4 +5202,104 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(srEl.textContent, '', '#srLive must remain silent during active play while Quick Settings is open');
     } finally { env.cleanup(); }
   });
+
+  it('survives GPS signal loss/recovery in Rauðavatn, Indoor->Outdoor->Indoor switches, reload persistence, Exact stepper aria-labels, file: Clean Update, and emoji-free SR text', async () => {
+    const sharedStorage = new Map();
+    const env = createGameEnv({ initialStorage: sharedStorage });
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Dynamic Exact-boundary aria-label on btnSpawnMaxDec / btnSpawnMaxInc + reload persistence
+      const minSlider = doc.getElementById('spawnMinInput');
+      const maxSlider = doc.getElementById('spawnMaxInput');
+      minSlider.value = '25';
+      minSlider.dispatchEvent({ type: 'change', target: minSlider });
+      maxSlider.value = '25';
+      maxSlider.dispatchEvent({ type: 'change', target: maxSlider });
+      assert.ok((doc.getElementById('btnSpawnMaxDec').getAttribute('aria-label') || '').includes('Exact'), 'btnSpawnMaxDec must announce Exact when stepping from min to 0');
+      doc.getElementById('btnSpawnMaxDec').click(); // -> 0 (Exact)
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 0);
+      assert.ok((doc.getElementById('btnSpawnMaxInc').getAttribute('aria-label') || '').includes('from Exact to 30'), 'btnSpawnMaxInc must announce stepping from Exact to min+5');
+
+      // 2. Indoor Safe Spot -> switch to Outdoor Rauðavatn -> GPS signal loss & recovery -> switch back to Indoor
+      doc.getElementById('btnAddSafeSpot').click();
+      assert.equal(env.dev.getState().safeSpots.length, 1);
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitFix({ lat: 64.1110, lon: -21.7710, accuracy: 6 });
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().mode, 'gps');
+      assert.equal(env.dev.getState().osm.isOfflinePack, true);
+
+      // Simulate GPS signal loss and recovery inside Rauðavatn
+      env.dev.gps.loseSignal(2, 'Position unavailable');
+      assert.equal(env.dev.getState().gpsSignalLost, true, 'GPS signal loss must be detected');
+      env.dev.gps.emitFix({ lat: 64.1111, lon: -21.7709, accuracy: 7 });
+      assert.equal(env.dev.getState().gpsSignalLost, false, 'GPS recovery must clear signal-lost flag');
+      assert.equal(env.dev.getState().osm.isOfflinePack, true, 'Rauðavatn offline pack must stay active after recovery');
+
+      // Switch back to Indoor mid-session -> Quick Settings must show Indoor pane and Safe Spots survive
+      doc.getElementById('chkModeIndoor').checked = true;
+      doc.getElementById('chkModeIndoor').dispatchEvent({ type: 'change', target: doc.getElementById('chkModeIndoor') });
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.dev.getState().mode, 'indoor');
+      assert.equal(env.dev.getState().safeSpots.length, 1);
+      doc.getElementById('btnQuickSettings').click();
+      assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), false);
+      assert.equal(doc.getElementById('quickOutdoorPane').classList.contains('hidden'), true);
+
+      // 3. Emoji-free msgEscaped across is, en, da & no color-only "red banner" in Icelandic FAQ Q7
+      const { I18N, HELP_CONTENT } = require('../game/i18n.js');
+      for (const lang of ['is', 'en', 'da']) {
+        assert.equal(/💨/.test(I18N[lang].msgEscaped('Fox')), false, `${lang} msgEscaped must not leak dash emoji to SR`);
+      }
+      assert.equal(/rauða borðanum/i.test(HELP_CONTENT.is.faq[6][1]), false, 'Icelandic FAQ Q7 must not rely on color-only "red banner" cue');
+
+      // 3b. Ponytail & Focus Group regressions: ?online_check bypass in sw.js, Rauðavatn name on Pre-Start, hidden radius slider outside Radius mode, boundary stepper no-respawn, and CVI Call Home button
+      const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+      assert.ok(swSrc.includes("searchParams.has('online_check')"), 'sw.js must bypass offline cache for ?online_check probe');
+      const presetSelCheck = doc.getElementById('osmPresetSelect');
+      presetSelCheck.value = 'raudavatn';
+      presetSelCheck.dispatchEvent({ type: 'change', target: presetSelCheck });
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitFix({ lat: 64.1110, lon: -21.7710, accuracy: 6 });
+      const beforeUid = env.dev.getState().targets[0] && env.dev.getState().targets[0].uid;
+      // Stepping Max down while already at 0 (Exact / aria-disabled) must NOT respawn active outdoor creatures
+      doc.getElementById('btnSpawnMaxDec').click();
+      assert.equal(env.dev.getState().targets[0] && env.dev.getState().targets[0].uid, beforeUid, 'Tapping boundary stepper at limit must not respawn active creatures');
+      doc.getElementById('btnStart').click();
+      assert.ok((doc.getElementById('startPromptOutdoorSummary').textContent || '').includes('Rauðavatn'), 'Pre-Start outdoor summary must include Rauðavatn area name');
+      assert.equal(doc.getElementById('startPromptOutdoorRadiusRow').classList.contains('hidden'), true, 'Pre-Start radius slider must stay hidden outside Radius mode');
+      doc.getElementById('btnStartPromptCancel').click();
+      assert.ok(doc.getElementById('btnCviCallHome'), 'CVI Focus card must include Call Home button');
+      doc.getElementById('btnCviCallHome').click();
+      assert.equal(env.dev.getState().callHomeActive, true, 'btnCviCallHome must toggle Call Home');
+      doc.getElementById('btnCviCallHome').click();
+      assert.equal(env.dev.getState().callHomeActive, false);
+
+      // 4. Reload persistence: normalized spawn distances + autoFlippedPathsOnly survive reload
+      const savedMap = Object.fromEntries(env.storage._map.entries());
+      const env2 = createGameEnv({ initialStorage: savedMap });
+      try {
+        assert.equal(env2.dev.getState().outdoorSpawnMinM, 25);
+        assert.equal(env2.dev.getState().outdoorSpawnMaxM, 0);
+        // 5. file: protocol Clean Update resets Hljóðleit keys without touching SW or crashing
+        env2.window.location.protocol = 'file:';
+        let reloadedFile = false;
+        env2.window.location.reload = () => { reloadedFile = true; };
+        env2.window.confirm = () => true;
+        env2.storage.setItem('foreign_file_key', 'stay');
+        env2.document.getElementById('btnCleanUpdate').click();
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(env2.storage.getItem('soundseekers_prefs_v1'), null);
+        assert.equal(env2.storage.getItem('foreign_file_key'), 'stay');
+        assert.equal(reloadedFile, true);
+      } finally { env2.cleanup(); }
+    } finally { env.cleanup(); }
+  });
 });

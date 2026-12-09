@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.22.2';
+const CACHE_NAME = 'hljodleit-pwa-v1.22.3';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-ec2d1bc07b';
 const ASSETS = [
   './index.html',
@@ -44,6 +44,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (reqUrl.origin !== self.location.origin) return;
+  if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
   // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
   // AUDIO_CACHE_NAME so code-only releases reuse cached audio with 0 extra mobile downloads.

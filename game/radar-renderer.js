@@ -52,24 +52,28 @@
         if (fill) { radarCtx.fillStyle = fill; radarCtx.fill(); }
         if (stroke) { radarCtx.strokeStyle = stroke; radarCtx.lineWidth = 1; radarCtx.stroke(); }
       };
-      var drawLine = function (line, stroke, width, dash) {
-        if (!line || line.length < 2) return;
+      var drawLines = function (lines, stroke, width, dash) {
+        if (!lines || !lines.length) return;
         radarCtx.save();
         radarCtx.setLineDash(dash || []);
         radarCtx.strokeStyle = stroke;
         radarCtx.lineWidth = width || 1.5;
         radarCtx.beginPath();
-        radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
-        for (var i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li];
+          if (!line || line.length < 2) continue;
+          radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
+          for (var i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
+        }
         radarCtx.stroke();
         radarCtx.restore();
       };
       (state.osm.parks || []).forEach(function (p) { drawPoly(p, 'rgba(34, 197, 94, 0.14)', 'rgba(34, 197, 94, 0.35)'); });
       (state.osm.hazards || []).forEach(function (hz) { drawPoly(hz, 'rgba(239, 68, 68, 0.20)', 'rgba(239, 68, 68, 0.45)'); });
-      (state.osm.paths || []).forEach(function (ln) { drawLine(ln, 'rgba(203, 213, 225, 0.55)', 1.5, [3, 3]); });
-      (state.osm.streetLines || []).forEach(function (ln) { drawLine(ln, 'rgba(248, 113, 113, 0.72)', 2.0, []); });
+      drawLines(state.osm.paths, 'rgba(203, 213, 225, 0.55)', 1.5, [3, 3]);
+      drawLines(state.osm.streetLines, 'rgba(248, 113, 113, 0.72)', 2.0, []);
       if (state.osm.avoidStairs) {
-        (state.osm.stairPaths || []).forEach(function (ln) { drawLine(ln, 'rgba(245, 158, 11, 0.85)', 2.2, [2, 2]); });
+        drawLines(state.osm.stairPaths, 'rgba(245, 158, 11, 0.85)', 2.2, [2, 2]);
       }
     }
 

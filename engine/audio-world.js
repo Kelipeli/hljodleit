@@ -113,10 +113,26 @@
       return sc;
     };
 
-    var cachedOsmPathPts = null;
+    var cachedOsmPathPts = Array.isArray(c.preSampledOsmPaths) ? c.preSampledOsmPaths : null;
     var getOsmPathPts = function (stepM) {
       if (!cachedOsmPathPts) cachedOsmPathPts = sampleOsmPaths(osm, stepM || 4.0);
       return cachedOsmPathPts;
+    };
+    // Points already sampled directly from osm.paths satisfy the <= 6 m path check by construction;
+    // when no hazards, streets, barriers, or avoided stairs are present (such as bundled offline trail packs),
+    // skip the redundant O(P * L) polyline rescan while still verifying isPointSafe whenever any obstacle layer exists.
+    var hasObstacleLayers = Boolean(
+      osm && (
+        (osm.hazards && osm.hazards.length > 0) ||
+        (osm.streetLines && osm.streetLines.length > 0) ||
+        (osm.majorStreetLines && osm.majorStreetLines.length > 0) ||
+        (osm.barrierLines && osm.barrierLines.length > 0) ||
+        (osm.avoidStairs && osm.stairPaths && osm.stairPaths.length > 0)
+      )
+    );
+    var isSampledPathPointSafe = function (x, y) {
+      if (!hasObstacleLayers && osm && osm.active && osm.mode !== 'off' && hasOsmPaths) return true;
+      return isPointSafe(x, y, true);
     };
     var pickSafeOsmPathFallback = function (boundCenter, boundR) {
       if (!hasOsmPaths) return null;
@@ -124,12 +140,13 @@
       var bestPt = null;
       var bestSc = -Infinity;
       var minSafeD = Math.max(capR + 0.8, 3.0);
+      var maxFallbackD = Math.max(effMax * 4, 240);
       for (var i = 0; i < pts.length; i++) {
         var pt = pts[i];
         var d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
-        if (d < minSafeD) continue;
+        if (d < minSafeD || d > maxFallbackD) continue;
         if (boundCenter && Number.isFinite(boundR) && Math.hypot(pt.x - boundCenter.x, pt.y - boundCenter.y) > boundR) continue;
-        if (!isPointSafe(pt.x, pt.y, true)) continue;
+        if (!isSampledPathPointSafe(pt.x, pt.y)) continue;
         var rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, playerHeading));
         var sc = scoreCandidate(pt.x, pt.y, (1 - rel / 180) * 45 + rand() * 18);
         if (sc > bestSc) { bestSc = sc; bestPt = { x: pt.x, y: pt.y }; }
@@ -181,7 +198,7 @@
             if (d < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || d > effMax + Math.max(tol, 4)) continue;
             var rel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
             if (rel > maxCone) continue;
-            if (!isPointSafe(ppt.x, ppt.y, true)) continue;
+            if (!isSampledPathPointSafe(ppt.x, ppt.y)) continue;
             var forwardBonus = (1 - rel / 180) * 180 + (rand() * 22);
             var psc = scoreCandidate(ppt.x, ppt.y, forwardBonus);
             if (psc > bestScore) { bestScore = psc; best = { x: ppt.x, y: ppt.y }; }
@@ -265,7 +282,7 @@
         var apt = aPathPts[ap];
         var ad = Math.hypot(apt.x - anchor.x, apt.y - anchor.y);
         if (ad < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || ad > effMax + Math.max(tol, 4)) continue;
-        if (!isPointSafe(apt.x, apt.y, true)) continue;
+        if (!isSampledPathPointSafe(apt.x, apt.y)) continue;
         var arel = Math.abs(relativeAngleDeg(apt.x - anchor.x, apt.y - anchor.y, playerHeading));
         var asc = scoreCandidate(apt.x, apt.y, (1 - arel / 180) * 60 + rand() * 35);
         if (asc > aBestScore) { aBestScore = asc; aBest = { x: apt.x, y: apt.y }; }
@@ -300,7 +317,7 @@
         var pd = Math.hypot(ppt.x - anchor.x, ppt.y - anchor.y);
         if (pd < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || pd > effMax + Math.max(tol, 4)) continue;
         if (enforceRadiusCap && Math.hypot(ppt.x - homeCenter.x, ppt.y - homeCenter.y) > playBound) continue;
-        if (!isPointSafe(ppt.x, ppt.y, true)) continue;
+        if (!isSampledPathPointSafe(ppt.x, ppt.y)) continue;
         var pRel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
         var pSc = scoreCandidate(ppt.x, ppt.y, (1 - pRel / 180) * 55 + rand() * 35);
         if (pSc > pBestScore) { pBestScore = pSc; pBest = { x: ppt.x, y: ppt.y }; }
@@ -363,11 +380,15 @@
     if (!c.isIndoor && !hasSafeSpots) {
       var anchor = c.playerPos || center;
       var sectorSpan = 360 / Math.max(1, n);
+      var preSampledOsmPaths = (c.osm && c.osm.active && c.osm.mode !== 'off' && Array.isArray(c.osm.paths) && c.osm.paths.length > 0)
+        ? sampleOsmPaths(c.osm, 4.0)
+        : null;
       for (var oi = 0; oi < n; oi++) {
         var sectorCenterDeg = baseRotation + sectors[oi] * sectorSpan;
         placed.push(pickOutdoorPosition(anchor, placed, Object.assign({}, c, {
           sectorCenterDeg: sectorCenterDeg,
-          sectorSpanDeg: sectorSpan * 0.85
+          sectorSpanDeg: sectorSpan * 0.85,
+          preSampledOsmPaths: preSampledOsmPaths
         })));
       }
       return placed;

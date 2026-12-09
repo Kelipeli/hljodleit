@@ -44,6 +44,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (reqUrl.origin !== self.location.origin) return;
+  if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
   // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
   // AUDIO_CACHE_NAME so code-only releases reuse cached audio with 0 extra mobile downloads.

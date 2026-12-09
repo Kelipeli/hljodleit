@@ -516,6 +516,7 @@
   const cviFocusGlyph = $('cviFocusGlyph');
   const btnCviHint = $('btnCviHint');
   const btnCviAction = $('btnCviAction');
+  const btnCviCallHome = $('btnCviCallHome');
   const btnCviPause = $('btnCviPause');
   const btnCviExit = $('btnCviExit');
   const chkModeIndoor = $('chkModeIndoor');
@@ -1541,6 +1542,8 @@
       const outdoorSummary = getOutdoorLastTimeSummary(L);
       const hasCustomOutdoorSetup = Boolean(state.hasPlayedOutdoorBefore || state.outdoorAreaMode !== 'radius' || state.osm.preset || state.osm.autoOfflinePack);
       if (startPromptOutdoorSummary) setTextIfChanged(startPromptOutdoorSummary, L.startPromptOutdoorSummary(outdoorSummary));
+      const startPromptOutdoorRadiusRow = $('startPromptOutdoorRadiusRow');
+      if (startPromptOutdoorRadiusRow) startPromptOutdoorRadiusRow.classList.toggle('hidden', state.outdoorAreaMode !== 'radius');
       if (startPromptOutdoorRadius) {
         startPromptOutdoorRadius.value = String(state.playRadiusM || 35);
         setAttrIfChanged(startPromptOutdoorRadius, 'aria-valuetext', `${state.playRadiusM || 35} m`);
@@ -1602,6 +1605,8 @@
       state.strideProfile = 'custom';
       state.strideM = 0.38;
       state.indoorStepSens = 'light';
+      state.outdoorSpawnMinM = 8;
+      state.outdoorSpawnMaxM = 15;
     } else if (valid === 'adult') {
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
@@ -1633,6 +1638,7 @@
     if (stepSensSelect) stepSensSelect.value = state.indoorStepSens;
 
     updateAgeProfileSummary();
+    if (typeof syncOutdoorModeUI === 'function') syncOutdoorModeUI();
     if (typeof syncWelcomeCard === 'function') syncWelcomeCard();
     if (typeof syncSliderAria === 'function') syncSliderAria();
     if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
@@ -3803,6 +3809,9 @@
     state.osm.fetchedRadiusM = windowR;
     state.osm.active = localPaths.length > 0;
     state.osm.isOfflinePack = localPaths.length > 0;
+    if (localPaths.length === 0 && !state.osm.preset) {
+      state.osm.autoOfflinePack = '';
+    }
     state.osm.statusKey = localPaths.length > 0 ? 'osmStatusOfflinePaths' : 'osmStatusNone';
     state.osm.statusArgs = localPaths.length > 0 ? [placeName, localPaths.length, totalRecorded] : [];
     if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
@@ -3938,12 +3947,17 @@
       setAttrIfChanged(btnSpawnMinInc, 'aria-disabled', state.outdoorSpawnMinM >= 120 ? 'true' : 'false');
     }
     if (btnSpawnMaxDec) {
-      setAttrIfChanged(btnSpawnMaxDec, 'aria-label', L.spawnMaxDecAria);
+      const decToExact = state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM <= state.outdoorSpawnMinM;
+      setAttrIfChanged(btnSpawnMaxDec, 'aria-label', decToExact && L.spawnMaxDecExactAria ? L.spawnMaxDecExactAria : L.spawnMaxDecAria);
       btnSpawnMaxDec.disabled = false;
       setAttrIfChanged(btnSpawnMaxDec, 'aria-disabled', state.outdoorSpawnMaxM <= 0 ? 'true' : 'false');
     }
     if (btnSpawnMaxInc) {
-      setAttrIfChanged(btnSpawnMaxInc, 'aria-label', L.spawnMaxIncAria);
+      const nextFromExact = Math.min(200, state.outdoorSpawnMinM + 5);
+      const incAria = state.outdoorSpawnMaxM === 0 && typeof L.spawnMaxIncFromExactAria === 'function'
+        ? L.spawnMaxIncFromExactAria(nextFromExact)
+        : L.spawnMaxIncAria;
+      setAttrIfChanged(btnSpawnMaxInc, 'aria-label', incAria);
       btnSpawnMaxInc.disabled = false;
       setAttrIfChanged(btnSpawnMaxInc, 'aria-disabled', state.outdoorSpawnMaxM >= 200 ? 'true' : 'false');
     }
@@ -4037,6 +4051,11 @@
           state.osm.mode = 'paths_only';
           state.osm.autoFlippedPathsOnly = true;
           if (osmModeSelect) osmModeSelect.value = 'paths_only';
+        }
+        if (state.outdoorAreaMode === 'radius') {
+          state.outdoorAreaMode = 'area';
+          if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'area';
+          syncOutdoorModeUI();
         }
         const offMap = getOfflinePresetMap(nearbyPack);
         const placeName = (offMap && offMap.name) || (nearbyPack === 'oskjuhlid' ? 'Öskjuhlíð' : 'Rauðavatn');
@@ -4933,7 +4952,7 @@
     const ch = mv.challenge;
     const hintsLeft = Math.max(0, mv.maxHints - mv.hintsUsed);
     const promptText = (ch.langs && ch.langs[state.lang]) || ch.langs.en;
-    setLabelWithIcon(movementTitle, `${mv.target.arch.names[state.lang]} ${mv.target.arch.icon || ''} — ${L.movementCardTitle}`.trim());
+    setLabelWithIcon(movementTitle, `${mv.target.arch.names[state.lang]} — ${L.movementCardTitle} ${mv.target.arch.icon || ''}`.trim());
     if (movementQuestion) movementQuestion.textContent = promptText;
     if (movementProgress) movementProgress.textContent = L.movementProgressText(mv.progress, ch.targetCount, hintsLeft);
     if (btnRepeatMovement) setLabelWithIcon(btnRepeatMovement, L.repeatMovement);
@@ -6803,6 +6822,10 @@
 
     setLabelWithIcon(btnCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
     btnCallHome.classList.toggle('active', !!state.callHomeActive);
+    if (btnCviCallHome) {
+      setLabelWithIcon(btnCviCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
+      btnCviCallHome.classList.toggle('active', !!state.callHomeActive);
+    }
 
     if (portalEscortFull) {
       if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.portalAnnounceBtn);
@@ -7613,7 +7636,7 @@
         state.permissions.geolocation = 'granted';
         if (state.gpsSignalLost) {
           state.gpsSignalLost = false;
-          speakSystem(t().msgGpsRecovered, false, ['gps_recovered']);
+          if (!isBrowsingMenus()) speakSystem(t().msgGpsRecovered, false, ['gps_recovered']);
         }
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         const nowGps = nowPerf();
@@ -7767,7 +7790,7 @@
         }
         if (!state.gpsSignalLost) {
           state.gpsSignalLost = true;
-          speakSystem(t().msgGpsError, false);
+          if (!isBrowsingMenus()) speakSystem(t().msgGpsError, false);
         }
       };
 
@@ -8517,6 +8540,12 @@
     btnCheckUpdate.addEventListener('click', async () => {
       addLog(t().msgUpdateChecking);
       announceSR(t().msgUpdateChecking);
+      const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
+      if (nav && nav.onLine === false) {
+        speakSystem(t().msgUpdateOffline || t().msgCleanUpdateOffline, true);
+        return;
+      }
+      let checkFailedOffline = false;
       try {
         if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
           const reg = await navigator.serviceWorker.getRegistration();
@@ -8554,8 +8583,10 @@
             }
           }
         }
-      } catch (_) {}
-      speakSystem(t().msgUpdateLatest, true);
+      } catch (_) {
+        checkFailedOffline = true;
+      }
+      speakSystem(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : t().msgUpdateLatest, true);
     });
   }
 
@@ -8575,6 +8606,7 @@
     const isHttp = Boolean(loc && loc.protocol && loc.protocol.startsWith('http'));
 
     // Never wipe offline caches or unregister the Service Worker while offline on http/https.
+    // Query param ?online_check bypasses sw.js offline cache fallback so dead cellular zones cannot spoof 200 OK.
     if (isHttp) {
       if (nav && nav.onLine === false) {
         clearBusy();
@@ -8589,7 +8621,7 @@
           if (ctrl) abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000);
           const fetchOpts = { cache: 'no-store' };
           if (ctrl) fetchOpts.signal = ctrl.signal;
-          const res = await fetch('./manifest.json', fetchOpts);
+          const res = await fetch(`./manifest.json?online_check=${Date.now()}`, fetchOpts);
           reachable = Boolean(res && res.ok);
         } catch (_) {
           reachable = false;
@@ -8826,14 +8858,17 @@
   function applyOutdoorSpawnMin(val, opts = {}) {
     const parsed = parseInt(val, 10);
     if (!Number.isFinite(parsed)) return;
+    const prevMin = state.outdoorSpawnMinM;
+    const prevMax = state.outdoorSpawnMaxM;
     state.outdoorSpawnMinM = Math.min(120, Math.max(5, parsed));
     if (state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM < state.outdoorSpawnMinM) {
       state.outdoorSpawnMaxM = state.outdoorSpawnMinM;
     }
+    const changed = state.outdoorSpawnMinM !== prevMin || state.outdoorSpawnMaxM !== prevMax;
     syncOutdoorModeUI();
     if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
     syncStartPromptCard();
-    if (opts.respawn) {
+    if (opts.respawn && (!opts.skipIfUnchanged || changed)) {
       savePrefs();
       if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
         spawnParkTargets(false);
@@ -8862,10 +8897,11 @@
       }
     }
     state.outdoorSpawnMaxM = clamped;
+    const changed = state.outdoorSpawnMaxM !== prev;
     syncOutdoorModeUI();
     if (opts.respawn && spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
     syncStartPromptCard();
-    if (opts.respawn) {
+    if (opts.respawn && (!opts.skipIfUnchanged || changed)) {
       savePrefs();
       if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
         spawnParkTargets(false);
@@ -8883,10 +8919,10 @@
     spawnMinInput.addEventListener('change', () => applyOutdoorSpawnMin(spawnMinInput.value, { respawn: true }));
   }
   if (btnSpawnMinDec) {
-    btnSpawnMinDec.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM - 5, { respawn: true, announce: true }));
+    btnSpawnMinDec.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM - 5, { respawn: true, announce: true, skipIfUnchanged: true }));
   }
   if (btnSpawnMinInc) {
-    btnSpawnMinInc.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM + 5, { respawn: true, announce: true }));
+    btnSpawnMinInc.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM + 5, { respawn: true, announce: true, skipIfUnchanged: true }));
   }
 
   if (spawnMaxInput) {
@@ -8897,7 +8933,7 @@
     btnSpawnMaxDec.addEventListener('click', () => {
       const cur = state.outdoorSpawnMaxM || 0;
       const next = cur <= state.outdoorSpawnMinM ? 0 : Math.max(state.outdoorSpawnMinM, cur - 5);
-      applyOutdoorSpawnMax(next, { respawn: true, announce: true });
+      applyOutdoorSpawnMax(next, { respawn: true, announce: true, skipIfUnchanged: true });
     });
   }
   if (btnSpawnMaxInc) {
@@ -8906,7 +8942,7 @@
       const next = (cur === 0 || cur < state.outdoorSpawnMinM)
         ? Math.min(200, state.outdoorSpawnMinM + 5)
         : Math.min(200, cur + 5);
-      applyOutdoorSpawnMax(next, { respawn: true, announce: true });
+      applyOutdoorSpawnMax(next, { respawn: true, announce: true, skipIfUnchanged: true });
     });
   }
 
@@ -9176,8 +9212,14 @@
       state.outdoorAreaMode = 'area';
       if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'area';
       if (state.osm.mode === 'off') {
-        state.osm.mode = 'parks_paths';
-        if (osmModeSelect) osmModeSelect.value = 'parks_paths';
+        if (getOfflinePresetMap(state.osm.preset)) {
+          state.osm.mode = 'paths_only';
+          state.osm.autoFlippedPathsOnly = true;
+          if (osmModeSelect) osmModeSelect.value = 'paths_only';
+        } else {
+          state.osm.mode = 'parks_paths';
+          if (osmModeSelect) osmModeSelect.value = 'parks_paths';
+        }
       }
       syncOutdoorModeUI();
       state.hasPlayedOutdoorBefore = true;
@@ -9456,6 +9498,7 @@
   }
   if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
   if (btnCviAction) btnCviAction.addEventListener('click', () => interactWithNearest());
+  if (btnCviCallHome) btnCviCallHome.addEventListener('click', () => toggleCallHome());
   if (btnCviPause) btnCviPause.addEventListener('click', () => setGameRunning(false, false));
   if (btnCviExit) {
     btnCviExit.addEventListener('click', () => {

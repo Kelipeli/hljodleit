@@ -1407,10 +1407,26 @@
     body.high-contrast .tab-btn[aria-selected="true"],
     body.high-contrast details.settings-section,
     body.high-contrast .settings-group,
+    body.high-contrast .quick-drawer,
+    body.high-contrast .summary-box,
+    body.high-contrast #faqList details,
+    body.high-contrast .manual-sub details,
     body.high-contrast .phone-mode-note,
     body.high-contrast .phone-swipe-surface {
       background: #000000;
       border: 3px solid #fde047;
+      color: #ffffff;
+    }
+
+    body.high-contrast details.settings-section > summary,
+    body.high-contrast #faqList summary,
+    body.high-contrast .manual-sub summary {
+      background: #000000;
+      color: #fde047;
+    }
+
+    body.high-contrast #faqList p,
+    body.high-contrast .manual-sub p {
       color: #ffffff;
     }
 
@@ -1458,12 +1474,12 @@
           <span aria-hidden="true">🌍</span>
         </label>
       </div>
-      <p id="simulationModeNotice" role="status" class="hint-text" hidden></p>
       <button id="btnQuickSettings" class="quick-settings-btn" type="button" aria-expanded="false" aria-controls="quickSettingsDrawer">
         <span id="lblQuickSettingsBtn">Stilla</span>
         <span aria-hidden="true">⚙️</span>
       </button>
     </div>
+    <p id="simulationModeNotice" role="status" class="hint-text" hidden></p>
 
     <div id="shareImportBanner" class="custom-zone-home-step hidden" role="status" style="margin-bottom:10px;">
       <p id="shareImportBannerText" style="margin:0 0 8px 0; font-size:0.94rem; font-weight:600;"></p>
@@ -1823,7 +1839,7 @@
             <div id="startPromptSameWrap" class="hidden">
               <button id="btnStartPromptSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
-            <div class="inline-range-row">
+            <div class="inline-range-row" id="startPromptOutdoorRadiusRow">
               <label for="startPromptOutdoorRadius" id="lblStartPromptOutdoorRadius">Stærð leiksvæðis (radíus):</label>
               <input id="startPromptOutdoorRadius" type="range" min="12" max="250" step="1" value="35" />
               <span id="startPromptOutdoorRadiusVal">35 m</span>
@@ -1864,6 +1880,7 @@
             <button id="btnCviAction" class="primary" type="button" disabled>Segja hæ</button>
           </div>
           <div class="btn-row">
+            <button id="btnCviCallHome" class="small" type="button">Heimakall</button>
             <button id="btnCviPause" class="small" type="button">Pása hljóð</button>
             <button id="btnCviExit" class="small" type="button">Loka CVI fókus</button>
           </div>

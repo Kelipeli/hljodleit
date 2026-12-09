@@ -159,10 +159,10 @@ A. Gakktu úr skugga um að hreyfi- og stefnuskynjarar hafi heimild. Prófaðu
    stefnan reikar.
 
 Q7. Leikurinn segir að ég sé utan herbergis þótt ég sé enn inni.
-A. Lítil skrefaskekkja getur safnast upp á langri göngu. Ýttu á Endurstilla
-   miðju í rauða borðanum án þess að týna verum, eða gakktu á heimareitinn
-   og ýttu á Á heimareit. Ævintýrahliðið hreinsar líka skekkju sjálfkrafa í
-   hvert sinn sem þú skilar veru.
+A. Lítil skrefaskekkja getur safnast upp á langri göngu. Ýttu á Ég er í
+   herberginu — endurstilla miðju hér án þess að týna verum, eða gakktu á
+   heimareitinn og ýttu á Á heimareit. Ævintýrahliðið hreinsar líka skekkju
+   sjálfkrafa í hvert sinn sem þú skilar veru.
 
 Q8. Hvernig geri ég auðveldara að ná veru innanhúss?
 A. Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni allt að 1,5

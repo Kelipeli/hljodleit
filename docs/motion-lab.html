@@ -35,7 +35,7 @@
       --text: #f8fafc;
       --muted: #cbd5e1;
       --accent: #38bdf8;
-      --accent-strong: #0284c7;
+      --accent-strong: #0369a1;
       --success: #22c55e;
       --warn: #f59e0b;
       --danger: #ef4444;
@@ -1847,7 +1847,7 @@
           try {
             orientation = (await DeviceOrientationEvent.requestPermission()) || 'denied';
           } catch (_) {
-            orientation = 'denied';
+            orientation = motion === 'granted' ? 'granted' : 'denied';
           }
         } else if (typeof DeviceOrientationEvent === 'undefined') {
           orientation = 'unsupported';
