@@ -17,7 +17,7 @@ Quick Start Guide (60 seconds)
    room, or Change Outdoor Setup), and allow motion and location
    permissions.
 4. Turn slowly until the creature sounds straight ahead, walk toward it, and
-   tap Rescue (or shake your phone / single-click your headset) when you
+   tap Say Hello (or shake your phone / single-click your headset) when you
    arrive within reach.
 5. Complete a quick movement challenge or riddle, then follow the shimmering
    chimes back to the Fairytale Portal at Home Base to deliver your friend
@@ -28,7 +28,7 @@ How to Play, Age Profiles & Scoring
 Magical creatures call in 3D space around you. With headphones you hear
 left, right, front, and behind (sounds behind you are softer and darker). On
 a phone speaker, a soft front-facing chime rings whenever you aim within 15
-degrees of the nearest creature. When you reach catch range, tap Rescue,
+degrees of the nearest creature. When you reach catch range, tap Say Hello,
 shake your phone, or press Play/Pause once on your headset. Three Age
 Profiles tailor the experience: Under 6 uses Calm Mode with no escape
 timers, simple direction words, riddles off by default, and awards Star
@@ -49,9 +49,9 @@ rooms can be saved and reloaded in Indoor Setup. If soft steps in socks
 miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and
 run Measure Stride (5 m) under Settings → Indoor Mode. Indoor Safe Spots
 keep creatures on clear floor spaces without affecting Outdoor GPS mode. If
-furniture is in the way, tap Lure Sound or hop lightly in place. If small
+furniture is in the way, tap Beckon Closer or hop lightly in place. If small
 step errors add up on a long walk, tap the one-tap reset banner to clear
-drift without losing creatures, or return to Home Base and tap On Home Base.
+drift without losing creatures, or return to Home Base and tap At Home Base.
 
 Outdoor GPS, OpenStreetMap & Offline Trails
 -------------------------------------------
@@ -91,7 +91,7 @@ Settings Reference & Defaults
 -----------------------------
 Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and
 Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello,
-Lure Sound, Call Home, and On Home Base (indoors). Indoor Quick Settings:
+Beckon Closer, Call Home, and At Home Base (indoors). Indoor Quick Settings:
 Indoor Radius (5.0 m), Map Room, and Saved Rooms list. Outdoor Quick
 Settings: Outdoor Play Mode (Radius, OpenStreetMap Area, Walked Boundary, or
 Trail / Linear), OpenStreetMap Safety Rule, Avoid Stairs, Map Area (Current

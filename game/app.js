@@ -1522,9 +1522,13 @@
 
     if (isIndoor) {
       const portalOn = isHomePortalActive();
+      const isExp = state.toneStyle === 'explorer';
       const showIndoorSame = Boolean(state.hasPlayedIndoorBefore || (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
-      setTextIfChanged(startPromptTitle, portalOn ? L.startPromptIndoorTitlePortal : L.startPromptIndoorTitleCenter);
-      setTextIfChanged(startPromptDesc, portalOn ? L.startPromptIndoorDescPortal : L.startPromptIndoorDescCenter);
+      const indoorPortalTitle = isExp && L.explorerStartPromptIndoorTitlePortal ? L.explorerStartPromptIndoorTitlePortal : L.startPromptIndoorTitlePortal;
+      const indoorPortalDesc = isExp && L.explorerStartPromptIndoorDescPortal ? L.explorerStartPromptIndoorDescPortal : L.startPromptIndoorDescPortal;
+      const indoorPortalBtn = isExp && L.explorerStartPromptIndoorBtnPortal ? L.explorerStartPromptIndoorBtnPortal : L.startPromptIndoorBtnPortal;
+      setTextIfChanged(startPromptTitle, portalOn ? indoorPortalTitle : L.startPromptIndoorTitleCenter);
+      setTextIfChanged(startPromptDesc, portalOn ? indoorPortalDesc : L.startPromptIndoorDescCenter);
       setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
       if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showIndoorSame);
       if (btnStartPromptIndoorSame) setTextIfChanged(btnStartPromptIndoorSame, L.startPromptSameBtn(getIndoorLastTimeSummary(L)));
@@ -1533,7 +1537,7 @@
         setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
       }
       if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? L.startPromptIndoorBtnPortal : L.startPromptIndoorBtnCenter);
+      if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? indoorPortalBtn : L.startPromptIndoorBtnCenter);
       if (btnStartPromptMapRoom) setTextIfChanged(btnStartPromptMapRoom, L.startPromptMapRoomBtn);
     } else {
       setTextIfChanged(startPromptTitle, L.startPromptOutdoorTitle);
@@ -1550,7 +1554,12 @@
       }
       if (startPromptOutdoorRadiusVal) setTextIfChanged(startPromptOutdoorRadiusVal, `${state.playRadiusM || 35} m`);
       if (startPromptSameWrap) startPromptSameWrap.classList.toggle('hidden', !hasCustomOutdoorSetup);
-      if (btnStartPromptSame) setTextIfChanged(btnStartPromptSame, L.startPromptSameBtn(outdoorSummary));
+      if (btnStartPromptSame) {
+        const primaryLabel = (!state.hasPlayedOutdoorBefore && typeof L.startPromptCurrentBtn === 'function')
+          ? L.startPromptCurrentBtn(outdoorSummary)
+          : L.startPromptSameBtn(outdoorSummary);
+        setTextIfChanged(btnStartPromptSame, primaryLabel);
+      }
       if (btnStartPromptOsmArea) setTextIfChanged(btnStartPromptOsmArea, L.startPromptOsmAreaBtn);
       if (btnStartPromptRadius) setTextIfChanged(btnStartPromptRadius, L.startPromptRadiusBtn(state.playRadiusM || 35));
       if (btnStartPromptArea) setTextIfChanged(btnStartPromptArea, L.startPromptAreaBtn);
@@ -2819,8 +2828,10 @@
           const row = document.createElement('div');
           row.className = 'route-row';
           const isCur = cz.activeZoneId === z.id;
+          if (isCur) row.setAttribute('aria-current', 'true');
           const info = document.createElement('span');
-          info.textContent = `${isCur ? '● ' : ''}${z.name} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
+          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+          info.textContent = `${z.name}${activeTag} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
           const actions = document.createElement('div');
           actions.style.display = 'flex';
           actions.style.gap = '6px';
@@ -3163,8 +3174,10 @@
           const row = document.createElement('div');
           row.className = 'route-row';
           const isCur = lr.activeRouteId === rt.id;
+          if (isCur) row.setAttribute('aria-current', 'true');
           const info = document.createElement('span');
-          info.textContent = `${isCur ? '● ' : ''}${rt.name} (${rt.points.length} • ${rt.lengthM} m)`;
+          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+          info.textContent = `${rt.name}${activeTag} (${rt.points.length} • ${rt.lengthM} m)`;
           const actions = document.createElement('div');
           actions.style.display = 'flex';
           actions.style.gap = '6px';
@@ -3965,7 +3978,15 @@
     const infoEl = $('lblSpawnDistInfo');
     if (infoEl) {
       const { minM, maxM, exact } = getOutdoorSpawnRange();
-      setTextIfChanged(infoEl, exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM));
+      let summaryTxt = exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM);
+      const isRadiusBounded = state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.isOfflinePack);
+      if (isRadiusBounded && typeof L.spawnDistRadiusClampNote === 'function') {
+        const effCap = Math.round(Math.max(captureRadius() + 2, (state.playRadiusM || 35) * 0.96));
+        if (maxM > effCap) {
+          summaryTxt = `${summaryTxt} ${L.spawnDistRadiusClampNote(effCap, state.playRadiusM || 35)}`;
+        }
+      }
+      setTextIfChanged(infoEl, summaryTxt);
     }
     updateGpsStatusUI();
   }
@@ -5264,7 +5285,10 @@
     if (dist <= portalRadiusM()) {
       playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, null, true);
     } else {
-      const msg = L.msgPortalHint(dirText, distText);
+      const isExp = state.toneStyle === 'explorer';
+      const msg = (isExp && typeof L.explorerMsgPortalHint === 'function')
+        ? L.explorerMsgPortalHint(dirText, distText)
+        : L.msgPortalHint(dirText, distText);
       speakSystem(msg, true, ['home_beacon', directionSysKey(rel), distanceSysKey(dist)]);
     }
   }
@@ -6721,7 +6745,10 @@
       }).join(', ');
       const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
       setLabelWithIcon(portalBannerTitle, isExp ? L.explorerPortalBannerTitle(carriedCount, portalCap) : L.portalBannerTitle(carriedCount, portalCap));
-      setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
+      const portalSub = (isExp && typeof L.explorerPortalBannerSub === 'function')
+        ? L.explorerPortalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel))
+        : L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel));
+      setTextIfChanged(portalBannerSub, portalSub);
       if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
     }
     if (indoorBoundaryBanner && showIndoorBoundaryBanner) {
@@ -6828,11 +6855,19 @@
     }
 
     if (portalEscortFull) {
-      if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.portalAnnounceBtn);
+      const isExp = state.toneStyle === 'explorer';
+      if (btnAnnounce) {
+        const annLbl = (isExp && L.explorerPortalAnnounceBtn) ? L.explorerPortalAnnounceBtn : L.portalAnnounceBtn;
+        setLabelWithIcon(btnAnnounce, annLbl);
+      }
       if (btnInteract) {
         const dis = !state.running || !!state.activeRiddle || !!state.activeMovement;
         if (btnInteract.disabled !== dis) btnInteract.disabled = dis;
-        setLabelWithIcon(btnInteract, atPortal ? L.portalDeliverBtn : L.portalInteractWalkBtn(distancePhrase(homeDist)));
+        const deliverLbl = (isExp && L.explorerPortalDeliverBtn) ? L.explorerPortalDeliverBtn : L.portalDeliverBtn;
+        const walkLbl = (isExp && typeof L.explorerPortalInteractWalkBtn === 'function')
+          ? L.explorerPortalInteractWalkBtn(distancePhrase(homeDist))
+          : L.portalInteractWalkBtn(distancePhrase(homeDist));
+        setLabelWithIcon(btnInteract, atPortal ? deliverLbl : walkLbl);
       }
     } else {
       if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.announceBtn);
@@ -7672,6 +7707,17 @@
           const distM = Math.hypot(d.x, d.y);
           const maxDist = offMap ? ((offMap.radiusM || 3000) + 300) : 2500;
           if (distM > maxDist) {
+            const prevPreset = state.osm.preset;
+            const L = t();
+            const presetLabelMap = {
+              klambratun: L.presetKlambratun,
+              laugardalur: L.presetLaugardalur,
+              tjornin: L.presetTjornin,
+              vedurstofuhaed: L.presetVedurstofuhaed,
+              raudavatn: L.presetRaudavatn,
+              oskjuhlid: L.presetOskjuhlid
+            };
+            const presetName = (offMap && offMap.name) || presetLabelMap[prevPreset] || prevPreset;
             state.osm.preset = '';
             clearOsmMapData({ statusKey: 'osmStatusIdle' });
             if (osmPresetSelect) setValIfChanged(osmPresetSelect, '');
@@ -7682,6 +7728,11 @@
             }
             savePrefs();
             if (!isBrowsingMenus()) updateOsmStatusUI();
+            if (typeof L.msgOsmOutOfArea === 'function') {
+              const outMsg = L.msgOsmOutOfArea(presetName);
+              addLog(outMsg);
+              if (!isBrowsingMenus()) speakSystem(outMsg, false);
+            }
             return false;
           }
           if (offMap && state.osm.mode !== 'off') {
@@ -8664,7 +8715,8 @@
       }
     } catch (_) {}
 
-    // Delete ONLY Hljóðleit Cache Storage buckets (prefixed hljodleit-).
+    // Delete ONLY Hljóðleit app-shell Cache Storage buckets (prefixed hljodleit-, preserving
+    // content-hashed hljodleit-audio-* packs so Clean Update avoids a 16 MB voice re-download on mobile data).
     if (isHttp) {
       try {
         const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
@@ -8672,7 +8724,7 @@
           const keys = await cacheApi.keys();
           await Promise.all(
             keys
-              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-'))
+              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
               .map((k) => cacheApi.delete(k).catch(() => false))
           );
         }
@@ -8979,8 +9031,7 @@
     if (!Number.isFinite(parsed)) return;
     state.playRadiusM = Math.min(250, Math.max(12, parsed));
     radiusVal.textContent = `${state.playRadiusM} m`;
-    syncSliderAria();
-    updateGpsStatusUI();
+    syncOutdoorModeUI();
     $('lblSpreadInfo').textContent = t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep));
     if (state.mode !== 'indoor') {
       renderUI(undefined, true);

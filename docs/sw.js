@@ -1,5 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.22.3';
+const CACHE_NAME = 'hljodleit-pwa-v1.22.4';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-ec2d1bc07b';
+const NETWORK_TIMEOUT_MS = 2500;
 const ASSETS = [
   './index.html',
   './motion-lab.html',
@@ -65,28 +66,57 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
-          const cacheKey = isMainAppNav ? './index.html' : e.request;
-          caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
+  async function matchFromAppCache(req) {
+    const cache = await caches.open(CACHE_NAME);
+    const direct = await cache.match(req);
+    if (direct) return direct;
+    const ignoreQuery = await cache.match(req, { ignoreSearch: true });
+    if (ignoreQuery) return ignoreQuery;
+    if (req.mode === 'navigate') {
+      const fallbackDoc = (await cache.match('./index.html')) || (await cache.match('./'));
+      if (fallbackDoc) return fallbackDoc;
+    }
+    return null;
+  }
+
+  e.respondWith((async () => {
+    const cached = await matchFromAppCache(e.request).catch(() => null);
+    const networkPromise = fetch(e.request).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
+        const cacheKey = isMainAppNav ? './index.html' : e.request;
+        caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
+      }
+      return res;
+    });
+
+    if (cached) {
+      let timerId = null;
+      const guardedNet = networkPromise.then(
+        (res) => {
+          if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
+          return res;
+        },
+        () => {
+          if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
+          return cached;
         }
-        return res;
-      })
-      .catch(async () => {
-        const cache = await caches.open(CACHE_NAME);
-        const direct = await cache.match(e.request);
-        if (direct) return direct;
-        const ignoreQuery = await cache.match(e.request, { ignoreSearch: true });
-        if (ignoreQuery) return ignoreQuery;
-        if (e.request.mode === 'navigate') {
-          const fallbackDoc = (await cache.match('./index.html')) || (await cache.match('./'));
-          if (fallbackDoc) return fallbackDoc;
-        }
-        return new Response('Offline', { status: 503, statusText: 'Offline' });
-      })
-  );
+      );
+      if (typeof e.waitUntil === 'function') e.waitUntil(guardedNet);
+      if (typeof setTimeout === 'function') {
+        const timeoutPromise = new Promise((resolve) => {
+          timerId = setTimeout(() => resolve(cached), NETWORK_TIMEOUT_MS);
+        });
+        return Promise.race([guardedNet, timeoutPromise]);
+      }
+      return guardedNet;
+    }
+
+    try {
+      return await networkPromise;
+    } catch (_) {
+      return new Response('Offline', { status: 503, statusText: 'Offline' });
+    }
+  })());
 });

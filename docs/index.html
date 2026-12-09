@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.22.3" />
+  <meta name="app-version" content="v1.22.4" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1446,7 +1446,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.22.3</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.22.4</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -6395,9 +6395,13 @@
           startPromptIndoorDescCenter: 'Stattu í miðju herbergisins, stilltu radíus hér að neðan og byrjaðu.',
           startPromptIndoorBtnPortal: 'Stilla Ævintýrahlið hér og byrja',
           startPromptIndoorBtnCenter: 'Stilla miðju hér og byrja',
+          explorerStartPromptIndoorTitlePortal: 'Veldu heimareit innanhúss',
+          explorerStartPromptIndoorDescPortal: 'Stattu þar sem heimareiturinn á að vera í miðju rýmisins, stilltu radíus og byrjaðu.',
+          explorerStartPromptIndoorBtnPortal: 'Stilla heimareit hér og byrja',
           startPromptOutdoorTitle: 'Veldu útisvæði',
           startPromptOutdoorDesc: 'Veldu hvernig þú vilt spila úti, eða haltu áfram með sama svæði og síðast.',
           startPromptSameBtn: (summary) => `Sama og síðast: ${summary}`,
+          startPromptCurrentBtn: (summary) => `Byrja núverandi stillingu: ${summary}`,
           startPromptRadiusBtn: (m) => `Radíus hér (${m} m)`,
           startPromptOsmAreaBtn: 'Garður og stígar (OpenStreetMap)',
           startPromptAreaBtn: 'Merkja svæði (ganga horn)',
@@ -6686,6 +6690,9 @@
           spawnMaxIncFromExactAria: (m) => `Auka hámarksfjarlægð úr nákvæmri í ${m} metra`,
           spawnDistSummaryRange: (a, b) => `Verur birtast ${a}–${b} m frá þér (í upphafi og eftir veiði).`,
           spawnDistSummaryExact: (a) => `Verur birtast nákvæmlega ${a} m frá þér (í upphafi og eftir veiði).`,
+          spawnDistRadiusClampNote: (effM, rM) => `Takmarkast við um ${effM} m innan ${rM} m radíussins.`,
+          activeBadge: 'Virkt',
+          msgOsmOutOfArea: (name) => `Þú ert utan ${name} svæðisins — skipt yfir á núverandi GPS staðsetningu.`,
           outdoorRecenterBtn: 'Stilla miðju hér 📍',
           msgOutdoorRecentered: 'Útimiðja endurstillt hér og kort uppfært.',
           gpsStatusWaiting: 'GPS: bíður eftir merki',
@@ -6735,7 +6742,11 @@
           explorerStartBtn: 'Byrja hljóðleið ▶️',
           explorerPortalOpt: 'Heimareitur virkur (skilaðu hljóðvitum heim — sjálfgefið innanhúss)',
           explorerPortalBannerTitle: (n, cap) => `Heimareitur tilbúinn (${n} / ${cap}) 📍`,
+          explorerPortalBannerSub: (names, distStr, dirStr) => `${names} bíða innritunar! Heimareitur er ${dirStr}, um ${distStr}.`,
           explorerPortalDeliverBtn: 'Skrá inn á heimareit 📍',
+          explorerPortalInteractWalkBtn: (distStr) => `Fylgdu heimareitnum heim (${distStr}) 📍`,
+          explorerPortalAnnounceBtn: 'Hvar er heimareiturinn? 🧭',
+          explorerMsgPortalHint: (dirStr, distStr) => `Heimareitur er ${dirStr}, um ${distStr}. Hlustaðu eftir hljóðmerkinu!`,
           explorerCollectionTitle: 'Hljóðskrá og leiðarbók 🧭',
           explorerStorybookHeading: 'Áfangar á gönguleið',
           explorerCreaturesHeading: 'Hljóðvitar',
@@ -7045,9 +7056,13 @@
           startPromptIndoorDescCenter: 'Stand in the middle of your play space, set your room radius below, and start.',
           startPromptIndoorBtnPortal: 'Set Portal Here & Start',
           startPromptIndoorBtnCenter: 'Set Center Here & Start',
+          explorerStartPromptIndoorTitlePortal: 'Choose your indoor Home Base',
+          explorerStartPromptIndoorDescPortal: 'Stand where you want Home Base in the middle of your room, set your radius, and start.',
+          explorerStartPromptIndoorBtnPortal: 'Set Home Base Here & Start',
           startPromptOutdoorTitle: 'Choose outdoor play area',
           startPromptOutdoorDesc: 'Pick how you want to play outdoors, or continue with the same setup as last time.',
           startPromptSameBtn: (summary) => `Same as last time: ${summary}`,
+          startPromptCurrentBtn: (summary) => `Start current setup: ${summary}`,
           startPromptRadiusBtn: (m) => `Radius around here (${m} m)`,
           startPromptOsmAreaBtn: 'Park & footpaths (OpenStreetMap)',
           startPromptAreaBtn: 'Mark area (walk corners)',
@@ -7336,6 +7351,9 @@
           spawnMaxIncFromExactAria: (m) => `Increase maximum distance from Exact to ${m} meters`,
           spawnDistSummaryRange: (a, b) => `Creatures spawn ${a}–${b} m from you (at start and after each catch).`,
           spawnDistSummaryExact: (a) => `Creatures spawn at exactly ${a} m from you (at start and after each catch).`,
+          spawnDistRadiusClampNote: (effM, rM) => `Capped at about ${effM} m inside your ${rM} m radius.`,
+          activeBadge: 'Active',
+          msgOsmOutOfArea: (name) => `You are outside the ${name} area — switched to Current GPS location.`,
           outdoorRecenterBtn: 'Recenter here 📍',
           msgOutdoorRecentered: 'Outdoor center updated here and map refreshed.',
           gpsStatusWaiting: 'GPS: waiting for signal',
@@ -7385,7 +7403,11 @@
           explorerStartBtn: 'Start Sound Trail ▶️',
           explorerPortalOpt: 'Home Base check-in (return located beacons to center — default indoors)',
           explorerPortalBannerTitle: (n, cap) => `Home Base Check-In (${n} / ${cap}) 📍`,
+          explorerPortalBannerSub: (names, distStr, dirStr) => `${names} ready for check-in! Home Base is ${dirStr}, about ${distStr}.`,
           explorerPortalDeliverBtn: 'Check In at Home Base 📍',
+          explorerPortalInteractWalkBtn: (distStr) => `Follow Home Base Chime (${distStr}) 📍`,
+          explorerPortalAnnounceBtn: 'Where is Home Base? 🧭',
+          explorerMsgPortalHint: (dirStr, distStr) => `Home Base is ${dirStr}, about ${distStr}. Listen for the homing chime!`,
           explorerCollectionTitle: 'Acoustic Log & Milestones 🧭',
           explorerStorybookHeading: 'Field Milestones',
           explorerCreaturesHeading: 'Acoustic Beacons',
@@ -7631,20 +7653,20 @@
             'Choose your language (Íslenska, English, or Dansk) at the top of the screen. The game plays cleanly on your phone speaker using the front-facing chime, and works best with open-ear or head-tracking headphones.',
             'Choose Indoor (room or hallway) or Outdoor (park, footpaths, or open area) at the top of the home screen, and tap Setup if you want to adjust outdoor mode, maps, spawn distance, or accessibility options.',
             'Tap Start Audio Adventure, confirm your current setup on the Pre-Start card (or pick Park & Footpaths OSM, Linear Trail, Open Radius, mapped room, or Change Outdoor Setup), and allow motion and location permissions.',
-            'Turn slowly until the creature sounds straight ahead, walk toward it, and tap Rescue (or shake your phone / single-click your headset) when you arrive within reach.',
+            'Turn slowly until the creature sounds straight ahead, walk toward it, and tap Say Hello (or shake your phone / single-click your headset) when you arrive within reach.',
             'Complete a quick movement challenge or riddle, then follow the shimmering chimes back to the Fairytale Portal at Home Base to deliver your friend and unlock Storybook chapters.'
           ],
           grpUserManual: 'User Manual',
           manSumHowTo: 'How to Play, Age Profiles & Scoring',
-          manBodyHowTo: 'Magical creatures call in 3D space around you. With headphones you hear left, right, front, and behind (sounds behind you are softer and darker). On a phone speaker, a soft front-facing chime rings whenever you aim within 15 degrees of the nearest creature. When you reach catch range, tap Rescue, shake your phone, or press Play/Pause once on your headset. Three Age Profiles tailor the experience: Under 6 uses Calm Mode with no escape timers, simple direction words, riddles off by default, and awards Star Tokens and Star Crowns; Ages 6 to 12 uses Adventure Points, levels, clock-face hints, and riddles from Level 2; Adult tracks O&M path precision with no rush penalty on Easy or Medium and riddles on from the start. With Fairytale Portal on, escorting rescued creatures back to Home Base awards a bonus and resets indoor drift.',
+          manBodyHowTo: 'Magical creatures call in 3D space around you. With headphones you hear left, right, front, and behind (sounds behind you are softer and darker). On a phone speaker, a soft front-facing chime rings whenever you aim within 15 degrees of the nearest creature. When you reach catch range, tap Say Hello, shake your phone, or press Play/Pause once on your headset. Three Age Profiles tailor the experience: Under 6 uses Calm Mode with no escape timers, simple direction words, riddles off by default, and awards Star Tokens and Star Crowns; Ages 6 to 12 uses Adventure Points, levels, clock-face hints, and riddles from Level 2; Adult tracks O&M path precision with no rush penalty on Easy or Medium and riddles on from the start. With Fairytale Portal on, escorting rescued creatures back to Home Base awards a bonus and resets indoor drift.',
           manSumIndoor: 'Indoor Mode & Two-Wall Room Mapping',
-          manBodyIndoor: 'Indoor Mode tracks steps and 3D turns with your phone sensors without needing GPS. Play in a circle (5.0 m radius default, 2 to 20 m) or use Map Room (Walk 2 Walls) for rectangular rooms: enter an optional room name, stand in Corner 1 along Wall 1, walk to Corner 2 and tap Mark Corner 2, turn 90 degrees along Wall 2 to Corner 3, and tap Finish Room. Up to 8 named rooms can be saved and reloaded in Indoor Setup. If soft steps in socks miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and run Measure Stride (5 m) under Settings → Indoor Mode. Indoor Safe Spots keep creatures on clear floor spaces without affecting Outdoor GPS mode. If furniture is in the way, tap Lure Sound or hop lightly in place. If small step errors add up on a long walk, tap the one-tap reset banner to clear drift without losing creatures, or return to Home Base and tap On Home Base.',
+          manBodyIndoor: 'Indoor Mode tracks steps and 3D turns with your phone sensors without needing GPS. Play in a circle (5.0 m radius default, 2 to 20 m) or use Map Room (Walk 2 Walls) for rectangular rooms: enter an optional room name, stand in Corner 1 along Wall 1, walk to Corner 2 and tap Mark Corner 2, turn 90 degrees along Wall 2 to Corner 3, and tap Finish Room. Up to 8 named rooms can be saved and reloaded in Indoor Setup. If soft steps in socks miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and run Measure Stride (5 m) under Settings → Indoor Mode. Indoor Safe Spots keep creatures on clear floor spaces without affecting Outdoor GPS mode. If furniture is in the way, tap Beckon Closer or hop lightly in place. If small step errors add up on a long walk, tap the one-tap reset banner to clear drift without losing creatures, or return to Home Base and tap At Home Base.',
           manSumOutdoor: 'Outdoor GPS, OpenStreetMap & Offline Trails',
           manBodyOutdoor: 'Always play in an open, safe space using your phone speaker or open-ear headphones, with supervision when needed. All outdoor and OpenStreetMap settings now live together in Setup on the Play tab (with a quick link from Settings → Outdoor / GPS). Pick from four area modes: Radius (12 to 250 m circle around start), Area (OpenStreetMap parks and footpaths — roam freely with no 35 m circle limit), Walked Custom Boundary (walk 3 to 8 GPS corners around a yard or park so creatures stay strictly inside), or Trail / Linear (places creatures ahead along footpaths or your own recorded GPS trail with automatic 25, 45, or 90 degree turn detection). In the same panel, set the OpenStreetMap safety rule (Parks & Footpaths, Near Footpaths Only, or Off) and Map Area: Current GPS (auto) or the bundled 3 km offline trail maps for Rauðavatn (Paradísardalur / Skálinn) and Öskjuhlíð (Perlan). Choosing Rauðavatn or Öskjuhlíð automatically switches to free-roam walking paths without a 35 m leash, and if you are physically there without mobile data, the offline trail map activates automatically. Adjust minimum and maximum creature spawn distance (15 to 30 m default; 0 = exact distance) using the sliders or -5 m and +5 m buttons, share saved zones and trails with Share and Import, and use Call Home anytime.',
           manSumVoice: 'Accessibility, Screen Reader & Headset Controls',
           manBodyVoice: 'Screen Reader Mode (VoiceOver / TalkBack) and built-in game speech are strictly mutually exclusive so they never talk over each other: with Screen Reader Mode OFF, built-in offline voices speak; with Screen Reader Mode ON, VoiceOver or TalkBack handles all announcements and menus never steal focus during play. Turn on High Contrast for bright sunlight, CVI Simple Focus for a pure-black single-symbol screen, or Calm Cane-Safe Mode to remove escape timers and jump challenges for white-cane walking. With Bluetooth or wired headsets in Hands-Free mode (default), Play/Pause (1 click) rescues or confirms, Next Track (2 clicks) gives a hint or cycles riddle choices, and Previous Track (3 clicks) toggles Call Home.',
           manSumSettings: 'Settings Reference & Defaults',
-          manBodySettings: 'Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello, Lure Sound, Call Home, and On Home Base (indoors). Indoor Quick Settings: Indoor Radius (5.0 m), Map Room, and Saved Rooms list. Outdoor Quick Settings: Outdoor Play Mode (Radius, OpenStreetMap Area, Walked Boundary, or Trail / Linear), OpenStreetMap Safety Rule, Avoid Stairs, Map Area (Current GPS auto, Rauðavatn 3 km, Öskjuhlíð 3 km) and live map status, Spawn Distance sliders and -5 m / +5 m steppers (15 to 30 m), Play Area Radius in Radius mode (35 m), Walk Goal, and GPS buttons. Shared Quick Settings: distance and direction styles, Headset Controls (Hands-Free), Screen Reader Mode, Calm Mode, Fairytale Portal (on indoors), High Contrast, and CVI Simple Focus. Settings tab: Age Profile (6 to 12 default), Indoor fine-tuning (Catch Radius 1.0 m, Stride 0.52 m, Measure Stride 5 m, Step Sensitivity, 3D Gyro, Jump Lure 50 cm, Indoor Safe Spots), Outdoor Heading Mode plus Open Outdoor Setup shortcut, General Settings (Volume 85%, Riddles, Movement Challenges, Check for Update, and Clean Update & Reset Local Data), and Advanced Settings (Focus Ducking, optional Meadow Breeze, Spoken O&M Summary / CSV export, and Copy Diagnostics).',
+          manBodySettings: 'Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello, Beckon Closer, Call Home, and At Home Base (indoors). Indoor Quick Settings: Indoor Radius (5.0 m), Map Room, and Saved Rooms list. Outdoor Quick Settings: Outdoor Play Mode (Radius, OpenStreetMap Area, Walked Boundary, or Trail / Linear), OpenStreetMap Safety Rule, Avoid Stairs, Map Area (Current GPS auto, Rauðavatn 3 km, Öskjuhlíð 3 km) and live map status, Spawn Distance sliders and -5 m / +5 m steppers (15 to 30 m), Play Area Radius in Radius mode (35 m), Walk Goal, and GPS buttons. Shared Quick Settings: distance and direction styles, Headset Controls (Hands-Free), Screen Reader Mode, Calm Mode, Fairytale Portal (on indoors), High Contrast, and CVI Simple Focus. Settings tab: Age Profile (6 to 12 default), Indoor fine-tuning (Catch Radius 1.0 m, Stride 0.52 m, Measure Stride 5 m, Step Sensitivity, 3D Gyro, Jump Lure 50 cm, Indoor Safe Spots), Outdoor Heading Mode plus Open Outdoor Setup shortcut, General Settings (Volume 85%, Riddles, Movement Challenges, Check for Update, and Clean Update & Reset Local Data), and Advanced Settings (Focus Ducking, optional Meadow Breeze, Spoken O&M Summary / CSV export, and Copy Diagnostics).',
           manSumGame: 'Riddles, Storybook, Collection & Teacher Tools',
           manBodyGame: 'Seven magical creatures share 189 unique riddles, 90 movement challenges, and 5 narrated Fairytale Storybook chapters inside Collection (plus a 3D Fairytale Land chorus where rescued friends sing together). Riddles can be answered by tapping choices, swiping left/up/right, or using headset buttons. Movement Challenges always include an accessible +1 button and Skip option. O&M teachers can add Safe Spots, share walked boundaries and trails, hear a Spoken O&M Summary, and export CSV reports. If something behaves unexpectedly during testing, open Settings → General Settings → Advanced Settings and tap Copy Diagnostics to copy a 100 percent local troubleshooting summary (last 50 GPS, audio, and start/pause events — never uploaded automatically) and paste it into a message for the developer.',
           sensorSrcFallback: 'Buttons',
@@ -7695,9 +7717,13 @@
           startPromptIndoorDescCenter: 'Stil dig midt i legeområdet, vælg rummets radius nedenfor og start.',
           startPromptIndoorBtnPortal: 'Sæt portal her og start',
           startPromptIndoorBtnCenter: 'Sæt midtpunkt her og start',
+          explorerStartPromptIndoorTitlePortal: 'Vælg indendørs hjemmebase',
+          explorerStartPromptIndoorDescPortal: 'Stil dig hvor hjemmebasen skal være midt i rummet, vælg radius og start.',
+          explorerStartPromptIndoorBtnPortal: 'Sæt hjemmebase her og start',
           startPromptOutdoorTitle: 'Vælg udendørs spilleområde',
           startPromptOutdoorDesc: 'Vælg hvordan du vil spille udendørs, eller brug samme opsætning som sidst.',
           startPromptSameBtn: (summary) => `Samme som sidst: ${summary}`,
+          startPromptCurrentBtn: (summary) => `Start aktuel opsætning: ${summary}`,
           startPromptRadiusBtn: (m) => `Radius her (${m} m)`,
           startPromptOsmAreaBtn: 'Park og stier (OpenStreetMap)',
           startPromptAreaBtn: 'Marker område (gå hjørner)',
@@ -7986,6 +8012,9 @@
           spawnMaxIncFromExactAria: (m) => `Øg maksimumsafstand fra Nøjagtig til ${m} meter`,
           spawnDistSummaryRange: (a, b) => `Væsner dukker op ${a}–${b} m fra dig (ved start og efter fangst).`,
           spawnDistSummaryExact: (a) => `Væsner dukker op præcis ${a} m fra dig (ved start og efter fangst).`,
+          spawnDistRadiusClampNote: (effM, rM) => `Begrænses til ca. ${effM} m inden for din ${rM} m radius.`,
+          activeBadge: 'Aktiv',
+          msgOsmOutOfArea: (name) => `Du er uden for ${name}-området — skiftet til nuværende GPS-placering.`,
           outdoorRecenterBtn: 'Centrer her 📍',
           msgOutdoorRecentered: 'Udendørs midtpunkt nulstillet her og kort opdateret.',
           gpsStatusWaiting: 'GPS: venter på signal',
@@ -8035,7 +8064,11 @@
           explorerStartBtn: 'Start lydrute ▶️',
           explorerPortalOpt: 'Hjemmebase-tjek ind (aflever fundne lydfyr i midten — standard indendørs)',
           explorerPortalBannerTitle: (n, cap) => `Hjemmebase klar (${n} / ${cap}) 📍`,
+          explorerPortalBannerSub: (names, distStr, dirStr) => `${names} klar til tjek ind! Hjemmebasen er ${dirStr}, cirka ${distStr}.`,
           explorerPortalDeliverBtn: 'Tjek ind ved hjemmebase 📍',
+          explorerPortalInteractWalkBtn: (distStr) => `Følg hjemmebasen (${distStr}) 📍`,
+          explorerPortalAnnounceBtn: 'Hvor er hjemmebasen? 🧭',
+          explorerMsgPortalHint: (dirStr, distStr) => `Hjemmebasen er ${dirStr}, cirka ${distStr}. Lyt efter hjemmetonen!`,
           explorerCollectionTitle: 'Lydlog og milepæle 🧭',
           explorerStorybookHeading: 'Rutemilepæle',
           explorerCreaturesHeading: 'Lydfyr',
@@ -12153,9 +12186,13 @@
 
     if (isIndoor) {
       const portalOn = isHomePortalActive();
+      const isExp = state.toneStyle === 'explorer';
       const showIndoorSame = Boolean(state.hasPlayedIndoorBefore || (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
-      setTextIfChanged(startPromptTitle, portalOn ? L.startPromptIndoorTitlePortal : L.startPromptIndoorTitleCenter);
-      setTextIfChanged(startPromptDesc, portalOn ? L.startPromptIndoorDescPortal : L.startPromptIndoorDescCenter);
+      const indoorPortalTitle = isExp && L.explorerStartPromptIndoorTitlePortal ? L.explorerStartPromptIndoorTitlePortal : L.startPromptIndoorTitlePortal;
+      const indoorPortalDesc = isExp && L.explorerStartPromptIndoorDescPortal ? L.explorerStartPromptIndoorDescPortal : L.startPromptIndoorDescPortal;
+      const indoorPortalBtn = isExp && L.explorerStartPromptIndoorBtnPortal ? L.explorerStartPromptIndoorBtnPortal : L.startPromptIndoorBtnPortal;
+      setTextIfChanged(startPromptTitle, portalOn ? indoorPortalTitle : L.startPromptIndoorTitleCenter);
+      setTextIfChanged(startPromptDesc, portalOn ? indoorPortalDesc : L.startPromptIndoorDescCenter);
       setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
       if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showIndoorSame);
       if (btnStartPromptIndoorSame) setTextIfChanged(btnStartPromptIndoorSame, L.startPromptSameBtn(getIndoorLastTimeSummary(L)));
@@ -12164,7 +12201,7 @@
         setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
       }
       if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? L.startPromptIndoorBtnPortal : L.startPromptIndoorBtnCenter);
+      if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? indoorPortalBtn : L.startPromptIndoorBtnCenter);
       if (btnStartPromptMapRoom) setTextIfChanged(btnStartPromptMapRoom, L.startPromptMapRoomBtn);
     } else {
       setTextIfChanged(startPromptTitle, L.startPromptOutdoorTitle);
@@ -12181,7 +12218,12 @@
       }
       if (startPromptOutdoorRadiusVal) setTextIfChanged(startPromptOutdoorRadiusVal, `${state.playRadiusM || 35} m`);
       if (startPromptSameWrap) startPromptSameWrap.classList.toggle('hidden', !hasCustomOutdoorSetup);
-      if (btnStartPromptSame) setTextIfChanged(btnStartPromptSame, L.startPromptSameBtn(outdoorSummary));
+      if (btnStartPromptSame) {
+        const primaryLabel = (!state.hasPlayedOutdoorBefore && typeof L.startPromptCurrentBtn === 'function')
+          ? L.startPromptCurrentBtn(outdoorSummary)
+          : L.startPromptSameBtn(outdoorSummary);
+        setTextIfChanged(btnStartPromptSame, primaryLabel);
+      }
       if (btnStartPromptOsmArea) setTextIfChanged(btnStartPromptOsmArea, L.startPromptOsmAreaBtn);
       if (btnStartPromptRadius) setTextIfChanged(btnStartPromptRadius, L.startPromptRadiusBtn(state.playRadiusM || 35));
       if (btnStartPromptArea) setTextIfChanged(btnStartPromptArea, L.startPromptAreaBtn);
@@ -13450,8 +13492,10 @@
           const row = document.createElement('div');
           row.className = 'route-row';
           const isCur = cz.activeZoneId === z.id;
+          if (isCur) row.setAttribute('aria-current', 'true');
           const info = document.createElement('span');
-          info.textContent = `${isCur ? '● ' : ''}${z.name} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
+          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+          info.textContent = `${z.name}${activeTag} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
           const actions = document.createElement('div');
           actions.style.display = 'flex';
           actions.style.gap = '6px';
@@ -13794,8 +13838,10 @@
           const row = document.createElement('div');
           row.className = 'route-row';
           const isCur = lr.activeRouteId === rt.id;
+          if (isCur) row.setAttribute('aria-current', 'true');
           const info = document.createElement('span');
-          info.textContent = `${isCur ? '● ' : ''}${rt.name} (${rt.points.length} • ${rt.lengthM} m)`;
+          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+          info.textContent = `${rt.name}${activeTag} (${rt.points.length} • ${rt.lengthM} m)`;
           const actions = document.createElement('div');
           actions.style.display = 'flex';
           actions.style.gap = '6px';
@@ -14596,7 +14642,15 @@
     const infoEl = $('lblSpawnDistInfo');
     if (infoEl) {
       const { minM, maxM, exact } = getOutdoorSpawnRange();
-      setTextIfChanged(infoEl, exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM));
+      let summaryTxt = exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM);
+      const isRadiusBounded = state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.isOfflinePack);
+      if (isRadiusBounded && typeof L.spawnDistRadiusClampNote === 'function') {
+        const effCap = Math.round(Math.max(captureRadius() + 2, (state.playRadiusM || 35) * 0.96));
+        if (maxM > effCap) {
+          summaryTxt = `${summaryTxt} ${L.spawnDistRadiusClampNote(effCap, state.playRadiusM || 35)}`;
+        }
+      }
+      setTextIfChanged(infoEl, summaryTxt);
     }
     updateGpsStatusUI();
   }
@@ -15895,7 +15949,10 @@
     if (dist <= portalRadiusM()) {
       playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, null, true);
     } else {
-      const msg = L.msgPortalHint(dirText, distText);
+      const isExp = state.toneStyle === 'explorer';
+      const msg = (isExp && typeof L.explorerMsgPortalHint === 'function')
+        ? L.explorerMsgPortalHint(dirText, distText)
+        : L.msgPortalHint(dirText, distText);
       speakSystem(msg, true, ['home_beacon', directionSysKey(rel), distanceSysKey(dist)]);
     }
   }
@@ -17352,7 +17409,10 @@
       }).join(', ');
       const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
       setLabelWithIcon(portalBannerTitle, isExp ? L.explorerPortalBannerTitle(carriedCount, portalCap) : L.portalBannerTitle(carriedCount, portalCap));
-      setTextIfChanged(portalBannerSub, L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel)));
+      const portalSub = (isExp && typeof L.explorerPortalBannerSub === 'function')
+        ? L.explorerPortalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel))
+        : L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel));
+      setTextIfChanged(portalBannerSub, portalSub);
       if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
     }
     if (indoorBoundaryBanner && showIndoorBoundaryBanner) {
@@ -17459,11 +17519,19 @@
     }
 
     if (portalEscortFull) {
-      if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.portalAnnounceBtn);
+      const isExp = state.toneStyle === 'explorer';
+      if (btnAnnounce) {
+        const annLbl = (isExp && L.explorerPortalAnnounceBtn) ? L.explorerPortalAnnounceBtn : L.portalAnnounceBtn;
+        setLabelWithIcon(btnAnnounce, annLbl);
+      }
       if (btnInteract) {
         const dis = !state.running || !!state.activeRiddle || !!state.activeMovement;
         if (btnInteract.disabled !== dis) btnInteract.disabled = dis;
-        setLabelWithIcon(btnInteract, atPortal ? L.portalDeliverBtn : L.portalInteractWalkBtn(distancePhrase(homeDist)));
+        const deliverLbl = (isExp && L.explorerPortalDeliverBtn) ? L.explorerPortalDeliverBtn : L.portalDeliverBtn;
+        const walkLbl = (isExp && typeof L.explorerPortalInteractWalkBtn === 'function')
+          ? L.explorerPortalInteractWalkBtn(distancePhrase(homeDist))
+          : L.portalInteractWalkBtn(distancePhrase(homeDist));
+        setLabelWithIcon(btnInteract, atPortal ? deliverLbl : walkLbl);
       }
     } else {
       if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.announceBtn);
@@ -18303,6 +18371,17 @@
           const distM = Math.hypot(d.x, d.y);
           const maxDist = offMap ? ((offMap.radiusM || 3000) + 300) : 2500;
           if (distM > maxDist) {
+            const prevPreset = state.osm.preset;
+            const L = t();
+            const presetLabelMap = {
+              klambratun: L.presetKlambratun,
+              laugardalur: L.presetLaugardalur,
+              tjornin: L.presetTjornin,
+              vedurstofuhaed: L.presetVedurstofuhaed,
+              raudavatn: L.presetRaudavatn,
+              oskjuhlid: L.presetOskjuhlid
+            };
+            const presetName = (offMap && offMap.name) || presetLabelMap[prevPreset] || prevPreset;
             state.osm.preset = '';
             clearOsmMapData({ statusKey: 'osmStatusIdle' });
             if (osmPresetSelect) setValIfChanged(osmPresetSelect, '');
@@ -18313,6 +18392,11 @@
             }
             savePrefs();
             if (!isBrowsingMenus()) updateOsmStatusUI();
+            if (typeof L.msgOsmOutOfArea === 'function') {
+              const outMsg = L.msgOsmOutOfArea(presetName);
+              addLog(outMsg);
+              if (!isBrowsingMenus()) speakSystem(outMsg, false);
+            }
             return false;
           }
           if (offMap && state.osm.mode !== 'off') {
@@ -19295,7 +19379,8 @@
       }
     } catch (_) {}
 
-    // Delete ONLY Hljóðleit Cache Storage buckets (prefixed hljodleit-).
+    // Delete ONLY Hljóðleit app-shell Cache Storage buckets (prefixed hljodleit-, preserving
+    // content-hashed hljodleit-audio-* packs so Clean Update avoids a 16 MB voice re-download on mobile data).
     if (isHttp) {
       try {
         const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
@@ -19303,7 +19388,7 @@
           const keys = await cacheApi.keys();
           await Promise.all(
             keys
-              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-'))
+              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
               .map((k) => cacheApi.delete(k).catch(() => false))
           );
         }
@@ -19610,8 +19695,7 @@
     if (!Number.isFinite(parsed)) return;
     state.playRadiusM = Math.min(250, Math.max(12, parsed));
     radiusVal.textContent = `${state.playRadiusM} m`;
-    syncSliderAria();
-    updateGpsStatusUI();
+    syncOutdoorModeUI();
     $('lblSpreadInfo').textContent = t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep));
     if (state.mode !== 'indoor') {
       renderUI(undefined, true);

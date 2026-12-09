@@ -1137,10 +1137,13 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
       };
     };
 
+    let fetchDelayMs = 0;
     const sandbox = {
       URL,
       Response: MockResponse,
       Promise,
+      setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 40)),
+      clearTimeout,
       self: {
         location: new URL('http://localhost:8767/sw.js'),
         skipWaiting: () => Promise.resolve(),
@@ -1161,6 +1164,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
       },
       fetch: async (req) => {
         fetchCount++;
+        if (fetchDelayMs > 0) await new Promise((r) => setTimeout(r, fetchDelayMs));
         if (!networkOnline) throw new Error('Offline');
         return new MockResponse(`live:${req.url}`, { status: 200 });
       }
@@ -1217,6 +1221,20 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     const missRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/missing-icon.png', mode: 'no-cors' });
     assert.ok(missRes instanceof MockResponse, 'Uncached offline asset must return a Response instance');
     assert.equal(missRes.status, 503);
+
+    // 4. Slow / hanging network falls back to cached response after NETWORK_TIMEOUT_MS and refreshes cache in background
+    networkOnline = true;
+    fetchDelayMs = 120;
+    const t0 = Date.now();
+    const slowRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/index.html', mode: 'navigate' });
+    const elapsedMs = Date.now() - t0;
+    assert.ok(slowRes && slowRes.ok, 'Slow network must resolve cached app shell');
+    assert.ok(String(slowRes.body || '').startsWith('cached:'), `Expected cached fallback on slow network, got: ${slowRes.body}`);
+    assert.ok(elapsedMs < 110, `Timeout fallback should resolve before slow 120 ms network, took ${elapsedMs} ms`);
+    await new Promise((r) => setTimeout(r, 140));
+    const refreshedEntry = namedStores.get(appCacheName).get('http://localhost:8767/index.html');
+    assert.ok(refreshedEntry && String(refreshedEntry.body || '').startsWith('live:'), 'Background network completion must refresh CACHE_NAME');
+    fetchDelayMs = 0;
   });
 });
 
@@ -5083,13 +5101,13 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(unregisteredScopes.length, 0, 'Offline Clean Update must NOT unregister SW');
       assert.equal(reloaded, false, 'Offline Clean Update must NOT force reload');
 
-      // Online Clean Update: wipes ONLY Hljóðleit keys, hljodleit-* caches, and Hljóðleit SW scope
+      // Online Clean Update: wipes ONLY Hljóðleit keys, non-audio hljodleit-* caches, and Hljóðleit SW scope
       env.window.fetch = async () => ({ ok: true, status: 200 });
       doc.getElementById('btnCleanUpdate').click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(env.storage.getItem('soundseekers_prefs_v1'), null, 'Online Clean Update must clear Hljóðleit prefs');
       assert.equal(env.storage.getItem('other_app_pref'), '{"keep":true}', 'Foreign app localStorage key on same origin must survive');
-      assert.deepEqual(deletedCaches, ['hljodleit-pwa-v1.22.0', 'hljodleit-audio-abc'], 'Only hljodleit-* caches may be deleted');
+      assert.deepEqual(deletedCaches, ['hljodleit-pwa-v1.22.0'], 'Only non-audio hljodleit-* app caches may be deleted so 16 MB audio packs stay cached');
       assert.deepEqual(unregisteredScopes, ['hljodleit'], 'Only Hljóðleit SW scope may be unregistered');
       assert.equal(reloaded, true);
 
@@ -5300,6 +5318,106 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         assert.equal(env2.storage.getItem('foreign_file_key'), 'stay');
         assert.equal(reloadedFile, true);
       } finally { env2.cleanup(); }
+    } finally { env.cleanup(); }
+  });
+
+  it('applies Explorer portal wording, Pre-Start current-setup phrasing, accessible active zone/route badges, radius spawn clamping note, and out-of-area preset announcement', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Explorer tone on indoor Pre-Start card and portal-return Play buttons
+      const toneSel = doc.getElementById('toneStyleSelect');
+      toneSel.value = 'explorer';
+      toneSel.dispatchEvent({ type: 'change', target: toneSel });
+      doc.getElementById('btnStart').click();
+      assert.ok((doc.getElementById('startPromptTitle').textContent || '').includes('Home Base'), 'Explorer indoor Pre-Start title must say Home Base');
+      assert.ok(!(doc.getElementById('startPromptTitle').textContent || '').includes('Fairytale Portal'), 'Explorer indoor Pre-Start title must not say Fairytale Portal');
+      assert.ok((doc.getElementById('btnStartPromptIndoorGo').textContent || '').includes('Home Base'), 'Explorer indoor Pre-Start CTA must say Home Base');
+      doc.getElementById('btnStartPromptIndoorGo').click();
+      await new Promise((r) => setTimeout(r, 20));
+      // Catch a creature indoors with Portal ON -> check portal return button wording
+      assert.equal(env.dev.getState().running, true);
+      doc.getElementById('chkMovementChallenges').checked = false;
+      doc.getElementById('chkMovementChallenges').dispatchEvent({ type: 'change', target: doc.getElementById('chkMovementChallenges') });
+      // Walk away from Home Base first, then catch a creature so portal return escort activates
+      env.dev.sensors.walkIndoorSteps(6);
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.5, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      assert.ok((doc.getElementById('btnAnnounce').textContent || '').includes('Home Base'), `Explorer portal hint button should say Home Base, got: ${doc.getElementById('btnAnnounce').textContent}`);
+      assert.ok((doc.getElementById('btnInteract').textContent || '').includes('Home Base'), `Explorer portal return button should say Home Base, got: ${doc.getElementById('btnInteract').textContent}`);
+      assert.ok((doc.getElementById('portalBannerSub').textContent || '').includes('Home Base'), `Explorer portal banner should say Home Base, got: ${doc.getElementById('portalBannerSub').textContent}`);
+      doc.getElementById('btnStart').click(); // pause
+
+      // 2. Radius-mode spawn clamping readout updates live with spawn & radius sliders
+      const modeSel = doc.getElementById('outdoorAreaModeSelect');
+      modeSel.value = 'radius';
+      modeSel.dispatchEvent({ type: 'change', target: modeSel });
+      const radiusSlider = doc.getElementById('radiusSlider');
+      radiusSlider.value = '20';
+      radiusSlider.dispatchEvent({ type: 'input', target: radiusSlider });
+      const maxSlider = doc.getElementById('spawnMaxInput');
+      maxSlider.value = '40';
+      maxSlider.dispatchEvent({ type: 'change', target: maxSlider });
+      const clampInfo = doc.getElementById('lblSpawnDistInfo').textContent || '';
+      assert.ok(clampInfo.includes('Capped at about 19 m inside your 20 m radius'), `Expected radius clamp note, got: ${clampInfo}`);
+      radiusSlider.value = '60';
+      radiusSlider.dispatchEvent({ type: 'input', target: radiusSlider });
+      assert.equal((doc.getElementById('lblSpawnDistInfo').textContent || '').includes('Capped at about'), false, 'Clamp note must clear when radius covers spawn max');
+
+      // 3. Outdoor Pre-Start says "Start current setup:" before first outdoor run, then "Same as last time:" after
+      modeSel.value = 'area';
+      modeSel.dispatchEvent({ type: 'change', target: modeSel });
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+      doc.getElementById('btnStart').click();
+      assert.ok((doc.getElementById('btnStartPromptSame').textContent || '').startsWith('Start current setup:'), `Expected "Start current setup:" before first outdoor run, got: ${doc.getElementById('btnStartPromptSame').textContent}`);
+      doc.getElementById('btnStartPromptSame').click(); // runs outdoor once -> sets hasPlayedOutdoorBefore
+      doc.getElementById('btnStart').click(); // pause
+      doc.getElementById('btnStart').click(); // re-open Pre-Start
+      assert.ok((doc.getElementById('btnStartPromptSame').textContent || '').startsWith('Same as last time:'), `Expected "Same as last time:" after first outdoor run, got: ${doc.getElementById('btnStartPromptSame').textContent}`);
+      doc.getElementById('btnStartPromptCancel').click();
+
+      // 4. Out-of-area preset GPS lock announces fallback and resets to Current GPS
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      assert.equal(presetSel.value, 'raudavatn');
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitFix({ lat: 64.1424, lon: -21.9422, accuracy: 6 }); // Tjörnin (~9 km away from Rauðavatn)
+      assert.equal(presetSel.value, '', 'Out-of-area GPS lock must clear preset back to Current GPS');
+      const logItems = (doc.getElementById('logBox').textContent || '');
+      assert.ok(logItems.includes('outside the Rauðavatn area'), `Expected out-of-area log notice, got: ${logItems}`);
+
+      // 5. Saved custom zones and linear routes use localized "(Active)" + aria-current="true" instead of raw "● "
+      env.storage.setItem('soundseekers_custom_zones_v1', JSON.stringify([
+        { id: 'z1', name: 'School Yard', corners: [{ lat: 64.14, lon: -21.94 }, { lat: 64.14, lon: -21.939 }, { lat: 64.141, lon: -21.939 }], home: { lat: 64.1403, lon: -21.9393 }, widthM: 50, heightM: 50, areaM2: 1250, homeMode: 'center' }
+      ]));
+      env.storage.setItem('soundseekers_linear_routes_v1', JSON.stringify([
+        { id: 'r1', name: 'River Path', points: [{ lat: 64.14, lon: -21.94 }, { lat: 64.141, lon: -21.94 }], lengthM: 110, turnAngleDeg: 45 }
+      ]));
+      modeSel.value = 'custom';
+      modeSel.dispatchEvent({ type: 'change', target: modeSel });
+      const zoneLoadBtn = doc.getElementById('customZoneList').querySelector('button');
+      assert.ok(zoneLoadBtn, 'Saved custom zone must render Load button');
+      zoneLoadBtn.click();
+      const zoneRow = doc.getElementById('customZoneList').children[0];
+      assert.equal(zoneRow.getAttribute('aria-current'), 'true', 'Active custom zone row must set aria-current="true"');
+      assert.ok((zoneRow.textContent || '').includes('(Active)'), `Active custom zone must include (Active), got: ${zoneRow.textContent}`);
+      assert.equal((zoneRow.textContent || '').includes('●'), false, 'Active custom zone must not include raw bullet glyph');
+
+      modeSel.value = 'linear';
+      modeSel.dispatchEvent({ type: 'change', target: modeSel });
+      const routeLoadBtn = doc.getElementById('linearRouteList').querySelector('button');
+      assert.ok(routeLoadBtn, 'Saved linear route must render Load button');
+      routeLoadBtn.click();
+      const routeRow = doc.getElementById('linearRouteList').children[0];
+      assert.equal(routeRow.getAttribute('aria-current'), 'true', 'Active linear route row must set aria-current="true"');
+      assert.ok((routeRow.textContent || '').includes('(Active)'), `Active linear route must include (Active), got: ${routeRow.textContent}`);
+      assert.equal((routeRow.textContent || '').includes('●'), false, 'Active linear route must not include raw bullet glyph');
     } finally { env.cleanup(); }
   });
 });

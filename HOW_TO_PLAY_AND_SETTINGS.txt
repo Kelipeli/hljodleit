@@ -44,7 +44,7 @@ and TalkBack on Android.
 7. Turn slowly in place while holding your phone in front of you.
    Listen for the creature's call and the soft front-facing chime,
    then walk toward it.
-8. When you are close enough, tap Rescue (or shake your phone, or
+8. When you are close enough, tap Say Hello (or shake your phone, or
    press Play/Pause on your headset).
 
 
@@ -70,7 +70,7 @@ Listening in 3D
 
 Rescuing Creatures, Movement Challenges, and Riddles
 ----------------------------------------------------
-When you walk within catch range of a creature, tap Rescue (or shake
+When you walk within catch range of a creature, tap Say Hello (or shake
 your phone or press your headset Play/Pause button):
 
 - Movement Challenges (on by default): The creature may ask you to do
@@ -167,16 +167,16 @@ Two Ways to Set Your Indoor Space
 
 Staying Calibrated Indoors
 --------------------------
-- On Home Base button: Whenever you step back onto your real Home Base
-  spot indoors, tap On Home Base (on the Play screen or in Quick
+- At Home Base button: Whenever you step back onto your real Home Base
+  spot indoors, tap At Home Base (on the Play screen or in Quick
   Settings). This clears any accumulated step drift without moving the
   creatures.
 - Outside-Area Recovery Banner: If step drift ever makes the game
   think you stepped outside the room, a one-tap banner appears saying
   I am in the room — reset center here. Tap it while standing near the
   middle of the room to re-anchor cleanly.
-- Lure Sound and Jump Lure: If a creature sounds like it is behind a
-  chair or wall, tap Lure Sound (or do a small hop indoors) to bring
+- Beckon Closer and Jump Lure: If a creature sounds like it is behind a
+  chair or wall, tap Beckon Closer (or do a small hop indoors) to bring
   the nearest creature a little closer.
 - Calibrate Forward: Hold the phone pointing straight ahead in front
   of your chest and tap Calibrate Forward if your heading feels
@@ -213,7 +213,7 @@ Four Outdoor Area Modes (in Outdoor Setup)
      and tap Mark Corner (you can Undo any corner).
    - When you approach Corner 1 after 3 or more corners, a chime lets
      you know you are back near the start.
-   - Tap Finish Zone. If Fairytale Portal is on, choose whether Home
+   - Tap Finish Boundary. If Fairytale Portal is on, choose whether Home
      Base is where you stand or at the safe interior center of the
      zone.
    - Saved zones work 100 percent offline and can be shared with a
@@ -268,13 +268,13 @@ A. Top Bar and Play Screen Buttons
   Dansk. Always synced with Settings -> Language and Welcome Setup.
 - Start / Pause Audio Adventure: Starts or pauses the game (pausing
   also stops the background update loop to save battery).
-- Rescue: Greets or rescues the nearest creature when within catch
+- Say Hello: Greets or rescues the nearest creature when within catch
   range.
 - Where is it? (Hint): Speaks direction and distance to the nearest
   creature.
-- Lure Sound: Moves the nearest creature slightly closer (indoors or
+- Beckon Closer: Moves the nearest creature slightly closer (indoors or
   when Calm Mode is on).
-- On Home Base: Resets indoor step drift when standing at Home Base.
+- At Home Base: Resets indoor step drift when standing at Home Base.
 - Call Home: Plays a continuous 3D bell beacon from Home Base to guide
   you back. Tap again to stop.
 - Peek Radar: Briefly shows the visual map for 2.5 seconds (useful for
@@ -294,7 +294,7 @@ Indoor Quick Controls:
   and starts immediately.
 - Map Room (2 Walls) / Use Radius: Switch between mapped rectangular
   room and circular radius.
-- I am on Home Base: Resets indoor position drift.
+- At Home Base: Resets indoor position drift.
 - Calibrate Forward: Aligns current forward heading.
 
 Outdoor Quick Controls (Top Bar -> Setup in Outdoor Mode):
@@ -335,7 +335,7 @@ Shared Quick Controls (Both Modes):
   styling for bright outdoor sun or low vision.
 - CVI Simple Focus: Replaces the Play screen during active play with
   a pure-black screen, one pulsing high-contrast target symbol, and
-  large Hint, Rescue, and Pause buttons.
+  large Hint, Say Hello, Call Home, and Pause buttons.
 
 C. Settings Tab -> Player Age Profile
 -------------------------------------
@@ -490,7 +490,7 @@ A. That is intentional voice ducking and focus ducking so spoken hints
 Indoor Tracking and Room Mapping
 --------------------------------
 Q4. The creature sounds like it is behind a wall or furniture.
-A. Tap Lure Sound (or do a small hop indoors) to bring the creature
+A. Tap Beckon Closer (or do a small hop indoors) to bring the creature
    closer into the open. For long or narrow rooms, use Map Room
    (2 Walls) instead of a circle, or lower Indoor Radius in Quick
    Settings so creatures stay inside your clear floor space.
@@ -513,13 +513,13 @@ A. Make sure motion and orientation permissions were allowed when the
 Q7. The game says I am outside the indoor room, but I am still inside.
 A. Small step errors can add up over a long walk. Tap the one-tap
    recovery banner ("I am in the room — reset center here") or step
-   back to your real Home Base and tap On Home Base. Turning on
+   back to your real Home Base and tap At Home Base. Turning on
    Fairytale Portal also resets drift automatically every time you
    deliver a creature.
 
 Q8. How can I make creatures easier to reach indoors?
 A. Open Settings, Indoor Mode, and raise Indoor Catch Radius up to
-   1.5 m. You can also use Lure Sound or Jump Lure, or add Safe Spots
+   1.5 m. You can also use Beckon Closer or Jump Lure, or add Safe Spots
    for the exact open floor areas you want to use (Safe Spots apply
    indoors only and do not interfere with outdoor GPS).
 
@@ -545,7 +545,7 @@ A. Linear Mode places creatures ahead of you along footpaths instead
 Q11. How do I walk and share a custom outdoor boundary?
 A. In Outdoor Quick Settings, choose Walked Custom Boundary and tap
    Walk New Zone. Walk around the safe edges of your yard or park,
-   tapping Mark Corner at 3 to 8 corners, then tap Finish Zone. Tap
+   tapping Mark Corner at 3 to 8 corners, then tap Finish Boundary. Tap
    Share next to any saved zone or recorded trail to copy a compact
    link that another phone can open or paste into Import.
 
