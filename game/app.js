@@ -8671,21 +8671,43 @@
     });
   }
   let checkUpdateInProgress = false;
+  let updateStatusFlip = false;
   if (btnCheckUpdate) {
     btnCheckUpdate.addEventListener('click', async () => {
       if (checkUpdateInProgress) return;
       checkUpdateInProgress = true;
-      btnCheckUpdate.setAttribute('aria-busy', 'true');
-      const clearCheckBusy = () => {
-        checkUpdateInProgress = false;
-        btnCheckUpdate.removeAttribute('aria-busy');
+      const updateStatusEl = $('updateStatusText');
+      const setUpdateStatus = (msg) => {
+        if (!msg) return;
+        devSim.lastSpokenText = String(msg);
+        addLog(msg);
+        if (updateStatusEl) {
+          updateStatusFlip = !updateStatusFlip;
+          // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-announce identical repeated checks
+          updateStatusEl.textContent = updateStatusFlip ? `${msg}\u00A0` : String(msg);
+        } else {
+          announceSR(msg);
+        }
       };
-      addLog(t().msgUpdateChecking);
-      announceSR(t().msgUpdateChecking);
+      const verEl = $('appVersionBadge');
+      const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
+      const withVer = (base) => (verStr && !verStr.includes('__APP_VERSION__') ? `${base} (${verStr})` : base);
+      const startedAt = Date.now();
+      const settleForVoiceOver = async (minMs = 450) => {
+        if (DEV_SIM_ENABLED) return;
+        const remain = minMs - (Date.now() - startedAt);
+        if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+      };
+
+      // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
+      try { initAudio(); } catch (_) {}
+      setUpdateStatus(t().msgUpdateChecking);
       const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
       if (nav && nav.onLine === false) {
-        clearCheckBusy();
-        speakSystem(t().msgUpdateOffline || t().msgCleanUpdateOffline, true);
+        await settleForVoiceOver(350);
+        try { playHeadsetAck('step'); } catch (_) {}
+        setUpdateStatus(t().msgUpdateOffline || t().msgCleanUpdateOffline);
+        checkUpdateInProgress = false;
         return;
       }
       let checkFailedOffline = false;
@@ -8701,11 +8723,17 @@
               onEarlyCtrl = () => { controllerChanged = true; };
               sw.addEventListener('controllerchange', onEarlyCtrl, { once: true });
             }
-            await reg.update();
+            let updTimer = null;
+            await Promise.race([
+              Promise.resolve(reg.update()),
+              new Promise((_, reject) => { updTimer = setTimeout(() => reject(new Error('update timeout')), 8000); })
+            ]).finally(() => { if (updTimer) clearTimeout(updTimer); });
             // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
             // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
             if (controllerChanged || (reg.active && reg.active !== prevActive)) {
-              clearCheckBusy();
+              try { playHeadsetAck('confirm'); } catch (_) {}
+              setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
+              checkUpdateInProgress = false;
               location.reload();
               return;
             }
@@ -8735,7 +8763,9 @@
                 }
               });
               if (activated) {
-                clearCheckBusy();
+                try { playHeadsetAck('confirm'); } catch (_) {}
+                setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
+                checkUpdateInProgress = false;
                 location.reload();
                 return;
               }
@@ -8748,9 +8778,11 @@
         if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
           try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
         }
-        clearCheckBusy();
+        checkUpdateInProgress = false;
       }
-      speakSystem(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : t().msgUpdateLatest, true);
+      await settleForVoiceOver(450);
+      try { playHeadsetAck(checkFailedOffline ? 'step' : 'confirm'); } catch (_) {}
+      setUpdateStatus(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : withVer(t().msgUpdateLatest));
     });
   }
 

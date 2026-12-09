@@ -5576,14 +5576,16 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       doc.getElementById('btnCheckUpdate').click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(reloadedCount, 1, 'Fast SW activation during reg.update() must trigger reload');
-      assert.equal(doc.getElementById('btnCheckUpdate').getAttribute('aria-busy'), null, 'aria-busy must clear after check');
+      assert.ok((doc.getElementById('updateStatusText').textContent || '').includes('New version found'), 'Live update status must announce found update');
 
-      // When already up-to-date (no worker change, no waiting/installing), announces latest and does not reload
+      // When already up-to-date (no worker change, no waiting/installing), announces latest via live #updateStatusText even when Screen Reader Only is unchecked
       mockReg.update = async () => {};
       doc.getElementById('btnCheckUpdate').click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(reloadedCount, 1, 'Up-to-date check must not reload');
-      assert.equal(doc.getElementById('btnCheckUpdate').getAttribute('aria-busy'), null);
+      assert.equal(doc.getElementById('updateStatusText').getAttribute('role'), 'status');
+      assert.equal(doc.getElementById('updateStatusText').getAttribute('aria-live'), 'polite');
+      assert.ok((doc.getElementById('updateStatusText').textContent || '').includes('latest version'), 'Live update status must announce up-to-date result');
 
       // 2. Finishing Indoor Room Mapping opens Pre-Start AND isolates background shell/cards via inert + aria-hidden
       doc.getElementById('btnQuickMapRoom').click();

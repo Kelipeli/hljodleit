@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.2" />
+  <meta name="app-version" content="v1.23.3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1446,7 +1446,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.2</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.3</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -2291,6 +2291,7 @@
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
               </div>
+              <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
             </div>
           </div>
         </details>
@@ -7005,6 +7006,7 @@
           copyDiagBtn: 'Afrita greiningarskrá',
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
+          msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
           msgIndoorCenterReady: (r, c) => `Innanhúss hamur virkur frá miðju! Radíus ${r} metrar, grípiradíus ${c} metri. Hlustaðu eftir verunum!`,
           playSectionAria: 'Leikstjórn',
@@ -7693,6 +7695,7 @@
           copyDiagBtn: 'Copy diagnostics',
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
           msgUpdateChecking: 'Checking for a newer version...',
+          msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
           msgIndoorCenterReady: (r, c) => `Indoor mode started from center! Radius ${r} meters, catch radius ${c} meter. Listen for the creatures!`,
           playSectionAria: 'Game controls',
@@ -8381,6 +8384,7 @@
           copyDiagBtn: 'Kopiér diagnostik',
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
           msgUpdateChecking: 'Søger efter en nyere version...',
+          msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
           msgIndoorCenterReady: (r, c) => `Indendørs tilstand aktiv fra midten! Radius ${r} meter, fangeradius ${c} meter. Lyt efter væsnerne!`,
           playSectionAria: 'Spilstyring',
@@ -19496,21 +19500,43 @@
     });
   }
   let checkUpdateInProgress = false;
+  let updateStatusFlip = false;
   if (btnCheckUpdate) {
     btnCheckUpdate.addEventListener('click', async () => {
       if (checkUpdateInProgress) return;
       checkUpdateInProgress = true;
-      btnCheckUpdate.setAttribute('aria-busy', 'true');
-      const clearCheckBusy = () => {
-        checkUpdateInProgress = false;
-        btnCheckUpdate.removeAttribute('aria-busy');
+      const updateStatusEl = $('updateStatusText');
+      const setUpdateStatus = (msg) => {
+        if (!msg) return;
+        devSim.lastSpokenText = String(msg);
+        addLog(msg);
+        if (updateStatusEl) {
+          updateStatusFlip = !updateStatusFlip;
+          // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-announce identical repeated checks
+          updateStatusEl.textContent = updateStatusFlip ? `${msg}\u00A0` : String(msg);
+        } else {
+          announceSR(msg);
+        }
       };
-      addLog(t().msgUpdateChecking);
-      announceSR(t().msgUpdateChecking);
+      const verEl = $('appVersionBadge');
+      const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.3') ? `${base} (${verStr})` : base);
+      const startedAt = Date.now();
+      const settleForVoiceOver = async (minMs = 450) => {
+        if (DEV_SIM_ENABLED) return;
+        const remain = minMs - (Date.now() - startedAt);
+        if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+      };
+
+      // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
+      try { initAudio(); } catch (_) {}
+      setUpdateStatus(t().msgUpdateChecking);
       const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
       if (nav && nav.onLine === false) {
-        clearCheckBusy();
-        speakSystem(t().msgUpdateOffline || t().msgCleanUpdateOffline, true);
+        await settleForVoiceOver(350);
+        try { playHeadsetAck('step'); } catch (_) {}
+        setUpdateStatus(t().msgUpdateOffline || t().msgCleanUpdateOffline);
+        checkUpdateInProgress = false;
         return;
       }
       let checkFailedOffline = false;
@@ -19526,11 +19552,17 @@
               onEarlyCtrl = () => { controllerChanged = true; };
               sw.addEventListener('controllerchange', onEarlyCtrl, { once: true });
             }
-            await reg.update();
+            let updTimer = null;
+            await Promise.race([
+              Promise.resolve(reg.update()),
+              new Promise((_, reject) => { updTimer = setTimeout(() => reject(new Error('update timeout')), 8000); })
+            ]).finally(() => { if (updTimer) clearTimeout(updTimer); });
             // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
             // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
             if (controllerChanged || (reg.active && reg.active !== prevActive)) {
-              clearCheckBusy();
+              try { playHeadsetAck('confirm'); } catch (_) {}
+              setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
+              checkUpdateInProgress = false;
               location.reload();
               return;
             }
@@ -19560,7 +19592,9 @@
                 }
               });
               if (activated) {
-                clearCheckBusy();
+                try { playHeadsetAck('confirm'); } catch (_) {}
+                setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
+                checkUpdateInProgress = false;
                 location.reload();
                 return;
               }
@@ -19573,9 +19607,11 @@
         if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
           try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
         }
-        clearCheckBusy();
+        checkUpdateInProgress = false;
       }
-      speakSystem(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : t().msgUpdateLatest, true);
+      await settleForVoiceOver(450);
+      try { playHeadsetAck(checkFailedOffline ? 'step' : 'confirm'); } catch (_) {}
+      setUpdateStatus(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : withVer(t().msgUpdateLatest));
     });
   }
 
