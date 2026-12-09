@@ -2966,16 +2966,16 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(rIndoor.getAttribute('name'), 'playMode');
     assert.equal(rOutdoor.getAttribute('name'), 'playMode');
 
-    // 2. Quick Settings decluttered: calibration/preset controls moved into Settings sections
+    // 2. Quick Settings decluttered for indoor calibration while unifying outdoor OSM map controls & status in one pane
     const drawer = doc.getElementById('quickSettingsDrawer');
     assert.equal(drawer.contains(doc.getElementById('stepSensSelect')), false);
     assert.equal(drawer.contains(doc.getElementById('jumpLureSlider')), false);
-    assert.equal(drawer.contains(doc.getElementById('osmPresetSelect')), false);
-    assert.equal(drawer.contains(doc.getElementById('btnFetchOsm')), false);
     assert.equal(doc.getElementById('secIndoor').contains(doc.getElementById('stepSensSelect')), true);
     assert.equal(doc.getElementById('secIndoor').contains(doc.getElementById('jumpLureSlider')), true);
-    assert.equal(doc.getElementById('secGps').contains(doc.getElementById('osmPresetSelect')), true);
-    assert.equal(doc.getElementById('secGps').contains(doc.getElementById('btnFetchOsm')), true);
+    assert.equal(doc.getElementById('quickOutdoorPane').contains(doc.getElementById('osmPresetSelect')), true);
+    assert.equal(doc.getElementById('quickOutdoorPane').contains(doc.getElementById('btnFetchOsm')), true);
+    assert.equal(doc.getElementById('quickOutdoorPane').contains(doc.getElementById('osmStatusText')), true);
+    assert.equal(doc.getElementById('secGps').contains(doc.getElementById('btnOpenOutdoorQuick')), true);
 
     // 3. First-run Welcome Card visible on fresh storage; 3-tap setup updates language, age profile, and SR mode cleanly
     const card = doc.getElementById('welcomeCard');
@@ -4858,5 +4858,196 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
     } finally {
       try { env.cleanup(); } catch (_) {}
     }
+  });
+
+  it('prevents Rauðavatn 35m radius traps, isolates indoor Safe Spots from GPS, fixes Linear facing-away fallback, and fixes OSM cache origin shift & preset clearing', async () => {
+    const AudioWorld = require('../engine/audio-world.js');
+    const Geo = require('../engine/spatial-geometry.js');
+
+    // 1. Linear mode facing away from only trail must widen to 360 deg on paths instead of returning unsafe off-trail fallback
+    {
+      const osm = { active: true, mode: 'paths_only', paths: [[{ x: -10, y: -20 }, { x: 10, y: -20 }]], parks: [], hazards: [], streetLines: [], majorStreetLines: [], barrierLines: [], stairPaths: [] };
+      const isPointSafe = (x, y, fs) => Geo.evaluateOsmPointSafety(x, y, { osm, useOsm: true, forSpawn: fs, refPt: { x: 0, y: 0 } });
+      const pt = AudioWorld.pickOutdoorPosition({ x: 0, y: 0 }, [], {
+        outdoorAreaMode: 'linear',
+        spawnRange: { minM: 15, maxM: 30, exact: false },
+        captureRadiusM: 3.4,
+        playRadiusM: 35,
+        playerHeading: 0,
+        osm,
+        isPointSafe,
+        rand: () => 0.5
+      });
+      assert.equal(isPointSafe(pt.x, pt.y, true), true, 'Linear mode must stay on loaded path even when player faces away');
+    }
+
+    // 2. Picking Rauðavatn switches radius -> area, keeps spawns on trail 70m down the path, and ignores indoor Safe Spots in GPS mode!
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      env.dev.setSeed(42);
+      env.dev.world.setNetworkMode('offline');
+
+      // Add an indoor Safe Spot at (0, 0) — must NOT hijack Outdoor GPS mode!
+      doc.getElementById('btnAddSafeSpot').click();
+      assert.equal(env.dev.getState().safeSpots.length, 1);
+
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      assert.equal(env.dev.getState().outdoorAreaMode, 'area', 'Picking 3 km offline trail pack must switch out of 35m radius leash into area mode');
+      assert.equal(env.dev.getState().osm.mode, 'paths_only');
+
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitFix({ lat: 64.1110, lon: -21.7710, accuracy: 6 });
+      env.dev.actions.start();
+      const s0 = env.dev.getState();
+      assert.ok(s0.targets[0].dist >= 10, `Indoor safe spot must not hijack outdoor GPS spawn (got ${s0.targets[0].dist}m)`);
+      assert.equal(env.dev.world.isPointSafe(s0.targets[0].x, s0.targets[0].y, true), true);
+
+      // Walk 70m along trail, catch, and respawn -> must stay on trail near player, not clamped behind at 35m!
+      env.dev.setPlayer({ x: 70, y: 0, heading: 90 });
+      env.dev.setCreatures([{ id: 'cricket', x: 70, y: 0, noTimeout: true }]);
+      env.dev.actions.interact();
+      env.dev.advanceTime(4500, 100);
+      const respawned = env.dev.getState().targets.find((t) => !t.found);
+      assert.ok(respawned, 'Expected respawned creature 70m down Rauðavatn trail');
+      assert.equal(env.dev.world.isPointSafe(respawned.x, respawned.y, true), true, 'Respawn 70m down trail must remain safely on a trail');
+
+      // Switching preset back to "" while physically offline at Rauðavatn auto-activates the bundled offline safety net
+      presetSel.value = '';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(env.dev.getState().osm.active, true, 'Offline GPS inside Rauðavatn must auto-activate bundled offline trails');
+
+      // Switching to Sim mode (or leaving Rauðavatn) and clearing preset clears stale Rauðavatn paths and restores parks_paths
+      env.dev.actions.enableSim();
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      assert.ok(env.dev.getState().osm.counts.paths > 0);
+      presetSel.value = '';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      assert.equal(env.dev.getState().osm.mode, 'parks_paths', 'Clearing auto-flipped offline preset must restore parks_paths');
+      assert.equal(env.dev.getState().osm.counts.paths, 0, 'Clearing preset must remove stale Rauðavatn paths');
+    } finally { env.cleanup(); }
+
+    // 3. Live OSM loading while paused before Start must respawn targets, and offline cache must shift coordinates accurately!
+    const env2 = createGameEnv();
+    try {
+      const doc = env2.document;
+      env2.dev.setSeed(7);
+      const mockOsm = {
+        elements: [
+          { type: 'node', id: 1, lat: 64.1400, lon: -21.9200 },
+          { type: 'node', id: 2, lat: 64.1404, lon: -21.9200 },
+          { type: 'way', id: 10, nodes: [1, 2], tags: { highway: 'footway' } }
+        ]
+      };
+      const osmMode = doc.getElementById('osmModeSelect');
+      osmMode.value = 'paths_only';
+      osmMode.dispatchEvent({ type: 'change', target: osmMode });
+      await env2.dev.actions.enableGps(); // paused (running === false)
+      env2.dev.gps.emitFix({ lat: 64.1400, lon: -21.9200, accuracy: 6 });
+      await env2.dev.world.loadMockOsm(mockOsm, { lat: 64.1400, lon: -21.9200 });
+      const tgAfterOsm = env2.dev.getState().targets[0];
+      assert.equal(env2.dev.world.isPointSafe(tgAfterOsm.x, tgAfterOsm.y, true), true, 'Live OSM arriving before Start must respawn targets onto OSM path');
+
+      // Go offline ~19.4m east (same .toFixed(3) bucket 64.140,-21.920) -> cached path must shift ~19.4m west so (0,0) is off-path and (-19.4,0) is on-path!
+      env2.dev.world.setNetworkMode('offline');
+      await env2.dev.world.loadMockOsm(null, { lat: 64.1400, lon: -21.9196 });
+      assert.equal(env2.dev.world.isPointSafe(0, 0, true), false, 'Offline cached OSM must shift by origin delta instead of treating ~19m off-path as safe');
+      assert.equal(env2.dev.world.isPointSafe(-19.4, 0, true), true, 'Shifted cached OSM path must still be safe at its true real-world location');
+    } finally { env2.cleanup(); }
+
+    // 4. Stale saved Rauðavatn preset clears automatically when real GPS locks far away (e.g. Akureyri)
+    const env3 = createGameEnv();
+    try {
+      const doc = env3.document;
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      env3.dev.world.setNetworkMode('offline');
+      await env3.dev.actions.enableGps();
+      env3.dev.gps.emitFix({ lat: 65.6835, lon: -18.0878, accuracy: 6 }); // Akureyri (~250 km away)
+      assert.equal(doc.getElementById('osmPresetSelect').value, '', 'Real GPS far outside Rauðavatn must clear stale preset override');
+    } finally { env3.cleanup(); }
+  });
+
+  it('provides interactive spawn distance steppers/sliders, full Pre-Start outdoor mode choices, and Clean Update & Reset in Settings', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // 1. Interactive spawn distance sliders + -5m/+5m stepper buttons with aria-valuetext
+      assert.equal(doc.getElementById('spawnMinInput').getAttribute('type'), 'range');
+      assert.equal(doc.getElementById('spawnMaxInput').getAttribute('type'), 'range');
+      assert.equal(doc.getElementById('spawnMinVal').textContent, '15 m');
+      assert.equal(doc.getElementById('spawnMaxVal').textContent, '30 m');
+
+      doc.getElementById('btnSpawnMinInc').click();
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 20);
+      assert.equal(doc.getElementById('spawnMinVal').textContent, '20 m');
+      assert.equal(doc.getElementById('spawnMinInput').getAttribute('aria-valuetext'), '20 m');
+
+      doc.getElementById('btnSpawnMinDec').click();
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 15);
+
+      // Step Max down to 15 then to 0 (Exact), then step back up to 20
+      doc.getElementById('btnSpawnMaxDec').click(); // 25
+      doc.getElementById('btnSpawnMaxDec').click(); // 20
+      doc.getElementById('btnSpawnMaxDec').click(); // 15
+      doc.getElementById('btnSpawnMaxDec').click(); // 0 (Exact)
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 0);
+      assert.equal(doc.getElementById('spawnMaxVal').textContent, 'Exact');
+      doc.getElementById('btnSpawnMaxInc').click(); // 20 (min + 5)
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 20);
+
+      // 2. Outdoor Pre-Start Prompt exposes OSM Park & Footpaths + Customize Setup
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      assert.ok((doc.getElementById('startPromptOutdoorSummary').textContent || '').includes('15–20 m'));
+      doc.getElementById('btnStartPromptCustomize').click();
+      assert.equal(env.dev.getState().startPromptOpen, false);
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+
+      doc.getElementById('btnCloseQuickSettings').click();
+      doc.getElementById('btnStart').click();
+      doc.getElementById('btnStartPromptOsmArea').click();
+      assert.equal(env.dev.getState().outdoorAreaMode, 'area');
+      assert.equal(env.dev.getState().running, true);
+
+      // 3. Clean Update & Reset button respects cancel and clears localStorage + caches + SW on confirm
+      let deletedCaches = [];
+      let unregistered = 0;
+      let reloaded = false;
+      env.window.caches = {
+        keys: async () => ['hljodleit-v1', 'old-cache'],
+        delete: async (k) => { deletedCaches.push(k); return true; }
+      };
+      env.window.navigator.serviceWorker = {
+        getRegistrations: async () => [{ unregister: async () => { unregistered++; return true; } }]
+      };
+      env.window.location.reload = () => { reloaded = true; };
+      env.window.location.replace = () => { reloaded = true; };
+
+      assert.ok(env.storage._map.size > 0, 'Storage must have saved prefs before clean update');
+      env.window.confirm = () => false;
+      doc.getElementById('btnCleanUpdate').click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.ok(env.storage._map.size > 0, 'Cancelling Clean Update must preserve localStorage');
+      assert.equal(deletedCaches.length, 0);
+
+      env.window.confirm = () => true;
+      doc.getElementById('btnCleanUpdate').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.storage._map.size, 0, 'Confirming Clean Update must clear localStorage');
+      assert.deepEqual(deletedCaches, ['hljodleit-v1', 'old-cache']);
+      assert.equal(unregistered, 1);
+      assert.equal(reloaded, true);
+    } finally { env.cleanup(); }
   });
 });

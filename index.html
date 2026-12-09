@@ -1351,27 +1351,42 @@
 
     .spawn-range-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
       gap: 8px;
+      flex-wrap: nowrap;
       margin-top: 4px;
     }
 
-    .spawn-range-grid input[type="number"] {
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 10px;
-      border: 1px solid #334155;
-      background: #0b1220;
-      color: #f8fafc;
-      font-size: 1rem;
-      font-weight: 700;
-      min-height: 44px;
+    .stepper-row input[type="range"] {
+      flex: 1 1 90px;
+      min-width: 0;
+      max-width: 100%;
+      accent-color: var(--accent);
     }
 
-    body.high-contrast .spawn-range-grid input[type="number"] {
-      background: #000000;
-      color: #ffffff;
-      border: 2px solid #fde047;
+    .stepper-btn {
+      min-width: 54px;
+      min-height: 44px;
+      padding: 8px 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .stepper-row .slider-val {
+      min-width: 64px;
+      text-align: center;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
     }
 
     body.high-contrast .tab-btn[aria-selected="true"],
@@ -1538,28 +1553,55 @@
             <button id="btnOutdoorImportCancel" class="small" type="button">Loka</button>
           </div>
         </div>
-        <div>
-          <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
-          <select id="walkGoalSelect">
-            <option value="0" selected id="optWalkGoalOff">Slökkt (endalaust ævintýri)</option>
-            <option value="3" id="optWalkGoal3">3 bjarganir — stutt ganga</option>
-            <option value="5" id="optWalkGoal5">5 bjarganir — miðlungsganga</option>
-            <option value="8" id="optWalkGoal8">8 bjarganir — löng ganga</option>
-          </select>
+        <div class="custom-zone-box" id="outdoorOsmBox">
+          <h3 class="group-heading" id="lblOsmGroup" style="margin:0;">OpenStreetMap og kort úti <span aria-hidden="true">🗺️</span></h3>
+          <div class="osm-row">
+            <label for="osmModeSelect" id="lblOsmMode">Öryggisregla:</label>
+            <select id="osmModeSelect">
+              <option value="parks_paths" id="optOsmParksPaths">Garðar, gras og göngustígar</option>
+              <option value="paths_only" id="optOsmPathsOnly">Aðeins við göngustíga</option>
+              <option value="off" id="optOsmOff">Slökkt (engin kortasía)</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
+          </div>
+          <div class="osm-row">
+            <label for="osmPresetSelect" id="lblOsmPreset">Kortasvæði:</label>
+            <select id="osmPresetSelect">
+              <option value="" id="optOsmPresetGps">Núverandi GPS (sjálfvirkt)</option>
+              <option value="raudavatn">Rauðavatn (Paradísardalur / Skálinn, 3 km)</option>
+              <option value="oskjuhlid">Öskjuhlíð (Perlan, 3 km)</option>
+              <option value="klambratun">Klambratún (Reykjavík)</option>
+              <option value="laugardalur">Laugardalur (Reykjavík)</option>
+              <option value="tjornin">Hljómskálagarður / Tjörnin</option>
+              <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
+            </select>
+            <button id="btnFetchOsm" class="small primary" type="button">Uppfæra kort <span aria-hidden="true">🌍</span></button>
+          </div>
+          <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         </div>
         <div>
           <span id="lblSpawnDistGroup" style="display:block; font-weight:600; font-size:0.9rem;">Fjarlægð vera frá þér (m)</span>
           <div class="spawn-range-grid">
             <div>
-              <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:3px;">Lágmark (m)</label>
-              <input id="spawnMinInput" type="number" min="5" max="120" step="1" value="15" inputmode="numeric" />
+              <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.84rem; color:var(--muted);">Lágmarksfjarlægð (m)</label>
+              <div class="stepper-row">
+                <button id="btnSpawnMinDec" class="small stepper-btn" type="button" aria-label="Minnka lágmarksfjarlægð um 5 metra">-5 m</button>
+                <input id="spawnMinInput" type="range" min="5" max="120" step="1" value="15" />
+                <span id="spawnMinVal" class="slider-val">15 m</span>
+                <button id="btnSpawnMinInc" class="small stepper-btn" type="button" aria-label="Auka lágmarksfjarlægð um 5 metra">+5 m</button>
+              </div>
             </div>
             <div>
-              <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.82rem; color:var(--muted); margin-bottom:3px;">Hámark (0 = nákvæmt)</label>
-              <input id="spawnMaxInput" type="number" min="0" max="200" step="1" value="30" inputmode="numeric" />
+              <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.84rem; color:var(--muted);">Hámarksfjarlægð (0 = nákvæm)</label>
+              <div class="stepper-row">
+                <button id="btnSpawnMaxDec" class="small stepper-btn" type="button" aria-label="Minnka hámarksfjarlægð um 5 metra">-5 m</button>
+                <input id="spawnMaxInput" type="range" min="0" max="200" step="1" value="30" />
+                <span id="spawnMaxVal" class="slider-val">30 m</span>
+                <button id="btnSpawnMaxInc" class="small stepper-btn" type="button" aria-label="Auka hámarksfjarlægð um 5 metra">+5 m</button>
+              </div>
             </div>
           </div>
-          <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpawnDistInfo"></p>
+          <p class="hint-text" style="text-align:left; color:var(--accent); margin-top:4px;" id="lblSpawnDistInfo"></p>
         </div>
         <div id="outdoorRadiusWrap">
           <label for="radiusSlider" id="lblRadiusGroup" style="display:block; font-weight:600; margin-bottom:4px;">Stærð útisvæðis (radíus)</label>
@@ -1570,12 +1612,20 @@
           <p class="hint-text" style="text-align:left;" id="lblRadiusHint"></p>
           <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpreadInfo"></p>
         </div>
+        <div>
+          <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
+          <select id="walkGoalSelect">
+            <option value="0" selected id="optWalkGoalOff">Slökkt (endalaust ævintýri)</option>
+            <option value="3" id="optWalkGoal3">3 bjarganir — stutt ganga</option>
+            <option value="5" id="optWalkGoal5">5 bjarganir — miðlungsganga</option>
+            <option value="8" id="optWalkGoal8">8 bjarganir — löng ganga</option>
+          </select>
+        </div>
         <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
-        <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         <div class="btn-row">
-          <button id="btnMode" class="small" type="button">Endurræsa GPS 🌍</button>
-          <button id="btnOutdoorRecenter" class="small" type="button">Stilla miðju hér 📍</button>
-          <button id="btnCalibrateHeading" class="small" type="button">Stilla fram 🧭</button>
+          <button id="btnMode" class="small" type="button">Endurræsa GPS <span aria-hidden="true">🌍</span></button>
+          <button id="btnOutdoorRecenter" class="small" type="button">Stilla miðju hér <span aria-hidden="true">📍</span></button>
+          <button id="btnCalibrateHeading" class="small" type="button">Stilla fram <span aria-hidden="true">🧭</span></button>
         </div>
       </div>
 
@@ -1754,6 +1804,7 @@
           </div>
 
           <div id="startPromptOutdoorPane" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <p id="startPromptOutdoorSummary" class="summary-box" style="margin:0; font-size:0.9rem;"></p>
             <div id="startPromptSameWrap" class="hidden">
               <button id="btnStartPromptSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
@@ -1763,9 +1814,11 @@
               <span id="startPromptOutdoorRadiusVal">35 m</span>
             </div>
             <div class="btn-row">
-              <button id="btnStartPromptRadius" class="small primary" type="button">Radíus hér</button>
-              <button id="btnStartPromptArea" class="small" type="button">Merkja svæði</button>
+              <button id="btnStartPromptOsmArea" class="small primary" type="button">Garður og stígar (OSM)</button>
               <button id="btnStartPromptLinear" class="small" type="button">Línuleg leið</button>
+              <button id="btnStartPromptRadius" class="small" type="button">Radíus hér</button>
+              <button id="btnStartPromptArea" class="small" type="button">Merkja svæði</button>
+              <button id="btnStartPromptCustomize" class="small" type="button">Breyta útistillingum</button>
             </div>
           </div>
 
@@ -2092,12 +2145,12 @@
           </div>
         </details>
 
-        <!-- 2. OUTDOOR / GPS MODE (OSM Rules, Saved Routes & Safety) -->
+        <!-- 2. OUTDOOR / GPS MODE (Heading Mode, Quick Link to Unified Outdoor Setup, Saved Drills & Safety) -->
         <details class="settings-section" id="secGps">
-          <summary id="sumGps">GPS og útivera 🌍</summary>
+          <summary id="sumGps">GPS og útivera <span aria-hidden="true">🌍</span></summary>
           <div class="settings-body">
             <div class="settings-group">
-              <h3 class="group-heading" id="grpOutdoorGps">GPS og svæði</h3>
+              <h3 class="group-heading" id="grpOutdoorGps">GPS og stefna</h3>
               <div>
                 <label for="headingModeSelect" id="lblHeadingMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stefnumæling úti:</label>
                 <select id="headingModeSelect">
@@ -2106,37 +2159,17 @@
                   <option value="course" id="optHeadingCourse">Göngustefna (GPS — þægilegt í vasa)</option>
                 </select>
               </div>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblOutdoorSetupHint">Allar úti- og kortastillingar (hamur, OpenStreetMap, Rauðavatn, Öskjuhlíð og fjarlægð vera) eru samankomnar í Stilla á Spila-flipanum.</p>
+              <div class="btn-row">
+                <button id="btnOpenOutdoorQuick" class="small primary" type="button">Opna útistillingar og kort</button>
+              </div>
             </div>
 
             <div class="settings-group">
-              <h3 class="group-heading" id="lblOsmGroup">OpenStreetMap örugg svæði (Úti) <span aria-hidden="true">🗺️</span></h3>
-              <div class="osm-row">
-                <label for="osmModeSelect" id="lblOsmMode">Öryggisregla:</label>
-                <select id="osmModeSelect">
-                  <option value="parks_paths" id="optOsmParksPaths">Garðar, gras og göngustígar</option>
-                  <option value="paths_only" id="optOsmPathsOnly">Aðeins við göngustíga</option>
-                  <option value="off" id="optOsmOff">Slökkt (hringur)</option>
-                </select>
-                <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
-              </div>
-
-              <div class="osm-row">
-                <label for="osmPresetSelect" id="lblOsmPreset">Prófunarsvæði:</label>
-                <select id="osmPresetSelect">
-                  <option value="" id="optOsmPresetGps">Núverandi GPS / Hermir</option>
-                  <option value="klambratun">Klambratún (Reykjavík)</option>
-                  <option value="laugardalur">Laugardalur (Reykjavík)</option>
-                  <option value="tjornin">Hljómskálagarður / Tjörnin</option>
-                  <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
-                  <option value="raudavatn">Rauðavatn (Paradísardalur / Skálinn, 3 km)</option>
-                  <option value="oskjuhlid">Öskjuhlíð (Perlan, 3 km)</option>
-                </select>
-                <button id="btnFetchOsm" class="small primary" type="button">Sækja gögn 🌍</button>
-              </div>
-
+              <h3 class="group-heading" id="lblSavedDrillsGroup">Vistaðar æfingastaðsetningar (O&amp;M)</h3>
               <div class="route-save-row">
-                <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar leiðar" placeholder="Heiti leiðar (t.d. Skólalóð)..." />
-                <button id="btnSaveRoute" class="small primary" type="button">Vista leið <span aria-hidden="true">💾</span></button>
+                <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar æfingar" placeholder="Heiti æfingar (t.d. Skólalóð)..." />
+                <button id="btnSaveRoute" class="small primary" type="button">Vista æfingu <span aria-hidden="true">💾</span></button>
               </div>
               <div class="route-list" id="routeList"></div>
             </div>
@@ -2230,6 +2263,15 @@
               </div>
             </div>
 
+            <div class="settings-group" id="grpAppUpdatesBox">
+              <h3 class="group-heading" id="grpAppUpdates">Uppfærslur og hrein endurstilling</h3>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblCleanUpdateHint">Sækir nýjustu útgáfu. Hrein uppfærsla hreinsar vistaðar stillingar og biðminni svo ekkert gamalt sitji eftir.</p>
+              <div class="btn-row">
+                <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
+                <button id="btnCleanUpdate" class="small warn" type="button">Hrein uppfærsla og endurstilla gögn</button>
+              </div>
+            </div>
+
             <!-- 3b. NESTED ADVANCED SETTINGS -->
             <details class="settings-section nested-section" id="secAdvanced">
               <summary id="sumAdvanced">Ítarlegar stillingar 🔧</summary>
@@ -2290,7 +2332,6 @@
                       <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
                       <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
                       <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
-                      <button id="btnCheckUpdate" class="small" type="button">Athuga uppfærslu 🔄</button>
                     </div>
                   </div>
 

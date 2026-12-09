@@ -113,6 +113,30 @@
       return sc;
     };
 
+    var cachedOsmPathPts = null;
+    var getOsmPathPts = function (stepM) {
+      if (!cachedOsmPathPts) cachedOsmPathPts = sampleOsmPaths(osm, stepM || 4.0);
+      return cachedOsmPathPts;
+    };
+    var pickSafeOsmPathFallback = function (boundCenter, boundR) {
+      if (!hasOsmPaths) return null;
+      var pts = getOsmPathPts(4.0);
+      var bestPt = null;
+      var bestSc = -Infinity;
+      var minSafeD = Math.max(capR + 0.8, 3.0);
+      for (var i = 0; i < pts.length; i++) {
+        var pt = pts[i];
+        var d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+        if (d < minSafeD) continue;
+        if (boundCenter && Number.isFinite(boundR) && Math.hypot(pt.x - boundCenter.x, pt.y - boundCenter.y) > boundR) continue;
+        if (!isPointSafe(pt.x, pt.y, true)) continue;
+        var rel = Math.abs(relativeAngleDeg(pt.x - anchor.x, pt.y - anchor.y, playerHeading));
+        var sc = scoreCandidate(pt.x, pt.y, (1 - rel / 180) * 45 + rand() * 18);
+        if (sc > bestSc) { bestSc = sc; bestPt = { x: pt.x, y: pt.y }; }
+      }
+      return bestPt;
+    };
+
     // 1. LINEAR / TRAIL MODE
     if (mode === 'linear') {
       var best = null;
@@ -147,8 +171,8 @@
         }
       }
       if (hasOsmPaths) {
-        var pathPts = sampleOsmPaths(osm, 3.5);
-        var cones = [68, 105];
+        var pathPts = getOsmPathPts(3.5);
+        var cones = [68, 105, 180];
         for (var ci = 0; ci < cones.length; ci++) {
           var maxCone = cones[ci];
           for (var pi = 0; pi < pathPts.length; pi++) {
@@ -158,12 +182,14 @@
             var rel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
             if (rel > maxCone) continue;
             if (!isPointSafe(ppt.x, ppt.y, true)) continue;
-            var forwardBonus = (1 - rel / 110) * 180 + (rand() * 22);
+            var forwardBonus = (1 - rel / 180) * 180 + (rand() * 22);
             var psc = scoreCandidate(ppt.x, ppt.y, forwardBonus);
             if (psc > bestScore) { bestScore = psc; best = { x: ppt.x, y: ppt.y }; }
           }
           if (best) return best;
         }
+        var widePathPt = pickSafeOsmPathFallback(null, null);
+        if (widePathPt) return widePathPt;
       }
       var fallback = null;
       for (var sIdx = 0; sIdx < 36; sIdx++) {
@@ -189,6 +215,9 @@
     if (mode === 'custom' && poly) {
       var metrics = c.customMetrics || computePolygonMetrics(poly);
       var safeInset = metrics ? metrics.safeInsetM : 1.5;
+      var polyCap = metrics && Number.isFinite(metrics.equivRadiusM) ? Math.max(capR + 1.5, metrics.equivRadiusM * 0.92) : effMax;
+      var cMin = Math.min(effMin, polyCap);
+      var cMax = exact ? cMin : Math.min(effMax, Math.max(cMin, polyCap));
       var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (var k = 0; k < poly.length; k++) {
         if (poly[k].x < minX) minX = poly[k].x;
@@ -200,7 +229,7 @@
       var cBestScore = -Infinity;
       for (var cs = 0; cs < 64; cs++) {
         var ang = rand() * Math.PI * 2;
-        var cd = exact ? effMin : (effMin + rand() * (effMax - effMin));
+        var cd = exact ? cMin : (cMin + rand() * (cMax - cMin));
         var ccx = anchor.x + Math.sin(ang) * cd;
         var ccy = anchor.y + Math.cos(ang) * cd;
         if (!isInsidePolygonWithInset(ccx, ccy, poly, safeInset) || !isPointSafe(ccx, ccy, true)) continue;
@@ -227,11 +256,11 @@
       return { x: poly[0].x, y: poly[0].y };
     }
 
-    // 2. AREA MODE (OSM parks/walkways)
+    // 2. AREA MODE (OSM parks/walkways — free roam around current position)
     if (mode === 'area' && hasOsmArea) {
       var aBest = null;
       var aBestScore = -Infinity;
-      var aPathPts = sampleOsmPaths(osm, 4.0);
+      var aPathPts = getOsmPathPts(4.0);
       for (var ap = 0; ap < aPathPts.length; ap++) {
         var apt = aPathPts[ap];
         var ad = Math.hypot(apt.x - anchor.x, apt.y - anchor.y);
@@ -241,37 +270,45 @@
         var asc = scoreCandidate(apt.x, apt.y, (1 - arel / 180) * 60 + rand() * 35);
         if (asc > aBestScore) { aBestScore = asc; aBest = { x: apt.x, y: apt.y }; }
       }
-      for (var as = 0; as < 48; as++) {
-        var aang = rand() * Math.PI * 2;
-        var adist = exact ? effMin : (effMin + rand() * (effMax - effMin));
-        var acx = anchor.x + Math.sin(aang) * adist;
-        var acy = anchor.y + Math.cos(aang) * adist;
-        if (!isInsideOsmAreaData(acx, acy, osm) || !isPointSafe(acx, acy, true)) continue;
-        var ar2 = Math.abs(relativeAngleDeg(acx - anchor.x, acy - anchor.y, playerHeading));
-        var asc2 = scoreCandidate(acx, acy, (1 - ar2 / 180) * 50 + rand() * 35);
-        if (asc2 > aBestScore) { aBestScore = asc2; aBest = { x: acx, y: acy }; }
+      if (osm.mode !== 'paths_only') {
+        for (var as = 0; as < 48; as++) {
+          var aang = rand() * Math.PI * 2;
+          var adist = exact ? effMin : (effMin + rand() * (effMax - effMin));
+          var acx = anchor.x + Math.sin(aang) * adist;
+          var acy = anchor.y + Math.cos(aang) * adist;
+          if (!isInsideOsmAreaData(acx, acy, osm) || !isPointSafe(acx, acy, true)) continue;
+          var ar2 = Math.abs(relativeAngleDeg(acx - anchor.x, acy - anchor.y, playerHeading));
+          var asc2 = scoreCandidate(acx, acy, (1 - ar2 / 180) * 50 + rand() * 35);
+          if (asc2 > aBestScore) { aBestScore = asc2; aBest = { x: acx, y: acy }; }
+        }
       }
       if (aBest) return aBest;
+      var areaWidePath = pickSafeOsmPathFallback(null, null);
+      if (areaWidePath) return areaWidePath;
     }
 
     // 3. RADIUS MODE (and graceful fallback)
-    // When walking-path-only mode has recorded paths (e.g. offline Rauðavatn trails),
-    // sample points directly along nearby paths first so creatures reliably spawn close to trails.
+    // When walking-path-only mode has recorded paths (e.g. offline Rauðavatn / Öskjuhlíð trails),
+    // sample points directly along nearby paths first so creatures reliably stay on trails.
     if (hasOsmPaths && osm.mode === 'paths_only') {
       var pBest = null;
       var pBestScore = -Infinity;
-      var pPts = sampleOsmPaths(osm, 4.0);
+      var pPts = getOsmPathPts(4.0);
+      var enforceRadiusCap = mode === 'radius' && !osm.isOfflinePack && Math.hypot(anchor.x - homeCenter.x, anchor.y - homeCenter.y) <= playBound;
       for (var pp = 0; pp < pPts.length; pp++) {
         var ppt = pPts[pp];
         var pd = Math.hypot(ppt.x - anchor.x, ppt.y - anchor.y);
         if (pd < Math.max(capR + 0.8, effMin - Math.max(tol, 3)) || pd > effMax + Math.max(tol, 4)) continue;
-        if (mode === 'radius' && Math.hypot(ppt.x - homeCenter.x, ppt.y - homeCenter.y) > playBound) continue;
+        if (enforceRadiusCap && Math.hypot(ppt.x - homeCenter.x, ppt.y - homeCenter.y) > playBound) continue;
         if (!isPointSafe(ppt.x, ppt.y, true)) continue;
         var pRel = Math.abs(relativeAngleDeg(ppt.x - anchor.x, ppt.y - anchor.y, playerHeading));
         var pSc = scoreCandidate(ppt.x, ppt.y, (1 - pRel / 180) * 55 + rand() * 35);
         if (pSc > pBestScore) { pBestScore = pSc; pBest = { x: ppt.x, y: ppt.y }; }
       }
       if (pBest) return pBest;
+      var safeTrailPt = pickSafeOsmPathFallback(enforceRadiusCap ? homeCenter : null, enforceRadiusCap ? playBound : null)
+        || pickSafeOsmPathFallback(null, null);
+      if (safeTrailPt) return safeTrailPt;
     }
 
     var rBest = null;
@@ -299,7 +336,12 @@
       var rsc = scoreCandidate(rcx, rcy, rand() * 20);
       if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
     }
-    return rBest || rFallback || { x: anchor.x + effMin, y: anchor.y };
+    if (rBest) return rBest;
+    if (hasOsmPaths) {
+      var anySafeOsmPath = pickSafeOsmPathFallback(null, null);
+      if (anySafeOsmPath) return anySafeOsmPath;
+    }
+    return rFallback || { x: anchor.x + effMin, y: anchor.y };
   }
 
   function computeSpreadPositions(count, center, protocol, ctx) {
@@ -659,6 +701,9 @@
     }
     if (p.outdoorAreaMode === 'area' && p.osm && p.osm.active && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
       return !isInsideOsmAreaData(px, py, p.osm);
+    }
+    if (p.osm && p.osm.active && p.osm.isOfflinePack) {
+      return false;
     }
     return homeDist > activeR * 1.05;
   }
