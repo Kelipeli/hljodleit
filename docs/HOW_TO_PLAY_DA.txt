@@ -8,11 +8,12 @@ Hurtig guide (60 sekunder)
 1. Vælg sprog (Íslenska, English eller Dansk) øverst på skærmen. Spillet
    virker direkte på telefonens højttaler med den bløde fremad-tone, og
    bedst med åbne hovedtelefoner eller hovedtelefoner med hovedsporing.
-2. Vælg Indendørs (rum eller gang) eller Udendørs (park, gård eller sti)
-   øverst på startskærmen, og tryk på Tilpas for at justere områdestørrelse
-   eller tilgængelighed.
-3. Tryk på Start lydeventyr, vælg opstart (radius, kortlagt rum eller sti),
-   og tillad bevægelses- og placeringssensorer, når telefonen spørger.
+2. Vælg Indendørs (rum eller gang) eller Udendørs (park, stier eller åbent
+   område) øverst på startskærmen, og tryk på Tilpas for at justere udendørs
+   tilstand, kort, afstand eller tilgængelighed.
+3. Tryk på Start lydeventyr, bekræft din aktuelle opsætning på startkortet
+   (eller vælg Park og stier OSM, Lineær rute, Radius, kortlagt rum eller
+   Skift udendørs opsætning), og tillad sensorer.
 4. Drej langsomt rundt, indtil lyden er lige foran dig, gå hen mod væsnet,
    og tryk på Red (eller ryst telefonen / klik én gang på hovedtelefoner),
    når du er tæt nok på.
@@ -29,7 +30,7 @@ nærmeste væsen. Når du er inden for rækkevidde, trykker du på Red, ryster
 telefonen eller trykker én gang på Afspil/Pause på hovedtelefoner. Tre
 aldersprofiler tilpasser spillet: Under 6 år bruger rolig tilstand uden
 flugt-tid, enkle retningsord, ingen gåder som standard samt stjernetegn og
-stjernekroner; 6 til 12 år bruger eventyrpoint, 10 niveauer, ur-retninger og
+stjernekroner; 6 til 12 år bruger eventyrpoint, niveauer, ur-retninger og
 gåder fra niveau 2; Voksen måler O&M-gangpræcision uden hastværk på let og
 mellem niveau med gåder fra start. Med Eventyrporten slået til følger du
 væsner hjem til hjemmebasen for bonus og nulstilling af indendørs afvigelse.
@@ -44,24 +45,33 @@ drej 90 grader langs næste væg til hjørne 3, og tryk på Afslut rum. Op til 8
 navngivne rum kan gemmes og indlæses igen i hurtigindstillinger. Hvis bløde
 skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let
 (eller Fast i lommen) og brug Mål skridtlængde (5 m) under Indstillinger →
-Indendørs tilstand. Hvis et møbel er i vejen, tryk på Lokkelyd eller lav et
-lille hop på stedet. Hvis små skridtafvigelser samler sig, kan du trykke på
-nulstil-banneret uden at miste væsner eller gå til hjemmebasen og trykke på
-Ved hjemmebase.
+Indendørs tilstand. Indendørs Sikre steder holder væsner på frie gulvområder
+uden at påvirke udendørs GPS. Hvis et møbel er i vejen, tryk på Lokkelyd
+eller lav et lille hop på stedet. Hvis små skridtafvigelser samler sig, kan
+du trykke på nulstil-banneret uden at miste væsner eller gå til hjemmebasen
+og trykke på Ved hjemmebase.
 
-Udendørs GPS, tilpassede områder og gangruter
----------------------------------------------
+Udendørs GPS, OpenStreetMap og offline-stier
+--------------------------------------------
 Spil altid på et åbent, sikkert område med telefonens højttaler eller åbne
-hovedtelefoner og en hjælper efter behov. I udendørs hurtigindstillinger
-vælger du mellem fire områdetilstande: Radius (12 til 250 m cirkel), Område
-(OpenStreetMap-parker og stier), Gået område (gå 3 til 8 GPS-hjørner omkring
-en gård eller park, så væsner bliver inde i zonen) eller Sti / Lineær
-(placerer væsner foran dig langs OpenStreetMap-stier eller din egen optagne
-GPS-rute med automatisk 25, 45 eller 90 graders drejeregistrering). På
-optagne ruter melder spillet kommende drej, guider dig tilbage hvis du
-kommer af stien, og ringer ved slutningen. Del gemte zoner og ruter mellem
-telefoner med Del og Importér, indstil min./maks. afstand (15 til 30 m som
-standard), og brug Kald hjem når som helst.
+hovedtelefoner og en hjælper efter behov. Alle udendørs- og
+OpenStreetMap-indstillinger ligger nu samlet under Tilpas (hurtig opsætning)
+på Spil-fanen (med genvej fra Indstillinger → Udendørs / GPS). Vælg mellem
+fire områdetilstande: Radius (12 til 250 m cirkel omkring start), Område
+(OpenStreetMap-parker og stier — fri vandring uden 35 m cirkelgrænse), Gået
+område (gå 3 til 8 GPS-hjørner omkring en gård eller park, så væsner bliver
+inde i zonen) eller Sti / Lineær (placerer væsner foran dig langs gangstier
+eller din egen optagne GPS-rute med automatisk 25, 45 eller 90 graders
+drejeregistrering). I samme panel vælger du OpenStreetMap sikkerhedsregel
+(Parker og stier, Kun ved gangstier, eller Fra) og Kortområde: Nuværende GPS
+(automatisk) eller de indbyggede 3 km offline-stikort for Rauðavatn
+(Paradísardalur / Skálinn) og Öskjuhlíð (Perlan). Når du vælger Rauðavatn
+eller Öskjuhlíð, skifter spillet automatisk til fri stivandring uden 35 m
+begrænsning, og er du på stedet uden mobildata, aktiveres offline-kortet
+automatisk. Justér min. og maks. afstand til væsner (15 til 30 m som
+standard; 0 = nøjagtig afstand) med skyderne eller -5 m og +5 m knapperne,
+del gemte zoner og ruter med Del og Importér, og brug Kald hjem når som
+helst.
 
 Tilgængelighed, skærmlæser og hovedtelefon-knapper
 --------------------------------------------------
@@ -80,17 +90,23 @@ Indstillingsoversigt og standardværdier
 ---------------------------------------
 Øverst på skærmen: Sprog (Islandsk standard), Indendørs/Udendørs valg og
 Tilpas (hurtigindstillinger). Spilskærm: Start/Pause, Hvor er det?, Sig hej,
-Lokkelyd, Kald hjem og Ved hjemmebase (indendørs). Hurtigindstillinger:
-Indendørs radius (5,0 m), Kortlæg rum og gemte rum; Udendørs tilstand
-(Radius 35 m, afstand 15 til 30 m, gåmål fra); afstands- og retningsstil,
-hovedtelefon-knapper (Håndfri), Skærmlæsertilstand, Rolig tilstand,
-Eventyrport (til indendørs), Høj kontrast og CVI enkelt fokus.
-Indstillinger-fanen: Aldersprofil (6 til 12 år standard), Griberadius
-indendørs (1,0 m, op til 1,5 m), Skridtprofil (0,52 m), Mål skridtlængde (5
-m) og Skridtfølsomhed (Mellem), 3D-gyroskop, hop-lokning (50 cm), Sikre
-steder, Gåder og Bevægelsesudfordringer, lydstyrke (85%), fokusdæmpning,
-valgfri blid engbrise, O&M-oversigt/CSV, Kopiér diagnostik og Søg efter
-opdatering.
+Lokkelyd, Kald hjem og Ved hjemmebase (indendørs). Indendørs
+hurtigindstillinger: Indendørs radius (5,0 m), Kortlæg rum og gemte rum.
+Udendørs hurtigindstillinger: Udendørs tilstand (Radius, OpenStreetMap
+område, Gået område eller Sti / Lineær), OpenStreetMap sikkerhedsregel,
+Undgå trapper, Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km,
+Öskjuhlíð 3 km) og kortstatus, afstand til væsner med skydere og -5 m / +5 m
+knapper (15 til 30 m), Radius i radiustilstand (35 m), gåmål og GPS-knapper.
+Fælles hurtigindstillinger: afstands- og retningsstil, hovedtelefon-knapper
+(Håndfri), Skærmlæsertilstand, Rolig tilstand, Eventyrport (til indendørs),
+Høj kontrast og CVI enkelt fokus. Indstillinger-fanen: Aldersprofil (6 til
+12 år standard), Indendørs finjustering (Griberadius 1,0 m, skridtlængde
+0,52 m, Mål skridtlængde 5 m, skridtfølsomhed, 3D-gyroskop, hop-lokning 50
+cm, indendørs Sikre steder), Udendørs retningsmåling samt genvej til
+udendørs opsætning, Generelle indstillinger (lydstyrke 85%, gåder,
+bevægelsesudfordringer, Søg efter opdatering og Ren opdatering og nulstil
+data) og Avancerede indstillinger (fokusdæmpning, valgfri engbrise,
+O&M-oversigt/CSV og Kopiér diagnostik).
 
 Gåder, Eventyrbog, Samling og lærerværktøjer
 --------------------------------------------
@@ -152,7 +168,8 @@ A. Små skridtafvigelser kan samle sig på en længere gåtur. Tryk på
 Q8. Hvordan gør jeg det lettere at nå et væsen indendørs?
 A. Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs op til
    1,5 m. Du kan også bruge Lokkelyd eller hop-lokning, eller tilføje Sikre
-   steder på de præcise åbne områder, du vil bruge.
+   steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder
+   kun indendørs og påvirker ikke udendørs GPS).
 
 Q9. Hvorfor skiftede udendørsspil til telefonsimulation?
 A. GPS var ikke tilgængelig, eller placeringstilladelsen blev afvist. Tjek
@@ -161,11 +178,13 @@ A. GPS var ikke tilgængelig, eller placeringstilladelsen blev afvist. Tjek
 
 Q10. Hvordan virker Sti / Lineær tilstand, og hvordan optager jeg min egen rute?
 A. Sti / Lineær placerer væsner foran dig langs stier i stedet for i en
-   cirkel og bruger som standard OpenStreetMap-stier. For at optage din egen
-   offline rute skal du vælge Sti / Lineær i udendørs hurtigindstillinger,
-   vælge drejevinkel (25, 45 eller 90 grader), trykke på Optag gangrute, gå
-   ruten og trykke på Gem rute. Under spillet melder det kommende drej,
-   advarer hvis du kommer af stien, og ringer ved rutens slutning.
+   cirkel og bruger som standard OpenStreetMap-stier (eller de indbyggede 3
+   km offline-stikort for Rauðavatn og Öskjuhlíð). For at optage din egen
+   offline rute skal du åbne Tilpas på Spil-fanen i udendørs tilstand, vælge
+   Sti / Lineær, vælge drejevinkel (25, 45 eller 90 grader), trykke på Optag
+   gangrute, gå ruten og trykke på Gem rute. Under spillet melder det
+   kommende drej, advarer hvis du kommer af stien, og ringer ved rutens
+   slutning.
 
 Q11. Hvordan går og deler jeg et tilpasset udendørs område?
 A. Vælg Gået område i udendørs hurtigindstillinger, og tryk på Gå nyt
@@ -205,9 +224,13 @@ A. Slå skærmlæsertilstand til i hurtig opsætning eller hurtigindstillinger,
 Q16. Kan jeg spille uden internet, og hvordan får jeg opdateringer?
 A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
    du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand,
-   Gået område og optagne gangruter helt uden internet. Et nyt sprog og nye
-   OpenStreetMap-kort kræver internet. Du kan tjekke for nye versioner med
-   Søg efter opdatering under Avancerede indstillinger.
+   Gået område, optagne gangruter og de indbyggede 3 km stikort for
+   Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis
+   du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort
+   andre steder kræver internet. Åbn Indstillinger → Generelle indstillinger
+   → Opdateringer og ren nulstilling for at bruge Søg efter opdatering,
+   eller tryk på Ren opdatering og nulstil data for at rydde gammel cache og
+   gemte indstillinger for en helt ren opdatering.
 
 Q17. Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?
 A. Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger,
@@ -215,3 +238,13 @@ A. Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger,
    (version, lyd- og sensorstatus samt de seneste 50 GPS- og
    start/pause-hændelser) til udklipsholderen, som du kan indsætte i en
    besked. Intet sendes automatisk.
+
+Q18. Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?
+A. Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen
+   (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs /
+   GPS). Der vælger du udendørs spiltilstand, OpenStreetMap sikkerhedsregel,
+   Undgå trapper og Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km
+   eller Öskjuhlíð 3 km). For at ændre afstanden til væsner bruger du
+   skyderne for min. og maks. afstand (5 til 120 m / 0 til 200 m) eller
+   knapperne -5 m og +5 m ved siden af. Sætter du maks. til 0, placeres
+   væsner i den nøjagtige minimumsafstand.

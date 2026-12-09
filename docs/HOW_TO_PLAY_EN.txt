@@ -9,11 +9,13 @@ Quick Start Guide (60 seconds)
    screen. The game plays cleanly on your phone speaker using the
    front-facing chime, and works best with open-ear or head-tracking
    headphones.
-2. Choose Indoor (room or hallway) or Outdoor (park, yard, or trail) at the
-   top of the home screen, and tap Setup if you want to adjust area size or
-   accessibility options.
-3. Tap Start Audio Adventure, pick your setup (radius, mapped room, or
-   trail), and allow motion and location permissions when your phone asks.
+2. Choose Indoor (room or hallway) or Outdoor (park, footpaths, or open
+   area) at the top of the home screen, and tap Setup if you want to adjust
+   outdoor mode, maps, spawn distance, or accessibility options.
+3. Tap Start Audio Adventure, confirm your current setup on the Pre-Start
+   card (or pick Park & Footpaths OSM, Linear Trail, Open Radius, mapped
+   room, or Change Outdoor Setup), and allow motion and location
+   permissions.
 4. Turn slowly until the creature sounds straight ahead, walk toward it, and
    tap Rescue (or shake your phone / single-click your headset) when you
    arrive within reach.
@@ -30,7 +32,7 @@ degrees of the nearest creature. When you reach catch range, tap Rescue,
 shake your phone, or press Play/Pause once on your headset. Three Age
 Profiles tailor the experience: Under 6 uses Calm Mode with no escape
 timers, simple direction words, riddles off by default, and awards Star
-Tokens and Star Crowns; Ages 6 to 12 uses Adventure Points, 10 levels,
+Tokens and Star Crowns; Ages 6 to 12 uses Adventure Points, levels,
 clock-face hints, and riddles from Level 2; Adult tracks O&M path precision
 with no rush penalty on Easy or Medium and riddles on from the start. With
 Fairytale Portal on, escorting rescued creatures back to Home Base awards a
@@ -45,24 +47,32 @@ stand in Corner 1 along Wall 1, walk to Corner 2 and tap Mark Corner 2, turn
 90 degrees along Wall 2 to Corner 3, and tap Finish Room. Up to 8 named
 rooms can be saved and reloaded in Indoor Setup. If soft steps in socks
 miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and
-run Measure Stride (5 m) under Settings → Indoor Mode. If furniture is in
-the way, tap Lure Sound or hop lightly in place. If small step errors add up
-on a long walk, tap the one-tap reset banner to clear drift without losing
-creatures, or return to Home Base and tap On Home Base.
+run Measure Stride (5 m) under Settings → Indoor Mode. Indoor Safe Spots
+keep creatures on clear floor spaces without affecting Outdoor GPS mode. If
+furniture is in the way, tap Lure Sound or hop lightly in place. If small
+step errors add up on a long walk, tap the one-tap reset banner to clear
+drift without losing creatures, or return to Home Base and tap On Home Base.
 
-Outdoor GPS, Custom Yards & Linear Trails
------------------------------------------
+Outdoor GPS, OpenStreetMap & Offline Trails
+-------------------------------------------
 Always play in an open, safe space using your phone speaker or open-ear
-headphones, with supervision when needed. In Outdoor Setup choose between
-four area modes: Radius (12 to 250 m circle), Area (OpenStreetMap parks and
-paths), Walked Custom Boundary (walk 3 to 8 GPS corners around a yard or
-park so creatures stay strictly inside), or Trail / Linear (places creatures
-ahead along OpenStreetMap paths or your own recorded GPS trail with
-automatic 25, 45, or 90 degree turn detection). On recorded trails, the game
-announces upcoming left and right turns, guides you back if you drift
-off-trail, and chimes at the end. Share saved zones and trails between
-phones with Share and Import, set creature spawn range (15 to 30 m default),
-and use Call Home anytime.
+headphones, with supervision when needed. All outdoor and OpenStreetMap
+settings now live together in Setup on the Play tab (with a quick link from
+Settings → Outdoor / GPS). Pick from four area modes: Radius (12 to 250 m
+circle around start), Area (OpenStreetMap parks and footpaths — roam freely
+with no 35 m circle limit), Walked Custom Boundary (walk 3 to 8 GPS corners
+around a yard or park so creatures stay strictly inside), or Trail / Linear
+(places creatures ahead along footpaths or your own recorded GPS trail with
+automatic 25, 45, or 90 degree turn detection). In the same panel, set the
+OpenStreetMap safety rule (Parks & Footpaths, Near Footpaths Only, or Off)
+and Map Area: Current GPS (auto) or the bundled 3 km offline trail maps for
+Rauðavatn (Paradísardalur / Skálinn) and Öskjuhlíð (Perlan). Choosing
+Rauðavatn or Öskjuhlíð automatically switches to free-roam walking paths
+without a 35 m leash, and if you are physically there without mobile data,
+the offline trail map activates automatically. Adjust minimum and maximum
+creature spawn distance (15 to 30 m default; 0 = exact distance) using the
+sliders or -5 m and +5 m buttons, share saved zones and trails with Share
+and Import, and use Call Home anytime.
 
 Accessibility, Screen Reader & Headset Controls
 -----------------------------------------------
@@ -81,17 +91,22 @@ Settings Reference & Defaults
 -----------------------------
 Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and
 Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello,
-Lure Sound, Call Home, and On Home Base (indoors). Quick Settings: Indoor
-Radius (5.0 m), Map Room, and Saved Rooms list; Outdoor Area Mode (Radius 35
-m, spawn distance 15 to 30 m, Walk Goal off); distance and direction styles,
-Headset Controls (Hands-Free), Screen Reader Mode, Calm Mode, Fairytale
-Portal (on indoors), High Contrast, and CVI Simple Focus. Settings tab: Age
-Profile (6 to 12 default), Indoor Catch Radius (1.0 m, up to 1.5 m), Stride
-Profile (0.52 m), Measure Stride (5 m), and Step Sensitivity (Medium), 3D
-Gyro tracking, Jump Lure (50 cm), Safe Spots, Riddles and Movement
-Challenges, Volume (85%), Focus Ducking, optional Gentle Meadow Breeze
-ambience, Spoken O&M Summary / CSV export, Copy Diagnostics, and Check for
-Update.
+Lure Sound, Call Home, and On Home Base (indoors). Indoor Quick Settings:
+Indoor Radius (5.0 m), Map Room, and Saved Rooms list. Outdoor Quick
+Settings: Outdoor Play Mode (Radius, OpenStreetMap Area, Walked Boundary, or
+Trail / Linear), OpenStreetMap Safety Rule, Avoid Stairs, Map Area (Current
+GPS auto, Rauðavatn 3 km, Öskjuhlíð 3 km) and live map status, Spawn
+Distance sliders and -5 m / +5 m steppers (15 to 30 m), Play Area Radius in
+Radius mode (35 m), Walk Goal, and GPS buttons. Shared Quick Settings:
+distance and direction styles, Headset Controls (Hands-Free), Screen Reader
+Mode, Calm Mode, Fairytale Portal (on indoors), High Contrast, and CVI
+Simple Focus. Settings tab: Age Profile (6 to 12 default), Indoor
+fine-tuning (Catch Radius 1.0 m, Stride 0.52 m, Measure Stride 5 m, Step
+Sensitivity, 3D Gyro, Jump Lure 50 cm, Indoor Safe Spots), Outdoor Heading
+Mode plus Open Outdoor Setup shortcut, General Settings (Volume 85%,
+Riddles, Movement Challenges, Check for Update, and Clean Update & Reset
+Local Data), and Advanced Settings (Focus Ducking, optional Meadow Breeze,
+Spoken O&M Summary / CSV export, and Copy Diagnostics).
 
 Riddles, Storybook, Collection & Teacher Tools
 ----------------------------------------------
@@ -153,7 +168,8 @@ A. Small step errors can add up over a long walk. Tap the one-tap reset
 Q8. How can I make creatures easier to reach indoors?
 A. Open Settings, Indoor Mode, and raise Indoor Catch Radius up to 1.5 m.
    You can also use Lure Sound or Jump Lure, or add Safe Spots for the exact
-   open areas you want to use.
+   open floor areas you want to use (Safe Spots apply indoors only and do
+   not interfere with outdoor GPS).
 
 Q9. Why did Outdoor Mode switch to Phone Simulation?
 A. GPS was unavailable or location permission was denied. Check your phone
@@ -162,11 +178,12 @@ A. GPS was unavailable or location permission was denied. Check your phone
 
 Q10. How does Outdoor Linear / Trail Mode work, and how do I record my own path?
 A. Linear Mode places creatures ahead along footpaths instead of in a
-   circle, using OpenStreetMap paths by default. To record your own offline
-   trail, choose Linear Mode in Outdoor Quick Settings, pick a turn angle
-   (25, 45, or 90 degrees), tap Record Trail Route, walk the route, and tap
-   Save Route. During play, the game announces upcoming turns, warns if you
-   drift off-trail, and chimes at the end.
+   circle, using OpenStreetMap paths by default (or the bundled 3 km offline
+   trail maps for Rauðavatn and Öskjuhlíð). To record your own offline
+   trail, open Setup on the Play tab in Outdoor Mode, choose Linear Mode,
+   pick a turn angle (25, 45, or 90 degrees), tap Record Trail Route, walk
+   the route, and tap Save Route. During play, the game announces upcoming
+   turns, warns if you drift off-trail, and chimes at the end.
 
 Q11. How do I walk and share a custom outdoor boundary?
 A. In Outdoor Quick Settings, choose Walked Custom Boundary and tap Walk New
@@ -206,10 +223,13 @@ A. Turn on Screen Reader Mode in quick setup or Quick Settings so VoiceOver
 Q16. Can I play offline, and how do I get updates?
 A. Yes. Once the game and your language's audio pack have loaded on your
    phone (or if you open the standalone single-file HTML build), Indoor
-   Mode, Walked Custom Boundaries, and Recorded Trails work completely
-   offline. Downloading a new language or fetching fresh OpenStreetMap parks
-   requires internet. You can check for new releases with Check for Update
-   under Advanced Settings.
+   Mode, Walked Custom Boundaries, Recorded Trails, and the bundled 3 km
+   trail maps for Rauðavatn and Öskjuhlíð work completely offline (and
+   auto-activate if you are physically there without signal). Downloading a
+   new language or fetching fresh OpenStreetMap parks elsewhere requires
+   internet. Open Settings → General Settings → Updates & Clean Reset to use
+   Check for Update, or tap Clean update & reset local data to wipe stale
+   caches and saved settings for a fresh update.
 
 Q17. Something acted strangely during testing. How do I send a diagnostics log?
 A. Open Settings, General Settings, and Advanced Settings, then tap Copy
@@ -217,3 +237,12 @@ A. Open Settings, General Settings, and Advanced Settings, then tap Copy
    sensor status, and the last 50 GPS and start/pause events) to your
    clipboard so you can paste it into a message. Nothing is ever uploaded
    automatically.
+
+Q18. How do I adjust creature spawn distance and outdoor OpenStreetMap settings?
+A. All outdoor controls live together in Setup on the Play tab (or via Open
+   Outdoor Setup & Map in Settings → Outdoor / GPS). There you pick Outdoor
+   Play Mode, OpenStreetMap Safety Rule, Avoid Stairs, and Map Area (Current
+   GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km). To change how far away
+   creatures appear, use the Minimum and Maximum Spawn Distance sliders (5
+   to 120 m / 0 to 200 m) or the -5 m and +5 m buttons beside them. Setting
+   Maximum to 0 spawns creatures at the exact Minimum distance.
