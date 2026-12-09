@@ -588,18 +588,22 @@ describe('5. Controls, Tabs, Settings Persistence & Corrupt Storage Resilience',
     doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
     assert.equal(env.dev.getState().activeTab, 'play');
 
-    // Verify Settings hierarchy (Indoor -> Outdoor -> General -> nested Advanced) and open all sections
+    // Verify flat collapsed-by-default Settings hierarchy (7 top-level sections, Advanced promoted out of General)
     env.dev.actions.switchTab('settings');
+    const secVoiceA11y = doc.getElementById('secVoiceA11y');
     const secIndoor = doc.getElementById('secIndoor');
     const secGps = doc.getElementById('secGps');
     const secGeneral = doc.getElementById('secGeneral');
+    const secUpdates = doc.getElementById('secUpdates');
     const secAdvanced = doc.getElementById('secAdvanced');
-    assert.equal(secIndoor.open, true, 'Indoor Settings must be open by default');
-    assert.ok(secGeneral.contains(secAdvanced), 'Advanced Settings must be nested inside General Settings');
-    for (const sumId of ['sumIndoor', 'sumGps', 'sumGeneral', 'sumAdvanced']) {
-      const sum = doc.getElementById(sumId);
-      if (!sum.parentElement.open) sum.click();
-      assert.equal(sum.parentElement.open, true);
+    const secGuide = doc.getElementById('secGuide');
+    assert.equal(secIndoor.open, false, 'Top-level Settings sections must start collapsed for fast swipe access');
+    assert.equal(secGeneral.contains(secAdvanced), false, 'Advanced Settings must be a top-level peer, not nested inside General');
+    assert.ok(secVoiceA11y && secUpdates && secGuide, 'Voice/A11y, Updates, and Guide top-level sections must exist');
+    for (const det of [secVoiceA11y, secGeneral, secIndoor, secGps, secUpdates, secAdvanced, secGuide]) {
+      const sumEl = det.children[0];
+      if (!det.open) sumEl.click();
+      assert.equal(det.open, true);
     }
 
     doc.getElementById('langSelect').value = 'da';
@@ -3157,10 +3161,10 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     const doc = env.document;
     env.dev.advanceTime(10);
 
-    // 1. High Contrast / Sunlight & CVI Focus live inside Quick Settings (1 tap from Home) with zero duplicates
+    // 1. High Contrast / Sunlight lives in Quick Settings (fast walk toggle), CVI Focus lives in Settings -> Voice, Cues & Accessibility
     const drawer = doc.getElementById('quickSettingsDrawer');
     assert.equal(drawer.contains(doc.getElementById('chkHighContrast')), true);
-    assert.equal(drawer.contains(doc.getElementById('chkCviFocus')), true);
+    assert.equal(doc.getElementById('secVoiceA11y').contains(doc.getElementById('chkCviFocus')), true);
 
     // 2. 2.5-second Radar Peek shows #radarCard briefly in Simple mode and auto-hides after 2500ms
     assert.equal(doc.getElementById('radarCard').classList.contains('hidden'), true);
@@ -3295,9 +3299,9 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(env.dev.getState().walkGoalProgress, 0, 'Completing Walk Goal must reset progress for next walk');
     assert.ok(doc.getElementById('srLive').textContent.includes('Walk Goal of 3 rescues'), `Expected Walk Goal O&M summary in #srLive, got: ${doc.getElementById('srLive').textContent}`);
 
-    // 4. Tapping Speak O&M Summary button in Settings announces full O&M metrics cleanly
+    // 4. Tapping Speak Walk Summary button in Settings announces full walk metrics cleanly
     doc.getElementById('btnSpeakOm').click();
-    assert.ok(doc.getElementById('srLive').textContent.includes('O and M summary: 3 rescues'), `Expected spoken O&M summary, got: ${doc.getElementById('srLive').textContent}`);
+    assert.ok(doc.getElementById('srLive').textContent.includes('Walk summary: 3 rescues'), `Expected spoken Walk summary, got: ${doc.getElementById('srLive').textContent}`);
 
     // 5. Persists walkGoalCount across reload
     const saved = Object.fromEntries(env.storage._map.entries());
@@ -3384,18 +3388,18 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(env.dev.getState().tutorialStep, 1, 'Start Tutorial from Welcome Card must enter Tutorial Step 1');
     doc.getElementById('btnSkipTutorial').click();
 
-    // 3. Reopen Quick Setup from Settings pauses running game, switches to Play tab, re-shows Welcome Card, and focuses title
+    // 3. Reopen Welcome Setup from Settings pauses running game, switches to Play tab, re-shows Welcome Card, and focuses title
     doc.getElementById('tabSettings').click();
-    assert.equal(doc.getElementById('btnReopenWelcome').textContent, 'Open Quick Setup');
-    assert.equal(doc.getElementById('secIndoor').open, true, 'Settings in Indoor Mode must open Indoor accordion');
-    assert.equal(doc.getElementById('secGps').open, false, 'Settings in Indoor Mode must close Outdoor accordion');
+    assert.equal(doc.getElementById('btnReopenWelcome').textContent, 'Reopen Welcome Setup');
+    assert.equal(doc.getElementById('secIndoor').open, false, 'Top-level Settings sections must remain collapsed by default in Indoor Mode');
+    assert.equal(doc.getElementById('secGps').open, false, 'Top-level Settings sections must remain collapsed by default');
 
-    // Switching to Outdoor while on Settings flips accordions live
+    // Switching to Outdoor while on Settings keeps Settings accordions cleanly collapsed (no surprise DOM expansion)
     env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
     doc.getElementById('chkModeOutdoor').click();
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(doc.getElementById('secGps').open, true, 'Switching to Outdoor on Settings must open Outdoor accordion');
-    assert.equal(doc.getElementById('secIndoor').open, false, 'Switching to Outdoor on Settings must close Indoor accordion');
+    assert.equal(doc.getElementById('secGps').open, false, 'Switching to Outdoor on Settings must not force-expand Outdoor accordion');
+    assert.equal(doc.getElementById('secIndoor').open, false, 'Switching to Outdoor on Settings must keep Indoor accordion collapsed');
 
     // Reopen Quick Setup brings user back to Play with Welcome Card visible and focused
     doc.getElementById('btnReopenWelcome').click();
@@ -5418,6 +5422,118 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(routeRow.getAttribute('aria-current'), 'true', 'Active linear route row must set aria-current="true"');
       assert.ok((routeRow.textContent || '').includes('(Active)'), `Active linear route must include (Active), got: ${routeRow.textContent}`);
       assert.equal((routeRow.textContent || '').includes('●'), false, 'Active linear route must not include raw bullet glyph');
+    } finally { env.cleanup(); }
+  });
+
+  it('enforces v1.23.0 menu clarity, landmarks, modal isolation, spawn presets, collapsed 7-section Settings, separated updates/erase, and concise labels', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Valid landmarks & Play heading
+      const mainEl = doc.getElementById('mainContent');
+      const headerEl = doc.getElementById('appHeader');
+      const navEl = doc.getElementById('mainNav');
+      assert.ok(mainEl && headerEl && navEl, 'App must expose header, nav, and main landmarks');
+      assert.equal(mainEl.contains(headerEl), false, '<header> must sit outside <main> to retain banner landmark role');
+      assert.equal(navEl.contains(doc.getElementById('mainTabList')), true, '<nav> must wrap tablist');
+      assert.ok(doc.getElementById('playHeading'), 'Play card must expose an h2 heading for VoiceOver rotor');
+
+      // 2. Redundant slider readout spans all have aria-hidden="true"
+      for (const spanId of ['indoorRadiusVal', 'radiusVal', 'startPromptIndoorRadiusVal', 'startPromptOutdoorRadiusVal', 'indoorCatchVal', 'strideVal', 'jumpLureVal', 'safeSpotRadiusVal', 'volVal', 'spawnMinVal', 'spawnMaxVal']) {
+        assert.equal(doc.getElementById(spanId).getAttribute('aria-hidden'), 'true', `#${spanId} must be aria-hidden="true"`);
+      }
+
+      // 3. Modal isolation on Quick Setup Drawer + bottom Done button
+      doc.getElementById('btnQuickSettings').click();
+      assert.equal(doc.getElementById('quickSettingsDrawer').getAttribute('role'), 'dialog');
+      assert.equal(doc.getElementById('quickSettingsDrawer').getAttribute('aria-modal'), 'true');
+      assert.equal(mainEl.getAttribute('aria-hidden'), 'true', 'Opening Quick Setup must isolate <main> from screen readers');
+      assert.equal(headerEl.getAttribute('aria-hidden'), 'true', 'Opening Quick Setup must isolate <header> from screen readers');
+      doc.getElementById('btnCloseQuickSettingsBottom').click();
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), true, 'Bottom Done button must close Quick Setup');
+      assert.equal(mainEl.getAttribute('aria-hidden'), null, 'Closing Quick Setup must restore <main>');
+
+      // 4. Modal isolation on Pre-Start Card + Customize marks sessionConfigured so Start launches immediately afterward
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 6 });
+      doc.getElementById('btnStart').click();
+      assert.equal(doc.getElementById('startPromptCard').getAttribute('role'), 'dialog');
+      assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), 'true', 'Open Pre-Start must isolate Play card');
+      doc.getElementById('btnStartPromptCustomize').click();
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+      // Spawn distance presets & Exact distance checkbox
+      const spPreset = doc.getElementById('spawnPresetSelect');
+      spPreset.value = 'short';
+      spPreset.dispatchEvent({ type: 'change', target: spPreset });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 10);
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 20);
+      spPreset.value = 'long';
+      spPreset.dispatchEvent({ type: 'change', target: spPreset });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 25);
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 50);
+      const chkExact = doc.getElementById('chkSpawnExact');
+      chkExact.checked = true;
+      chkExact.dispatchEvent({ type: 'change', target: chkExact });
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 0, 'Checking Exact distance must set outdoorSpawnMaxM to 0');
+      assert.equal(spPreset.value, 'custom');
+      chkExact.checked = false;
+      chkExact.dispatchEvent({ type: 'change', target: chkExact });
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 35);
+
+      // Selecting Rauðavatn announces auto-switch out of Radius mode
+      const modeSel = doc.getElementById('outdoorAreaModeSelect');
+      modeSel.value = 'radius';
+      modeSel.dispatchEvent({ type: 'change', target: modeSel });
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      assert.equal(env.dev.getState().outdoorAreaMode, 'area');
+      assert.ok((env.dev.audio.inspect().lastSpokenText || '').includes('switched to Parks & footpaths'), `Expected spoken auto-switch notice, got: ${env.dev.audio.inspect().lastSpokenText}`);
+
+      doc.getElementById('btnCloseQuickSettingsBottom').click();
+      // Start now launches immediately without bouncing back to Pre-Start
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, false, 'Start after customizing Quick Setup must not re-open Pre-Start');
+      assert.equal(env.dev.getState().running, true);
+      doc.getElementById('btnStart').click(); // pause
+
+      // 5. Settings: 7 collapsed top-level sections, separated safe Updates vs destructive Erase, hidden visual sub-toggles in Simple mode, Open Indoor Setup shortcut
+      doc.getElementById('tabSettings').click();
+      assert.equal(doc.getElementById('visualSubTogglesWrap').classList.contains('hidden'), true, 'Visual sub-toggles must stay hidden in Simple display mode');
+      const dispSel = doc.getElementById('displayModeSelect');
+      dispSel.value = 'visual';
+      dispSel.dispatchEvent({ type: 'change', target: dispSel });
+      assert.equal(doc.getElementById('visualSubTogglesWrap').classList.contains('hidden'), false, 'Visual sub-toggles must appear in Visual display mode');
+      assert.equal(doc.getElementById('secUpdates').contains(doc.getElementById('btnCheckUpdate')), true, 'Safe Check for Update must live in App & Updates');
+      assert.equal(doc.getElementById('secUpdates').contains(doc.getElementById('btnCleanUpdate')), false, 'Destructive erase must NOT live beside safe Check for Update');
+      assert.equal(doc.getElementById('secAdvanced').contains(doc.getElementById('btnCleanUpdate')), true, 'Destructive erase must live in Advanced section');
+      assert.ok((doc.getElementById('btnCleanUpdate').textContent || '').startsWith('Erase all saved data'), 'Destructive erase button must lead with honest consequence');
+
+      // Concise checkbox labels linked with aria-describedby hints
+      for (const [chkId, lblId, hintId] of [
+        ['chkSrMode', 'lblSrMode', 'hintSrMode'],
+        ['chkCalmMode', 'lblCalmMode', 'hintCalmMode'],
+        ['chkHomePortal', 'lblHomePortal', 'hintHomePortal'],
+        ['chkCviFocus', 'lblCviFocus', 'hintCviFocus'],
+        ['chkRiddlesEnabled', 'lblRiddlesEnabled', 'hintRiddlesEnabled'],
+        ['chkMovementChallenges', 'lblMovementChallenges', 'hintMovementChallenges']
+      ]) {
+        assert.equal(doc.getElementById(chkId).getAttribute('aria-describedby'), hintId);
+        const words = (doc.getElementById(lblId).textContent || '').trim().split(/\s+/).length;
+        assert.ok(words <= 6, `Checkbox label #${lblId} should stay concise (<=6 words), got ${words} words`);
+      }
+
+      // Open Indoor Setup shortcut from Settings switches to Indoor and opens Quick Setup
+      doc.getElementById('btnOpenIndoorQuick').click();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(env.dev.getState().activeTab, 'play');
+      assert.equal(env.dev.getState().mode, 'indoor');
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+      assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), false);
     } finally { env.cleanup(); }
   });
 });

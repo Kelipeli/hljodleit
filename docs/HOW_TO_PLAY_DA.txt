@@ -89,24 +89,27 @@ gådevalg, og Forrige nummer (3 klik) skifter Kald hjem.
 Indstillingsoversigt og standardværdier
 ---------------------------------------
 Øverst på skærmen: Sprog (Islandsk standard), Indendørs/Udendørs valg og
-Tilpas (hurtigindstillinger). Spilskærm: Start/Pause, Hvor er det?, Sig hej,
-Lokkelyd, Kald hjem og Ved hjemmebase (indendørs). Indendørs
-hurtigindstillinger: Indendørs radius (5,0 m), Kortlæg rum og gemte rum.
-Udendørs hurtigindstillinger: Udendørs tilstand (Radius, OpenStreetMap
-område, Gået område eller Sti / Lineær), OpenStreetMap sikkerhedsregel,
-Undgå trapper, Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km,
-Öskjuhlíð 3 km) og kortstatus, afstand til væsner med skydere og -5 m / +5 m
-knapper (15 til 30 m), Radius i radiustilstand (35 m), gåmål og GPS-knapper.
-Fælles hurtigindstillinger: afstands- og retningsstil, hovedtelefon-knapper
-(Håndfri), Skærmlæsertilstand, Rolig tilstand, Eventyrport (til indendørs),
-Høj kontrast og CVI enkelt fokus. Indstillinger-fanen: Aldersprofil (6 til
-12 år standard), Indendørs finjustering (Griberadius 1,0 m, skridtlængde
-0,52 m, Mål skridtlængde 5 m, skridtfølsomhed, 3D-gyroskop, hop-lokning 50
-cm, indendørs Sikre steder), Udendørs retningsmåling samt genvej til
-udendørs opsætning, Generelle indstillinger (lydstyrke 85%, gåder,
-bevægelsesudfordringer, Søg efter opdatering og Ren opdatering og nulstil
-data) og Avancerede indstillinger (fokusdæmpning, valgfri engbrise,
-O&M-oversigt/CSV og Kopiér diagnostik).
+Tilpas (isoleret hurtigopsætning med Luk øverst og Færdig nederst).
+Spilskærm: Start/Pause, Hvor er det?, Sig hej, Lok nærmere, Kald hjem og Ved
+hjemmebase (indendørs). Indendørs hurtigopsætning: Indendørs radius (5,0 m),
+Kortlæg rum, Ved hjemmebase, Kalibrer frem og gemte rum. Udendørs
+hurtigopsætning: Udendørs tilstand (Radius, Parker og stier, Gået område
+eller Lineær rute), Kortområde (Nuværende GPS, Rauðavatn 3 km, Öskjuhlíð 3
+km), Væsners afstand (Kort/Normal/Lang eller Brugerdefineret med Nøjagtig
+afstand og skydere), Radius i radiustilstand (35 m), gåmål, sammenklappelig
+Kortfilter og GPS-værktøjer, samt Placering. Komfort i begge tilstande: Høj
+kontrast, Rolig gåtilstand og Eventyrport ved hjemmebase.
+Indstillinger-fanen (7 sammenklappede topsektioner): Aldersprofil og Åbn
+velkomstopsætning, (1) Stemme, tips og tilgængelighed (Kun skærmlæser,
+Stemmebeskeder, afstand/retning, hovedtelefon-knapper, Enkel fokusskærm CVI
+og Skærmlayout), (2) Spilregler og lyd (Sprog, lydstyrke 85%, gåder og
+bevægelsesudfordringer), (3) Indendørs finjustering (Åbn indendørs
+opsætning, fangeradius, skridtlængde, skridtfølsomhed, drejesensor og Sikre
+steder), (4) Udendørs og GPS (retning, Åbn udendørs opsætning og Gemte
+øvelsesopsætninger), (5) App og opdateringer (sikker Søg efter opdatering),
+(6) Avancerede indstillinger og lærerværktøjer (lyd, Siddetilstand,
+Gåoversigt/CSV, Kopiér diagnostik og Slet alle gemte data og genindlæs app),
+og (7) Guide, brugervejledning og spørgsmål nederst.
 
 Gåder, Eventyrbog, Samling og lærerværktøjer
 --------------------------------------------
@@ -117,10 +120,10 @@ venstre/op/højre eller hovedtelefon-knapper. Bevægelsesudfordringer har
 altid en tilgængelig +1-knap og Spring over. O&M-undervisere kan oprette
 Sikre steder, dele gåede områder og ruter, høre en oplæst O&M-oversigt og
 eksportere CSV-rapporter. Hvis noget opfører sig uventet under test, åbn
-Indstillinger → Generelle indstillinger → Avancerede indstillinger og tryk
-på Kopiér diagnostik for at kopiere en 100 procent lokal fejllog (seneste 50
-GPS-, lyd- og start/pause-hændelser — sendes aldrig automatisk) og indsæt
-den i en besked til udvikleren.
+Indstillinger → Avancerede indstillinger og lærerværktøjer og tryk på Kopiér
+diagnostik for at kopiere en 100 procent lokal fejllog (seneste 50 GPS-,
+lyd- og start/pause-hændelser — sendes aldrig automatisk) og indsæt den i en
+besked til udvikleren.
 
 Hjælp og ofte stillede spørgsmål
 ================================

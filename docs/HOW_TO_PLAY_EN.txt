@@ -90,23 +90,28 @@ Previous Track (3 clicks) toggles Call Home.
 Settings Reference & Defaults
 -----------------------------
 Top of screen: Language (Icelandic default), Indoor/Outdoor switch, and
-Setup (Quick Settings). Play screen: Start/Pause, Where is it?, Say Hello,
-Beckon Closer, Call Home, and At Home Base (indoors). Indoor Quick Settings:
-Indoor Radius (5.0 m), Map Room, and Saved Rooms list. Outdoor Quick
-Settings: Outdoor Play Mode (Radius, OpenStreetMap Area, Walked Boundary, or
-Trail / Linear), OpenStreetMap Safety Rule, Avoid Stairs, Map Area (Current
-GPS auto, Rauðavatn 3 km, Öskjuhlíð 3 km) and live map status, Spawn
-Distance sliders and -5 m / +5 m steppers (15 to 30 m), Play Area Radius in
-Radius mode (35 m), Walk Goal, and GPS buttons. Shared Quick Settings:
-distance and direction styles, Headset Controls (Hands-Free), Screen Reader
-Mode, Calm Mode, Fairytale Portal (on indoors), High Contrast, and CVI
-Simple Focus. Settings tab: Age Profile (6 to 12 default), Indoor
-fine-tuning (Catch Radius 1.0 m, Stride 0.52 m, Measure Stride 5 m, Step
-Sensitivity, 3D Gyro, Jump Lure 50 cm, Indoor Safe Spots), Outdoor Heading
-Mode plus Open Outdoor Setup shortcut, General Settings (Volume 85%,
-Riddles, Movement Challenges, Check for Update, and Clean Update & Reset
-Local Data), and Advanced Settings (Focus Ducking, optional Meadow Breeze,
-Spoken O&M Summary / CSV export, and Copy Diagnostics).
+Setup (isolated Quick Setup dialog with Close at top and Done at bottom).
+Play screen: Start/Pause, Where is it?, Say Hello, Beckon Closer, Call Home,
+and At Home Base (indoors). Indoor Quick Setup: Indoor Radius (5.0 m), Map
+Room, At Home Base, Calibrate Forward, and Saved Rooms. Outdoor Quick Setup:
+Outdoor Play Mode (Radius, Parks & footpaths, Walked boundary, or Linear
+trail), Map Area (Current GPS auto, Rauðavatn 3 km, Öskjuhlíð 3 km),
+Creature Distance preset (Short/Normal/Long or Custom with Exact distance
+checkbox and sliders), Play Area Radius in Radius mode (35 m), Walk Goal,
+collapsible Map Filter & GPS Tools, and Position & Heading. Shared Comfort:
+High Contrast / Sunlight Mode, Calm Walking Mode, and Fairytale Portal at
+Home Base. Settings tab (7 collapsed top-level sections): Age Profile &
+Reopen Welcome Setup, (1) Voice, Cues & Accessibility (Screen Reader Only,
+Voice Announcements, distance/direction cues, Headset buttons, Simple
+high-focus screen CVI, and Play Screen Layout), (2) Gameplay & Volume
+(Language, Volume 85%, Difficulty, Tone, Riddles, Movement Challenges), (3)
+Indoor Fine-Tuning (Open Indoor Setup shortcut, Catch Radius 1.0 m, Stride,
+Step Sensitivity, Turn sensor, Indoor Safe Spots), (4) Outdoor & GPS
+(Heading Mode, Open Outdoor Setup shortcut, Saved Practice Layouts), (5) App
+& Updates (safe Check for Update), (6) Advanced & Teacher Tools (audio
+fine-tuning, Seated Mode, Walk Summary / CSV, Copy Diagnostics, and Erase
+all saved data & reload app), and (7) Guide, User Manual & FAQ at the
+bottom.
 
 Riddles, Storybook, Collection & Teacher Tools
 ----------------------------------------------
@@ -117,10 +122,10 @@ answered by tapping choices, swiping left/up/right, or using headset
 buttons. Movement Challenges always include an accessible +1 button and Skip
 option. O&M teachers can add Safe Spots, share walked boundaries and trails,
 hear a Spoken O&M Summary, and export CSV reports. If something behaves
-unexpectedly during testing, open Settings → General Settings → Advanced
-Settings and tap Copy Diagnostics to copy a 100 percent local
-troubleshooting summary (last 50 GPS, audio, and start/pause events — never
-uploaded automatically) and paste it into a message for the developer.
+unexpectedly during testing, open Settings → Advanced & Teacher Tools and
+tap Copy Diagnostics to copy a 100 percent local troubleshooting summary
+(last 50 GPS, audio, and start/pause events — never uploaded automatically)
+and paste it into a message for the developer.
 
 Help and frequently asked questions
 ===================================

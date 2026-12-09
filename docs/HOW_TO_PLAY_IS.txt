@@ -89,23 +89,26 @@ smellir).
 Yfirlit yfir stillingar og sjálfgefin gildi
 -------------------------------------------
 Efst á skjánum: Tungumál (Íslenska sjálfgefið), Innanhúss/Utandyra val og
-Stilla (flýtistillingar). Á leikskjánum: Byrja/Pása, Hvar er hún?, Segja hæ,
-Lokkahljóð, Heimakall og Á heimareit (inni). Flýtistillingar inni: Innanhúss
-radíus (5,0 m), Kortleggja herbergi og listi yfir vistuð herbergi.
-Flýtistillingar úti: Útisvæðishamur (Radíus, OpenStreetMap svæði, Gengið
-svæði eða Gönguleið), OpenStreetMap öryggisregla, Forðast tröppur,
-Kortasvæði (Núverandi GPS, Rauðavatn 3 km, Öskjuhlíð 3 km) og kortastaða,
-fjarlægð vera með sleðum og -5 m / +5 m hnöppum (15–30 m), radíus í
-radíusham (35 m), göngumarkmið og GPS-takkar. Sameiginlegt í
-flýtistillingum: vegalengdar- og áttavísbendingar, heyrnartólatakkar
-(Handfrjálst), Skjálesarahamur, Rólegur hamur, Ævintýrahlið (kveikt inni),
-Skýr birtuskil og CVI fókus. Stillingarflipi: Aldurssnið (6–12 ára
-sjálfgefið), Innanhúss fínstillingar (Grípiradíus 1,0 m, skreflengd 0,52 m,
-Mæla skreflengd 5 m, skrefnæmi, 3D snúningsnemi, hopplokk 50 cm, Örugg svæði
-inni), Utandyra stefnumæling og flýtitakki í útistillingar, Almennar
-stillingar (hljóðstyrkur 85%, gátur, hreyfiþrautir, Athuga uppfærslu og
-Hrein uppfærsla og endurstilla gögn) og Ítarlegar stillingar (fókusdempun,
-engjablær, O&M skýrslur/CSV og Afrita greiningarskrá).
+Stilla (flýtistillingar með Loka efst og Lokið neðst). Á leikskjánum:
+Byrja/Pása, Hvar er hún?, Segja hæ, Lokkahljóð, Heimakall og Á heimareit
+(inni). Flýtistillingar inni: Innanhúss radíus (5,0 m), Kortleggja herbergi,
+Á heimareit, Stilla fram og vistuð herbergi. Flýtistillingar úti:
+Útisvæðishamur (Radíus, Garðar og stígar, Gengið svæði eða Gönguleið),
+Kortasvæði (Núverandi GPS, Rauðavatn 3 km, Öskjuhlíð 3 km), fjarlægð vera
+(Stutt/Venjuleg/Löng eða Sérsniðin með Nákvæm fjarlægð og sleðum), radíus í
+radíusham (35 m), göngumarkmið, Kortasía og GPS-tól, og Staðsetning. Þægindi
+í báðum hömum: Skýr birtuskil, Rólegur gönguhamur og Ævintýrahlið á
+heimareit. Stillingarflipi (7 samanbrotnir efstu kaflar): Aldurssnið og Opna
+upphafsvalmynd, (1) Rödd, vísbendingar og aðgengi (Aðeins skjálesari,
+Tal-tilkynningar, vegalengdar- og áttavísbendingar, heyrnartólatakkar,
+Einfaldur fókus CVI og Skjásnið), (2) Leikreglur og hljóð (Tungumál,
+hljóðstyrkur 85%, gátur og hreyfiþrautir), (3) Innanhúss stillingar (Opna
+innistillingar, grípiradíus, skreflengd, skrefnæmi, snúningsskynjari og
+Öruggir staðir), (4) Utandyra og GPS (stefnumæling, Opna útistillingar og
+Vistaðar æfingastöður), (5) App og uppfærslur (öruggt Athuga uppfærslu), (6)
+Ítarlegar stillingar og kennaratól (hljóðstillingar, Kyrrsetuhamur,
+Gönguyfirlit/CSV, Afrita greiningarskrá og Eyða öllum gögnum og endurhlaða
+appi), og (7) Leiðbeiningar, handbók og algengar spurningar neðst.
 
 Gátur, Ævintýrabók, Hljóðsafn og kennaratól
 -------------------------------------------
@@ -117,7 +120,7 @@ heyrnartólatakka. Hreyfiþrautir bjóða alltaf upp á aðgengilegan +1 takka o
 Sleppa þraut. Kennarar og O&M ráðgjafar geta skráð Örugg svæði, deilt
 sérsniðnum útisvæðum og gönguleiðum, hlustað á upplesið O&M yfirlit og flutt
 út CSV-skýrslu. Ef eitthvað hagar sér undarlega við prófun skaltu opna
-Stillingar → Almennar stillingar → Ítarlegar stillingar og ýta á Afrita
+Stillingar → Ítarlegar stillingar og kennaratól og ýta á Afrita
 greiningarskrá til að afrita stutta staðbundna skýrslu (síðustu 50 GPS-,
 hljóð- og stöðuatburði — aldrei send sjálfkrafa) og líma hana í skilaboð til
 þróunaraðila.

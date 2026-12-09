@@ -1436,13 +1436,13 @@
 
     .hidden { display: none !important; }
     body.first-run .header-actions,
-    body.first-run #modeSwitchBar, body.first-run #mainTabList,
+    body.first-run #modeSwitchBar, body.first-run #mainNav, body.first-run #mainTabList,
     body.first-run #mainPlayCard { display: none !important; }
   </style>
 </head>
 <body>
-  <main class="app">
-    <header>
+  <div class="app" id="appShell">
+    <header id="appHeader">
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
@@ -1489,8 +1489,8 @@
       </div>
     </div>
 
-    <!-- Mode-Aware Inline Quick Settings Drawer (auto-collapses on Start) -->
-    <section id="quickSettingsDrawer" class="quick-drawer hidden" aria-label="Flýtistillingar">
+    <!-- Mode-Aware Quick Settings Dialog (isolated from background while open) -->
+    <section id="quickSettingsDrawer" class="quick-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="quickDrawerTitle">
       <div class="quick-drawer-header">
         <h2 id="quickDrawerTitle" tabindex="-1">Stillingar innanhúss 🏠</h2>
         <button id="btnCloseQuickSettings" class="small" type="button">Loka ✕</button>
@@ -1498,17 +1498,18 @@
 
       <!-- Indoor Quick Pane (shown when Indoor mode is selected) -->
       <div id="quickIndoorPane" class="settings-group">
+        <h3 class="group-heading" id="grpQuickIndoorSpace">Rými innanhúss</h3>
         <div class="inline-range-row">
           <label for="indoorRadiusSlider" id="lblIndoorRadius">Innanhúss radíus (frá miðju):</label>
           <input id="indoorRadiusSlider" type="range" min="2" max="20" step="0.5" value="5" />
-          <span id="indoorRadiusVal">5.0 m</span>
+          <span id="indoorRadiusVal" aria-hidden="true">5.0 m</span>
         </div>
         <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
         <div class="btn-row">
           <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
           <button id="btnQuickMapRoom" class="small" type="button">Kortleggja herbergi (2 veggir)</button>
           <span id="btnClearRoomWrap" class="hidden"><button id="btnClearIndoorRoom" class="small" type="button">Nota radíus</button></span>
-          <button id="btnRecenterHome" class="small" type="button">Ég er á heimareit 📍</button>
+          <button id="btnRecenterHome" class="small" type="button">Á heimareit 📍</button>
           <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
         </div>
         <div class="route-list" id="indoorRoomList"></div>
@@ -1516,13 +1517,14 @@
 
       <!-- Outdoor Quick Pane (shown when Outdoor mode is selected) -->
       <div id="quickOutdoorPane" class="settings-group hidden">
+        <h3 class="group-heading" id="grpQuickOutdoorArea">Leikhamur og kort úti</h3>
         <div>
           <label for="outdoorAreaModeSelect" id="lblOutdoorAreaMode" style="display:block; font-weight:600; margin-bottom:4px;">Útisvæðishamur:</label>
           <select id="outdoorAreaModeSelect">
             <option value="radius" selected id="optOutdoorRadius">Radíus (hringur um upphafspunkt)</option>
-            <option value="area" id="optOutdoorArea">Svæði (OpenStreetMap garður/svæði)</option>
-            <option value="custom" id="optOutdoorCustom">Gengið svæði (GPS horn — sérsniðið svæði)</option>
-            <option value="linear" id="optOutdoorLinear">Gönguleið (línuleg — framundan á stígum)</option>
+            <option value="area" id="optOutdoorArea">Garðar og stígar (stígakort)</option>
+            <option value="custom" id="optOutdoorCustom">Gengið svæði (merkja horn)</option>
+            <option value="linear" id="optOutdoorLinear">Gönguleið (línuleg á stígum)</option>
           </select>
         </div>
         <div id="outdoorCustomZoneWrap" class="custom-zone-box hidden">
@@ -1552,18 +1554,18 @@
           <div class="route-list" id="customZoneList"></div>
         </div>
         <div id="outdoorLinearRouteWrap" class="custom-zone-box hidden">
-          <div class="summary-box" id="linearRouteStatus" aria-live="off">Engin tekin gönguleið valin — notar OpenStreetMap stíga.</div>
+          <div class="summary-box" id="linearRouteStatus" aria-live="off">Engin tekin gönguleið valin — notar stígakort.</div>
           <div>
             <label for="linearTurnAngleSelect" id="lblLinearTurnAngle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Beygjuskynjun við skráningu:</label>
             <select id="linearTurnAngleSelect">
-              <option value="25" selected id="optLinearTurn25">25° (nákvæmar beygjur — sjálfgefið)</option>
+              <option value="25" selected id="optLinearTurn25">25° (nákvæmar beygjur)</option>
               <option value="45" id="optLinearTurn45">45° (venjuleg gönguleið)</option>
-              <option value="90" id="optLinearTurn90">90° (aðeins skörp horn / gatnamót)</option>
+              <option value="90" id="optLinearTurn90">90° (skörp horn)</option>
             </select>
           </div>
           <div class="btn-row" id="linearRouteIdleRow">
             <button id="btnLinearStart" class="small primary" type="button">Taka upp gönguleið 🧭</button>
-            <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota OSM stíga 🌍</button></span>
+            <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota stígakort 🌍</button></span>
             <button id="btnLinearImportToggle" class="small" type="button">Flytja inn</button>
           </div>
           <div id="linearRouteNameRow" class="hidden">
@@ -1572,7 +1574,7 @@
           <div class="btn-row hidden" id="linearRouteRecordRow">
             <button id="btnLinearMarkPt" class="small primary" type="button">Merkja punkt 📍</button>
             <button id="btnLinearUndoPt" class="small" type="button">Afturkalla punkt ↩️</button>
-            <button id="btnLinearFinish" class="small" type="button" disabled>Vista leið ✅</button>
+            <button id="btnLinearFinish" class="small" type="button" disabled>Vista gönguleið ✅</button>
             <button id="btnLinearCancel" class="small warn" type="button">Hætta við</button>
           </div>
           <div class="route-list" id="linearRouteList"></div>
@@ -1584,17 +1586,7 @@
             <button id="btnOutdoorImportCancel" class="small" type="button">Loka</button>
           </div>
         </div>
-        <div class="custom-zone-box" id="outdoorOsmBox">
-          <h3 class="group-heading" id="lblOsmGroup" style="margin:0;">OpenStreetMap og kort úti <span aria-hidden="true">🗺️</span></h3>
-          <div class="osm-row">
-            <label for="osmModeSelect" id="lblOsmMode">Öryggisregla:</label>
-            <select id="osmModeSelect">
-              <option value="parks_paths" id="optOsmParksPaths">Garðar, gras og göngustígar</option>
-              <option value="paths_only" id="optOsmPathsOnly">Aðeins við göngustíga</option>
-              <option value="off" id="optOsmOff">Slökkt (engin kortasía)</option>
-            </select>
-            <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
-          </div>
+        <div id="outdoorOsmBox">
           <div class="osm-row">
             <label for="osmPresetSelect" id="lblOsmPreset">Kortasvæði:</label>
             <select id="osmPresetSelect">
@@ -1606,39 +1598,55 @@
               <option value="tjornin">Hljómskálagarður / Tjörnin</option>
               <option value="vedurstofuhaed">Veðurstofuhæð (Reykjavík)</option>
             </select>
-            <button id="btnFetchOsm" class="small primary" type="button">Uppfæra kort <span aria-hidden="true">🌍</span></button>
           </div>
-          <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
+          <div class="osm-status" id="osmStatusText">Stígakort: Ekki sótt enn.</div>
         </div>
-        <div role="group" aria-labelledby="lblSpawnDistGroup">
-          <span id="lblSpawnDistGroup" style="display:block; font-weight:600; font-size:0.9rem;">Fjarlægð vera frá þér (m)</span>
-          <div class="spawn-range-grid">
-            <div>
-              <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.84rem; color:var(--muted);">Lágmarksfjarlægð (m)</label>
-              <div class="stepper-row">
-                <input id="spawnMinInput" type="range" min="5" max="120" step="1" value="15" />
-                <button id="btnSpawnMinDec" class="small stepper-btn" type="button" aria-label="Minnka lágmarksfjarlægð um 5 metra">-5 m</button>
-                <span id="spawnMinVal" class="slider-val" aria-hidden="true">15 m</span>
-                <button id="btnSpawnMinInc" class="small stepper-btn" type="button" aria-label="Auka lágmarksfjarlægð um 5 metra">+5 m</button>
+
+        <h3 class="group-heading" id="lblSpawnDistGroup">Fjarlægð vera og markmið</h3>
+        <div>
+          <label for="spawnPresetSelect" id="lblSpawnPreset" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Fjarlægð vera:</label>
+          <select id="spawnPresetSelect">
+            <option value="short" id="optSpawnShort">Stutt (10–20 m)</option>
+            <option value="normal" selected id="optSpawnNormal">Venjuleg (15–30 m)</option>
+            <option value="long" id="optSpawnLong">Löng (25–50 m)</option>
+            <option value="custom" id="optSpawnCustom">Sérsniðin fjarlægð</option>
+          </select>
+        </div>
+        <details class="settings-section nested-section" id="secSpawnCustom">
+          <summary id="sumSpawnCustom">Sérsniðin fjarlægð og nákvæm stilling</summary>
+          <div class="settings-body">
+            <div class="toggle-list">
+              <label><input type="checkbox" id="chkSpawnExact" /> <span id="lblSpawnExact">Nákvæm fjarlægð</span></label>
+            </div>
+            <div class="spawn-range-grid">
+              <div>
+                <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.84rem; color:var(--muted);">Lágmarksfjarlægð (m)</label>
+                <div class="stepper-row">
+                  <input id="spawnMinInput" type="range" min="5" max="120" step="1" value="15" />
+                  <button id="btnSpawnMinDec" class="small stepper-btn" type="button" aria-label="Minnka lágmarksfjarlægð um 5 metra">-5 m</button>
+                  <span id="spawnMinVal" class="slider-val" aria-hidden="true">15 m</span>
+                  <button id="btnSpawnMinInc" class="small stepper-btn" type="button" aria-label="Auka lágmarksfjarlægð um 5 metra">+5 m</button>
+                </div>
+              </div>
+              <div id="spawnMaxRow">
+                <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.84rem; color:var(--muted);">Hámarksfjarlægð (m)</label>
+                <div class="stepper-row">
+                  <input id="spawnMaxInput" type="range" min="0" max="200" step="1" value="30" />
+                  <button id="btnSpawnMaxDec" class="small stepper-btn" type="button" aria-label="Minnka hámarksfjarlægð um 5 metra">-5 m</button>
+                  <span id="spawnMaxVal" class="slider-val" aria-hidden="true">30 m</span>
+                  <button id="btnSpawnMaxInc" class="small stepper-btn" type="button" aria-label="Auka hámarksfjarlægð um 5 metra">+5 m</button>
+                </div>
               </div>
             </div>
-            <div>
-              <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.84rem; color:var(--muted);">Hámarksfjarlægð (0 = nákvæm)</label>
-              <div class="stepper-row">
-                <input id="spawnMaxInput" type="range" min="0" max="200" step="1" value="30" />
-                <button id="btnSpawnMaxDec" class="small stepper-btn" type="button" aria-label="Minnka hámarksfjarlægð um 5 metra">-5 m</button>
-                <span id="spawnMaxVal" class="slider-val" aria-hidden="true">30 m</span>
-                <button id="btnSpawnMaxInc" class="small stepper-btn" type="button" aria-label="Auka hámarksfjarlægð um 5 metra">+5 m</button>
-              </div>
-            </div>
+            <p class="hint-text" style="text-align:left; color:var(--accent); margin-top:4px;" id="lblSpawnDistInfo"></p>
           </div>
-          <p class="hint-text" style="text-align:left; color:var(--accent); margin-top:4px;" id="lblSpawnDistInfo"></p>
-        </div>
+        </details>
+
         <div id="outdoorRadiusWrap">
           <label for="radiusSlider" id="lblRadiusGroup" style="display:block; font-weight:600; margin-bottom:4px;">Stærð útisvæðis (radíus)</label>
           <div class="slider-row">
             <input id="radiusSlider" type="range" min="12" max="250" step="1" value="35" />
-            <span class="slider-val" id="radiusVal">35 m</span>
+            <span class="slider-val" id="radiusVal" aria-hidden="true">35 m</span>
           </div>
           <p class="hint-text" style="text-align:left;" id="lblRadiusHint"></p>
           <p class="hint-text" style="text-align:left; color:var(--accent);" id="lblSpreadInfo"></p>
@@ -1646,65 +1654,70 @@
         <div>
           <label for="walkGoalSelect" id="lblWalkGoal" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Göngumarkmið úti:</label>
           <select id="walkGoalSelect">
-            <option value="0" selected id="optWalkGoalOff">Slökkt (endalaust ævintýri)</option>
+            <option value="0" selected id="optWalkGoalOff">Slökkt (opin ganga)</option>
             <option value="3" id="optWalkGoal3">3 bjarganir — stutt ganga</option>
             <option value="5" id="optWalkGoal5">5 bjarganir — miðlungsganga</option>
             <option value="8" id="optWalkGoal8">8 bjarganir — löng ganga</option>
           </select>
         </div>
-        <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
+
+        <details class="settings-section nested-section" id="secOutdoorMapOptions">
+          <summary id="sumOutdoorMapOptions">Kortasía og GPS-tól</summary>
+          <div class="settings-body">
+            <div class="osm-row">
+              <label for="osmModeSelect" id="lblOsmMode">Öryggisregla:</label>
+              <select id="osmModeSelect">
+                <option value="parks_paths" id="optOsmParksPaths">Garðar, gras og göngustígar</option>
+                <option value="paths_only" id="optOsmPathsOnly">Aðeins við göngustíga</option>
+                <option value="off" id="optOsmOff">Slökkt (engin kortasía)</option>
+              </select>
+              <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
+            </div>
+            <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
+            <div class="btn-row">
+              <button id="btnFetchOsm" class="small primary" type="button">Uppfæra kort <span aria-hidden="true">🌍</span></button>
+              <button id="btnMode" class="small" type="button">Endurræsa GPS <span aria-hidden="true">🌍</span></button>
+            </div>
+          </div>
+        </details>
+
+        <h3 class="group-heading" id="grpQuickOutdoorPos">Staðsetning og stefna</h3>
         <div class="btn-row">
-          <button id="btnMode" class="small" type="button">Endurræsa GPS <span aria-hidden="true">🌍</span></button>
           <button id="btnOutdoorRecenter" class="small" type="button">Stilla miðju hér <span aria-hidden="true">📍</span></button>
           <button id="btnCalibrateHeading" class="small" type="button">Stilla fram <span aria-hidden="true">🧭</span></button>
         </div>
       </div>
 
-      <!-- Shared Everyday Cues (available in both Indoor & Outdoor) -->
+      <!-- Shared Walk Comfort Toggles (available in both Indoor & Outdoor) -->
       <div class="settings-group">
-        <h3 class="group-heading" id="grpQuickShared">Vísbendingar og rödd</h3>
-        <div>
-          <label for="distStyleSelect" id="lblDistStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Vegalengdarvísbendingar:</label>
-          <select id="distStyleSelect">
-            <option value="meters" selected id="optDistMeters">Metrar (t.d. 3 metrar)</option>
-            <option value="words" id="optDistWords">Einföld orð (langt í burtu / nokkuð nálægt / mjög nálægt)</option>
-          </select>
-        </div>
-        <div>
-          <label for="dirStyleSelect" id="lblDirStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Áttavísbendingar:</label>
-          <select id="dirStyleSelect">
-            <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12/3/6/9)</option>
-            <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri)</option>
-          </select>
-        </div>
-        <div>
-          <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar (handfrjálst):</label>
-          <select id="headsetModeSelect">
-            <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (sjálfgefið)</option>
-            <option value="pausesafe" id="optHeadsetPauseSafe">Pásu-öruggt</option>
-            <option value="off" id="optHeadsetOff">Slökkt</option>
-          </select>
-          <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
-        </div>
+        <h3 class="group-heading" id="grpQuickShared">Þægindi og skjár</h3>
         <div class="toggle-list">
-          <label><input type="checkbox" id="chkSrMode" /> <span id="lblSrMode">Skjálesarahamur / VoiceOver / TalkBack</span></label>
-          <label><input type="checkbox" id="chkCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur (O&amp;M — engar flóttatímamælingar)</span></label>
-          <label><input type="checkbox" id="chkHomePortal" checked /> <span id="lblHomePortal">Ævintýrahlið á heimareit (fylgdu verum heim — sjálfgefið innanhúss)</span></label>
           <label><input type="checkbox" id="chkHighContrast" /> <span id="lblHighContrast">Skýr birtuskil / Sólskinshamur</span></label>
-          <label><input type="checkbox" id="chkCviFocus" /> <span id="lblCviFocus">CVI einfaldur fókus (svartur skjár, eitt skýrt tákn)</span></label>
+          <label><input type="checkbox" id="chkCalmMode" aria-describedby="hintCalmMode" /> <span id="lblCalmMode">Rólegur gönguhamur</span></label>
+          <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintCalmMode">Engin tímamörk og engin hopp.</p>
+          <label><input type="checkbox" id="chkHomePortal" checked aria-describedby="hintHomePortal" /> <span id="lblHomePortal">Ævintýrahlið á heimareit</span></label>
+          <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintHomePortal">Fylgdu verum heim á heimareit (sjálfgefið inni).</p>
         </div>
+      </div>
+
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button id="btnCloseQuickSettingsBottom" class="small primary" type="button">Lokið</button>
       </div>
     </section>
 
-    <!-- Accessible Top-Level Navigation Tabs -->
-    <nav class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
-      <button id="tabPlay" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelPlay" type="button">Spila ▶️</button>
-      <button id="tabCollection" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCollection" tabindex="-1" type="button">Hljóðsafn 📚</button>
-      <button id="tabSettings" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelSettings" tabindex="-1" type="button">Stillingar ⚙️</button>
+    <!-- Accessible Top-Level Navigation Landmark + Tabs -->
+    <nav id="mainNav" aria-label="Aðalvalmynd">
+      <div class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
+        <button id="tabPlay" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelPlay" type="button">Spila ▶️</button>
+        <button id="tabCollection" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCollection" tabindex="-1" type="button">Hljóðsafn 📚</button>
+        <button id="tabSettings" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelSettings" tabindex="-1" type="button">Stillingar ⚙️</button>
+      </div>
     </nav>
 
-    <!-- Polite Screen-Reader Live Announcer -->
+    <!-- Polite Screen-Reader Live Announcer (kept outside modal isolation so announcements still fire) -->
     <div id="srLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <main id="mainContent">
 
     <!-- =================================================================== -->
     <!-- TAB 1: PLAY (Super-Simple Default Screen + Optional Visual Extras)  -->
@@ -1814,8 +1827,8 @@
           <p class="portal-banner-sub" id="indoorBoundarySub"></p>
         </section>
 
-        <!-- Pre-Start Setup Prompt (Indoor Center/Portal + Radius, or Outdoor Mode + Same-as-Last-Time + Radius) -->
-        <section class="card welcome-card hidden" id="startPromptCard" role="region" aria-label="Upphafsstilling leiks" style="margin-bottom: 14px;">
+        <!-- Pre-Start Setup Prompt (dialog isolated from background while open) -->
+        <section class="card welcome-card hidden" id="startPromptCard" role="dialog" aria-modal="true" aria-labelledby="startPromptTitle" aria-describedby="startPromptDesc" style="margin-bottom: 14px;">
           <h2 id="startPromptTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Áður en leikur hefst</h2>
           <p id="startPromptDesc" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
 
@@ -1826,7 +1839,7 @@
             <div class="inline-range-row">
               <label for="startPromptIndoorRadius" id="lblStartPromptIndoorRadius">Innanhúss radíus (frá miðju):</label>
               <input id="startPromptIndoorRadius" type="range" min="2" max="20" step="0.5" value="5" />
-              <span id="startPromptIndoorRadiusVal">5.0 m</span>
+              <span id="startPromptIndoorRadiusVal" aria-hidden="true">5.0 m</span>
             </div>
             <div class="btn-row">
               <button id="btnStartPromptIndoorGo" class="small primary" type="button">Stilla miðju hér og byrja</button>
@@ -1839,17 +1852,17 @@
             <div id="startPromptSameWrap" class="hidden">
               <button id="btnStartPromptSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
+            <div class="btn-row">
+              <button id="btnStartPromptOsmArea" class="small primary" type="button">Garðar og stígar (stígakort)</button>
+              <button id="btnStartPromptLinear" class="small" type="button">Gönguleið (línuleg á stígum)</button>
+              <button id="btnStartPromptRadius" class="small" type="button">Radíus hér</button>
+              <button id="btnStartPromptArea" class="small" type="button">Gengið svæði (merkja horn)</button>
+              <button id="btnStartPromptCustomize" class="small" type="button">Breyta útistillingum</button>
+            </div>
             <div class="inline-range-row" id="startPromptOutdoorRadiusRow">
               <label for="startPromptOutdoorRadius" id="lblStartPromptOutdoorRadius">Stærð leiksvæðis (radíus):</label>
               <input id="startPromptOutdoorRadius" type="range" min="12" max="250" step="1" value="35" />
-              <span id="startPromptOutdoorRadiusVal">35 m</span>
-            </div>
-            <div class="btn-row">
-              <button id="btnStartPromptOsmArea" class="small primary" type="button">Garður og stígar (OSM)</button>
-              <button id="btnStartPromptLinear" class="small" type="button">Línuleg leið</button>
-              <button id="btnStartPromptRadius" class="small" type="button">Radíus hér</button>
-              <button id="btnStartPromptArea" class="small" type="button">Merkja svæði</button>
-              <button id="btnStartPromptCustomize" class="small" type="button">Breyta útistillingum</button>
+              <span id="startPromptOutdoorRadiusVal" aria-hidden="true">35 m</span>
             </div>
           </div>
 
@@ -1858,8 +1871,8 @@
           </div>
         </section>
 
-        <!-- Two-Wall Indoor Room Mapping Card (3 taps: Start -> Mark Corner 2 -> Finish Room) -->
-        <section class="card welcome-card hidden" id="indoorRoomCard" role="region" aria-label="Kortleggja herbergi" style="margin-bottom: 14px;">
+        <!-- Two-Wall Indoor Room Mapping Card (dialog isolated from background while open) -->
+        <section class="card welcome-card hidden" id="indoorRoomCard" role="dialog" aria-modal="true" aria-labelledby="indoorRoomTitle" style="margin-bottom: 14px;">
           <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
           <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
           <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
@@ -1871,7 +1884,7 @@
         </section>
 
         <!-- Pure-Black Single-Focus CVI View (shown during active play when CVI Focus is enabled) -->
-        <section class="cvi-focus-card hidden" id="cviFocusCard" role="region" aria-label="CVI einfaldur fókus">
+        <section class="cvi-focus-card hidden" id="cviFocusCard" role="region" aria-label="Einfaldur skjár">
           <div class="cvi-focus-ring" id="cviFocusRing" aria-hidden="true">
             <span class="cvi-focus-glyph" id="cviFocusGlyph">✦</span>
           </div>
@@ -1882,22 +1895,23 @@
           <div class="btn-row">
             <button id="btnCviCallHome" class="small" type="button">Heimakall</button>
             <button id="btnCviPause" class="small" type="button">Pása hljóð</button>
-            <button id="btnCviExit" class="small" type="button">Loka CVI fókus</button>
+            <button id="btnCviExit" class="small" type="button">Loka einföldum skjá</button>
           </div>
         </section>
 
         <!-- Super-Simple Main Play Card -->
-        <section class="card" id="mainPlayCard" aria-label="Leikstjórn" style="margin-bottom: 14px;">
+        <section class="card" id="mainPlayCard" aria-labelledby="playHeading" style="margin-bottom: 14px;">
+          <h2 id="playHeading" class="sr-only">Leikstjórn</h2>
           <div class="simple-status-bar">
             <span class="mode-pill" id="modePill" aria-live="off">Innanhúss • 5.0 m</span>
           </div>
 
           <!-- Optional Visual HUD (hidden in Simple / Blind & Low-Vision mode) -->
-          <div class="level-hud hidden" id="levelHud" aria-label="Stig og stigatafla">
+          <div class="level-hud hidden" id="levelHud" role="group" aria-label="Stig og stigatafla">
             <div class="level-hud-top">
-              <span class="level-badge" id="hudLevelBadge">Stig 1 • Byrjandi ⭐</span>
+              <span class="level-badge" id="hudLevelBadge">Stig 1 • Byrjandi</span>
               <div class="btn-row" style="gap:6px;">
-                <span class="streak-badge hidden" id="hudStreakBadge">×2 🔥</span>
+                <span class="streak-badge hidden" id="hudStreakBadge">×2</span>
                 <span class="score-text" id="hudScoreText">0 / 350 stig</span>
               </div>
             </div>
@@ -1908,7 +1922,7 @@
           </div>
 
           <!-- Optional Visual Stats (hidden in Simple / Blind & Low-Vision mode) -->
-          <div class="stats hidden" id="statsGrid" aria-label="Staða">
+          <div class="stats hidden" id="statsGrid" role="group" aria-label="Staða">
             <div class="stat">
               <div class="label" id="lblFacing">Stefna</div>
               <div class="value" id="statHeading">0° N</div>
@@ -1930,7 +1944,7 @@
             <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
           </div>
 
-          <!-- Phone Mode Controls: VoiceOver-friendly D-pad buttons + Touch Swipe Pad -->
+          <!-- Seated Mode Controls: VoiceOver-friendly D-pad buttons + Touch Swipe Pad -->
           <div class="phone-sim-pad hidden" id="phoneSimPad">
             <div class="phone-dpad" id="phoneDpadGrid" role="group" aria-label="Hreyfihnappar">
               <button id="btnPhoneTurnLeft" type="button">Vinstri <span aria-hidden="true">↺</span></button>
@@ -1940,8 +1954,8 @@
               <button id="btnPhoneWalkBack" type="button">Til baka <span aria-hidden="true">↓</span></button>
               <div></div>
             </div>
-            <div class="phone-swipe-surface" id="phoneSwipeSurface" role="region" tabindex="0" aria-label="Símahamur snertiflötur">
-              <strong id="phoneSimTitle" style="font-size:1.05rem;">Símahamur <span aria-hidden="true">📱</span></strong>
+            <div class="phone-swipe-surface" id="phoneSwipeSurface" role="region" tabindex="0" aria-label="Kyrrsetuhamur snertiflötur">
+              <strong id="phoneSimTitle" style="font-size:1.05rem;">Kyrrsetuhamur <span aria-hidden="true">📱</span></strong>
               <p id="phoneSimHint" style="margin:0; font-size:0.88rem; color:#cbd5e1;">Notaðu hnappana hér að ofan með VoiceOver, eða kveiktu á Beinni snertingu (Direct Touch) í snúðnum til að strjúka hér: vinstri/hægri til að snúa, upp/niður til að ganga. Slökktu á Beinni snertingu þegar þú ert búinn.</p>
             </div>
           </div>
@@ -1955,13 +1969,13 @@
           </div>
 
           <!-- Optional Visual Creature List (hidden in Simple mode) -->
-          <div class="creature-strip hidden" id="creatureList" aria-label="Verur"></div>
+          <div class="creature-strip hidden" id="creatureList" role="group" aria-label="Verur"></div>
         </section>
 
         <!-- Optional On-Screen Movement Buttons Card (Hidden by default; enabled via Settings or when indoor sensors are denied) -->
         <section class="card hidden" id="simControls" aria-label="Hreyfihnappar" style="margin-bottom: 14px;">
           <div id="simButtonsWrap">
-            <div class="dpad" id="dpadGrid" aria-label="Hreyfihnappar">
+            <div class="dpad" id="dpadGrid" role="group" aria-label="Hreyfihnappar">
               <button id="btnTurnLeft" type="button">Vinstri ↺</button>
               <button id="btnWalkFwd" class="primary" type="button">Áfram ↑</button>
               <button id="btnTurnRight" type="button">Hægri ↻</button>
@@ -2018,16 +2032,350 @@
           </div>
           <div class="summary-box" id="ageProfileSummary" style="font-size:0.84rem;">6 til 12 ára: Klukkustefna, metrar, skreflengd 0.52 m, gátur á stigi 2+.</div>
           <div class="btn-row">
-            <button id="btnReopenWelcome" class="small" type="button">Opna flýtiuppsetningu</button>
+            <button id="btnReopenWelcome" class="small" type="button">Opna upphafsvalmynd</button>
           </div>
         </div>
 
-        <!-- 0b. QUICK START GUIDE & USER MANUAL (All 3 languages) -->
+        <!-- 1. VOICE, CUES & ACCESSIBILITY (Collapsed by default for fast 1-7 swipe navigation) -->
+        <details class="settings-section" id="secVoiceA11y">
+          <summary><span role="heading" aria-level="3" id="sumVoiceA11y">Rödd, vísbendingar og aðgengi <span aria-hidden="true">🔊</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpGeneralA11y">Skjálesari og rödd</h4>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkSrMode" aria-describedby="hintSrMode" /> <span id="lblSrMode">Aðeins skjálesari</span></label>
+                <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintSrMode">Slekkur á rödd leiksins (VoiceOver / TalkBack) svo raddir tali ekki í kór.</p>
+                <label><input type="checkbox" id="chkSpeech" checked /> <span id="lblSpeech">Tal-tilkynningar</span></label>
+              </div>
+              <div>
+                <label for="distStyleSelect" id="lblDistStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Vegalengdarvísbendingar:</label>
+                <select id="distStyleSelect">
+                  <option value="meters" selected id="optDistMeters">Metrar (t.d. 3 metrar)</option>
+                  <option value="words" id="optDistWords">Einföld orð (langt / nálægt)</option>
+                </select>
+              </div>
+              <div>
+                <label for="dirStyleSelect" id="lblDirStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Áttavísbendingar:</label>
+                <select id="dirStyleSelect">
+                  <option value="clock" selected id="optDirClock">Klukkustefna (kl. 12/3/6/9)</option>
+                  <option value="simple" id="optDirSimple">Einfaldar áttir (Vinstri / Hægri)</option>
+                </select>
+              </div>
+              <div>
+                <label for="headsetModeSelect" id="lblHeadsetMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Heyrnartólatakkar:</label>
+                <select id="headsetModeSelect">
+                  <option value="handsfree" selected id="optHeadsetHandsFree">Handfrjálst (1 smellur = Heilsa)</option>
+                  <option value="pausesafe" id="optHeadsetPauseSafe">1 smellur = Pása</option>
+                  <option value="off" id="optHeadsetOff">Slökkt</option>
+                </select>
+                <p class="hint-text" style="text-align:left; margin:4px 0 0;" id="lblHeadsetHint"></p>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpGeneralDisplay">Skjár og sjónræn hjálp</h4>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkCviFocus" aria-describedby="hintCviFocus" /> <span id="lblCviFocus">Einfaldur fókus (CVI)</span></label>
+                <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintCviFocus">Svartur skjár með einu skýru tákni á leikskjá.</p>
+              </div>
+              <div>
+                <label for="displayModeSelect" id="lblDisplayMode" style="display:block; font-weight:600; margin-bottom:4px;">Skjásnið á leikskjá</label>
+                <select id="displayModeSelect">
+                  <option value="simple" selected id="optDisplaySimple">Einfalt — blindir og sjónskertir</option>
+                  <option value="visual" id="optDisplayVisual">Sjónrænt — með ratsjá og tölfræði</option>
+                </select>
+                <div id="visualSubTogglesWrap" class="sub-toggle-group hidden" style="margin-top:8px;">
+                  <label><input type="checkbox" id="chkShowRadar" /> <span id="lblShowRadar">Sýna ratsjá á leikskjá</span></label>
+                  <label><input type="checkbox" id="chkShowHud" /> <span id="lblShowHud">Sýna stig og borð</span></label>
+                  <label><input type="checkbox" id="chkShowStats" /> <span id="lblShowStats">Sýna stefnu og vegalengd</span></label>
+                  <label><input type="checkbox" id="chkShowCreatures" /> <span id="lblShowCreatures">Sýna lista yfir verur</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. GAMEPLAY & VOLUME -->
+        <details class="settings-section" id="secGeneral">
+          <summary><span role="heading" aria-level="3" id="sumGeneral">Leikreglur og hljóð <span aria-hidden="true">⚙️</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpGeneralAudio">Tungumál og hljóð</h4>
+              <div>
+                <label for="langSelect" id="lblLangGroup" style="display:block; font-weight:600; margin-bottom:4px;">Tungumál</label>
+                <select id="langSelect">
+                  <option value="is" selected>Íslenska</option>
+                  <option value="en">English</option>
+                  <option value="da">Dansk</option>
+                </select>
+              </div>
+              <div class="slider-row">
+                <label for="volSlider" id="lblVolume">Hljóðstyrkur:</label>
+                <input id="volSlider" type="range" min="0" max="1" step="0.05" value="0.85" />
+                <span class="slider-val" id="volVal" aria-hidden="true">85%</span>
+              </div>
+              <div class="btn-row">
+                <button id="btnTestAudio" class="small primary" type="button">Prófa 3D hljóð og rödd 🔊</button>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpGeneralGame">Leikreglur</h4>
+              <div>
+                <label for="diffSelect" id="lblDiffGroup" style="display:block; font-weight:600; margin-bottom:4px;">Erfiðleikastig</label>
+                <select id="diffSelect">
+                  <option value="easy" selected id="optDiffEasy">Auðvelt — einfaldar gátur, kyrrar verur</option>
+                  <option value="medium" id="optDiffMed">Miðlungs — erfiðari gátur, verur ráfa hægt</option>
+                  <option value="hard" id="optDiffHard">Erfitt — þungar gátur, verur hreyfast hratt</option>
+                </select>
+              </div>
+              <div>
+                <label for="activeCountSelect" id="lblActiveCount" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Fjöldi virkra vera í einu:</label>
+                <select id="activeCountSelect">
+                  <option value="auto" selected id="optCountAuto">Sjálfvirkt (1 til 5 eftir stigi)</option>
+                  <option value="1" id="optCount1">1 vera í einu</option>
+                  <option value="2" id="optCount2">2 verur í einu</option>
+                  <option value="3" id="optCount3">3 verur í einu</option>
+                  <option value="4" id="optCount4">4 verur í einu</option>
+                  <option value="5" id="optCount5">5 verur í einu</option>
+                </select>
+              </div>
+              <div>
+                <label for="toneStyleSelect" id="lblToneStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Tónn og stílbragð:</label>
+                <select id="toneStyleSelect">
+                  <option value="fairytale" selected id="optToneFairytale">Ævintýraland (töfraverur)</option>
+                  <option value="explorer" id="optToneExplorer">Landkönnuður (hljóðvitar og heimareitur)</option>
+                </select>
+              </div>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkRiddlesEnabled" aria-describedby="hintRiddlesEnabled" /> <span id="lblRiddlesEnabled">Gátur við veiði</span></label>
+                <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintRiddlesEnabled">Slökkt á stigi 1 nema hakað sé við.</p>
+                <label><input type="checkbox" id="chkMovementChallenges" checked aria-describedby="hintMovementChallenges" /> <span id="lblMovementChallenges">Hreyfiþrautir við veiði</span></label>
+                <p class="hint-text" style="text-align:left; margin:-4px 0 4px;" id="hintMovementChallenges">Hopp, skref og snúningar (virkt sjálfgefið).</p>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 3. INDOOR FINE-TUNING -->
+        <details class="settings-section" id="secIndoor">
+          <summary><span role="heading" aria-level="3" id="sumIndoor">Innanhúss stillingar <span aria-hidden="true">🏠</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpIndoorSetup">Innanhúss rými og kortlagning</h4>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblIndoorGuide">
+                Herbergisradíus og 2-veggja kortlagning eru í Stilla á Spila-flipanum.
+              </p>
+              <div class="btn-row">
+                <button id="btnOpenIndoorQuick" class="small primary" type="button">Opna innistillingar</button>
+                <span id="settingsIndoorSwitchWrap" class="hidden"><button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button></span>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpIndoorSpace">Rými og skref</h4>
+              <div class="inline-range-row">
+                <label for="indoorCatchSlider" id="lblIndoorCatch">Grípiradíus inni:</label>
+                <input id="indoorCatchSlider" type="range" min="0.8" max="1.5" step="0.1" value="1.0" />
+                <span id="indoorCatchVal" aria-hidden="true">1.0 m</span>
+              </div>
+              <div>
+                <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
+                <select id="strideProfileSelect">
+                  <option value="child_young" id="optStrideYoung">Barn 6 til 9 ára (0.44 m)</option>
+                  <option value="child_older" selected id="optStrideOlder">Barn 9 til 12 ára (0.52 m)</option>
+                  <option value="adult" id="optStrideAdult">Fullorðinn (0.66 m)</option>
+                  <option value="custom" id="optStrideCustom">Sérsniðin skreflengd</option>
+                </select>
+              </div>
+              <div class="inline-range-row">
+                <label for="strideSlider" id="lblStride">Skreflengd:</label>
+                <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
+                <span id="strideVal" aria-hidden="true">0.52 m</span>
+              </div>
+              <div class="btn-row" id="strideCalRow">
+                <span id="strideCalStartWrap"><button id="btnStrideCalStart" class="small" type="button">Mæla skreflengd (5 m)</button></span>
+                <span id="strideCalActiveWrap" class="hidden">
+                  <button id="btnStrideCalFinish" class="small primary" type="button">Ljúka mælingu</button>
+                  <button id="btnStrideCalCancel" class="small" type="button">Hætta við</button>
+                </span>
+              </div>
+              <p class="hint-text" id="strideCalStatus" style="text-align:left; margin:0;"></p>
+              <div>
+                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
+                <select id="stepSensSelect">
+                  <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
+                  <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
+                  <option value="medium" selected id="optStepMed">Miðlungs (sími í hendi)</option>
+                  <option value="firm" id="optStepFirm">Fast (sími í vasa)</option>
+                </select>
+              </div>
+              <div class="inline-range-row">
+                <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
+                <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
+                <span id="jumpLureVal" aria-hidden="true">50 cm</span>
+              </div>
+              <div>
+                <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
+                <select id="indoorHeadingSelect">
+                  <option value="gyro" selected id="optIndoorGyro">Snúningsskynjari (mælt með inni)</option>
+                  <option value="compass" id="optIndoorCompass">Seguláttaviti</option>
+                </select>
+              </div>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkAdaptiveStride" checked /> <span id="lblAdaptiveStride">Aðlaga skreflengd sjálfkrafa</span></label>
+                <label><input type="checkbox" id="chkIndoorStepTick" checked /> <span id="lblIndoorStepTick">Heyranlegt fótatak inni</span></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="lblSafeSpots">Öruggir staðir innanhúss <span aria-hidden="true">🛡️</span></h4>
+              <div class="safe-spot-row">
+                <input id="safeSpotNameInput" type="text" maxlength="28" aria-label="Heiti öruggs staðar" placeholder="Heiti staðar (t.d. Stofa / Eldhús)..." />
+                <button id="btnAddSafeSpot" class="small primary" type="button">Bæta stað hér <span aria-hidden="true">➕</span></button>
+              </div>
+              <div class="inline-range-row">
+                <label for="safeSpotRadiusSlider" id="lblSafeSpotRadius">Radíus staðar:</label>
+                <input id="safeSpotRadiusSlider" type="range" min="0.5" max="15" step="0.5" value="2.0" />
+                <span id="safeSpotRadiusVal" aria-hidden="true">2.0 m</span>
+                <button id="btnToggleRadarEdit" class="small" type="button">Pikka á kort 🎯</button>
+                <button id="btnClearSafeSpots" class="small warn" type="button">Hreinsa 🗑️</button>
+              </div>
+              <div class="safe-spot-list" id="safeSpotList"></div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. OUTDOOR / GPS FINE-TUNING -->
+        <details class="settings-section" id="secGps">
+          <summary><span role="heading" aria-level="3" id="sumGps">Utandyra og GPS <span aria-hidden="true">🌍</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpOutdoorGps">GPS og stefna</h4>
+              <div>
+                <label for="headingModeSelect" id="lblHeadingMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stefnumæling úti:</label>
+                <select id="headingModeSelect">
+                  <option value="compass" selected id="optHeadingCompass">Áttaviti í síma (snýr fram)</option>
+                  <option value="auto" id="optHeadingAuto">Sjálfvirkt (áttaviti + GPS)</option>
+                  <option value="course" id="optHeadingCourse">Göngustefna (GPS í vasa)</option>
+                </select>
+              </div>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblOutdoorSetupHint">Allar úti- og kortastillingar (hamur, stígakort, Rauðavatn, Öskjuhlíð og fjarlægð vera) eru í Stilla á Spila-flipanum.</p>
+              <div class="btn-row">
+                <button id="btnOpenOutdoorQuick" class="small primary" type="button">Opna útistillingar og kort</button>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="lblSavedDrillsGroup">Vistaðar æfingastöður</h4>
+              <div class="route-save-row">
+                <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar æfingar" placeholder="Heiti æfingar (t.d. Skólalóð)..." />
+                <button id="btnSaveRoute" class="small primary" type="button">Vista æfingastöðu <span aria-hidden="true">💾</span></button>
+              </div>
+              <div class="route-list" id="routeList"></div>
+            </div>
+
+            <div class="safety-note" id="uiSafety">
+              <strong>Öryggisráð:</strong> Notaðu opin heyrnartól (eða eitt eyrnatól) úti svo umhverfishljóð heyrist alltaf. Leiktu á öruggu opnu svæði.
+            </div>
+          </div>
+        </details>
+
+        <!-- 5. APP & UPDATES (Safe check only; destructive erase is separated in Advanced) -->
+        <details class="settings-section" id="secUpdates">
+          <summary><span role="heading" aria-level="3" id="sumUpdates">App og uppfærslur <span aria-hidden="true">🔄</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group" id="grpAppUpdatesBox">
+              <h4 class="group-heading" id="grpAppUpdates">Athuga nýja útgáfu</h4>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
+              <div class="btn-row">
+                <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 6. ADVANCED & TEACHER TOOLS (Top-level peer section — no nested accordion!) -->
+        <details class="settings-section" id="secAdvanced">
+          <summary><span role="heading" aria-level="3" id="sumAdvanced">Ítarlegar stillingar og kennaratól <span aria-hidden="true">🔧</span></span></summary>
+          <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpAdvAudio">Ítarlegar hljóðstillingar</h4>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkHeadShadow" checked /> <span id="lblHeadShadow">Raunverulegt 3D hljóð (höfuðskuggi)</span></label>
+                <label><input type="checkbox" id="chkFocusDuck" checked /> <span id="lblFocusDuck">Dempa önnur hljóð þegar miðað er á veru</span></label>
+                <label><input type="checkbox" id="chkFocusSparkle" checked /> <span id="lblFocusSparkle">Mjúkur tónn beint framundan (±15°)</span></label>
+                <label><input type="checkbox" id="chkAutoAnnounce" checked /> <span id="lblAutoAnnounce">Sjálfvirkar vegalengdartilkynningar</span></label>
+                <label><input type="checkbox" id="chkHomeAnchor" checked /> <span id="lblHomeAnchor">Heimahljóð í miðju (lítill lækur)</span></label>
+                <label><input type="checkbox" id="chkAmbientBreeze" /> <span id="lblAmbientBreeze">Mjúkur engjablær í bakgrunni</span></label>
+                <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk í kyrrsetuham</span></label>
+                <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að segja hæ</span></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpAdvPhone">Kyrrsetuhamur (valfrjálst)</h4>
+              <p class="phone-mode-note" id="lblPhoneModeNote">
+                Valfrjálst fyrir kyrrsetu: Til að strjúka á skjánum í kyrrsetuham skaltu slökkva á skjálesara (VoiceOver / TalkBack) — eða kveikja á Beinni snertingu (Direct Touch) í VoiceOver snúðnum — á meðan þú spilar, og kveikja aftur þegar þú ert búinn.
+              </p>
+              <div class="btn-row">
+                <button id="btnSimMode" class="small primary" type="button">Skipta í kyrrsetuham 📱</button>
+                <button id="btnRespawn" class="small" type="button">Nýjar verur ✨</button>
+                <button id="btnDropHere" class="small" type="button">Sleppa veru hér 📍</button>
+              </div>
+              <div>
+                <label for="simTurnStepSelect" id="lblSimTurnStep" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsskref á hverri stroku:</label>
+                <select id="simTurnStepSelect">
+                  <option value="15" selected>15°</option>
+                  <option value="30">30°</option>
+                  <option value="45">45°</option>
+                </select>
+              </div>
+              <div class="toggle-list">
+                <label><input type="checkbox" id="chkComputerControls" /> <span id="lblComputerControls">Sýna hreyfihnappa á leikskjá</span></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpAdvTools">Stigareglur, gönguyfirlit og greining</h4>
+              <div>
+                <h5 id="lblRulesGroup" style="margin:0 0 4px; font-size:0.92rem;">Stigareglur og borð</h5>
+                <p class="hint-text" style="text-align:left;" id="lblRulesIntro"></p>
+                <div class="rules-table" id="levelRulesList"></div>
+              </div>
+              <div>
+                <h5 id="lblSummaryGroup" style="margin:6px 0 6px; font-size:0.92rem;">Gönguyfirlit (O&amp;M)</h5>
+                <div class="summary-box" id="omSummaryBox">—</div>
+                <div class="btn-row" style="margin-top:8px;">
+                  <button id="btnSpeakOm" class="small primary" type="button">Lesa gönguyfirlit 🔊</button>
+                  <button id="btnCopyOm" class="small" type="button">Afrita skýrslu 📋</button>
+                  <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
+                  <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
+                  <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
+                </div>
+              </div>
+              <div>
+                <h5 id="uiLogTitle" style="margin:6px 0 6px; font-size:0.92rem;">Atburðaskrá</h5>
+                <div class="log" id="logBox" tabindex="0" role="region" aria-labelledby="uiLogTitle"></div>
+              </div>
+            </div>
+
+            <div class="settings-group" id="grpDangerResetBox">
+              <h4 class="group-heading" id="grpDangerReset">Endurstilla öll gögn</h4>
+              <p class="hint-text" style="text-align:left; margin:0;" id="lblCleanUpdateHint">Eyðir söfnuðum verum, sögubók, stjörnukórónum, herbergjum, svæðum, leiðum og öllum stillingum og sækir nýjustu útgáfu.</p>
+              <div class="btn-row">
+                <button id="btnCleanUpdate" class="small warn" type="button" aria-describedby="lblCleanUpdateHint">Eyða öllum gögnum og endurhlaða appi</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 7. GUIDE, USER MANUAL & FAQ (At bottom of Settings so settings stay fast to reach) -->
         <details class="settings-section" id="secGuide">
-          <summary id="sumGuide">Leiðarvísir og notendahandbók 📖</summary>
+          <summary><span role="heading" aria-level="3" id="sumGuide">Leiðbeiningar, handbók og algengar spurningar <span aria-hidden="true">📖</span></span></summary>
           <div class="settings-body">
             <div class="settings-group" id="faqSection">
-              <h3 class="group-heading" id="faqHeading">Algengar spurningar</h3>
+              <h4 class="group-heading" id="faqHeading">Algengar spurningar</h4>
               <div id="faqList">
                 <details><summary id="faqQ0"></summary><p id="faqA0"></p></details>
                 <details><summary id="faqQ1"></summary><p id="faqA1"></p></details>
@@ -2050,7 +2398,7 @@
               </div>
             </div>
             <div class="settings-group">
-              <h3 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h3>
+              <h4 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h4>
               <ol class="guide-list" id="quickStartList">
                 <li id="qsItem1"></li>
                 <li id="qsItem2"></li>
@@ -2059,9 +2407,8 @@
                 <li id="qsItem5"></li>
               </ol>
             </div>
-
             <div class="settings-group manual-sub">
-              <h3 class="group-heading" id="grpUserManual">Notendahandbók</h3>
+              <h4 class="group-heading" id="grpUserManual">Notendahandbók</h4>
               <details id="manSecHowTo">
                 <summary id="manSumHowTo">Hvernig á að spila og aldurssnið</summary>
                 <p id="manBodyHowTo"></p>
@@ -2089,297 +2436,10 @@
             </div>
           </div>
         </details>
-
-        <!-- 1. INDOOR MODE (Fine-tuning & Safe Spots; everyday controls live in Home Quick Drawer) -->
-        <details class="settings-section" id="secIndoor" open>
-          <summary id="sumIndoor">Innanhúss hamur 🏠</summary>
-          <div class="settings-body">
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpIndoorSetup">Stilla og byrja</h3>
-              <p class="hint-text" style="text-align:left; margin:0;" id="lblIndoorGuide">
-                Stattu á heimareit í miðju herbergis eða íbúðar, veldu radíus hér fyrir neðan og byrjaðu innanhúss.
-              </p>
-              <div class="btn-row">
-                <span id="settingsIndoorSwitchWrap" class="hidden"><button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button></span>
-              </div>
-            </div>
-
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpIndoorSpace">Rými og skref</h3>
-              <div class="inline-range-row">
-                <label for="indoorCatchSlider" id="lblIndoorCatch">Grípiradíus inni:</label>
-                <input id="indoorCatchSlider" type="range" min="0.8" max="1.5" step="0.1" value="1.0" />
-                <span id="indoorCatchVal">1.0 m</span>
-              </div>
-              <div>
-                <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
-                <select id="strideProfileSelect">
-                  <option value="child_young" id="optStrideYoung">Barn 6 til 9 ára (0.44 m)</option>
-                  <option value="child_older" selected id="optStrideOlder">Barn 9 til 12 ára (0.52 m)</option>
-                  <option value="adult" id="optStrideAdult">Fullorðinn (0.66 m)</option>
-                  <option value="custom" id="optStrideCustom">Sérsniðin skreflengd</option>
-                </select>
-              </div>
-              <div class="inline-range-row">
-                <label for="strideSlider" id="lblStride">Skreflengd:</label>
-                <input id="strideSlider" type="range" min="0.32" max="0.85" step="0.01" value="0.52" />
-                <span id="strideVal">0.52 m</span>
-              </div>
-              <div class="btn-row" id="strideCalRow">
-                <span id="strideCalStartWrap"><button id="btnStrideCalStart" class="small" type="button">Mæla skreflengd (5 m)</button></span>
-                <span id="strideCalActiveWrap" class="hidden">
-                  <button id="btnStrideCalFinish" class="small primary" type="button">Ljúka mælingu</button>
-                  <button id="btnStrideCalCancel" class="small" type="button">Hætta við</button>
-                </span>
-              </div>
-              <p class="hint-text" id="strideCalStatus" style="text-align:left; margin:0;"></p>
-              <div>
-                <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
-                <select id="stepSensSelect">
-                  <option value="very_light" id="optStepVeryLight">Mjög létt (mjúk sokkaskref)</option>
-                  <option value="light" id="optStepLight">Létt (róleg inniskref)</option>
-                  <option value="medium" selected id="optStepMed">Miðlungs (venjuleg skref, sími í hendi)</option>
-                  <option value="firm" id="optStepFirm">Fast (sími í vasa / minni skekkja)</option>
-                </select>
-              </div>
-              <div class="inline-range-row">
-                <label for="jumpLureSlider" id="lblJumpLure">Lokkavegalengd við hopp:</label>
-                <input id="jumpLureSlider" type="range" min="0.20" max="1.50" step="0.05" value="0.50" />
-                <span id="jumpLureVal">50 cm</span>
-              </div>
-              <div>
-                <label for="indoorHeadingSelect" id="lblIndoorHeading" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsmæling inni:</label>
-                <select id="indoorHeadingSelect">
-                  <option value="gyro" selected id="optIndoorGyro">3D snúningsnemi / Gyro (mælt með inni)</option>
-                  <option value="compass" id="optIndoorCompass">Áttaviti / CoreMotion</option>
-                </select>
-              </div>
-              <div class="toggle-list">
-                <label><input type="checkbox" id="chkAdaptiveStride" checked /> <span id="lblAdaptiveStride">Aðlaga skreflengd sjálfkrafa eftir göngukrafti</span></label>
-                <label><input type="checkbox" id="chkIndoorStepTick" checked /> <span id="lblIndoorStepTick">Heyranlegt fótatak við hvert skref inni</span></label>
-              </div>
-            </div>
-
-            <div class="settings-group">
-              <h3 class="group-heading" id="lblSafeSpots">Örugg svæði (valfrjálst) <span aria-hidden="true">🛡️</span></h3>
-              <div class="safe-spot-row">
-                <input id="safeSpotNameInput" type="text" maxlength="28" aria-label="Heiti öruggs staðar" placeholder="Heiti staðar (t.d. Stofa / Eldhús)..." />
-                <button id="btnAddSafeSpot" class="small primary" type="button">Bæta stað hér <span aria-hidden="true">➕</span></button>
-              </div>
-              <div class="inline-range-row">
-                <label for="safeSpotRadiusSlider" id="lblSafeSpotRadius">Radíus staðar:</label>
-                <input id="safeSpotRadiusSlider" type="range" min="0.5" max="15" step="0.5" value="2.0" />
-                <span id="safeSpotRadiusVal">2.0 m</span>
-                <button id="btnToggleRadarEdit" class="small" type="button">Pikka á kort 🎯</button>
-                <button id="btnClearSafeSpots" class="small warn" type="button">Hreinsa 🗑️</button>
-              </div>
-              <div class="safe-spot-list" id="safeSpotList"></div>
-            </div>
-          </div>
-        </details>
-
-        <!-- 2. OUTDOOR / GPS MODE (Heading Mode, Quick Link to Unified Outdoor Setup, Saved Drills & Safety) -->
-        <details class="settings-section" id="secGps">
-          <summary id="sumGps">GPS og útivera <span aria-hidden="true">🌍</span></summary>
-          <div class="settings-body">
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpOutdoorGps">GPS og stefna</h3>
-              <div>
-                <label for="headingModeSelect" id="lblHeadingMode" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Stefnumæling úti:</label>
-                <select id="headingModeSelect">
-                  <option value="compass" selected id="optHeadingCompass">Áttaviti í síma (síminn snýr fram)</option>
-                  <option value="auto" id="optHeadingAuto">Sjálfvirkt (áttaviti við snúning + GPS á göngu)</option>
-                  <option value="course" id="optHeadingCourse">Göngustefna (GPS — þægilegt í vasa)</option>
-                </select>
-              </div>
-              <p class="hint-text" style="text-align:left; margin:0;" id="lblOutdoorSetupHint">Allar úti- og kortastillingar (hamur, OpenStreetMap, Rauðavatn, Öskjuhlíð og fjarlægð vera) eru samankomnar í Stilla á Spila-flipanum.</p>
-              <div class="btn-row">
-                <button id="btnOpenOutdoorQuick" class="small primary" type="button">Opna útistillingar og kort</button>
-              </div>
-            </div>
-
-            <div class="settings-group">
-              <h3 class="group-heading" id="lblSavedDrillsGroup">Vistaðar æfingastaðsetningar (O&amp;M)</h3>
-              <div class="route-save-row">
-                <input id="routeNameInput" type="text" maxlength="32" aria-label="Heiti vistaðrar æfingar" placeholder="Heiti æfingar (t.d. Skólalóð)..." />
-                <button id="btnSaveRoute" class="small primary" type="button">Vista æfingu <span aria-hidden="true">💾</span></button>
-              </div>
-              <div class="route-list" id="routeList"></div>
-            </div>
-
-            <div class="safety-note" id="uiSafety">
-              <strong>Öryggisráð:</strong> Notaðu opin heyrnartól (eða eitt eyrnatól) úti svo umhverfishljóð heyrist alltaf. Leiktu á öruggu opnu svæði.
-            </div>
-          </div>
-        </details>
-
-        <!-- 3. GENERAL SETTINGS (with nested Advanced Settings inside) -->
-        <details class="settings-section" id="secGeneral">
-          <summary id="sumGeneral">Almennar stillingar ⚙️</summary>
-          <div class="settings-body">
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpGeneralAudio">Tungumál og hljóð</h3>
-              <div>
-                <label for="langSelect" id="lblLangGroup" style="display:block; font-weight:600; margin-bottom:4px;">Tungumál</label>
-                <select id="langSelect">
-                  <option value="is" selected>Íslenska</option>
-                  <option value="en">English</option>
-                  <option value="da">Dansk</option>
-                </select>
-              </div>
-
-              <div class="slider-row">
-                <label for="volSlider" id="lblVolume">Hljóðstyrkur:</label>
-                <input id="volSlider" type="range" min="0" max="1" step="0.05" value="0.85" />
-                <span class="slider-val" id="volVal">85%</span>
-              </div>
-              <div class="btn-row">
-                <button id="btnTestAudio" class="small primary" type="button">Prófa 3D hljóð og rödd 🔊</button>
-              </div>
-            </div>
-
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpGeneralA11y">Aðgengi og skjár</h3>
-              <div class="toggle-list">
-                <label><input type="checkbox" id="chkSpeech" checked /> <span id="lblSpeech">Tal-tilkynningar</span></label>
-              </div>
-
-              <div>
-                <label for="displayModeSelect" id="lblDisplayMode" style="display:block; font-weight:600; margin-bottom:4px;">Skjásnið á leikskjá</label>
-                <select id="displayModeSelect">
-                  <option value="simple" selected id="optDisplaySimple">Einfalt — blindir og sjónskertir</option>
-                  <option value="visual" id="optDisplayVisual">Sjónrænt — með ratsjá og tölfræði</option>
-                </select>
-                <div class="sub-toggle-group" style="margin-top:8px;">
-                  <label><input type="checkbox" id="chkShowRadar" /> <span id="lblShowRadar">Sýna ratsjá á leikskjá</span></label>
-                  <label><input type="checkbox" id="chkShowHud" /> <span id="lblShowHud">Sýna stig og borð</span></label>
-                  <label><input type="checkbox" id="chkShowStats" /> <span id="lblShowStats">Sýna stefnu og vegalengd</span></label>
-                  <label><input type="checkbox" id="chkShowCreatures" /> <span id="lblShowCreatures">Sýna lista yfir verur</span></label>
-                </div>
-              </div>
-            </div>
-
-            <div class="settings-group">
-              <h3 class="group-heading" id="grpGeneralGame">Leikreglur</h3>
-              <div>
-                <label for="diffSelect" id="lblDiffGroup" style="display:block; font-weight:600; margin-bottom:4px;">Erfiðleikastig</label>
-                <select id="diffSelect">
-                  <option value="easy" selected id="optDiffEasy">Auðvelt — einfaldar gátur, kyrrar verur</option>
-                  <option value="medium" id="optDiffMed">Miðlungs — erfiðari gátur, verur ráfa hægt</option>
-                  <option value="hard" id="optDiffHard">Erfitt — þungar gátur, verur hreyfast hratt</option>
-                </select>
-              </div>
-
-              <div>
-                <label for="activeCountSelect" id="lblActiveCount" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Fjöldi virkra vera í einu:</label>
-                <select id="activeCountSelect">
-                  <option value="auto" selected id="optCountAuto">Sjálfvirkt eftir stigi (Stig 1 = 1 vera, upp í 5)</option>
-                  <option value="1" id="optCount1">1 vera í einu</option>
-                  <option value="2" id="optCount2">2 verur í einu</option>
-                  <option value="3" id="optCount3">3 verur í einu</option>
-                  <option value="4" id="optCount4">4 verur í einu</option>
-                  <option value="5" id="optCount5">5 verur í einu</option>
-                </select>
-              </div>
-
-              <div>
-                <label for="toneStyleSelect" id="lblToneStyle" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Tónn og stílbragð:</label>
-                <select id="toneStyleSelect">
-                  <option value="fairytale" selected id="optToneFairytale">Ævintýraland (töfraverur og Ævintýrahlið — sjálfgefið)</option>
-                  <option value="explorer" id="optToneExplorer">Landkönnuður (hljóðvitar og heimareitur — fyrir unglinga og fullorðna)</option>
-                </select>
-              </div>
-
-              <div class="toggle-list">
-                <label><input type="checkbox" id="chkRiddlesEnabled" /> <span id="lblRiddlesEnabled">Kveikja á gátum við veiði (af á stigi 1 nema hakað sé við)</span></label>
-                <label><input type="checkbox" id="chkMovementChallenges" checked /> <span id="lblMovementChallenges">Hreyfiþrautir við veiði (hopp, skref, snúningar — virkt sjálfgefið)</span></label>
-              </div>
-            </div>
-
-            <div class="settings-group" id="grpAppUpdatesBox">
-              <h3 class="group-heading" id="grpAppUpdates">Uppfærslur og hrein endurstilling</h3>
-              <p class="hint-text" style="text-align:left; margin:0;" id="lblCleanUpdateHint">Sækir nýjustu útgáfu. Hrein uppfærsla hreinsar vistaðar stillingar og biðminni svo ekkert gamalt sitji eftir.</p>
-              <div class="btn-row">
-                <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <button id="btnCleanUpdate" class="small warn" type="button" aria-describedby="lblCleanUpdateHint">Hrein uppfærsla og endurstilla gögn</button>
-              </div>
-            </div>
-
-            <!-- 3b. NESTED ADVANCED SETTINGS -->
-            <details class="settings-section nested-section" id="secAdvanced">
-              <summary id="sumAdvanced">Ítarlegar stillingar 🔧</summary>
-              <div class="settings-body">
-                <div class="settings-group">
-                  <h3 class="group-heading" id="grpAdvAudio">Ítarlegar hljóð- og heyrnartólastillingar</h3>
-                  <div class="toggle-list">
-                    <label><input type="checkbox" id="chkHeadShadow" checked /> <span id="lblHeadShadow">Höfuðskuggi (ILD + ITD + afturskuggi)</span></label>
-                    <label><input type="checkbox" id="chkFocusDuck" checked /> <span id="lblFocusDuck">Dempa önnur hljóð þegar horft er á næstu veru</span></label>
-                    <label><input type="checkbox" id="chkFocusSparkle" checked /> <span id="lblFocusSparkle">Mjúkur tónn þegar horft er á veru (±15°)</span></label>
-                    <label><input type="checkbox" id="chkAutoAnnounce" checked /> <span id="lblAutoAnnounce">Sjálfvirkar vegalengdartilkynningar</span></label>
-                    <label><input type="checkbox" id="chkHomeAnchor" checked /> <span id="lblHomeAnchor">Heimahljóð í miðju (lítill lækur)</span></label>
-                    <label><input type="checkbox" id="chkAmbientBreeze" /> <span id="lblAmbientBreeze">Mjúkur engjablær í bakgrunni (valfrjálst)</span></label>
-                    <label><input type="checkbox" id="chkStepSounds" checked /> <span id="lblStepSounds">Fótatak og áttavitatikk</span></label>
-                    <label><input type="checkbox" id="chkShakeGreet" checked /> <span id="lblShakeGreet">Hrista síma til að bjarga veru</span></label>
-                  </div>
-                </div>
-
-                <div class="settings-group">
-                  <h3 class="group-heading" id="grpAdvPhone">Símahamur og kyrrsetustýring (valfrjálst)</h3>
-                  <p class="phone-mode-note" id="lblPhoneModeNote">
-                    Valfrjálst fyrir kyrrsetu: Til að strjúka á skjánum í símaham skaltu slökkva á skjálesara (VoiceOver / TalkBack) — eða kveikja á Beinni snertingu (Direct Touch) í VoiceOver snúðnum — á meðan þú spilar, og kveikja aftur þegar þú ert búinn.
-                  </p>
-                  <div class="btn-row">
-                    <button id="btnSimMode" class="small primary" type="button">Skipta í símaham 📱</button>
-                    <button id="btnRespawn" class="small" type="button">Nýjar verur ✨</button>
-                    <button id="btnDropHere" class="small" type="button">Sleppa veru hér 📍</button>
-                  </div>
-
-                  <div>
-                    <label for="simTurnStepSelect" id="lblSimTurnStep" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsskref á hverri stroku:</label>
-                    <select id="simTurnStepSelect">
-                      <option value="15" selected>15°</option>
-                      <option value="30">30°</option>
-                      <option value="45">45°</option>
-                    </select>
-                  </div>
-
-                  <div class="toggle-list">
-                    <label><input type="checkbox" id="chkComputerControls" /> <span id="lblComputerControls">Sýna hreyfihnappa á leikskjá (kyrrsetuhamur)</span></label>
-                  </div>
-                </div>
-
-                <div class="settings-group">
-                  <h3 class="group-heading" id="grpAdvTools">Stigareglur, O&amp;M skýrslur og atburðaskrá</h3>
-                  <div>
-                    <h4 id="lblRulesGroup" style="margin:0 0 4px; font-size:0.92rem;">Stigareglur og borð</h4>
-                    <p class="hint-text" style="text-align:left;" id="lblRulesIntro"></p>
-                    <div class="rules-table" id="levelRulesList"></div>
-                  </div>
-
-                  <div>
-                    <h4 id="lblSummaryGroup" style="margin:6px 0 6px; font-size:0.92rem;">O&amp;M yfirlit</h4>
-                    <div class="summary-box" id="omSummaryBox">—</div>
-                    <div class="btn-row" style="margin-top:8px;">
-                      <button id="btnSpeakOm" class="small primary" type="button">Lesa O&amp;M yfirlit 🔊</button>
-                      <button id="btnCopyOm" class="small" type="button">Afrita O&amp;M skýrslu 📋</button>
-                      <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
-                      <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
-                      <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h4 id="uiLogTitle" style="margin:6px 0 6px; font-size:0.92rem;">Atburðaskrá</h4>
-                    <div class="log" id="logBox"></div>
-                  </div>
-                </div>
-              </div>
-            </details>
-          </div>
-        </details>
       </section>
     </div>
-  </main>
+    </main>
+  </div>
 
   <audio id="mediaAnchor" loop playsinline aria-hidden="true"></audio>
 

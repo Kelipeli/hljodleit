@@ -282,14 +282,17 @@ A. Top Bar and Play Screen Buttons
 - Tutorial: Launches the interactive guided walkthrough (asks before
   resetting an active session).
 
-B. Quick Settings Drawer (Top Bar -> Quick Settings)
-----------------------------------------------------
+B. Quick Setup Dialog (Top Bar -> Setup)
+----------------------------------------
+Quick Setup opens as an isolated dialog with a Close button at the top
+and a Done button at the bottom so one-handed screen-reader users can
+exit without swiping backward.
+
 Indoor Quick Controls:
 - Indoor Radius (2.0 m to 20.0 m, default 5.0 m): Size of circular
   indoor play area around Home Base.
 - Sensor Status line: Shows live heading, step count, and audio state
-  (automatically paused from updating while Screen Reader Mode is on
-  or menus are open so VoiceOver focus never jumps).
+  (paused while menus are open so VoiceOver focus never jumps).
 - Set Center Here and Start Indoor: Anchors Home Base where you stand
   and starts immediately.
 - Map Room (2 Walls) / Use Radius: Switch between mapped rectangular
@@ -298,168 +301,109 @@ Indoor Quick Controls:
 - Calibrate Forward: Aligns current forward heading.
 
 Outdoor Quick Controls (Top Bar -> Setup in Outdoor Mode):
-- Outdoor Area Mode: Radius (default), Area (OpenStreetMap), Walked
-  Custom Boundary, or Linear / Trail Mode.
-- OpenStreetMap Safety Rule: Parks, Grass and Footpaths (default),
-  Near Footpaths Only, or Off.
-- Avoid Stairs (default on): Keeps spawns away from mapped staircases.
-- Map Area and Refresh Map: Choose Current GPS (auto), Raudavatn
-  (Paradisardalur / Skalinn, 3 km offline), or Oskjuhlid (Perlan,
-  3 km offline), plus a live OpenStreetMap status readout and Refresh
-  Map button.
-- Spawn Distance Min (5 m to 120 m, default 15 m) and Max (0 m to
-  200 m, default 30 m): Interactive sliders with -5 m and +5 m
-  stepper buttons beside each slider. Set Max to 0 for an exact fixed
-  distance equal to Min.
-- Outdoor Play Radius (12 m to 250 m, default 35 m): Outer safety
-  boundary (shown only when Outdoor Area Mode is set to Radius).
-- Walk Goal (Off, 3, 5, or 8 rescues): Announces a spoken O&M trip
-  summary when you hit your walking goal.
-- Restart GPS, Set Center Here, Calibrate Forward: Re-lock GPS,
-  re-anchor Home Base, or realign outdoor heading.
+- Outdoor Play Mode: Radius (default), Parks & Footpaths (path map),
+  Walked Boundary (mark corners), or Linear Trail (along paths).
+- Map Area: Choose Current GPS (auto), Raudavatn (Paradisardalur /
+  Skalinn, 3 km offline), or Oskjuhlid (Perlan, 3 km offline), plus
+  live path-map status.
+- Creature Distance & Walk Goal: Pick Short (10 to 20 m), Normal (15 to
+  30 m, default), Long (25 to 50 m), or Custom. Expanding Custom
+  Distance & Exact Mode reveals the Exact Distance checkbox plus
+  Minimum (5 to 120 m) and Maximum (0 to 200 m) sliders and -5 m / +5 m
+  stepper buttons. Outdoor Play Radius (12 to 250 m, default 35 m)
+  appears only in Radius mode. Walk Goal (Off, 3, 5, or 8 rescues)
+  announces a spoken summary when reached.
+- Map Filter & GPS Tools (collapsible): Safety rule (Parks, lawns &
+  footpaths, Near footpaths only, or Off), Avoid Stairs (default on),
+  GPS status, Refresh Map, and Restart GPS.
+- Position & Heading: Recenter here and Calibrate Forward.
 
-Shared Quick Controls (Both Modes):
-- Distance Cues: Meters (e.g., "3 meters") or Simple Words ("far
-  away", "getting close", "very close").
-- Direction Cues: Clock Face (12 / 3 / 6 / 9 o'clock) or Simple
-  Directions (Left / Right / Front / Behind).
-- Headset Buttons: Hands-Free (default), Pause-Safe, or Off.
-- Screen Reader Mode (VoiceOver / TalkBack): Keeps focus steady,
-  routes announcements cleanly to the screen reader, and disables
-  riddle card touch swipes so tapping choices 1 to 3 is reliable.
-- Calm Walking Mode (O&M): Turns off creature escape timers and
-  excludes jump movement challenges for cane-safe, unhurried walking.
-- Fairytale Portal at Home Base: On by default indoors, off by default
-  outdoors. Toggle to enable or disable escorting creatures home.
+Comfort & Display (Both Modes):
 - High Contrast / Sunlight Mode: High-visibility yellow-on-black
   styling for bright outdoor sun or low vision.
-- CVI Simple Focus: Replaces the Play screen during active play with
-  a pure-black screen, one pulsing high-contrast target symbol, and
-  large Hint, Say Hello, Call Home, and Pause buttons.
+- Calm Walking Mode: Turns off creature escape timers and jump
+  challenges for cane-safe, unhurried walking.
+- Fairytale Portal at Home Base: On by default indoors, off by default
+  outdoors. Toggle to enable or disable escorting creatures home.
 
-C. Settings Tab -> Player Age Profile
--------------------------------------
-- Age Profile selector: Under 6, 6 to 12 (default), or Adult. One tap
-  applies matching defaults for direction style, distance style,
-  stride length, riddles, and Calm Mode. You can still adjust any
-  individual setting afterward.
-- Reopen Quick Setup: Reopens the Welcome Card anytime.
+C. Settings Tab (7 Collapsed Top-Level Sections)
+------------------------------------------------
+All top-level Settings sections start collapsed so every section sits
+within 1 to 7 swipes from the top:
 
-D. Settings Tab -> Guide and User Manual
-----------------------------------------
-- Help and Frequently Asked Questions: Expandable answers in Icelandic,
-  English, and Danish.
-- 60-Second Quick Start and 6-Part User Manual (How to Play and Age
-  Profiles, Indoor Mode and Room Mapping, Outdoor GPS and Linear Trails,
-  Accessibility and Headset Controls, Settings Reference, and Riddles /
-  Storybook / Teacher Tools).
+Player Age Profile (always at top of Settings):
+- Age Profile selector: Under 6, 6 to 12 (default), or Adult.
+- Reopen Welcome Setup: Reopens the Welcome Card anytime.
 
-E. Settings Tab -> Indoor Mode
-------------------------------
-- Indoor Catch Radius (0.8 m to 1.5 m, default 1.0 m): How close you
-  must get indoors to rescue a creature. Increase this in tight rooms
-  or for younger children.
-- Player Stride Profile: Child 6 to 9 (0.44 m), Child 9 to 12
-  (0.52 m, default), Adult (0.66 m), or Custom.
-- Stride Length slider (0.32 m to 0.85 m): Fine-tunes how far each
-  detected step moves you indoors.
-- Measure Stride (5 m): Guided 15-second helper — walk 5 meters straight
-  ahead and tap Finish Calibration to calculate your real stride length
-  automatically.
-- Named Indoor Rooms (in Indoor Quick Settings): Save up to 8 named
-  two-wall mapped rooms (such as Living Room or Hallway) and reload or
-  delete them anytime.
-- Step Sensitivity: Very Light (soft sock steps), Light (gentle indoor
-  steps), Medium (normal handheld walking, default), or Firm (phone in
-  pocket or fewer false steps).
-- Jump Lure Distance (20 cm to 150 cm, default 50 cm): How much closer
-  a small indoor hop brings the nearest creature.
-- Indoor Turn Tracking: 3D Gyro (recommended indoors — immune to metal
-  and household magnetic interference) or Compass / CoreMotion.
-- Adaptive Stride Length (default on): Scales each step slightly up or
-  down based on walking cadence and bounce.
-- Audible Footstep Sound Indoors (default on): Plays a soft step tick
-  whenever an indoor step is detected so you get instant feedback.
-- Safe Spots (indoor only, optional): Add named circular safe floor
-  areas (0.5 m to 15 m) where indoor creatures are allowed to spawn,
-  or clear them anytime. Safe Spots do not interfere with outdoor GPS.
+1. Voice, Cues & Accessibility:
+- Screen Reader Only (VoiceOver / TalkBack): Mutes built-in game voice
+  so voices never overlap and keeps menus steady during play.
+- Voice Announcements (default on): Turn off for 3D sounds and chimes
+  only.
+- Distance Cues: Meters or Simple Words (far / close).
+- Direction Cues: Clock Face (12 / 3 / 6 / 9 o'clock) or Simple
+  Directions (Left / Right / Ahead).
+- Headset Buttons: Hands-Free (1 click = Say Hello, default), 1 click =
+  Pause, or Off.
+- Simple High-Focus Screen (CVI): Pure-black Play screen with one
+  glowing target symbol and large Hint, Say Hello, Call Home, and Pause
+  buttons.
+- Play Screen Layout: Simple (default for blind and low-vision players)
+  or Visual (reveals individual Radar, Level HUD, Stats, and Creature
+  List toggles only when Visual is chosen).
 
-F. Settings Tab -> Outdoor and GPS
-----------------------------------
-- Open Outdoor Setup & Map: Jumps straight to the unified Outdoor
-  Setup panel on the Play tab where all area modes, OpenStreetMap
-  rules, bundled 3 km offline trail packs, and spawn distance sliders
-  live together.
-- Outdoor Heading Mode:
-  - Phone Compass (default): Uses compass while holding phone forward.
-  - Auto: Blends compass turns with GPS course while walking.
-  - Walking Course (GPS): Best when keeping your phone in a pocket.
-- Saved Practice Positions (Saved Park Routes): Save and reload custom
-  creature layouts with their map data.
+2. Gameplay & Volume:
+- Language: Icelandic (default), English, or Danish.
+- Master Volume (0% to 100%, default 85%) and Test 3D Sound & Voice.
+- Difficulty: Easy, Medium, or Hard.
+- Active Creatures at Once: Auto by level (1 to 5) or fixed 1 to 5.
+- Theme & Tone: Fairytale Land (default) or Explorer (sound beacons and
+  Home Base for teens and adults).
+- Riddles on Catch (off on Level 1 unless checked) and Movement
+  Challenges on Catch (default on).
 
-G. Settings Tab -> General Settings
------------------------------------
-- Language: Icelandic (default), English, or Danish. Switching
-  languages loads that language's voice pack and frees unused audio
-  from memory.
-- Master Volume (0% to 100%, default 85%) and Test 3D Audio and Voice.
-- Speech Announcements (default on): Turn off to play with 3D creature
-  sounds and chimes only.
-- Display Mode: Simple (default for blind and low-vision players —
-  clean large buttons) or Visual (shows Radar, Level HUD, Stats, and
-  Creature List, each also individually toggleable).
-- Difficulty: Easy (simple riddles, still creatures), Medium (harder
-  riddles, slow wandering), or Hard (hard riddles, faster wandering
-  and shorter timers).
-- Active Creatures at Once: Auto by Level (Level 1 starts with 1,
-  scaling up to 5) or fixed 1 to 5.
-- Tone and Style: Fairytale (default — magical creatures and
-  Fairytale Portal) or Explorer (sound beacons and Home Base for teens
-  and adults).
-- Riddles on Catch: Off on Level 1 by default unless checked (always
-  on for Adults).
-- Movement Challenges on Catch (default on): Enables physical jump,
-  step, and turn mini-challenges when catching creatures.
-- Updates & Clean Reset:
-  - Check for Update: Checks for a newer release and reloads when one
-    is available.
-  - Clean update & reset local data: Clears saved settings, cached map
-    data, service worker caches, and local storage on this phone, then
-    reloads the latest version cleanly so nothing old lingers.
+3. Indoor Fine-Tuning:
+- Open Indoor Setup & Room Mapping: Jumps straight to Indoor Setup on
+  the Play tab for room radius and 2-wall room mapping.
+- Indoor Catch Radius (0.8 m to 1.5 m, default 1.0 m), Player Stride
+  Profile, Stride Length slider (0.32 m to 0.85 m), and Measure Stride
+  (5 m).
+- Step Sensitivity (Very Light, Light, Medium, or Firm), Jump Lure
+  Distance (20 to 150 cm, default 50 cm), Indoor Turning Sensor (Turn
+  Sensor / Gyro recommended indoors, or Magnetic Compass), Adaptive
+  Stride, Audible Footstep Tick Indoors, and Indoor Safe Spots.
 
-H. Settings Tab -> Advanced Settings (Nested Inside General)
-------------------------------------------------------------
-Audio and Interaction Toggles:
-- Head Shadow (default on): Full binaural ILD, ITD, and behind-head
-  filtering.
-- Focus Ducking (default on): Lowers other creatures when you face the
-  nearest one.
-- Front-Facing Chime (default on): Plays a soft chime within 15
-  degrees of the nearest creature.
-- Automatic Distance Announcements (default on): Announces far, close,
-  and ready-to-catch milestones as you approach.
-- Home Base Ambient Sound (default on): Soft babbling-brook sound at
-  Home Base when more than 2.5 m away.
-- Gentle Meadow Breeze Ambience (default off): Optional soft meadow
-  breeze background that ducks automatically while voices speak.
-- Step and Compass Ticks (default on): Subtle audio cues for turns and
-  steps.
-- Shake Phone to Rescue (default on): Shake to rescue when close.
+4. Outdoor & GPS:
+- Outdoor Heading Mode: Phone Compass (default), Auto (compass + GPS),
+  or Walking Course (GPS in pocket).
+- Open Outdoor Setup & Map: Jumps straight to Outdoor Setup on the Play
+  tab.
+- Saved Practice Layouts: Save and reload custom creature layouts.
 
-Seated / Phone Mode Controls (Optional):
-- Switch to Phone Mode: Lets you walk and turn using on-screen buttons
-  or touch swipes (turn off VoiceOver or enable Direct Touch in the
-  VoiceOver rotor to swipe, then turn Direct Touch off when done).
-- Turn Increment per Swipe (15, 30, or 45 degrees).
-- Show Movement Buttons on Play Screen (seated controls).
-- New Creatures and Drop Creature Here (helpful for O&M instructors
-  setting up custom practice targets).
+5. App & Updates:
+- Check for Update: Safely checks for a newer version without erasing
+  any saved progress, rooms, zones, trails, or settings.
 
-Teacher Tools and O&M Reports:
-- Level Rules list (Levels 1 to 5 breakdown).
-- O&M Summary box with Speak O&M Summary, Copy O&M Report, Download
-  CSV, Reset Score Run, Copy Diagnostics (100 percent local log of the
-  last 50 GPS, audio, and start/pause events), and Event Log.
+6. Advanced & Teacher Tools (top-level section):
+- Fine-Tuned Audio: Realistic 3D Head Shadow, Quiet Other Creatures
+  When Facing One, Front-Facing Chime, Automatic Distance
+  Announcements, Home-Base Audio Anchor, Gentle Meadow Breeze Ambience,
+  Footsteps & Compass Tick in Seated Mode, and Shake Phone to Say Hello.
+- Seated Mode (Optional): Switch to Seated Mode, Turn Increment per
+  Swipe (15, 30, or 45 degrees), Show On-Screen Movement Buttons, New
+  Park Spawns, and Drop Creature Here.
+- Level Rules, Walk Summary (O&M) with Speak Walk Summary / Copy Report
+  / Download CSV / Reset Score, Copy Diagnostics (100 percent local),
+  and Event Log.
+- Erase All Saved Data (clearly separated from safe Updates):
+  Permanently erases your Collection, Storybook, Star Crowns, saved
+  rooms, zones, trails, settings, and app cache, then reloads the
+  latest version (unchanged voice audio packs stay cached so reloading
+  stays fast on mobile data).
+
+7. Guide, User Manual & FAQ (at bottom of Settings):
+- 18 expandable Frequently Asked Questions, 60-Second Quick Start, and
+  6-Part User Manual in Icelandic, English, and Danish.
 
 
 ======================================================================

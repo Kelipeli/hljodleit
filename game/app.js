@@ -583,9 +583,15 @@
   const ageProfileSummary = $('ageProfileSummary');
   const btnQuickSettings = $('btnQuickSettings');
   const btnCloseQuickSettings = $('btnCloseQuickSettings');
+  const btnCloseQuickSettingsBottom = $('btnCloseQuickSettingsBottom');
   const quickSettingsDrawer = $('quickSettingsDrawer');
   const quickIndoorPane = $('quickIndoorPane');
   const quickOutdoorPane = $('quickOutdoorPane');
+  const spawnPresetSelect = $('spawnPresetSelect');
+  const secSpawnCustom = $('secSpawnCustom');
+  const chkSpawnExact = $('chkSpawnExact');
+  const btnOpenIndoorQuick = $('btnOpenIndoorQuick');
+  const visualSubTogglesWrap = $('visualSubTogglesWrap');
   const indoorHeadingSelect = $('indoorHeadingSelect');
   const chkIndoorStepTick = $('chkIndoorStepTick');
   const btnCheckUpdate = $('btnCheckUpdate');
@@ -1110,6 +1116,51 @@
     }
   }
 
+  function setBackgroundInert(el, isolated) {
+    if (!el) return;
+    if (isolated) {
+      el.setAttribute('aria-hidden', 'true');
+      el.setAttribute('inert', '');
+      try { el.inert = true; } catch (_) {}
+    } else {
+      el.removeAttribute('aria-hidden');
+      el.removeAttribute('inert');
+      try { el.inert = false; } catch (_) {}
+    }
+  }
+
+  function syncModalIsolation() {
+    const drawerOpen = Boolean(state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden'));
+    const startOpen = Boolean(!drawerOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
+    const roomOpen = Boolean(!drawerOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
+    const anyModal = drawerOpen || startOpen || roomOpen;
+
+    // Always clear first to guarantee clean state transitions
+    const shellBg = [$('appHeader'), $('modeSwitchBar'), $('mainNav'), $('mainContent')];
+    const playCardSiblings = [
+      welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
+      portalBanner, indoorBoundaryBanner, startPromptCard, indoorRoomCard, cviFocusCard,
+      mainPlayCard, $('simControls'), radarCard
+    ];
+    shellBg.forEach((el) => setBackgroundInert(el, false));
+    playCardSiblings.forEach((el) => setBackgroundInert(el, false));
+
+    if (!anyModal) return;
+    if (drawerOpen) {
+      shellBg.forEach((el) => setBackgroundInert(el, true));
+    } else if (startOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => setBackgroundInert(el, true));
+      playCardSiblings.forEach((el) => {
+        if (el && el !== startPromptCard) setBackgroundInert(el, true);
+      });
+    } else if (roomOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => setBackgroundInert(el, true));
+      playCardSiblings.forEach((el) => {
+        if (el && el !== indoorRoomCard) setBackgroundInert(el, true);
+      });
+    }
+  }
+
   function setQuickDrawerOpen(open, restoreTarget = 'play') {
     const nextOpen = Boolean(open);
     const wasOpen = Boolean(state.quickDrawerOpen);
@@ -1120,6 +1171,7 @@
       if (mainPlayCard) mainPlayCard.classList.remove('hidden');
     }
     syncQuickDrawerMode(nextOpen && !wasOpen);
+    syncModalIsolation();
     if (nextOpen && !wasOpen) {
       const titleEl = $('quickDrawerTitle');
       if (titleEl) focusSafely(titleEl);
@@ -1376,6 +1428,7 @@
     if (!indoorRoomCard) return;
     const rec = isIndoorRoomRecording();
     indoorRoomCard.classList.toggle('hidden', !rec);
+    syncModalIsolation();
     setAttrIfChanged(indoorRoomCard, 'aria-label', L.indoorRoomAria);
     if (indoorRoomTitle) setTextIfChanged(indoorRoomTitle, L.indoorRoomTitle);
     if (btnRoomCorner2) setTextIfChanged(btnRoomCorner2, L.roomCorner2Btn);
@@ -1578,16 +1631,21 @@
     }
     startPromptCard.classList.remove('hidden');
     syncStartPromptCard();
+    syncModalIsolation();
     if (startPromptTitle) focusSafely(startPromptTitle);
-    const promptSpoken = startPromptDesc && startPromptDesc.textContent
-      ? `${startPromptTitle.textContent}. ${startPromptDesc.textContent}`
-      : (startPromptTitle ? startPromptTitle.textContent : '');
-    if (promptSpoken) speakSystem(promptSpoken, true);
+    // In Screen Reader Only mode, focus moving onto the dialog heading + aria-describedby speaks once cleanly without live-region overlap.
+    if (!(chkSrMode && chkSrMode.checked)) {
+      const promptSpoken = startPromptDesc && startPromptDesc.textContent
+        ? `${startPromptTitle.textContent}. ${startPromptDesc.textContent}`
+        : (startPromptTitle ? startPromptTitle.textContent : '');
+      if (promptSpoken) speakSystem(promptSpoken, true);
+    }
   }
 
   function closeStartPrompt(restoreFocus = false) {
     if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
     startPromptCard.classList.add('hidden');
+    syncModalIsolation();
     if (restoreFocus && btnStart) focusSafely(btnStart);
   }
 
@@ -1667,12 +1725,6 @@
     if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
     if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
     if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
-    if (state.activeTab === 'settings') {
-      const secIn = $('secIndoor');
-      const secOut = $('secGps');
-      if (secIn) secIn.open = isIndoor;
-      if (secOut) secOut.open = isOutdoor;
-    }
     syncQuickDrawerMode();
   }
 
@@ -1718,6 +1770,7 @@
     const beckonWrap = $('btnBeckonWrap');
     if (beckonWrap) beckonWrap.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
     if (displayModeSelect) displayModeSelect.value = state.displayMode;
+    if (visualSubTogglesWrap) visualSubTogglesWrap.classList.toggle('hidden', state.displayMode !== 'visual');
     if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
     if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
     if (chkShowHud) chkShowHud.checked = !!state.showHud;
@@ -1773,10 +1826,6 @@
     if (target === 'collection') {
       if (typeof renderCollection === 'function') renderCollection();
     } else if (target === 'settings') {
-      const secIn = $('secIndoor');
-      const secOut = $('secGps');
-      if (secIn) secIn.open = (state.mode === 'indoor');
-      if (secOut) secOut.open = (state.mode === 'gps');
       if (typeof flushPendingLogs === 'function') flushPendingLogs();
       if (typeof updateSummaryBox === 'function') updateSummaryBox();
       if (typeof renderLevelRules === 'function') renderLevelRules();
@@ -3947,6 +3996,14 @@
     if (state.outdoorAreaMode === 'linear') renderLinearRouteUI();
     setValIfChanged(spawnMinInput, state.outdoorSpawnMinM);
     setValIfChanged(spawnMaxInput, state.outdoorSpawnMaxM);
+    if (spawnPresetSelect) {
+      let presetVal = 'custom';
+      if (state.outdoorSpawnMinM === 10 && state.outdoorSpawnMaxM === 20) presetVal = 'short';
+      else if (state.outdoorSpawnMinM === 15 && state.outdoorSpawnMaxM === 30) presetVal = 'normal';
+      else if (state.outdoorSpawnMinM === 25 && state.outdoorSpawnMaxM === 50) presetVal = 'long';
+      setValIfChanged(spawnPresetSelect, presetVal);
+    }
+    if (chkSpawnExact) chkSpawnExact.checked = (state.outdoorSpawnMaxM === 0);
     if (spawnMinVal) setTextIfChanged(spawnMinVal, `${state.outdoorSpawnMinM} m`);
     if (spawnMaxVal) setTextIfChanged(spawnMaxVal, state.outdoorSpawnMaxM > 0 ? `${state.outdoorSpawnMaxM} m` : (L.spawnExactShort || 'Exact'));
     if (btnSpawnMinDec) {
@@ -6275,8 +6332,27 @@
     setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
     setAria('quickSettingsDrawer', L.quickDrawerAria);
     setLabelWithIcon(btnCloseQuickSettings, L.quickCloseBtn);
+    if (btnCloseQuickSettingsBottom) setTextIfChanged(btnCloseQuickSettingsBottom, L.quickDoneBtn);
     syncWelcomeCard();
+    setTxt('playHeading', L.playHeading);
+    setTxt('grpQuickIndoorSpace', L.grpQuickIndoorSpace);
+    setTxt('grpQuickOutdoorArea', L.grpQuickOutdoorArea);
+    setTxt('grpQuickOutdoorPos', L.grpQuickOutdoorPos);
+    setTxt('lblSpawnPreset', L.lblSpawnPreset);
+    setTxt('optSpawnShort', L.optSpawnShort);
+    setTxt('optSpawnNormal', L.optSpawnNormal);
+    setTxt('optSpawnLong', L.optSpawnLong);
+    setTxt('optSpawnCustom', L.optSpawnCustom);
+    setTxt('sumSpawnCustom', L.sumSpawnCustom);
+    setTxt('lblSpawnExact', L.lblSpawnExact);
+    setTxt('sumOutdoorMapOptions', L.sumOutdoorMapOptions);
     setTxt('grpQuickShared', L.grpQuickShared);
+    setTxt('hintSrMode', L.hintSrMode);
+    setTxt('hintCalmMode', L.hintCalmMode);
+    setTxt('hintHomePortal', isExp && L.explorerHintHomePortal ? L.explorerHintHomePortal : L.hintHomePortal);
+    setTxt('hintCviFocus', L.hintCviFocus);
+    setTxt('hintRiddlesEnabled', L.hintRiddlesEnabled);
+    setTxt('hintMovementChallenges', L.hintMovementChallenges);
     setTxt('grpAgeProfile', L.grpAgeProfile);
     setTxt('lblAgeProfile', L.lblAgeProfile);
     setTxt('optAgeUnder6', L.optAgeUnder6);
@@ -6284,7 +6360,7 @@
     setTxt('optAgeAdult', L.optAgeAdult);
     setTxt('btnReopenWelcome', L.reopenWelcomeBtn);
     updateAgeProfileSummary();
-    setTxt('sumGuide', L.sumGuide || help.title);
+    setRich('sumGuide', L.sumGuide || help.title);
     setTxt('faqHeading', help.title);
     help.faq.forEach(([question, answer], i) => { setTxt(`faqQ${i}`, question); setTxt(`faqA${i}`, answer); });
     setTxt('grpQuickStart', L.grpQuickStart);
@@ -6306,8 +6382,8 @@
     setTxt('manBodyGame', L.manBodyGame);
     syncQuickDrawerMode();
     updateIndoorSensorStatus(true);
+    setAria('mainNav', L.mainTabsAria);
     setAria('mainTabList', L.mainTabsAria);
-    setAria('mainPlayCard', L.playSectionAria);
     setAria('simControls', L.simCardAria);
     setAria('radarCard', L.radarCardAria);
     setAria('dpadGrid', L.dpadAria);
@@ -6320,19 +6396,25 @@
     setAria('levelHud', L.hudAria);
     setAria('safeSpotNameInput', L.safeSpotInputAria);
     setAria('routeNameInput', L.routeInputAria);
+    setRich('sumVoiceA11y', L.sumVoiceA11y);
     setRich('sumIndoor', L.secIndoor);
     setRich('sumGps', L.secGps);
     setRich('sumGeneral', L.secGeneral);
+    setRich('sumUpdates', L.sumUpdates);
     setRich('sumAdvanced', L.secAdvanced);
     setTxt('grpIndoorSetup', L.grpIndoorSetup);
+    if (btnOpenIndoorQuick) setTextIfChanged(btnOpenIndoorQuick, L.btnOpenIndoorQuick);
     setTxt('grpIndoorSpace', L.grpIndoorSpace);
     setTxt('grpOutdoorGps', L.grpOutdoorGps);
     setTxt('grpGeneralAudio', L.grpGeneralAudio);
     setTxt('grpGeneralA11y', L.grpGeneralA11y);
+    setTxt('grpGeneralDisplay', L.grpGeneralDisplay);
     setTxt('grpGeneralGame', L.grpGeneralGame);
     setTxt('grpAdvAudio', L.grpAdvAudio);
     setTxt('grpAdvPhone', L.grpAdvPhone);
     setTxt('grpAdvTools', L.grpAdvTools);
+    setTxt('lblCheckUpdateHint', L.lblCheckUpdateHint);
+    setTxt('grpDangerReset', L.grpDangerReset);
     setTxt('lblPhoneModeNote', L.phoneModeNote);
     setTxt('lblDisplayMode', L.displayModeLabel);
     setTxt('optDisplaySimple', L.displaySimple);
@@ -9334,8 +9416,51 @@
       setGameRunning(true, false);
     });
   }
+  if (btnCloseQuickSettingsBottom) {
+    btnCloseQuickSettingsBottom.addEventListener('click', () => {
+      setQuickDrawerOpen(false, 'play');
+    });
+  }
+  if (btnOpenIndoorQuick) {
+    btnOpenIndoorQuick.addEventListener('click', async () => {
+      switchTab('play', false);
+      if (state.mode !== 'indoor') {
+        await enableIndoorMode(false);
+      }
+      setQuickDrawerOpen(true);
+    });
+  }
+  if (spawnPresetSelect) {
+    spawnPresetSelect.addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v === 'custom') {
+        if (secSpawnCustom) secSpawnCustom.open = true;
+        return;
+      }
+      const presetMap = { short: [10, 20], normal: [15, 30], long: [25, 50] };
+      const pair = presetMap[v];
+      if (!pair) return;
+      state.outdoorSpawnMinM = pair[0];
+      state.outdoorSpawnMaxM = pair[1];
+      syncOutdoorModeUI();
+      syncStartPromptCard();
+      savePrefs();
+      if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
+        spawnParkTargets(false);
+      }
+      const L = t();
+      speakSystem(L.spawnDistSummaryRange(pair[0], pair[1]), true);
+    });
+  }
+  if (chkSpawnExact) {
+    chkSpawnExact.addEventListener('change', (e) => {
+      const nextMax = e.target.checked ? 0 : Math.min(200, state.outdoorSpawnMinM + 10);
+      applyOutdoorSpawnMax(nextMax, { respawn: true, announce: true });
+    });
+  }
   if (btnStartPromptCustomize) {
     btnStartPromptCustomize.addEventListener('click', () => {
+      state.sessionConfigured = true;
       closeStartPrompt(false);
       setQuickDrawerOpen(true);
     });
@@ -9426,19 +9551,27 @@
       state.osm.preset = e.target.value;
       state.osm.autoOfflinePack = '';
       if (getOfflinePresetMap(state.osm.preset)) {
+        const offMap = getOfflinePresetMap(state.osm.preset);
+        let autoSwitched = false;
         if (state.osm.mode !== 'paths_only') {
           state.osm.mode = 'paths_only';
           state.osm.autoFlippedPathsOnly = true;
           if (osmModeSelect) osmModeSelect.value = 'paths_only';
+          autoSwitched = true;
         }
         if (state.outdoorAreaMode === 'radius') {
           state.outdoorAreaMode = 'area';
           if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'area';
           syncOutdoorModeUI();
+          autoSwitched = true;
         }
         savePrefs();
         fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true });
         syncStartPromptCard();
+        if (autoSwitched && typeof t().msgPresetAutoSwitched === 'function') {
+          const pName = (offMap && offMap.name) || state.osm.preset;
+          speakSystem(t().msgPresetAutoSwitched(pName), true);
+        }
         return;
       }
       if (!state.osm.preset) {
