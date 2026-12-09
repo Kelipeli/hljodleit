@@ -73,8 +73,8 @@
       }
     }
 
-    // User-defined Safe Spots with custom radii
-    if (state.safeSpots && state.safeSpots.length > 0) {
+    // User-defined indoor Safe Spots with custom radii (never drawn on outdoor GPS radar)
+    if (state.mode !== 'gps' && state.safeSpots && state.safeSpots.length > 0) {
       state.safeSpots.forEach(function (sp) {
         var sx = cx + (sp.x - state.player.x) * scale;
         var sy = cy - (sp.y - state.player.y) * scale;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.22.1" />
+  <meta name="app-version" content="v1.22.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -553,7 +553,7 @@
 
     button:hover:not(:disabled) { border-color: var(--accent); background: #172554; }
     button:active:not(:disabled) { transform: scale(0.98); }
-    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
     button.primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
     button.primary:hover:not(:disabled) { background: #0369a1; }
@@ -562,7 +562,7 @@
     button.purple { background: #6b21a8; border-color: var(--purple); color: #fff; }
     button.big-action { width: 100%; min-height: 56px; padding: 17px; font-size: 1.1rem; }
     button.small { padding: 9px 13px; min-height: 44px; font-size: 0.88rem; }
-    button:disabled { opacity: 0.48; cursor: not-allowed; }
+    button:disabled, button[aria-disabled="true"] { opacity: 0.48; border-style: dashed; cursor: not-allowed; }
 
     .creature-strip {
       display: grid;
@@ -850,6 +850,7 @@
     body.high-contrast button:focus-visible,
     body.high-contrast select:focus-visible,
     body.high-contrast input:focus-visible,
+    body.high-contrast summary:focus-visible,
     body.high-contrast .game-stage:focus {
       outline: 4px solid #fde047;
     }
@@ -1084,7 +1085,8 @@
       line-height: 1.45;
     }
 
-    .manual-sub details {
+    .manual-sub details,
+    #faqList details {
       border: 1px solid var(--panel-border);
       border-radius: 10px;
       background: rgba(15, 23, 42, 0.65);
@@ -1092,20 +1094,33 @@
       overflow: hidden;
     }
 
-    .manual-sub summary {
+    .manual-sub summary,
+    #faqList summary {
+      min-height: 44px;
       padding: 10px 12px;
       font-weight: 700;
       font-size: 0.9rem;
       cursor: pointer;
       color: #e0f2fe;
+      display: flex;
+      align-items: center;
     }
 
-    .manual-sub p {
+    .manual-sub p,
+    #faqList p {
       margin: 0;
       padding: 0 12px 12px;
       font-size: 0.88rem;
       color: #cbd5e1;
       line-height: 1.5;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
 
     .mode-chk-pill {
@@ -1285,7 +1300,7 @@
       .card { padding: 12px; }
       .top-tabs, .mode-switch-bar { gap: 5px; }
       .tab-btn, .mode-chk-pill { font-size: 0.78rem; padding: 8px 4px; }
-      .mode-chk-pill input[type="checkbox"] { width: 16px; height: 16px; }
+      .mode-chk-pill input[type="radio"] { width: 16px; height: 16px; }
       .settings-body { padding: 10px; }
       details.settings-section > summary { padding: 11px 10px; font-size: 0.94rem; }
       .route-save-row input[type="text"],
@@ -1357,36 +1372,36 @@
     }
 
     .stepper-row {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(54px, auto) 1fr minmax(54px, auto);
       align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 6px 8px;
       margin-top: 4px;
     }
 
     .stepper-row input[type="range"] {
-      flex: 1 1 90px;
+      grid-column: 1 / -1;
+      grid-row: 1;
+      width: 100%;
       min-width: 0;
-      max-width: 100%;
+      min-height: 44px;
       accent-color: var(--accent);
     }
 
     .stepper-btn {
       min-width: 54px;
       min-height: 44px;
-      padding: 8px 10px;
+      padding: 8px 12px;
       font-size: 0.92rem;
       font-weight: 700;
-      flex-shrink: 0;
     }
 
     .stepper-row .slider-val {
-      min-width: 64px;
+      min-width: 0;
       text-align: center;
       font-size: 0.96rem;
       font-weight: 700;
       color: var(--accent);
-      flex-shrink: 0;
     }
 
     body.high-contrast .tab-btn[aria-selected="true"],
@@ -1415,7 +1430,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.22.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.22.2</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -1579,24 +1594,24 @@
           </div>
           <div class="osm-status" id="osmStatusText">OpenStreetMap: Ekki sótt enn.</div>
         </div>
-        <div>
+        <div role="group" aria-labelledby="lblSpawnDistGroup">
           <span id="lblSpawnDistGroup" style="display:block; font-weight:600; font-size:0.9rem;">Fjarlægð vera frá þér (m)</span>
           <div class="spawn-range-grid">
             <div>
               <label for="spawnMinInput" id="lblSpawnMin" style="display:block; font-size:0.84rem; color:var(--muted);">Lágmarksfjarlægð (m)</label>
               <div class="stepper-row">
-                <button id="btnSpawnMinDec" class="small stepper-btn" type="button" aria-label="Minnka lágmarksfjarlægð um 5 metra">-5 m</button>
                 <input id="spawnMinInput" type="range" min="5" max="120" step="1" value="15" />
-                <span id="spawnMinVal" class="slider-val">15 m</span>
+                <button id="btnSpawnMinDec" class="small stepper-btn" type="button" aria-label="Minnka lágmarksfjarlægð um 5 metra">-5 m</button>
+                <span id="spawnMinVal" class="slider-val" aria-hidden="true">15 m</span>
                 <button id="btnSpawnMinInc" class="small stepper-btn" type="button" aria-label="Auka lágmarksfjarlægð um 5 metra">+5 m</button>
               </div>
             </div>
             <div>
               <label for="spawnMaxInput" id="lblSpawnMax" style="display:block; font-size:0.84rem; color:var(--muted);">Hámarksfjarlægð (0 = nákvæm)</label>
               <div class="stepper-row">
-                <button id="btnSpawnMaxDec" class="small stepper-btn" type="button" aria-label="Minnka hámarksfjarlægð um 5 metra">-5 m</button>
                 <input id="spawnMaxInput" type="range" min="0" max="200" step="1" value="30" />
-                <span id="spawnMaxVal" class="slider-val">30 m</span>
+                <button id="btnSpawnMaxDec" class="small stepper-btn" type="button" aria-label="Minnka hámarksfjarlægð um 5 metra">-5 m</button>
+                <span id="spawnMaxVal" class="slider-val" aria-hidden="true">30 m</span>
                 <button id="btnSpawnMaxInc" class="small stepper-btn" type="button" aria-label="Auka hámarksfjarlægð um 5 metra">+5 m</button>
               </div>
             </div>
@@ -1792,7 +1807,7 @@
             <div id="startPromptIndoorSameWrap" class="hidden">
               <button id="btnStartPromptIndoorSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
-            <div class="inline-range">
+            <div class="inline-range-row">
               <label for="startPromptIndoorRadius" id="lblStartPromptIndoorRadius">Innanhúss radíus (frá miðju):</label>
               <input id="startPromptIndoorRadius" type="range" min="2" max="20" step="0.5" value="5" />
               <span id="startPromptIndoorRadiusVal">5.0 m</span>
@@ -1808,7 +1823,7 @@
             <div id="startPromptSameWrap" class="hidden">
               <button id="btnStartPromptSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
-            <div class="inline-range">
+            <div class="inline-range-row">
               <label for="startPromptOutdoorRadius" id="lblStartPromptOutdoorRadius">Stærð leiksvæðis (radíus):</label>
               <input id="startPromptOutdoorRadius" type="range" min="12" max="250" step="1" value="35" />
               <span id="startPromptOutdoorRadiusVal">35 m</span>
@@ -2269,7 +2284,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCleanUpdateHint">Sækir nýjustu útgáfu. Hrein uppfærsla hreinsar vistaðar stillingar og biðminni svo ekkert gamalt sitji eftir.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <button id="btnCleanUpdate" class="small warn" type="button">Hrein uppfærsla og endurstilla gögn</button>
+                <button id="btnCleanUpdate" class="small warn" type="button" aria-describedby="lblCleanUpdateHint">Hrein uppfærsla og endurstilla gögn</button>
               </div>
             </div>
 
@@ -4809,8 +4824,8 @@
 
   function buildOverpassQuery(origin, queryRadiusM) {
     var r = Math.max(20, Math.round(Number(queryRadiusM) || 120));
-    var lat = Number(origin && origin.lat) || 0;
-    var lon = Number(origin && origin.lon) || 0;
+    var lat = (Number(origin && origin.lat) || 0).toFixed(4);
+    var lon = (Number(origin && origin.lon) || 0).toFixed(4);
     return '[out:json][timeout:8];(' +
       'way["leisure"](around:' + r + ',' + lat + ',' + lon + ');' +
       'way["landuse"](around:' + r + ',' + lat + ',' + lon + ');' +
@@ -4843,7 +4858,7 @@
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
       try {
-        var merged = Object.assign({}, reqOpts || {}, { signal: ctrl ? ctrl.signal : undefined });
+        var merged = Object.assign({ referrerPolicy: 'no-referrer', credentials: 'omit' }, reqOpts || {}, { signal: ctrl ? ctrl.signal : undefined });
         var res = await fetchFn(url, merged);
         if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'unknown'));
         return await res.json();
@@ -5793,9 +5808,14 @@
       return false;
     }
     var nowMs = Number.isFinite(p.nowMs) ? p.nowMs : 0;
+    var cooldownMs = Number.isFinite(p.cooldownMs) ? p.cooldownMs : 5000;
+    if (tg.lastHopAt && nowMs - tg.lastHopAt < cooldownMs) {
+      return false;
+    }
     if (!tg.behindSinceAt) tg.behindSinceAt = nowMs;
     if (p.dist > p.linearPassDist + 15 || nowMs - tg.behindSinceAt >= 2000) {
       tg.behindSinceAt = 0;
+      tg.lastHopAt = nowMs;
       return true;
     }
     return false;
@@ -5840,10 +5860,11 @@
     if (p.outdoorAreaMode === 'custom' && Array.isArray(p.customPoly) && p.customPoly.length >= 3) {
       return !pointInPolygon(px, py, p.customPoly) && distToPolygonEdge(px, py, p.customPoly) > 3.0;
     }
-    if (p.outdoorAreaMode === 'area' && p.osm && p.osm.active && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
+    var osmEnabled = Boolean(p.osm && p.osm.active && p.osm.mode !== 'off');
+    if (p.outdoorAreaMode === 'area' && osmEnabled && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
       return !isInsideOsmAreaData(px, py, p.osm);
     }
-    if (p.osm && p.osm.active && p.osm.isOfflinePack) {
+    if (osmEnabled && p.osm.isOfflinePack) {
       return false;
     }
     return homeDist > activeR * 1.05;
@@ -6732,7 +6753,7 @@
           switchToIndoor: 'Innanhúss hamur 🏠',
           recenterHomeBtn: 'Miðja hér 📍',
           strideLabel: 'Skreflengd:',
-          safeSpotsTitle: 'Örugg svæði (Inni og úti) 🛡️',
+          safeSpotsTitle: 'Örugg svæði (Inni) 🛡️',
           safeSpotPlaceholder: 'Heiti staðar (t.d. Stofa / Róla)...',
           safeSpotDefaultName: (n) => `Öruggur staður ${n}`,
           addSafeSpotBtn: 'Bæta stað hér ➕',
@@ -6821,6 +6842,7 @@
           cleanUpdateBtn: 'Hrein uppfærsla og endurstilla gögn',
           cleanUpdateConfirm: 'Hrein uppfærsla eyðir staðbundnum stillingum, biðminni og söfnuðum gögnum á þessum síma og hleður nýjustu útgáfu hreint inn. Viltu halda áfram?',
           msgCleanUpdateDone: 'Staðbundin gögn og biðminni hreinsuð. Endurhleð nýjustu útgáfu.',
+          msgCleanUpdateOffline: 'Hrein uppfærsla þarf nettengingu svo leikurinn geti sótt nýjustu útgáfu. Tengstu neti og reyndu aftur.',
           copyDiagBtn: 'Afrita greiningarskrá',
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
@@ -6913,6 +6935,7 @@
           ageSummary6to12: '6 til 12 ára: Klukkustefna (kl. 12/3/6/9), metrar, miðlungs skrefnæmi (0.52 m) og gátur opnast á stigi 2.',
           ageSummaryAdult: 'Fullorðinn: Klukkustefna, metrar, miðlungs skrefnæmi (0.66 m), miðlungs erfiðleikastig og gátur strax virkar.',
           grpQuickStart: 'Flýtileiðarvísir (60 sekúndur)',
+          sumGuide: 'Leiðbeiningar, handbók og algengar spurningar',
           quickStartItems: [
             'Veldu tungumál (Íslenska, English eða Dansk) efst á skjánum. Leikurinn virkar vel í hátalara símans með mjúkum framvísunartóni og best með opnum heyrnartólum eða heyrnartólum með höfuðrakningu.',
             'Veldu Innanhúss (í herbergi) eða Utandyra (garður, stígar eða opið svæði) efst á heimaskjánum og ýttu á Stilla ef þú vilt breyta svæðisham, korti, fjarlægð vera eða aðgengi.',
@@ -7377,7 +7400,7 @@
           switchToIndoor: 'Indoor Mode 🏠',
           recenterHomeBtn: 'Recenter Here 📍',
           strideLabel: 'Stride:',
-          safeSpotsTitle: 'Safe Spots (Indoor & Outdoor) 🛡️',
+          safeSpotsTitle: 'Safe Spots (Indoor) 🛡️',
           safeSpotPlaceholder: 'Spot name (e.g. Living Room / Swing)...',
           safeSpotDefaultName: (n) => `Safe Spot ${n}`,
           addSafeSpotBtn: 'Add Spot Here ➕',
@@ -7466,6 +7489,7 @@
           cleanUpdateBtn: 'Clean update & reset local data',
           cleanUpdateConfirm: 'Clean Update deletes saved settings, map cache, and local data on this phone, then reloads the latest version cleanly. Continue?',
           msgCleanUpdateDone: 'Local data and caches cleared. Reloading the latest version.',
+          msgCleanUpdateOffline: 'Clean update needs an internet connection so the game can download the latest version. Connect to the internet and try again.',
           copyDiagBtn: 'Copy diagnostics',
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
           msgUpdateChecking: 'Checking for a newer version...',
@@ -7558,6 +7582,7 @@
           ageSummary6to12: 'Ages 6 to 12: Clock-face directions (12/3/6/9), meters, Medium step sensitivity (0.52 m), and riddles unlock at Level 2.',
           ageSummaryAdult: 'Adult: Clock-face directions, meters, Medium step sensitivity (0.66 m), Medium difficulty, and riddles ON right away.',
           grpQuickStart: 'Quick Start Guide (60 seconds)',
+          sumGuide: 'Guide, User Manual & FAQ',
           quickStartItems: [
             'Choose your language (Íslenska, English, or Dansk) at the top of the screen. The game plays cleanly on your phone speaker using the front-facing chime, and works best with open-ear or head-tracking headphones.',
             'Choose Indoor (room or hallway) or Outdoor (park, footpaths, or open area) at the top of the home screen, and tap Setup if you want to adjust outdoor mode, maps, spawn distance, or accessibility options.',
@@ -8022,7 +8047,7 @@
           switchToIndoor: 'Indendørs tilstand 🏠',
           recenterHomeBtn: 'Centrer her 📍',
           strideLabel: 'Skridtlængde:',
-          safeSpotsTitle: 'Sikre steder (Inde & Ude) 🛡️',
+          safeSpotsTitle: 'Sikre steder (Indendørs) 🛡️',
           safeSpotPlaceholder: 'Stednavn (f.eks. Stue / Gynge)...',
           safeSpotDefaultName: (n) => `Sikkert sted ${n}`,
           addSafeSpotBtn: 'Tilføj sted her ➕',
@@ -8111,6 +8136,7 @@
           cleanUpdateBtn: 'Ren opdatering og nulstil data',
           cleanUpdateConfirm: 'Ren opdatering sletter gemte indstillinger, kortcache og lokale data på denne telefon og genindlæser den nyeste version. Fortsæt?',
           msgCleanUpdateDone: 'Lokale data og cache er ryddet. Genindlæser nyeste version.',
+          msgCleanUpdateOffline: 'Ren opdatering kræver internetforbindelse, så spillet kan hente den nyeste version. Opret forbindelse til internettet og prøv igen.',
           copyDiagBtn: 'Kopiér diagnostik',
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
           msgUpdateChecking: 'Søger efter en nyere version...',
@@ -8203,6 +8229,7 @@
           ageSummary6to12: '6 til 12 år: Ur-retning (kl. 12/3/6/9), meter, mellem skridtfølsomhed (0.52 m) og gåder låses op på niveau 2.',
           ageSummaryAdult: 'Voksen: Ur-retning, meter, mellem skridtfølsomhed (0.66 m), mellem sværhedsgrad og gåder aktive med det samme.',
           grpQuickStart: 'Hurtig guide (60 sekunder)',
+          sumGuide: 'Guide, brugervejledning og spørgsmål',
           quickStartItems: [
             'Vælg sprog (Íslenska, English eller Dansk) øverst på skærmen. Spillet virker direkte på telefonens højttaler med den bløde fremad-tone, og bedst med åbne hovedtelefoner eller hovedtelefoner med hovedsporing.',
             'Vælg Indendørs (rum eller gang) eller Udendørs (park, stier eller åbent område) øverst på startskærmen, og tryk på Tilpas for at justere udendørs tilstand, kort, afstand eller tilgængelighed.',
@@ -10291,8 +10318,8 @@
       }
     }
 
-    // User-defined Safe Spots with custom radii
-    if (state.safeSpots && state.safeSpots.length > 0) {
+    // User-defined indoor Safe Spots with custom radii (never drawn on outdoor GPS radar)
+    if (state.mode !== 'gps' && state.safeSpots && state.safeSpots.length > 0) {
       state.safeSpots.forEach(function (sp) {
         var sx = cx + (sp.x - state.player.x) * scale;
         var sy = cy - (sp.y - state.player.y) * scale;
@@ -12406,6 +12433,7 @@
         simTurnStepDeg: state.simTurnStepDeg,
         safeSpots: state.safeSpots,
         osmMode: state.osm.mode,
+        autoFlippedPathsOnly: !!state.osm.autoFlippedPathsOnly,
         avoidStairs: state.osm.avoidStairs,
         osmPreset: state.osm.preset,
         onboardingDone: !!state.onboardingDone
@@ -12470,8 +12498,11 @@
       }
       if (typeof p.outdoorSpawnMaxM === 'number' && Number.isFinite(p.outdoorSpawnMaxM)) {
         state.outdoorSpawnMaxM = Math.min(200, Math.max(0, Math.round(p.outdoorSpawnMaxM)));
-        if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
       }
+      if (state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM < state.outdoorSpawnMinM) {
+        state.outdoorSpawnMaxM = state.outdoorSpawnMinM;
+      }
+      if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
       if ([0, 3, 5, 8].includes(Number(p.walkGoalCount))) {
         state.walkGoalCount = Number(p.walkGoalCount);
         if (walkGoalSelect) walkGoalSelect.value = String(state.walkGoalCount);
@@ -12624,6 +12655,9 @@
       if (p.osmMode && ['parks_paths', 'paths_only', 'off'].includes(p.osmMode)) {
         state.osm.mode = p.osmMode;
         if (osmModeSelect) osmModeSelect.value = p.osmMode;
+      }
+      if (typeof p.autoFlippedPathsOnly === 'boolean') {
+        state.osm.autoFlippedPathsOnly = p.autoFlippedPathsOnly;
       }
       if (typeof p.avoidStairs === 'boolean') {
         state.osm.avoidStairs = p.avoidStairs;
@@ -12877,7 +12911,31 @@
           savePrefs();
         }
         if (rt.osm && rt.osm.active) {
-          Object.assign(state.osm, rt.osm);
+          const srcOsm = rt.osm;
+          state.osm.active = Boolean(srcOsm.active);
+          if (srcOsm.mode && ['parks_paths', 'paths_only', 'off'].includes(srcOsm.mode)) state.osm.mode = srcOsm.mode;
+          if (Array.isArray(srcOsm.parks)) state.osm.parks = srcOsm.parks;
+          if (Array.isArray(srcOsm.paths)) state.osm.paths = srcOsm.paths;
+          if (Array.isArray(srcOsm.hazards)) state.osm.hazards = srcOsm.hazards;
+          if (Array.isArray(srcOsm.streetLines)) state.osm.streetLines = srcOsm.streetLines;
+          if (Array.isArray(srcOsm.majorStreetLines)) state.osm.majorStreetLines = srcOsm.majorStreetLines;
+          if (Array.isArray(srcOsm.barrierLines)) state.osm.barrierLines = srcOsm.barrierLines;
+          if (Array.isArray(srcOsm.stairPaths)) state.osm.stairPaths = srcOsm.stairPaths;
+          if (srcOsm.counts && typeof srcOsm.counts === 'object') {
+            state.osm.counts = {
+              parks: Number(srcOsm.counts.parks) || 0,
+              paths: Number(srcOsm.counts.paths) || 0,
+              hazards: Number(srcOsm.counts.hazards) || 0,
+              stairs: Number(srcOsm.counts.stairs) || 0
+            };
+          }
+          if (srcOsm.origin && Number.isFinite(srcOsm.origin.lat) && Number.isFinite(srcOsm.origin.lon)) {
+            state.osm.origin = { lat: srcOsm.origin.lat, lon: srcOsm.origin.lon };
+          }
+          if (typeof srcOsm.statusKey === 'string') state.osm.statusKey = srcOsm.statusKey;
+          if (Array.isArray(srcOsm.statusArgs)) state.osm.statusArgs = srcOsm.statusArgs;
+          if (typeof srcOsm.preset === 'string') state.osm.preset = srcOsm.preset;
+          if (typeof srcOsm.isOfflinePack === 'boolean') state.osm.isOfflinePack = srcOsm.isOfflinePack;
           if (typeof updateOsmStatusUI === 'function') updateOsmStatusUI();
         }
         rt.targets.forEach((pt, i) => {
@@ -14065,8 +14123,12 @@
       }
       const impCtr = metrics.safeCenter || metrics.centroid;
       let home = metersOffsetToLatLon(impCtr.x, impCtr.y, corners[0]);
-      if (Array.isArray(data.h) && data.h.length >= 2 && Number.isFinite(Number(data.h[0])) && Number.isFinite(Number(data.h[1]))) {
-        home = { lat: Number(data.h[0]), lon: Number(data.h[1]) };
+      if (Array.isArray(data.h) && data.h.length >= 2) {
+        const hLat = Number(data.h[0]);
+        const hLon = Number(data.h[1]);
+        if (Number.isFinite(hLat) && Number.isFinite(hLon) && Math.abs(hLat) <= 90 && Math.abs(hLon) <= 180) {
+          home = { lat: hLat, lon: hLon };
+        }
       }
       const zoneIdHash = encodeOutdoorSharePayload(data.c).slice(0, 12);
       const zone = {
@@ -14327,11 +14389,39 @@
     const statusLine = osmStatusText ? osmStatusText.textContent : `Offline paths (${localPaths.length})`;
     if (!opts.quiet) addLog(statusLine);
     if (opts.manual && statusLine) speakSystem(statusLine, true, null, true);
-    if (opts.forceRespawn && state.tutorialStep === 0 && state.targets.length > 0 && state.mode !== 'indoor') {
-      spawnParkTargets(false);
-    }
+    maybeRespawnAfterOsmLoad(opts);
     if (!isBrowsingMenus()) renderUI();
     return { paths: localPaths, counts: state.osm.counts };
+  }
+
+  function clearOsmMapData(opts = {}) {
+    state.osm.active = false;
+    state.osm.isOfflinePack = false;
+    state.osm.autoOfflinePack = '';
+    state.osm.parks = [];
+    state.osm.paths = [];
+    state.osm.hazards = [];
+    state.osm.streetLines = [];
+    state.osm.majorStreetLines = [];
+    state.osm.barrierLines = [];
+    state.osm.stairPaths = [];
+    state.osm.counts = { parks: 0, paths: 0, hazards: 0, stairs: 0 };
+    if (opts.statusKey) {
+      state.osm.statusKey = opts.statusKey;
+      state.osm.statusArgs = opts.statusArgs || [];
+    }
+  }
+
+  function maybeRespawnAfterOsmLoad(opts = {}) {
+    if (opts.quiet || state.tutorialStep !== 0 || state.targets.length === 0 || state.mode === 'indoor') return false;
+    const playerMovedM = Math.hypot((state.player.x || 0) - (state.parkCenter.x || 0), (state.player.y || 0) - (state.parkCenter.y || 0));
+    const usingRecordedArea = (state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) || (state.outdoorAreaMode === 'custom' && hasActiveCustomZone());
+    const noCatchesYet = state.catchesTotal === 0 && !state.targets.some((tg) => tg.found);
+    if (opts.forceRespawn || ((state.running || noCatchesYet) && playerMovedM <= 2.5 && !usingRecordedArea)) {
+      spawnParkTargets(false);
+      return true;
+    }
+    return false;
   }
 
   function applyOsmDataToState(parsed, origin) {
@@ -14379,15 +14469,16 @@
     if (!gpsStatusText) return;
     const L = t();
     let zone;
+    const osmReady = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
     if (state.outdoorAreaMode === 'linear') {
       zone = hasActiveLinearRoute()
         ? L.gpsZoneLinearSaved(state.linearRoute.activeRoute.name, state.linearRoute.activeRoute.lengthM)
-        : L.gpsZoneLinear((state.osm.counts && state.osm.counts.paths) || 0);
+        : L.gpsZoneLinear(osmReady ? ((state.osm.counts && state.osm.counts.paths) || 0) : 0);
     } else if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
       const z = state.customZone.activeZone;
       const m = state.customZone.metrics || z;
       zone = L.gpsZoneCustom(z.name, m.widthM, m.heightM);
-    } else if (state.outdoorAreaMode === 'area' && state.osm && state.osm.active) {
+    } else if (state.outdoorAreaMode === 'area' && osmReady) {
       zone = L.gpsZoneArea((state.osm.counts && state.osm.counts.parks) || 0, (state.osm.counts && state.osm.counts.paths) || 0);
     } else {
       zone = L.gpsZoneRadius(state.playRadiusM);
@@ -14418,19 +14509,23 @@
     if (spawnMaxVal) setTextIfChanged(spawnMaxVal, state.outdoorSpawnMaxM > 0 ? `${state.outdoorSpawnMaxM} m` : (L.spawnExactShort || 'Exact'));
     if (btnSpawnMinDec) {
       setAttrIfChanged(btnSpawnMinDec, 'aria-label', L.spawnMinDecAria);
-      btnSpawnMinDec.disabled = state.outdoorSpawnMinM <= 5;
+      btnSpawnMinDec.disabled = false;
+      setAttrIfChanged(btnSpawnMinDec, 'aria-disabled', state.outdoorSpawnMinM <= 5 ? 'true' : 'false');
     }
     if (btnSpawnMinInc) {
       setAttrIfChanged(btnSpawnMinInc, 'aria-label', L.spawnMinIncAria);
-      btnSpawnMinInc.disabled = state.outdoorSpawnMinM >= 120;
+      btnSpawnMinInc.disabled = false;
+      setAttrIfChanged(btnSpawnMinInc, 'aria-disabled', state.outdoorSpawnMinM >= 120 ? 'true' : 'false');
     }
     if (btnSpawnMaxDec) {
       setAttrIfChanged(btnSpawnMaxDec, 'aria-label', L.spawnMaxDecAria);
-      btnSpawnMaxDec.disabled = state.outdoorSpawnMaxM <= 0;
+      btnSpawnMaxDec.disabled = false;
+      setAttrIfChanged(btnSpawnMaxDec, 'aria-disabled', state.outdoorSpawnMaxM <= 0 ? 'true' : 'false');
     }
     if (btnSpawnMaxInc) {
       setAttrIfChanged(btnSpawnMaxInc, 'aria-label', L.spawnMaxIncAria);
-      btnSpawnMaxInc.disabled = state.outdoorSpawnMaxM >= 200;
+      btnSpawnMaxInc.disabled = false;
+      setAttrIfChanged(btnSpawnMaxInc, 'aria-disabled', state.outdoorSpawnMaxM >= 200 ? 'true' : 'false');
     }
     if (typeof syncSliderAria === 'function') syncSliderAria();
     const infoEl = $('lblSpawnDistInfo');
@@ -14455,12 +14550,8 @@
   }
 
   async function fetchOsmMapForOrigin(forceOrigin = null, opts = {}) {
-    if (!forceOrigin && getOfflinePresetMap(state.osm.preset)) {
-      const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : OSM_PRESETS[state.osm.preset];
-      return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
-    }
-    if (forceOrigin && state.osm.preset && getOfflinePresetMap(state.osm.preset) && forceOrigin === OSM_PRESETS[state.osm.preset]) {
-      const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : forceOrigin;
+    if (state.osm.preset && getOfflinePresetMap(state.osm.preset)) {
+      const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : (forceOrigin || OSM_PRESETS[state.osm.preset]);
       return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
     }
     const queryOrigin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
@@ -14496,27 +14587,25 @@
       const readyLine = osmStatusText ? osmStatusText.textContent : 'OSM ready';
       if (!opts.quiet) addLog(readyLine);
       if (opts.manual && readyLine) speakSystem(readyLine, true, null, true);
-      const playerMovedM = Math.hypot((state.player.x || 0) - (state.parkCenter.x || 0), (state.player.y || 0) - (state.parkCenter.y || 0));
-      const usingRecordedArea = (state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) || (state.outdoorAreaMode === 'custom' && hasActiveCustomZone());
-      const noCatchesYet = state.catchesTotal === 0 && !state.targets.some((tg) => tg.found);
-      if (!opts.quiet && state.tutorialStep === 0 && state.targets.length > 0 && state.mode !== 'indoor' && (opts.forceRespawn || ((state.running || noCatchesYet) && playerMovedM <= 2.5 && !usingRecordedArea))) {
-        spawnParkTargets(false);
-      }
+      maybeRespawnAfterOsmLoad(opts);
       if (!isBrowsingMenus()) renderUI();
       return parsed;
     } catch (err) {
       const cached = GpsNav.readOsmCache(localStorage, cacheKey, OSM_CACHE_KEY);
-      if (cached) {
+      if (cached && cached.origin && Number.isFinite(cached.origin.lat) && Number.isFinite(cached.origin.lon)) {
         let shifted = cached;
-        if (cached.origin && Number.isFinite(cached.origin.lat) && Number.isFinite(cached.origin.lon) && frameOrigin) {
+        if (frameOrigin) {
           const delta = Geo.gpsToMeters(cached.origin.lat, cached.origin.lon, frameOrigin);
           if (Math.hypot(delta.x, delta.y) > 0.5) {
             shifted = translateOsmLocalData(cached, delta.x, delta.y);
           }
         }
         applyOsmDataToState(shifted, frameOrigin);
+        state.osm.fetchedCenter = { x: state.player.x, y: state.player.y };
+        state.osm.fetchedRadiusM = queryRadius;
         if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
         if (opts.manual && osmStatusText && osmStatusText.textContent) speakSystem(osmStatusText.textContent, true, null, true);
+        maybeRespawnAfterOsmLoad(opts);
         if (!isBrowsingMenus()) renderUI();
         return shifted;
       }
@@ -14529,13 +14618,17 @@
           state.osm.autoFlippedPathsOnly = true;
           if (osmModeSelect) osmModeSelect.value = 'paths_only';
         }
+        const offMap = getOfflinePresetMap(nearbyPack);
+        const placeName = (offMap && offMap.name) || (nearbyPack === 'oskjuhlid' ? 'Öskjuhlíð' : 'Rauðavatn');
+        const autoNotice = t().msgOsmAutoOffline ? t().msgOsmAutoOffline(placeName) : '';
+        if (!opts.quiet && autoNotice) {
+          addLog(autoNotice);
+          if (!isBrowsingMenus()) speakSystem(autoNotice, false);
+        }
         return applyOfflinePresetPaths(nearbyPack, frameOrigin, Object.assign({ fallbackToPresetOrigin: false }, opts));
       }
       if (!opts.quiet) {
-        state.osm.active = false;
-        state.osm.isOfflinePack = false;
-        state.osm.statusKey = 'osmStatusOffline';
-        state.osm.statusArgs = [];
+        clearOsmMapData({ statusKey: 'osmStatusOffline' });
         if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
         if (opts.manual && osmStatusText && osmStatusText.textContent) speakSystem(osmStatusText.textContent, true, null, true);
         if (!isBrowsingMenus()) renderUI();
@@ -14703,9 +14796,9 @@
       }));
     });
 
-    renderUI();
+    if (!isBrowsingMenus()) renderUI();
     resetRoundStats();
-    if (announce && state.running) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()));
+    if (announce && state.running && !isBrowsingMenus()) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()));
   }
 
   function scheduleRespawn(delaySec, reason, avoidArchId) {
@@ -14760,7 +14853,7 @@
 
     state.targets.push(tg);
     addLog(t().logRespawn(arch.names[state.lang], reason));
-    renderUI();
+    if (!isBrowsingMenus()) renderUI();
   }
 
   function refreshActiveTimersOnCatch(rules) {
@@ -16322,7 +16415,7 @@
     const maxParkR = activeR * 0.92;
     const portalEscortFull = isPortalDeliveryPending();
     const timersActive = state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
-      && !state.settingsOpen && !state.collectionOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
+      && !state.settingsOpen && !state.collectionOpen && !state.quickDrawerOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
 
     // Per-level Respawn Protocol & Catch-Speed Timers (paused during riddles/modals/call-home)
     if (timersActive) {
@@ -16388,7 +16481,9 @@
         customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
         useLinearBound: state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute(),
         linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
-        useCircleBound: state.mode === 'indoor' ? !useRoomBound : state.outdoorAreaMode === 'radius',
+        useCircleBound: state.mode === 'indoor'
+          ? !useRoomBound
+          : (state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.mode !== 'off' && state.osm.isOfflinePack)),
         rand,
         isPointSafe
       });
@@ -16421,20 +16516,26 @@
       })) {
         const others = state.targets.filter((o) => !o.found && o !== tg);
         const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-        tg.x = nextPos.x;
-        tg.y = nextPos.y;
-        tg.announcedFar = false;
-        tg.announcedClose = false;
-        tg.announcedNear = false;
-        dx = tg.x - state.player.x;
-        dy = tg.y - state.player.y;
-        dist = Math.hypot(dx, dy);
-        relDeg = relativeAngleDeg(dx, dy, state.player.heading);
-        if (tg.panner && audioCtx) {
-          tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
-          playRespawnChime(tg.panner.input);
+        const nextDx = nextPos.x - state.player.x;
+        const nextDy = nextPos.y - state.player.y;
+        const nextRel = relativeAngleDeg(nextDx, nextDy, state.player.heading);
+        const movedDist = Math.hypot(nextPos.x - tg.x, nextPos.y - tg.y);
+        if (Math.abs(nextRel) <= 125 && movedDist >= 3) {
+          tg.x = nextPos.x;
+          tg.y = nextPos.y;
+          tg.announcedFar = false;
+          tg.announcedClose = false;
+          tg.announcedNear = false;
+          dx = nextDx;
+          dy = nextDy;
+          dist = Math.hypot(dx, dy);
+          relDeg = nextRel;
+          if (tg.panner && audioCtx) {
+            tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
+            playRespawnChime(tg.panner.input);
+          }
+          addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
         }
-        addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
       }
 
       if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
@@ -16531,89 +16632,91 @@
         playAmbientBreezePulse(homeBeaconDuck);
       }
 
-      // Fairytale Portal arrival detection (auto-delivers when player returns to Home Base from outside)
-      if (isHomePortalActive() && state.carriedCreatures.length > 0) {
-        const pRad = portalRadiusM();
-        const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
-        if (homeDist <= pRad && anyFromOutside) {
-          deliverCarriedToPortal({ silentFocus: true });
-        } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking()) {
-          state.portalAnnouncedNear = true;
-          haptic([25, 35, 25]);
-          playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
+      // Fairytale Portal arrival detection, boundary warnings, and linear trail guidance pause while browsing menus so VoiceOver/TalkBack focus never jumps
+      if (!isBrowsingMenus()) {
+        if (isHomePortalActive() && state.carriedCreatures.length > 0) {
+          const pRad = portalRadiusM();
+          const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
+          if (homeDist <= pRad && anyFromOutside) {
+            deliverCarriedToPortal({ silentFocus: true });
+          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking()) {
+            state.portalAnnouncedNear = true;
+            haptic([25, 35, 25]);
+            playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
+          }
         }
-      }
 
-      const outOfBounds = AudioWorld.evaluatePlayerBoundary({
-        mode: state.mode,
-        outdoorAreaMode: state.outdoorAreaMode,
-        playerX: state.player.x,
-        playerY: state.player.y,
-        homeCenter: state.parkCenter,
-        activeRadiusM: activeR,
-        indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
-        customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
-        osm: state.osm
-      });
-      const indoorBoundaryGrace = state.mode === 'indoor' && now < (state.indoorBoundaryGraceUntil || 0);
-      const boundaryWarnCooldownMs = state.mode === 'indoor' ? 14000 : 8000;
-      if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && !indoorBoundaryGrace && outOfBounds && now - state.lastBoundaryWarnAt > boundaryWarnCooldownMs) {
-        state.lastBoundaryWarnAt = now;
-        playBoundaryRustle();
-        haptic([40, 60, 40]);
-        const allowBoundaryInterrupt = !isVoiceSpeaking();
-        if (state.mode === 'indoor') {
-          speakSystem(t().msgBoundaryIndoor(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary_indoor', directionSysKey(homeRel)]);
-        } else {
-          speakSystem(t().msgBoundary(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary', directionSysKey(homeRel)]);
-        }
-      }
-
-      // Recorded Linear Trail O&M guidance (delegated to engine/gps-navigator.js)
-      if (state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute() && state.tutorialStep === 0 && !state.linearRoute.recording && !state.callHomeActive) {
-        const lr = state.linearRoute;
-        const guide = GpsNav.evaluateLinearTrailGuidance({
+        const outOfBounds = AudioWorld.evaluatePlayerBoundary({
+          mode: state.mode,
+          outdoorAreaMode: state.outdoorAreaMode,
           playerX: state.player.x,
           playerY: state.player.y,
-          playerHeading: state.player.heading,
-          localLine: lr.localLine,
-          turnVertices: lr.turnVertices,
-          lastEndpointReached: lr.lastEndpointReached,
-          leftStartEnough: lr.leftStartEnough,
-          announcedTurnKeys: lr.announcedTurnKeys,
-          nowMs: now,
-          lastBoundaryWarnAt: state.lastBoundaryWarnAt,
-          lastEndAnnouncedAt: lr.lastEndAnnouncedAt,
-          lastTurnCueAt: lr.lastTurnCueAt,
-          voiceSpeaking: isVoiceSpeaking()
+          homeCenter: state.parkCenter,
+          activeRadiusM: activeR,
+          indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
+          customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
+          osm: state.osm
         });
-        lr.leftStartEnough = guide.leftStartEnough;
-        const allowGuideInterrupt = !isVoiceSpeaking();
-        if (guide.offTrail) {
+        const indoorBoundaryGrace = state.mode === 'indoor' && now < (state.indoorBoundaryGraceUntil || 0);
+        const boundaryWarnCooldownMs = state.mode === 'indoor' ? 14000 : 8000;
+        if (state.tutorialStep === 0 && (!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && !indoorBoundaryGrace && outOfBounds && now - state.lastBoundaryWarnAt > boundaryWarnCooldownMs) {
           state.lastBoundaryWarnAt = now;
           playBoundaryRustle();
           haptic([40, 60, 40]);
-          speakSystem(t().msgLinearOffTrail(Math.round(guide.offTrail.distM), directionPhrase(guide.offTrail.backRelDeg)), allowGuideInterrupt, ['off_trail', directionSysKey(guide.offTrail.backRelDeg)]);
-        } else if (guide.endpointReached) {
-          lr.lastEndpointReached = guide.endpointReached;
-          lr.lastEndAnnouncedAt = now;
-          lr.announcedTurnKeys = {};
-          playLinearEndChime();
-          haptic([35, 50, 35]);
-          speakSystem(t().msgLinearEndReached(lr.activeRoute.name), allowGuideInterrupt, ['route_end']);
-        } else if (guide.upcomingTurn) {
-          if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
-          lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
-          lr.lastTurnCueAt = now;
-          playLinearTurnAheadChime(guide.upcomingTurn.isRight);
-          haptic(25);
-          speakSystem(t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false, [guide.upcomingTurn.isRight ? 'turn_right_ahead' : 'turn_left_ahead']);
+          const allowBoundaryInterrupt = !isVoiceSpeaking();
+          if (state.mode === 'indoor') {
+            speakSystem(t().msgBoundaryIndoor(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary_indoor', directionSysKey(homeRel)]);
+          } else {
+            speakSystem(t().msgBoundary(directionPhrase(homeRel)), allowBoundaryInterrupt, ['boundary', directionSysKey(homeRel)]);
+          }
+        }
+
+        // Recorded Linear Trail O&M guidance (delegated to engine/gps-navigator.js)
+        if (state.mode === 'gps' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute() && state.tutorialStep === 0 && !state.linearRoute.recording && !state.callHomeActive) {
+          const lr = state.linearRoute;
+          const guide = GpsNav.evaluateLinearTrailGuidance({
+            playerX: state.player.x,
+            playerY: state.player.y,
+            playerHeading: state.player.heading,
+            localLine: lr.localLine,
+            turnVertices: lr.turnVertices,
+            lastEndpointReached: lr.lastEndpointReached,
+            leftStartEnough: lr.leftStartEnough,
+            announcedTurnKeys: lr.announcedTurnKeys,
+            nowMs: now,
+            lastBoundaryWarnAt: state.lastBoundaryWarnAt,
+            lastEndAnnouncedAt: lr.lastEndAnnouncedAt,
+            lastTurnCueAt: lr.lastTurnCueAt,
+            voiceSpeaking: isVoiceSpeaking()
+          });
+          lr.leftStartEnough = guide.leftStartEnough;
+          const allowGuideInterrupt = !isVoiceSpeaking();
+          if (guide.offTrail) {
+            state.lastBoundaryWarnAt = now;
+            playBoundaryRustle();
+            haptic([40, 60, 40]);
+            speakSystem(t().msgLinearOffTrail(Math.round(guide.offTrail.distM), directionPhrase(guide.offTrail.backRelDeg)), allowGuideInterrupt, ['off_trail', directionSysKey(guide.offTrail.backRelDeg)]);
+          } else if (guide.endpointReached) {
+            lr.lastEndpointReached = guide.endpointReached;
+            lr.lastEndAnnouncedAt = now;
+            lr.announcedTurnKeys = {};
+            playLinearEndChime();
+            haptic([35, 50, 35]);
+            speakSystem(t().msgLinearEndReached(lr.activeRoute.name), allowGuideInterrupt, ['route_end']);
+          } else if (guide.upcomingTurn) {
+            if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
+            lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
+            lr.lastTurnCueAt = now;
+            playLinearTurnAheadChime(guide.upcomingTurn.isRight);
+            haptic(25);
+            speakSystem(t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false, [guide.upcomingTurn.isRight ? 'turn_right_ahead' : 'turn_left_ahead']);
+          }
         }
       }
     }
 
     // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
-    if (state.running && nearest && state.tutorialStep > 0) {
+    if (state.running && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
       const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
       if (nearest.dist <= capR && state.tutorialStep < 4) {
         if (state.tutorialTimerId) {
@@ -16718,7 +16821,7 @@
     setTxt('optAgeAdult', L.optAgeAdult);
     setTxt('btnReopenWelcome', L.reopenWelcomeBtn);
     updateAgeProfileSummary();
-    setTxt('sumGuide', help.title);
+    setTxt('sumGuide', L.sumGuide || help.title);
     setTxt('faqHeading', help.title);
     help.faq.forEach(([question, answer], i) => { setTxt(`faqQ${i}`, question); setTxt(`faqA${i}`, answer); });
     setTxt('grpQuickStart', L.grpQuickStart);
@@ -18127,12 +18230,7 @@
           const maxDist = offMap ? ((offMap.radiusM || 3000) + 300) : 2500;
           if (distM > maxDist) {
             state.osm.preset = '';
-            state.osm.isOfflinePack = false;
-            state.osm.autoOfflinePack = '';
-            state.osm.active = false;
-            state.osm.paths = [];
-            state.osm.parks = [];
-            state.osm.counts = { parks: 0, paths: 0, hazards: 0, stairs: 0 };
+            clearOsmMapData({ statusKey: 'osmStatusIdle' });
             if (osmPresetSelect) setValIfChanged(osmPresetSelect, '');
             if (state.osm.autoFlippedPathsOnly) {
               state.osm.mode = 'parks_paths';
@@ -18140,7 +18238,7 @@
               if (osmModeSelect) setValIfChanged(osmModeSelect, 'parks_paths');
             }
             savePrefs();
-            updateOsmStatusUI();
+            if (!isBrowsingMenus()) updateOsmStatusUI();
             return false;
           }
           if (offMap && state.osm.mode !== 'off') {
@@ -18998,6 +19096,7 @@
   if (btnCheckUpdate) {
     btnCheckUpdate.addEventListener('click', async () => {
       addLog(t().msgUpdateChecking);
+      announceSR(t().msgUpdateChecking);
       try {
         if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
           const reg = await navigator.serviceWorker.getRegistration();
@@ -19040,37 +19139,133 @@
     });
   }
 
+  let cleanUpdateInProgress = false;
   async function performCleanUpdateAndReset() {
+    if (cleanUpdateInProgress) return false;
     const L = t();
     if (typeof window.confirm === 'function' && !window.confirm(L.cleanUpdateConfirm)) return false;
+    cleanUpdateInProgress = true;
+    if (btnCleanUpdate) btnCleanUpdate.setAttribute('aria-busy', 'true');
+    const clearBusy = () => {
+      cleanUpdateInProgress = false;
+      if (btnCleanUpdate) btnCleanUpdate.removeAttribute('aria-busy');
+    };
+    const loc = (typeof window !== 'undefined' && window.location) ? window.location : (typeof location !== 'undefined' ? location : null);
+    const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
+    const isHttp = Boolean(loc && loc.protocol && loc.protocol.startsWith('http'));
+
+    // Never wipe offline caches or unregister the Service Worker while offline on http/https.
+    if (isHttp) {
+      if (nav && nav.onLine === false) {
+        clearBusy();
+        speakSystem(L.msgCleanUpdateOffline, true);
+        return false;
+      }
+      if (typeof fetch === 'function') {
+        let reachable = false;
+        let abortTimer = null;
+        try {
+          const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+          if (ctrl) abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000);
+          const fetchOpts = { cache: 'no-store' };
+          if (ctrl) fetchOpts.signal = ctrl.signal;
+          const res = await fetch('./manifest.json', fetchOpts);
+          reachable = Boolean(res && res.ok);
+        } catch (_) {
+          reachable = false;
+        } finally {
+          if (abortTimer) clearTimeout(abortTimer);
+        }
+        if (!reachable) {
+          clearBusy();
+          speakSystem(L.msgCleanUpdateOffline, true);
+          return false;
+        }
+      }
+    }
+
+    // Stop active gameplay/GPS timers first so nothing writes back to localStorage mid-wipe.
     try {
-      if (typeof localStorage !== 'undefined' && typeof localStorage.clear === 'function') {
-        localStorage.clear();
+      state.running = false;
+      stopTickLoop();
+      clearActiveGpsWatch();
+    } catch (_) {}
+
+    // Remove ONLY Hljóðleit-owned localStorage keys (safe for sibling apps on kelipeli.github.io).
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+        const ownKeys = new Set(Object.values(storage.KEYS || {}));
+        ownKeys.add(OSM_CACHE_KEY);
+        ownKeys.forEach((k) => {
+          if (k) {
+            try { localStorage.removeItem(k); } catch (_) {}
+          }
+        });
+        if (typeof localStorage.key === 'function' && Number.isFinite(localStorage.length)) {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && (k.startsWith('soundseekers_') || k.startsWith('hljodleit_'))) {
+              try { localStorage.removeItem(k); } catch (_) {}
+            }
+          }
+        }
       }
     } catch (_) {}
-    try {
-      const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
-      if (cacheApi && typeof cacheApi.keys === 'function') {
-        const keys = await cacheApi.keys();
-        await Promise.all(keys.map((k) => cacheApi.delete(k).catch(() => false)));
-      }
-    } catch (_) {}
-    try {
-      const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
-      if (nav && 'serviceWorker' in nav && nav.serviceWorker && typeof nav.serviceWorker.getRegistrations === 'function') {
-        const regs = await nav.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
-      }
-    } catch (_) {}
+
+    // Delete ONLY Hljóðleit Cache Storage buckets (prefixed hljodleit-).
+    if (isHttp) {
+      try {
+        const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
+        if (cacheApi && typeof cacheApi.keys === 'function') {
+          const keys = await cacheApi.keys();
+          await Promise.all(
+            keys
+              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-'))
+              .map((k) => cacheApi.delete(k).catch(() => false))
+          );
+        }
+      } catch (_) {}
+
+      // Unregister ONLY the Service Worker scoped to this app's directory.
+      try {
+        if (nav && 'serviceWorker' in nav && nav.serviceWorker) {
+          let appScope = null;
+          if (typeof URL === 'function' && loc && loc.href) {
+            try { appScope = new URL('./', loc.href).href; } catch (_) {}
+          }
+          if (typeof nav.serviceWorker.getRegistration === 'function') {
+            const reg = await nav.serviceWorker.getRegistration('./');
+            if (reg && (!appScope || !reg.scope || reg.scope === appScope)) {
+              await reg.unregister().catch(() => false);
+            }
+          } else if (typeof nav.serviceWorker.getRegistrations === 'function') {
+            const regs = await nav.serviceWorker.getRegistrations();
+            await Promise.all(
+              regs
+                .filter((r) => !appScope || !r.scope || r.scope === appScope)
+                .map((r) => r.unregister().catch(() => false))
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
     speakSystem(L.msgCleanUpdateDone, true);
-    try {
-      const loc = (typeof window !== 'undefined' && window.location) ? window.location : (typeof location !== 'undefined' ? location : null);
-      if (loc && loc.protocol && loc.protocol.startsWith('http') && typeof loc.replace === 'function') {
-        loc.replace(`${loc.pathname}?clean=${Date.now()}`);
-      } else if (loc && typeof loc.reload === 'function') {
-        loc.reload();
-      }
-    } catch (_) {}
+    const doReload = () => {
+      clearBusy();
+      try {
+        if (isHttp && typeof loc.replace === 'function') {
+          loc.replace(`${loc.pathname}?clean=${Date.now()}`);
+        } else if (loc && typeof loc.reload === 'function') {
+          loc.reload();
+        }
+      } catch (_) {}
+    };
+    if (DEV_SIM_ENABLED) {
+      doReload();
+    } else {
+      setTimeout(doReload, 750);
+    }
     return true;
   }
 
@@ -19079,10 +19274,10 @@
   }
 
   if (btnOpenOutdoorQuick) {
-    btnOpenOutdoorQuick.addEventListener('click', () => {
+    btnOpenOutdoorQuick.addEventListener('click', async () => {
       switchTab('play', false);
       if (state.mode === 'indoor') {
-        enableGpsMode({ keepTab: true });
+        await enableGpsMode({ keepTab: true });
       }
       setQuickDrawerOpen(true);
     });
@@ -19170,7 +19365,7 @@
         if (state.tutorialStep === 0 && state.targets.length > 0) {
           spawnParkTargets(false);
         }
-        renderUI(undefined, true);
+        if (!isBrowsingMenus()) renderUI(undefined, true);
       }
     });
   }
@@ -19201,10 +19396,10 @@
   if (btnLinearImportToggle) btnLinearImportToggle.addEventListener('click', () => openOutdoorImport(btnLinearImportToggle));
   if (btnOutdoorImportApply) btnOutdoorImportApply.addEventListener('click', () => importOutdoorShareString(outdoorImportInput ? outdoorImportInput.value : ''));
   if (btnOutdoorImportCancel) btnOutdoorImportCancel.addEventListener('click', () => closeOutdoorImport(true));
-  if (btnShareBannerOutdoor) btnShareBannerOutdoor.addEventListener('click', () => {
+  if (btnShareBannerOutdoor) btnShareBannerOutdoor.addEventListener('click', async () => {
     hideShareImportBanner(false);
-    enableGpsMode();
-    setQuickDrawerOpen(true, 'outdoor');
+    await enableGpsMode({ keepTab: true });
+    setQuickDrawerOpen(true);
   });
   if (btnShareBannerClose) btnShareBannerClose.addEventListener('click', () => hideShareImportBanner(true));
 
@@ -19212,10 +19407,11 @@
     const parsed = parseInt(val, 10);
     if (!Number.isFinite(parsed)) return;
     state.outdoorSpawnMinM = Math.min(120, Math.max(5, parsed));
-    if (opts.keepRangeOrdered && state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM < state.outdoorSpawnMinM) {
+    if (state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM < state.outdoorSpawnMinM) {
       state.outdoorSpawnMaxM = state.outdoorSpawnMinM;
     }
     syncOutdoorModeUI();
+    if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
     syncStartPromptCard();
     if (opts.respawn) {
       savePrefs();
@@ -19233,8 +19429,21 @@
   function applyOutdoorSpawnMax(val, opts = {}) {
     const parsed = parseInt(val, 10);
     if (!Number.isFinite(parsed)) return;
-    state.outdoorSpawnMaxM = Math.min(200, Math.max(0, parsed));
+    const prev = state.outdoorSpawnMaxM;
+    let clamped = Math.min(200, Math.max(0, parsed));
+    // Never leave outdoorSpawnMaxM in the 1..(minM-1) dead zone where aria-valuetext disagrees with getOutdoorSpawnRange()
+    if (clamped > 0 && clamped < state.outdoorSpawnMinM) {
+      if (prev >= state.outdoorSpawnMinM && clamped < prev) {
+        clamped = 0;
+      } else if (prev === 0 && clamped > 0) {
+        clamped = state.outdoorSpawnMinM;
+      } else {
+        clamped = clamped < Math.ceil(state.outdoorSpawnMinM / 2) ? 0 : state.outdoorSpawnMinM;
+      }
+    }
+    state.outdoorSpawnMaxM = clamped;
     syncOutdoorModeUI();
+    if (opts.respawn && spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
     syncStartPromptCard();
     if (opts.respawn) {
       savePrefs();
@@ -19257,7 +19466,7 @@
     btnSpawnMinDec.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM - 5, { respawn: true, announce: true }));
   }
   if (btnSpawnMinInc) {
-    btnSpawnMinInc.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM + 5, { respawn: true, announce: true, keepRangeOrdered: true }));
+    btnSpawnMinInc.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM + 5, { respawn: true, announce: true }));
   }
 
   if (spawnMaxInput) {
@@ -19274,7 +19483,9 @@
   if (btnSpawnMaxInc) {
     btnSpawnMaxInc.addEventListener('click', () => {
       const cur = state.outdoorSpawnMaxM || 0;
-      const next = cur === 0 ? Math.min(200, state.outdoorSpawnMinM + 5) : Math.min(200, cur + 5);
+      const next = (cur === 0 || cur < state.outdoorSpawnMinM)
+        ? Math.min(200, state.outdoorSpawnMinM + 5)
+        : Math.min(200, cur + 5);
       applyOutdoorSpawnMax(next, { respawn: true, announce: true });
     });
   }
@@ -19718,18 +19929,7 @@
         return;
       }
       if (!state.osm.preset) {
-        state.osm.isOfflinePack = false;
-        state.osm.active = false;
-        state.osm.parks = [];
-        state.osm.paths = [];
-        state.osm.hazards = [];
-        state.osm.streetLines = [];
-        state.osm.majorStreetLines = [];
-        state.osm.barrierLines = [];
-        state.osm.stairPaths = [];
-        state.osm.counts = { parks: 0, paths: 0, hazards: 0, stairs: 0 };
-        state.osm.statusKey = 'osmStatusIdle';
-        state.osm.statusArgs = [];
+        clearOsmMapData({ statusKey: 'osmStatusIdle' });
         if (state.osm.autoFlippedPathsOnly) {
           state.osm.mode = 'parks_paths';
           state.osm.autoFlippedPathsOnly = false;
@@ -19748,6 +19948,11 @@
         }
         renderUI();
         return;
+      }
+      if (state.osm.autoFlippedPathsOnly) {
+        state.osm.mode = 'parks_paths';
+        state.osm.autoFlippedPathsOnly = false;
+        if (osmModeSelect) osmModeSelect.value = 'parks_paths';
       }
       savePrefs();
       if (OSM_PRESETS[state.osm.preset]) {
@@ -20029,7 +20234,6 @@
         indoorPlayMode: state.indoorPlayMode,
         indoorRoom: { ...state.indoorRoom },
         outdoorAreaMode: state.outdoorAreaMode,
-        indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
         savedIndoorRoom: hasActiveIndoorRoom()
           ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
@@ -20105,7 +20309,7 @@
         },
         lastShareUrl: state.lastShareUrl,
         recordingActive: isOutdoorRecordingActive(),
-        osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, counts: { ...state.osm.counts } },
+        osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, isOfflinePack: !!state.osm.isOfflinePack, preset: state.osm.preset, counts: { ...state.osm.counts } },
         pendingRespawns: state.pendingRespawns.map((r) => ({ ...r })),
         activeRiddle: state.activeRiddle ? {
           creatureId: state.activeRiddle.target.arch.id,
@@ -20674,6 +20878,11 @@
   renderRoutes();
   applyLanguage();
   tryImportShareFromUrl();
+  try {
+    if (typeof location !== 'undefined' && /[?&]clean=/.test(location.search || '') && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (_) {}
 })();
 
 </script>

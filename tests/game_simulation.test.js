@@ -1200,7 +1200,8 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     let activatePromise;
     listeners.activate({ waitUntil: (p) => { activatePromise = p; } });
     await activatePromise;
-    assert.ok(deletedCaches.includes('old-cache') && deletedCaches.includes('hljodleit-pwa-v3'), 'Obsolete caches must be cleaned up on activate');
+    assert.ok(deletedCaches.includes('hljodleit-pwa-v3'), 'Obsolete Hljóðleit caches must be cleaned up on activate');
+    assert.ok(!deletedCaches.includes('old-cache'), 'Foreign same-origin caches must NOT be deleted on activate');
     assert.ok(namedStores.has(audioCacheName), 'Separate audio cache must be preserved across activate');
     assert.ok(!namedStores.get(appCacheName).has('http://localhost:8767/audio_is.json'), 'App shell cache must not duplicate audio_is.json');
 
@@ -4994,14 +4995,39 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       doc.getElementById('btnSpawnMinDec').click();
       assert.equal(env.dev.getState().outdoorSpawnMinM, 15);
 
-      // Step Max down to 15 then to 0 (Exact), then step back up to 20
+      // Step Max down to 15 then to 0 (Exact), verify aria-disabled keeps focusable button enabled, then step back up to 20
       doc.getElementById('btnSpawnMaxDec').click(); // 25
       doc.getElementById('btnSpawnMaxDec').click(); // 20
       doc.getElementById('btnSpawnMaxDec').click(); // 15
       doc.getElementById('btnSpawnMaxDec').click(); // 0 (Exact)
       assert.equal(env.dev.getState().outdoorSpawnMaxM, 0);
       assert.equal(doc.getElementById('spawnMaxVal').textContent, 'Exact');
+      assert.equal(doc.getElementById('btnSpawnMaxDec').disabled, false, 'Boundary stepper must stay focusable via aria-disabled instead of native disabled');
+      assert.equal(doc.getElementById('btnSpawnMaxDec').getAttribute('aria-disabled'), 'true');
       doc.getElementById('btnSpawnMaxInc').click(); // 20 (min + 5)
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 20);
+
+      // Sliding Min above Max keeps Max synchronized (never desynced aria-valuetext)
+      const minSlider = doc.getElementById('spawnMinInput');
+      const maxSlider = doc.getElementById('spawnMaxInput');
+      minSlider.value = '45';
+      minSlider.dispatchEvent({ type: 'change', target: minSlider });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 45);
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 45);
+      assert.equal(maxSlider.getAttribute('aria-valuetext'), '45 m');
+
+      // Sliding Max into 1..(min-1) dead zone snaps cleanly out of dead zone
+      maxSlider.value = '10';
+      maxSlider.dispatchEvent({ type: 'change', target: maxSlider });
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 0, 'Decreasing Max below Min must snap cleanly to 0 (Exact)');
+      assert.equal(maxSlider.value, '0');
+      assert.equal(doc.getElementById('spawnMaxVal').textContent, 'Exact');
+
+      // Reset back to 15-20 m for the Pre-Start summary check below
+      minSlider.value = '15';
+      minSlider.dispatchEvent({ type: 'change', target: minSlider });
+      doc.getElementById('btnSpawnMaxInc').click(); // 20
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 15);
       assert.equal(env.dev.getState().outdoorSpawnMaxM, 20);
 
       // 2. Outdoor Pre-Start Prompt exposes OSM Park & Footpaths + Customize Setup
@@ -5020,34 +5046,160 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(env.dev.getState().outdoorAreaMode, 'area');
       assert.equal(env.dev.getState().running, true);
 
-      // 3. Clean Update & Reset button respects cancel and clears localStorage + caches + SW on confirm
+      // 3. Clean Update & Reset button respects cancel, aborts safely offline, and scopes online cleanup strictly to Hljóðleit
       let deletedCaches = [];
-      let unregistered = 0;
+      let unregisteredScopes = [];
       let reloaded = false;
+      env.storage.setItem('other_app_pref', '{"keep":true}');
       env.window.caches = {
-        keys: async () => ['hljodleit-v1', 'old-cache'],
+        keys: async () => ['hljodleit-pwa-v1.22.0', 'hljodleit-audio-abc', 'other-app-cache-v1'],
         delete: async (k) => { deletedCaches.push(k); return true; }
       };
+      env.window.location.href = 'https://kelipeli.github.io/hljodleit/index.html';
+      env.window.URL = URL;
       env.window.navigator.serviceWorker = {
-        getRegistrations: async () => [{ unregister: async () => { unregistered++; return true; } }]
+        getRegistrations: async () => [
+          { scope: 'https://kelipeli.github.io/hljodleit/', unregister: async () => { unregisteredScopes.push('hljodleit'); return true; } },
+          { scope: 'https://kelipeli.github.io/other-app/', unregister: async () => { unregisteredScopes.push('other-app'); return true; } }
+        ]
       };
       env.window.location.reload = () => { reloaded = true; };
       env.window.location.replace = () => { reloaded = true; };
 
-      assert.ok(env.storage._map.size > 0, 'Storage must have saved prefs before clean update');
+      assert.equal(doc.getElementById('btnCleanUpdate').getAttribute('aria-describedby'), 'lblCleanUpdateHint');
+      assert.ok(env.storage._map.size > 1, 'Storage must have saved prefs before clean update');
       env.window.confirm = () => false;
       doc.getElementById('btnCleanUpdate').click();
       await new Promise((r) => setTimeout(r, 15));
-      assert.ok(env.storage._map.size > 0, 'Cancelling Clean Update must preserve localStorage');
+      assert.ok(env.storage._map.size > 1, 'Cancelling Clean Update must preserve localStorage');
       assert.equal(deletedCaches.length, 0);
 
+      // Offline guard: default mock fetch returns 503 -> must abort without wiping caches/SW/storage
       env.window.confirm = () => true;
       doc.getElementById('btnCleanUpdate').click();
       await new Promise((r) => setTimeout(r, 25));
-      assert.equal(env.storage._map.size, 0, 'Confirming Clean Update must clear localStorage');
-      assert.deepEqual(deletedCaches, ['hljodleit-v1', 'old-cache']);
-      assert.equal(unregistered, 1);
+      assert.ok(env.storage.getItem('soundseekers_prefs_v1'), 'Offline Clean Update must NOT wipe prefs');
+      assert.equal(deletedCaches.length, 0, 'Offline Clean Update must NOT wipe caches');
+      assert.equal(unregisteredScopes.length, 0, 'Offline Clean Update must NOT unregister SW');
+      assert.equal(reloaded, false, 'Offline Clean Update must NOT force reload');
+
+      // Online Clean Update: wipes ONLY Hljóðleit keys, hljodleit-* caches, and Hljóðleit SW scope
+      env.window.fetch = async () => ({ ok: true, status: 200 });
+      doc.getElementById('btnCleanUpdate').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.storage.getItem('soundseekers_prefs_v1'), null, 'Online Clean Update must clear Hljóðleit prefs');
+      assert.equal(env.storage.getItem('other_app_pref'), '{"keep":true}', 'Foreign app localStorage key on same origin must survive');
+      assert.deepEqual(deletedCaches, ['hljodleit-pwa-v1.22.0', 'hljodleit-audio-abc'], 'Only hljodleit-* caches may be deleted');
+      assert.deepEqual(unregisteredScopes, ['hljodleit'], 'Only Hljóðleit SW scope may be unregistered');
       assert.equal(reloaded, true);
+
+      // Verify sw.js precaches standalone manuals and scopes cache deletion & fallback to Hljóðleit
+      const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+      assert.ok(swSrc.includes('./HOW_TO_PLAY_IS.txt') && swSrc.includes('./HOW_TO_PLAY_EN.txt') && swSrc.includes('./HOW_TO_PLAY_DA.txt'));
+      assert.ok(swSrc.includes("k.startsWith('hljodleit-')"), 'sw.js activate must only delete hljodleit- caches');
+      assert.ok(swSrc.includes('const cache = await caches.open(CACHE_NAME);'), 'sw.js offline fallback must match inside CACHE_NAME');
+    } finally { env.cleanup(); }
+  });
+
+  it('respawns initial creatures onto safe trails on offline OSM fallback, honors offline presets from Pre-Start, and isolates indoor Safe Spots copy/radar', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // Safe Spots heading says Indoor only (not Indoor & Outdoor)
+      const safeTitle = doc.getElementById('lblSafeSpots').textContent || '';
+      assert.ok(safeTitle.includes('Indoor') && !safeTitle.includes('Outdoor'), `Safe Spots title should be indoor-only, got: ${safeTitle}`);
+
+      // 1. Auto-offline Rauðavatn activation on fresh GPS lock respawns initial creatures onto safe trails & logs notice
+      env.dev.world.setNetworkMode('offline');
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitFix({ lat: 64.1110, lon: -21.7710, accuracy: 6 });
+      await new Promise((r) => setTimeout(r, 30));
+      const stAuto = env.dev.getState();
+      assert.equal(stAuto.osm.isOfflinePack, true, 'Auto-offline Rauðavatn pack must activate when offline inside area');
+      assert.ok(stAuto.osm.counts.paths >= 5, `Offline trails must be loaded (got ${stAuto.osm.counts.paths})`);
+      assert.ok(stAuto.targets.length >= 1);
+      // Every initial target should now be safe on the loaded walking trails
+      for (const tg of stAuto.targets) {
+        assert.equal(env.dev.world.isPointSafe(tg.x, tg.y, true), true, 'Initial target must respawn onto a safe offline trail');
+      }
+      assert.ok((doc.getElementById('logBox').textContent || '').includes('offline trail map activated automatically'), 'Auto-offline notice must be logged');
+
+      // 2. Re-enabling OSM from Pre-Start Prompt when raudavatn preset is selected works offline without hitting Overpass
+      const presetSel = doc.getElementById('osmPresetSelect');
+      presetSel.value = 'raudavatn';
+      presetSel.dispatchEvent({ type: 'change', target: presetSel });
+      await new Promise((r) => setTimeout(r, 20));
+      const osmModeSel = doc.getElementById('osmModeSelect');
+      osmModeSel.value = 'off';
+      osmModeSel.dispatchEvent({ type: 'change', target: osmModeSel });
+      doc.getElementById('btnStart').click();
+      doc.getElementById('btnStartPromptOsmArea').click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(env.dev.getState().osm.isOfflinePack, true, 'Pre-Start OSM Area must reload offline preset even with gpsOrigin set');
+      assert.equal(env.dev.getState().osm.active, true);
+
+      // 3. Linear mode behind-player hop enforces cooldown so consecutive ticks cannot spam hops/chimes
+      const AudioWorld = require('../engine/audio-world.js');
+      const hopTg = { x: 0, y: -60, behindSinceAt: 0 };
+      const hop1 = AudioWorld.evaluateBehindPlayerHop(hopTg, { enabled: true, dist: 60, relDeg: 180, linearPassDist: 35, nowMs: 10000 });
+      const hop2 = AudioWorld.evaluateBehindPlayerHop(hopTg, { enabled: true, dist: 60, relDeg: 180, linearPassDist: 35, nowMs: 10065 });
+      const hop3 = AudioWorld.evaluateBehindPlayerHop(hopTg, { enabled: true, dist: 60, relDeg: 180, linearPassDist: 35, nowMs: 14999 });
+      const hop4 = AudioWorld.evaluateBehindPlayerHop(hopTg, { enabled: true, dist: 60, relDeg: 180, linearPassDist: 35, nowMs: 15000 });
+      assert.equal(hop1, true, 'First behind-player hop beyond passDist+15 must trigger');
+      assert.equal(hop2, false, 'Immediate next 65ms tick must be throttled by hop cooldown');
+      assert.equal(hop3, false, 'Tick just before 5000ms cooldown must remain throttled');
+      assert.equal(hop4, true, 'Tick once 5000ms cooldown elapses may retry');
+
+      // 4. Distinct Guide disclosure heading vs FAQ heading across all languages
+      for (const lang of ['is', 'en', 'da']) {
+        doc.getElementById('langSelect').value = lang;
+        doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+        const sumTxt = doc.getElementById('sumGuide').textContent;
+        const faqTxt = doc.getElementById('faqHeading').textContent;
+        assert.ok(sumTxt && faqTxt && sumTxt !== faqTxt, `${lang}: sumGuide and faqHeading must be distinct`);
+      }
+    } finally { env.cleanup(); }
+  });
+
+  it('opens Outdoor pane directly on btnOpenOutdoorQuick from Indoor mode and keeps #srLive silent during active-play Quick Settings browsing', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. From default Indoor mode, clicking btnOpenOutdoorQuick awaits enableGpsMode and opens Outdoor pane directly (never Indoor pane)
+      assert.equal(env.dev.getState().mode, 'indoor');
+      doc.getElementById('btnOpenOutdoorQuick').click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(env.dev.getState().mode, 'gps');
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+      assert.equal(doc.getElementById('quickOutdoorPane').classList.contains('hidden'), false, 'Outdoor pane must be visible');
+      assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), true, 'Indoor pane must remain hidden');
+      assert.equal(doc.activeElement && doc.activeElement.id, 'quickDrawerTitle');
+
+      // 2. During active play with Quick Settings open, background tick() boundary/timer checks must NOT mutate #srLive
+      doc.getElementById('btnCloseQuickSettings').click();
+      doc.getElementById('chkSrMode').checked = true;
+      doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().running, true);
+
+      doc.getElementById('btnQuickSettings').click();
+      assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
+      const srEl = doc.getElementById('srLive');
+      srEl.textContent = '';
+
+      // Move far past boundary and advance time by 20s while Quick Settings stays open
+      env.dev.setPlayer({ x: 120, y: 0, heading: 90 });
+      env.dev.advanceTime(20000, 250);
+      assert.equal(srEl.textContent, '', '#srLive must remain silent during active play while Quick Settings is open');
     } finally { env.cleanup(); }
   });
 });

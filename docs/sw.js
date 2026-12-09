@@ -1,6 +1,15 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.22.1';
+const CACHE_NAME = 'hljodleit-pwa-v1.22.2';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-ec2d1bc07b';
-const ASSETS = ['./index.html', './motion-lab.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const ASSETS = [
+  './index.html',
+  './motion-lab.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './HOW_TO_PLAY_IS.txt',
+  './HOW_TO_PLAY_EN.txt',
+  './HOW_TO_PLAY_DA.txt'
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -13,7 +22,11 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== AUDIO_CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k.startsWith('hljodleit-') && k !== CACHE_NAME && k !== AUDIO_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
@@ -63,12 +76,13 @@ self.addEventListener('fetch', (e) => {
         return res;
       })
       .catch(async () => {
-        const direct = await caches.match(e.request);
+        const cache = await caches.open(CACHE_NAME);
+        const direct = await cache.match(e.request);
         if (direct) return direct;
-        const ignoreQuery = await caches.match(e.request, { ignoreSearch: true });
+        const ignoreQuery = await cache.match(e.request, { ignoreSearch: true });
         if (ignoreQuery) return ignoreQuery;
         if (e.request.mode === 'navigate') {
-          const fallbackDoc = (await caches.match('./index.html')) || (await caches.match('./'));
+          const fallbackDoc = (await cache.match('./index.html')) || (await cache.match('./'));
           if (fallbackDoc) return fallbackDoc;
         }
         return new Response('Offline', { status: 503, statusText: 'Offline' });

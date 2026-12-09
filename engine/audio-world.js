@@ -652,9 +652,14 @@
       return false;
     }
     var nowMs = Number.isFinite(p.nowMs) ? p.nowMs : 0;
+    var cooldownMs = Number.isFinite(p.cooldownMs) ? p.cooldownMs : 5000;
+    if (tg.lastHopAt && nowMs - tg.lastHopAt < cooldownMs) {
+      return false;
+    }
     if (!tg.behindSinceAt) tg.behindSinceAt = nowMs;
     if (p.dist > p.linearPassDist + 15 || nowMs - tg.behindSinceAt >= 2000) {
       tg.behindSinceAt = 0;
+      tg.lastHopAt = nowMs;
       return true;
     }
     return false;
@@ -699,10 +704,11 @@
     if (p.outdoorAreaMode === 'custom' && Array.isArray(p.customPoly) && p.customPoly.length >= 3) {
       return !pointInPolygon(px, py, p.customPoly) && distToPolygonEdge(px, py, p.customPoly) > 3.0;
     }
-    if (p.outdoorAreaMode === 'area' && p.osm && p.osm.active && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
+    var osmEnabled = Boolean(p.osm && p.osm.active && p.osm.mode !== 'off');
+    if (p.outdoorAreaMode === 'area' && osmEnabled && ((p.osm.parks && p.osm.parks.length > 0) || (p.osm.paths && p.osm.paths.length > 0))) {
       return !isInsideOsmAreaData(px, py, p.osm);
     }
-    if (p.osm && p.osm.active && p.osm.isOfflinePack) {
+    if (osmEnabled && p.osm.isOfflinePack) {
       return false;
     }
     return homeDist > activeR * 1.05;

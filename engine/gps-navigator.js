@@ -126,8 +126,8 @@
 
   function buildOverpassQuery(origin, queryRadiusM) {
     var r = Math.max(20, Math.round(Number(queryRadiusM) || 120));
-    var lat = Number(origin && origin.lat) || 0;
-    var lon = Number(origin && origin.lon) || 0;
+    var lat = (Number(origin && origin.lat) || 0).toFixed(4);
+    var lon = (Number(origin && origin.lon) || 0).toFixed(4);
     return '[out:json][timeout:8];(' +
       'way["leisure"](around:' + r + ',' + lat + ',' + lon + ');' +
       'way["landuse"](around:' + r + ',' + lat + ',' + lon + ');' +
@@ -160,7 +160,7 @@
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
       try {
-        var merged = Object.assign({}, reqOpts || {}, { signal: ctrl ? ctrl.signal : undefined });
+        var merged = Object.assign({ referrerPolicy: 'no-referrer', credentials: 'omit' }, reqOpts || {}, { signal: ctrl ? ctrl.signal : undefined });
         var res = await fetchFn(url, merged);
         if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'unknown'));
         return await res.json();
