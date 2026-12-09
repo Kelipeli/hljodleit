@@ -123,12 +123,12 @@
     return isIOS ? -1 : 1;
   }
 
-  const PRESET_MEDIUM = { minProm: 1.48, minPeak: 0.68, minLobeMs: 95, minGapMs: 320 };
-  const PRESET_FIRM = { minProm: 1.95, minPeak: 0.92, minLobeMs: 110, minGapMs: 360 };
+  const PRESET_MEDIUM = { minProm: 1.02, minPeak: 0.48, minLobeMs: 90, minGapMs: 310 };
+  const PRESET_FIRM = { minProm: 1.45, minPeak: 0.68, minLobeMs: 100, minGapMs: 340 };
   const PDR_SENSITIVITY_PRESETS = {
-    very_light: { minProm: 0.88, minPeak: 0.42, minLobeMs: 85,  minGapMs: 280 },
-    gentle:     { minProm: 1.05, minPeak: 0.50, minLobeMs: 85,  minGapMs: 280 },
-    light:      { minProm: 1.12, minPeak: 0.52, minLobeMs: 90,  minGapMs: 295 },
+    very_light: { minProm: 0.62, minPeak: 0.30, minLobeMs: 80,  minGapMs: 270 },
+    gentle:     { minProm: 0.78, minPeak: 0.37, minLobeMs: 85,  minGapMs: 280 },
+    light:      { minProm: 0.85, minPeak: 0.40, minLobeMs: 85,  minGapMs: 290 },
     medium:     { ...PRESET_MEDIUM },
     hand:       { ...PRESET_MEDIUM },
     firm:       { ...PRESET_FIRM },
@@ -177,6 +177,7 @@
       this.gyroBias = { x: 0, y: 0, z: 0 };
       this.stillSinceMs = null;
       this.recentRotPeakDegPerSec = 0;
+      this.recentYawPeakDegPerSec = 0;
       this.inPositiveLobe = false;
       this.lobeStartMs = 0;
       this.lobePeakBp = 0;
@@ -394,6 +395,8 @@
           gyroUpdated = true;
         }
       }
+      // Track decaying horizontal yaw rate (body turning in place), NOT wrist pitch/roll during forward walking
+      this.recentYawPeakDegPerSec = Math.max(this.recentYawPeakDegPerSec * rotDecay, Math.abs(yawRateDegPerSec));
 
       const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
       // Orientation- & polarity-independent acceleration magnitude so turning/tilting never injects fake steps
@@ -487,8 +490,9 @@
 
       const cfg = resolveSensConfig(sensMode, sensConfig);
       const extTurn = (nowMs - this.externalTurnRateAtMs <= 350) ? this.externalTurnRateDegPerSec : 0;
-      const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), extTurn, this.recentRotPeakDegPerSec * 0.85);
-      const turnScale = effectiveTurnRate > 90 ? 2.8 : (effectiveTurnRate > 55 ? 1.9 : (effectiveTurnRate > 35 ? 1.45 : 1.0));
+      // Scale step thresholds only during actual body yaw turns (turning in place), never during natural handheld wrist pitch/roll
+      const effectiveTurnRate = Math.max(Math.abs(yawRateDegPerSec), extTurn, this.recentYawPeakDegPerSec * 0.9);
+      const turnScale = effectiveTurnRate > 90 ? 2.8 : (effectiveTurnRate > 55 ? 1.9 : (effectiveTurnRate > 40 ? 1.35 : 1.0));
       const reqProm = cfg.minProm * turnScale;
       const reqPeak = cfg.minPeak * turnScale;
 
@@ -523,7 +527,8 @@
             lobeDurMs >= cfg.minLobeMs &&
             lobeDurMs <= 850 &&
             nowMs - this.lastStepMs >= cfg.minGapMs;
-          const horizDominated = this.lobePeakHorizMag > Math.max(1.6, this.lobePeakVertAbs * 1.85);
+          // Only reject strong horizontal-only waving/shaking; never reject natural forward-back arm swing or phone tilt while walking
+          const horizDominated = this.lobePeakHorizMag > Math.max(4.8, this.lobePeakVertAbs * 3.4);
 
           this.inPositiveLobe = false;
           const rawSwing = Math.max(0.4, this.cycleRawMax - this.cycleRawMin);
@@ -541,14 +546,14 @@
             }
             // Standing-still onset gate: crisp steps commit immediately; gentle first bumps wait for a 2nd rhythmic step
             const candValid = this.firstStepCandidate && nowMs <= this.firstStepCandidate.expiresAtMs;
-            const inWalkingCadence = (nowMs - this.lastStepMs <= 1450) || candValid;
-            const crispFirstStep = this.lobePeakBp >= reqPeak * 1.28 && prom >= reqProm * 1.28;
+            const inWalkingCadence = (nowMs - this.lastStepMs <= 1800) || candValid;
+            const crispFirstStep = this.lobePeakBp >= reqPeak * 1.18 && prom >= reqProm * 1.18;
             if (!inWalkingCadence && !crispFirstStep) {
               this.firstStepCandidate = {
                 strideM: stepLenM,
                 headingDeg: this.headingDeg,
                 detectedAtMs: nowMs,
-                expiresAtMs: nowMs + 1150
+                expiresAtMs: nowMs + 1600
               };
             } else {
               const extraSteps = candValid ? 1 : 0;

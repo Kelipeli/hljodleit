@@ -2668,6 +2668,8 @@
       indoorCatchRadiusM: state.indoorCatchRadiusM,
       strideM: state.strideM,
       indoorStepSens: state.indoorStepSens,
+      indoorSteps: (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0,
+      motionEvents: motionEventCount,
       playRadiusM: state.playRadiusM,
       gpsAccuracy: state.gpsAccuracy,
       stepGateActive: state.outdoorMotionSeenAt > 0
@@ -7621,11 +7623,12 @@
     try {
       cancelStrideCalibration(false);
       if (autoStart) cancelIndoorRoomMapping(false, false);
-      // Unlock Web Audio and iOS MediaSession anchor synchronously INSIDE the tap gesture BEFORE any await!
+      // Unlock Web Audio and kick off iOS Motion & Orientation permission synchronously BEFORE mediaAnchor/DOM churn!
       initAudio();
+      const permPromise = requestMotionPermissions();
       if (autoStart) startMediaAnchor();
       clearActiveGpsWatch();
-      const perm = await requestMotionPermissions();
+      const perm = await permPromise;
       // Critical on iOS Safari: permission dialogs can interrupt AudioContext, so resume & reassert right after!
       await ensureAudioRunning();
       if (autoStart) reassertMediaAnchor();
@@ -8296,8 +8299,10 @@
   const INDOOR_STEP_SENS_CFG = PdrMotion.PDR_SENSITIVITY_PRESETS;
   const indoorPdr = new PdrMotion.IndoorPdrEngine();
 
+  let motionEventCount = 0;
   function handleDeviceMotionEvent(ev) {
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
+    motionEventCount++;
     const roomRec = isIndoorRoomRecording();
     const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
     if (!state.running && !roomRec && !strideCalActive) return;
@@ -8416,14 +8421,16 @@
     }
   }
   window.addEventListener('devicemotion', handleDeviceMotionEvent);
-  // Suppress indoor step counting briefly around screen touches/VoiceOver swipes so tapping UI never injects phantom steps
-  const suppressStepsOnTouch = () => {
+  // Suppress indoor step counting briefly only when actively tapping UI buttons/controls
+  // so resting a thumb on the phone edge while walking never blocks real steps.
+  const suppressStepsOnTouch = (ev) => {
+    const tgt = ev && ev.target;
+    if (tgt && typeof tgt.closest === 'function' && !tgt.closest('button, input, select, summary, a')) return;
     if (state.mode === 'indoor' && state.running && typeof indoorPdr !== 'undefined' && indoorPdr) {
-      indoorPdr.suppressMotion(nowPerf(), 380);
+      indoorPdr.suppressMotion(nowPerf(), 220);
     }
   };
   document.addEventListener('touchstart', suppressStepsOnTouch, { passive: true });
-  document.addEventListener('touchend', suppressStepsOnTouch, { passive: true });
 
   btnTutorial.addEventListener('click', startTutorial);
   if (btnRepeatTutorial) btnRepeatTutorial.addEventListener('click', repeatTutorialInstruction);
@@ -9345,18 +9352,18 @@
   }
   if (btnStartPromptIndoorSame) {
     btnStartPromptIndoorSame.addEventListener('click', () => {
-      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
+      closeStartPrompt(true);
     });
   }
   if (btnStartPromptIndoorGo) {
     btnStartPromptIndoorGo.addEventListener('click', () => {
       state.indoorPlayMode = 'radius';
-      savePrefs();
-      closeStartPrompt(true);
       state.sessionConfigured = true;
       startIndoorFromCenter();
+      savePrefs();
+      closeStartPrompt(true);
     });
   }
   if (btnStartPromptMapRoom) {

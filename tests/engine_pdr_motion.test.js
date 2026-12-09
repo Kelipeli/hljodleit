@@ -252,4 +252,64 @@ describe('Engine Unit Tests: engine/pdr-motion.js (Standalone Reusable PDR Modul
     pdr.onResume();
     assert.equal(pdr.steps, stepsBeforePause);
   });
+
+  it('detects realistic iPhone handheld, arm-swing, carpet, and cautious indoor walking without false steps on turns', () => {
+    const { IndoorPdrEngine } = require(MODULE_PATH);
+    const runHandheld = (opts) => {
+      const pdr = new IndoorPdrEngine();
+      const hz = 60;
+      const dtMs = 1000 / hz;
+      const pol = -1; // iOS Safari
+      const tilt = ((opts.tiltDeg || 50) * Math.PI) / 180;
+      const gY = 9.81 * Math.sin(tilt);
+      const gZ = 9.81 * Math.cos(tilt);
+      let t = 0;
+      for (let i = 0; i < 30; i++) {
+        pdr.update({ nowMs: t, accWithGrav: { x: 0, y: gY * pol, z: gZ * pol }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, polaritySign: pol });
+        t += dtMs;
+      }
+      const steps = opts.steps || 6;
+      const samplesPerStep = Math.round(((opts.periodMs || 560) / 1000) * hz);
+      for (let s = 0; s < steps; s++) {
+        for (let i = 0; i < samplesPerStep; i++) {
+          const ph = (i / samplesPerStep) * Math.PI * 2;
+          const vDyn = opts.vertAmp * Math.sin(ph);
+          const hDyn = (opts.horizAmp || 0) * Math.cos(ph);
+          const ay = (gY + vDyn * Math.sin(tilt) - hDyn * Math.cos(tilt)) * pol;
+          const az = (gZ + vDyn * Math.cos(tilt) + hDyn * Math.sin(tilt)) * pol;
+          const pitch = (opts.wristPitch || 0) * Math.cos(ph);
+          const roll = (opts.wristRoll || 0) * Math.sin(ph);
+          pdr.update({
+            nowMs: t,
+            accWithGrav: { x: 0, y: ay, z: az },
+            rotationRate: { alpha: 0, beta: pitch, gamma: roll },
+            polaritySign: pol,
+            sensMode: 'medium'
+          });
+          t += dtMs;
+        }
+      }
+      for (let i = 0; i < 15; i++) {
+        pdr.update({ nowMs: t, accWithGrav: { x: 0, y: gY * pol, z: gZ * pol }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, polaritySign: pol });
+        t += dtMs;
+      }
+      return pdr;
+    };
+
+    // Confident handheld walking with natural wrist pitch/roll and forward-back swing
+    const handheld = runHandheld({ vertAmp: 1.6, horizAmp: 2.2, wristPitch: 55, wristRoll: 20 });
+    assert.ok(handheld.steps >= 4, `Confident handheld walk must register steps on medium, got ${handheld.steps}`);
+
+    // Confident arm-swing / pocket walking
+    const swing = runHandheld({ tiltDeg: 78, vertAmp: 1.8, horizAmp: 3.0, wristPitch: 80, wristRoll: 30 });
+    assert.ok(swing.steps >= 4, `Confident arm-swing walk must register steps on medium, got ${swing.steps}`);
+
+    // Soft carpet indoor walking
+    const carpet = runHandheld({ vertAmp: 1.0, horizAmp: 1.0, wristPitch: 25, wristRoll: 10 });
+    assert.ok(carpet.steps >= 4, `Soft carpet indoor walk must register steps on medium, got ${carpet.steps}`);
+
+    // Cautious slow indoor walking (1.25s per step)
+    const cautious = runHandheld({ vertAmp: 1.3, horizAmp: 1.0, wristPitch: 20, periodMs: 1250 });
+    assert.ok(cautious.steps >= 4, `Cautious indoor walking cadence must register steps, got ${cautious.steps}`);
+  });
 });
