@@ -102,6 +102,47 @@ test.describe('Engine Unit Tests: engine/voice-player.js', () => {
     assert.equal(vp.isSpeaking(), false);
   });
 
+  test('falls back immediately on slow cellular voice-pack download without stalling, then uses Piper once download finishes', async () => {
+    const ctx = makeMockAudioCtx();
+    const bus = {};
+    const bundle = { sfx: {}, tts: {} };
+    let resolveFetch;
+    const vp = VoicePlayer.createVoicePlayer({
+      bundle,
+      isStandalone: false,
+      bundleWaitMs: 20,
+      getCtx: () => ctx,
+      getVoiceBus: () => bus,
+      getLang: () => 'is',
+      isHttpEnv: () => true,
+      fetchFn: (url) => {
+        if (url === './audio_sfx.json') return Promise.resolve({ ok: true, status: 200, json: async () => ({ sfx: { chime: 'AAAA' } }) });
+        return new Promise((res) => { resolveFetch = res; });
+      }
+    });
+
+    let fallbackCalled = false;
+    let endedCalled = false;
+    const t0 = Date.now();
+    const first = await vp.playClip('owl', 'win', {
+      onFallback: () => { fallbackCalled = true; },
+      onEnded: () => { endedCalled = true; }
+    });
+    const elapsed = Date.now() - t0;
+    assert.equal(first, false, 'Should fall back instead of hanging on slow 16 MB download');
+    assert.equal(fallbackCalled, true, 'Device TTS fallback must fire promptly');
+    assert.equal(endedCalled, true);
+    assert.ok(elapsed < 500, `Expected fast fallback (<500ms), took ${elapsed}ms`);
+    assert.equal(vp.isSpeaking(), false, 'Fallback must not leave stale Piper speaking state');
+
+    // Once background download finishes, the very next playClip uses Piper audio seamlessly
+    resolveFetch({ ok: true, status: 200, json: async () => ({ tts: { 'is|owl|win': 'SGVsbG8=' } }) });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(vp.hasLangAudio('is'), true);
+    const second = await vp.playClip('owl', 'win');
+    assert.equal(second, true, 'Subsequent clip must play Piper audio once background download completes');
+  });
+
   test('protects active/pending speechSynthesis from non-interrupting stops and idle cancel races', () => {
     let now = 1000;
     let cancelCount = 0;

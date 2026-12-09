@@ -28,6 +28,9 @@
     var maxCache = (typeof cfg.maxTtsCache === 'number' && Number.isFinite(cfg.maxTtsCache) && cfg.maxTtsCache >= 1)
       ? Math.floor(cfg.maxTtsCache)
       : 40;
+    var bundleWaitMs = (typeof cfg.bundleWaitMs === 'number' && Number.isFinite(cfg.bundleWaitMs) && cfg.bundleWaitMs >= 0)
+      ? Math.floor(cfg.bundleWaitMs)
+      : 150;
     var ttsCache = new LruBufferCache(maxCache);
 
     var getCtx = typeof cfg.getCtx === 'function' ? cfg.getCtx : function () { return null; };
@@ -222,6 +225,22 @@
       return Boolean(synthSpeaking || clipSpeaking);
     }
 
+    function awaitBundleBriefly(targetLang) {
+      var loadP = loadExternalBundle(targetLang);
+      if (bundleWaitMs <= 0) return Promise.resolve();
+      return new Promise(function (resolve) {
+        var settled = false;
+        var finish = function () {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        var timer = setTimeout(finish, bundleWaitMs);
+        Promise.resolve(loadP).then(finish, finish);
+      });
+    }
+
     async function playClipQueue(sysKeys, opts) {
       var options = (opts && typeof opts === 'object') ? opts : {};
       var onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
@@ -239,7 +258,7 @@
         var targetLang = getLang();
         await ensureAudioRunning();
         if (!hasLangAudio(targetLang)) {
-          await loadExternalBundle(targetLang);
+          await awaitBundleBriefly(targetLang);
         }
         var ctx = getCtx();
         var bus = getVoiceBus();
@@ -320,7 +339,7 @@
 
       var clipId = targetLang + '|' + groupId + '|' + lineKey;
       if (!(bundle.tts && bundle.tts[clipId]) && !hasLangAudio(targetLang)) {
-        await loadExternalBundle(targetLang);
+        await awaitBundleBriefly(targetLang);
         if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
       }
 
@@ -401,6 +420,7 @@
         }
       }
 
+      voiceSafetyUntil = 0;
       if (onFallback) onFallback(interrupt);
       if (onEnded) onEnded();
       return false;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.1" />
+  <meta name="app-version" content="v1.23.2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1446,7 +1446,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.1</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.2</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -4352,6 +4352,9 @@
     var maxCache = (typeof cfg.maxTtsCache === 'number' && Number.isFinite(cfg.maxTtsCache) && cfg.maxTtsCache >= 1)
       ? Math.floor(cfg.maxTtsCache)
       : 40;
+    var bundleWaitMs = (typeof cfg.bundleWaitMs === 'number' && Number.isFinite(cfg.bundleWaitMs) && cfg.bundleWaitMs >= 0)
+      ? Math.floor(cfg.bundleWaitMs)
+      : 150;
     var ttsCache = new LruBufferCache(maxCache);
 
     var getCtx = typeof cfg.getCtx === 'function' ? cfg.getCtx : function () { return null; };
@@ -4546,6 +4549,22 @@
       return Boolean(synthSpeaking || clipSpeaking);
     }
 
+    function awaitBundleBriefly(targetLang) {
+      var loadP = loadExternalBundle(targetLang);
+      if (bundleWaitMs <= 0) return Promise.resolve();
+      return new Promise(function (resolve) {
+        var settled = false;
+        var finish = function () {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        var timer = setTimeout(finish, bundleWaitMs);
+        Promise.resolve(loadP).then(finish, finish);
+      });
+    }
+
     async function playClipQueue(sysKeys, opts) {
       var options = (opts && typeof opts === 'object') ? opts : {};
       var onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
@@ -4563,7 +4582,7 @@
         var targetLang = getLang();
         await ensureAudioRunning();
         if (!hasLangAudio(targetLang)) {
-          await loadExternalBundle(targetLang);
+          await awaitBundleBriefly(targetLang);
         }
         var ctx = getCtx();
         var bus = getVoiceBus();
@@ -4644,7 +4663,7 @@
 
       var clipId = targetLang + '|' + groupId + '|' + lineKey;
       if (!(bundle.tts && bundle.tts[clipId]) && !hasLangAudio(targetLang)) {
-        await loadExternalBundle(targetLang);
+        await awaitBundleBriefly(targetLang);
         if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
       }
 
@@ -4725,6 +4744,7 @@
         }
       }
 
+      voiceSafetyUntil = 0;
       if (onFallback) onFallback(interrupt);
       if (onEnded) onEnded();
       return false;
@@ -12338,6 +12358,7 @@
     if (startPromptCard) {
       startPromptCard.classList.remove('hidden');
       syncStartPromptCard();
+      syncModalIsolation();
       if (startPromptTitle) focusSafely(startPromptTitle);
     }
     renderUI(undefined, true);
@@ -19474,21 +19495,45 @@
       savePrefs();
     });
   }
+  let checkUpdateInProgress = false;
   if (btnCheckUpdate) {
     btnCheckUpdate.addEventListener('click', async () => {
+      if (checkUpdateInProgress) return;
+      checkUpdateInProgress = true;
+      btnCheckUpdate.setAttribute('aria-busy', 'true');
+      const clearCheckBusy = () => {
+        checkUpdateInProgress = false;
+        btnCheckUpdate.removeAttribute('aria-busy');
+      };
       addLog(t().msgUpdateChecking);
       announceSR(t().msgUpdateChecking);
       const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
       if (nav && nav.onLine === false) {
+        clearCheckBusy();
         speakSystem(t().msgUpdateOffline || t().msgCleanUpdateOffline, true);
         return;
       }
       let checkFailedOffline = false;
+      const sw = (nav && 'serviceWorker' in nav) ? nav.serviceWorker : null;
+      let controllerChanged = false;
+      let onEarlyCtrl = null;
       try {
-        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
-          const reg = await navigator.serviceWorker.getRegistration();
+        if (sw && typeof sw.getRegistration === 'function') {
+          const reg = await sw.getRegistration();
           if (reg) {
+            const prevActive = reg.active || null;
+            if (typeof sw.addEventListener === 'function') {
+              onEarlyCtrl = () => { controllerChanged = true; };
+              sw.addEventListener('controllerchange', onEarlyCtrl, { once: true });
+            }
             await reg.update();
+            // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
+            // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
+            if (controllerChanged || (reg.active && reg.active !== prevActive)) {
+              clearCheckBusy();
+              location.reload();
+              return;
+            }
             const pending = reg.waiting || reg.installing;
             if (pending) {
               const activated = await new Promise((resolve) => {
@@ -19496,13 +19541,13 @@
                 const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
                 const timer = setTimeout(() => finish(false), 15000);
                 const onCtrl = () => finish(true);
-                if (navigator.serviceWorker.addEventListener) {
-                  navigator.serviceWorker.addEventListener('controllerchange', onCtrl, { once: true });
+                if (typeof sw.addEventListener === 'function') {
+                  sw.addEventListener('controllerchange', onCtrl, { once: true });
                 }
                 if (pending.state === 'installed' || pending.state === 'activated') {
                   try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
                   if (pending.state === 'activated') finish(true);
-                } else if (pending.addEventListener) {
+                } else if (typeof pending.addEventListener === 'function') {
                   pending.addEventListener('statechange', () => {
                     if (pending.state === 'installed') {
                       try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
@@ -19515,6 +19560,7 @@
                 }
               });
               if (activated) {
+                clearCheckBusy();
                 location.reload();
                 return;
               }
@@ -19523,6 +19569,11 @@
         }
       } catch (_) {
         checkFailedOffline = true;
+      } finally {
+        if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
+          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
+        }
+        clearCheckBusy();
       }
       speakSystem(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : t().msgUpdateLatest, true);
     });

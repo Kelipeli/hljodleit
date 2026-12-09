@@ -1533,6 +1533,7 @@
     if (startPromptCard) {
       startPromptCard.classList.remove('hidden');
       syncStartPromptCard();
+      syncModalIsolation();
       if (startPromptTitle) focusSafely(startPromptTitle);
     }
     renderUI(undefined, true);
@@ -8669,21 +8670,45 @@
       savePrefs();
     });
   }
+  let checkUpdateInProgress = false;
   if (btnCheckUpdate) {
     btnCheckUpdate.addEventListener('click', async () => {
+      if (checkUpdateInProgress) return;
+      checkUpdateInProgress = true;
+      btnCheckUpdate.setAttribute('aria-busy', 'true');
+      const clearCheckBusy = () => {
+        checkUpdateInProgress = false;
+        btnCheckUpdate.removeAttribute('aria-busy');
+      };
       addLog(t().msgUpdateChecking);
       announceSR(t().msgUpdateChecking);
       const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
       if (nav && nav.onLine === false) {
+        clearCheckBusy();
         speakSystem(t().msgUpdateOffline || t().msgCleanUpdateOffline, true);
         return;
       }
       let checkFailedOffline = false;
+      const sw = (nav && 'serviceWorker' in nav) ? nav.serviceWorker : null;
+      let controllerChanged = false;
+      let onEarlyCtrl = null;
       try {
-        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
-          const reg = await navigator.serviceWorker.getRegistration();
+        if (sw && typeof sw.getRegistration === 'function') {
+          const reg = await sw.getRegistration();
           if (reg) {
+            const prevActive = reg.active || null;
+            if (typeof sw.addEventListener === 'function') {
+              onEarlyCtrl = () => { controllerChanged = true; };
+              sw.addEventListener('controllerchange', onEarlyCtrl, { once: true });
+            }
             await reg.update();
+            // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
+            // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
+            if (controllerChanged || (reg.active && reg.active !== prevActive)) {
+              clearCheckBusy();
+              location.reload();
+              return;
+            }
             const pending = reg.waiting || reg.installing;
             if (pending) {
               const activated = await new Promise((resolve) => {
@@ -8691,13 +8716,13 @@
                 const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
                 const timer = setTimeout(() => finish(false), 15000);
                 const onCtrl = () => finish(true);
-                if (navigator.serviceWorker.addEventListener) {
-                  navigator.serviceWorker.addEventListener('controllerchange', onCtrl, { once: true });
+                if (typeof sw.addEventListener === 'function') {
+                  sw.addEventListener('controllerchange', onCtrl, { once: true });
                 }
                 if (pending.state === 'installed' || pending.state === 'activated') {
                   try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
                   if (pending.state === 'activated') finish(true);
-                } else if (pending.addEventListener) {
+                } else if (typeof pending.addEventListener === 'function') {
                   pending.addEventListener('statechange', () => {
                     if (pending.state === 'installed') {
                       try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
@@ -8710,6 +8735,7 @@
                 }
               });
               if (activated) {
+                clearCheckBusy();
                 location.reload();
                 return;
               }
@@ -8718,6 +8744,11 @@
         }
       } catch (_) {
         checkFailedOffline = true;
+      } finally {
+        if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
+          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
+        }
+        clearCheckBusy();
       }
       speakSystem(checkFailedOffline ? (t().msgUpdateOffline || t().msgCleanUpdateOffline) : t().msgUpdateLatest, true);
     });

@@ -5536,4 +5536,68 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), false);
     } finally { env.cleanup(); }
   });
+
+  it('Pre-flight regression: btnCheckUpdate catches fast skipWaiting swap and finishIndoorRoomMapping isolates background behind Pre-Start', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Fast Service Worker skipWaiting + clients.claim swap during reg.update() must reload (not falsely report up-to-date)
+      let reloadedCount = 0;
+      const oldWorker = { state: 'activated', id: 'v1' };
+      const newWorker = { state: 'activated', id: 'v2' };
+      const swListeners = {};
+      const mockReg = {
+        active: oldWorker,
+        waiting: null,
+        installing: null,
+        update: async () => {
+          mockReg.active = newWorker;
+          const handlers = (swListeners.controllerchange || []).slice();
+          handlers.forEach((fn) => fn());
+        }
+      };
+      env.window.navigator.onLine = true;
+      env.window.navigator.serviceWorker = {
+        getRegistration: async () => mockReg,
+        addEventListener: (ev, fn) => {
+          swListeners[ev] = swListeners[ev] || [];
+          swListeners[ev].push(fn);
+        },
+        removeEventListener: (ev, fn) => {
+          if (swListeners[ev]) swListeners[ev] = swListeners[ev].filter((f) => f !== fn);
+        }
+      };
+      env.window.location.reload = () => { reloadedCount++; };
+
+      doc.getElementById('btnCheckUpdate').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(reloadedCount, 1, 'Fast SW activation during reg.update() must trigger reload');
+      assert.equal(doc.getElementById('btnCheckUpdate').getAttribute('aria-busy'), null, 'aria-busy must clear after check');
+
+      // When already up-to-date (no worker change, no waiting/installing), announces latest and does not reload
+      mockReg.update = async () => {};
+      doc.getElementById('btnCheckUpdate').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(reloadedCount, 1, 'Up-to-date check must not reload');
+      assert.equal(doc.getElementById('btnCheckUpdate').getAttribute('aria-busy'), null);
+
+      // 2. Finishing Indoor Room Mapping opens Pre-Start AND isolates background shell/cards via inert + aria-hidden
+      doc.getElementById('btnQuickMapRoom').click();
+      await new Promise((r) => setTimeout(r, 15));
+      env.dev.sensors.walkIndoorSteps(8, { vertAmp: 2.4, intervalMs: 500 });
+      doc.getElementById('btnRoomCorner2').click();
+      env.dev.sensors.walkIndoorSteps(6, { vertAmp: 2.4, intervalMs: 500 });
+      doc.getElementById('btnRoomFinish').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      assert.equal(doc.getElementById('appHeader').getAttribute('aria-hidden'), 'true', 'Header must be isolated behind Pre-Start after room mapping');
+      assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), 'true', 'Play card must be isolated behind Pre-Start after room mapping');
+      assert.equal(doc.getElementById('startPromptCard').getAttribute('aria-hidden'), null, 'Pre-Start dialog itself must stay exposed');
+      doc.getElementById('btnStartPromptCancel').click();
+      assert.equal(doc.getElementById('appHeader').getAttribute('aria-hidden'), null, 'Closing Pre-Start must restore background');
+    } finally { env.cleanup(); }
+  });
 });
