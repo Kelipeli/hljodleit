@@ -143,6 +143,32 @@ test.describe('Engine Unit Tests: engine/voice-player.js', () => {
     assert.equal(second, true, 'Subsequent clip must play Piper audio once background download completes');
   });
 
+  test('does not restart fallback speech when an interrupted audio decode fails', async () => {
+    let rejectDecode;
+    const ctx = makeMockAudioCtx();
+    ctx.decodeAudioData = () => new Promise((resolve, reject) => { rejectDecode = reject; });
+    const vp = VoicePlayer.createVoicePlayer({
+      bundle: { sfx: {}, tts: { 'is|owl|win': 'SGVsbG8=' } },
+      isStandalone: true,
+      getCtx: () => ctx,
+      getVoiceBus: () => ({}),
+      getLang: () => 'is'
+    });
+    let fallback = 0;
+    let ended = 0;
+    const pending = vp.playClip('owl', 'win', {
+      onFallback: () => fallback++,
+      onEnded: () => ended++
+    });
+    while (!rejectDecode) await new Promise(resolve => setImmediate(resolve));
+    vp.stopAll();
+    rejectDecode(new Error('decode failed after cancellation'));
+    assert.equal(await pending, false);
+    assert.equal(fallback, 0);
+    assert.equal(ended, 0);
+    assert.equal(vp.isSpeaking(), false);
+  });
+
   test('protects active/pending speechSynthesis from non-interrupting stops and idle cancel races', () => {
     let now = 1000;
     let cancelCount = 0;
