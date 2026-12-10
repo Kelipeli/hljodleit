@@ -375,6 +375,7 @@
             currentVoiceSource = src;
             return true;
           } catch (err) {
+            if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
             if (typeof console !== 'undefined' && console.warn) {
               console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);
             }
@@ -411,6 +412,7 @@
             await el.play();
             return true;
           } catch (htmlErr) {
+            if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
             stopHtmlFallbackAudio();
             voiceSafetyUntil = 0;
             if (typeof console !== 'undefined' && console.warn) {
