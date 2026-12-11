@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 7,
-  "last_content_hash": "e69191169920290f977e4af1653fbe5fdf63796875cc8d69b04254a6246f8e3d",
-  "last_built_sha256": "3017231a013cb9d58556ba2bbad72f99bde249249e635634d5ebf0024729fe2d",
+  "patch": 8,
+  "last_content_hash": "84d2af32e77edca4d72784e2731988e68dd0610b5a39ecdc559b8a98fa203149",
+  "last_built_sha256": "af76eb78f61ccf12f371bedbc9c84df40022ad7a91236d53b22f233111d8e480",
   "history": [
     {
       "version": "v1.0.0",
@@ -679,6 +679,15 @@
       "sha256": "3017231a013cb9d58556ba2bbad72f99bde249249e635634d5ebf0024729fe2d",
       "content_hash": "8ff62bb7455da05cb38a7f7273d2e872595349039be57b8ae249e6c2bfb1ea86",
       "note": "v1.23.7 pre-publish launch readiness: GPS tree-cover dropout recovery, HTMLAudio interrupt guard, 44px tap targets, High-Contrast inputs, trilingual copy alignment, PWA manifest polish"
+    },
+    {
+      "version": "v1.23.8",
+      "timestamp": "2026-12-11 11:44 UTC",
+      "filename": "soundseekers-poc-v1.23.8.html",
+      "size_kb": 47471.2,
+      "sha256": "af76eb78f61ccf12f371bedbc9c84df40022ad7a91236d53b22f233111d8e480",
+      "content_hash": "84d2af32e77edca4d72784e2731988e68dd0610b5a39ecdc559b8a98fa203149",
+      "note": "v1.23.8: one-tap Cloudflare error reporter with D1 storage, offline queue, and optional GitHub Issues forwarding"
     }
   ],
   "last_audio_sha": "ec2d1bc07b"

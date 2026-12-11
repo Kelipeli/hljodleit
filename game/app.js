@@ -598,6 +598,11 @@
   const btnCleanUpdate = $('btnCleanUpdate');
   const btnOpenOutdoorQuick = $('btnOpenOutdoorQuick');
   const btnCopyDiag = $('btnCopyDiag');
+  const btnSendReport = $('btnSendReport');
+  const bugReportNoteInput = $('bugReportNoteInput');
+  const reportStatusText = $('reportStatusText');
+  const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
+  const PENDING_REPORT_KEY = 'soundseekers_pending_report_v1';
   const langSelect = $('langSelect');
   const diffSelect = $('diffSelect');
   const toneStyleSelect = $('toneStyleSelect');
@@ -6596,6 +6601,9 @@
     if (btnOpenOutdoorQuick) setTextIfChanged(btnOpenOutdoorQuick, L.btnOpenOutdoorQuick);
     setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
     if (btnCopyDiag) setTextIfChanged(btnCopyDiag, L.copyDiagBtn);
+    setTxt('lblBugReportNote', L.reportNoteLabel);
+    if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
+    if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
     setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
     setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
     setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
@@ -8302,6 +8310,82 @@
       if (copied && typeof playHeadsetAck === 'function') playHeadsetAck();
       addLog(msg);
       speakSystem(msg, true);
+    });
+  }
+
+  function scrubReportCoords(str) {
+    return String(str || '')
+      .replace(/\b-?\d{1,2}\.\d{4,}\s*[,/ ]\s*-?\d{1,3}\.\d{4,}\b/g, '[redacted-coords]')
+      .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
+  }
+
+  function setReportStatus(msg) {
+    if (reportStatusText) setTextIfChanged(reportStatusText, msg);
+    addLog(msg);
+    speakSystem(msg, true);
+  }
+
+  if (btnSendReport) {
+    btnSendReport.addEventListener('click', async () => {
+      if (btnSendReport.disabled) return;
+      const typedNote = bugReportNoteInput ? String(bugReportNoteInput.value || '').trim().slice(0, 300) : '';
+      let payload = null;
+      if (!typedNote) {
+        try {
+          const rawQueued = localStorage.getItem(PENDING_REPORT_KEY);
+          if (rawQueued) payload = JSON.parse(rawQueued);
+        } catch (_) {}
+      }
+      if (!payload || typeof payload !== 'object') {
+        const verEl = $('appVersionBadge');
+        const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        payload = {
+          version: verStr,
+          lang: state.lang,
+          mode: state.mode,
+          srMode: !!(chkSrMode && chkSrMode.checked),
+          device: scrubReportCoords(ua.slice(0, 180)),
+          note: scrubReportCoords(typedNote),
+          diagnostics: scrubReportCoords(buildDiagnosticsReport().slice(0, 8000))
+        };
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
+        setReportStatus(t().reportSavedOffline);
+        return;
+      }
+
+      btnSendReport.disabled = true;
+      if (reportStatusText) setTextIfChanged(reportStatusText, t().reportSending);
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      try {
+        const res = await fetch(BUG_REPORT_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (res.status === 429) {
+          setReportStatus(t().reportRateLimited);
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json().catch(() => ({}));
+        try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+        if (bugReportNoteInput) bugReportNoteInput.value = '';
+        if (typeof playHeadsetAck === 'function') playHeadsetAck();
+        const refId = (data && data.id) ? String(data.id) : 'ok';
+        setReportStatus(t().reportSentOk(refId));
+      } catch (_) {
+        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
+        setReportStatus(t().reportSendFailed);
+      } finally {
+        if (timer) clearTimeout(timer);
+        btnSendReport.disabled = false;
+      }
     });
   }
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.7" />
+  <meta name="app-version" content="v1.23.8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -1469,7 +1469,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.7</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.8</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -2376,6 +2376,14 @@
                   <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
                   <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
                   <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
+                </div>
+                <div style="margin-top:10px;">
+                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+                  <input id="bugReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%; margin-bottom:6px;" />
+                  <div class="btn-row" style="margin-top:4px;">
+                    <button id="btnSendReport" class="small primary" type="button">Senda villuskýrslu</button>
+                  </div>
+                  <p id="reportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:6px 0 0;"></p>
                 </div>
               </div>
               <div>
@@ -7118,6 +7126,14 @@
           copyDiagBtn: 'Afrita greiningarskrá',
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
           diagCopyFailed: 'Ekki tókst að afrita greiningarskrá á klemmuspjald — sjá atburðaskrá.',
+          sendReportBtn: 'Senda villuskýrslu',
+          reportNoteLabel: 'Stutt lýsing (valfrjálst)',
+          reportNotePlaceholder: 'T.d. ekkert hljóð eftir hlé',
+          reportSending: 'Sendi villuskýrslu...',
+          reportSentOk: (id) => `Villuskýrsla send! Númer: ${id}. Engin GPS hnit voru send.`,
+          reportSavedOffline: 'Ekkert netsamband. Villuskýrslan var vistuð og þú getur ýtt aftur á Senda þegar þú ert á neti.',
+          reportRateLimited: 'Of margar skýrslur á stuttum tíma. Bíddu nokkrar mínútur og reyndu aftur.',
+          reportSendFailed: 'Ekki tókst að senda villuskýrslu. Skýrslan var vistuð svo þú getur reynt aftur síðar.',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -7807,6 +7823,14 @@
           copyDiagBtn: 'Copy diagnostics',
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
           diagCopyFailed: 'Could not copy diagnostics to clipboard — check the event log.',
+          sendReportBtn: 'Send error report',
+          reportNoteLabel: 'Short note (optional)',
+          reportNotePlaceholder: 'E.g. no sound after pausing',
+          reportSending: 'Sending error report...',
+          reportSentOk: (id) => `Error report sent! Reference: ${id}. No GPS coordinates were shared.`,
+          reportSavedOffline: 'You are offline. The report was saved so you can tap Send error report again once back online.',
+          reportRateLimited: 'Too many reports sent recently. Please wait a few minutes and try again.',
+          reportSendFailed: 'Could not send the error report. It was saved so you can try again later.',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -8496,6 +8520,14 @@
           copyDiagBtn: 'Kopiér diagnostik',
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
           diagCopyFailed: 'Kunne ikke kopiere diagnostik til udklipsholder — se hændelsesloggen.',
+          sendReportBtn: 'Send fejlrapport',
+          reportNoteLabel: 'Kort beskrivelse (valgfrit)',
+          reportNotePlaceholder: 'F.eks. ingen lyd efter pause',
+          reportSending: 'Sender fejlrapport...',
+          reportSentOk: (id) => `Fejlrapport sendt! Nummer: ${id}. Ingen GPS-koordinater blev delt.`,
+          reportSavedOffline: 'Du er offline. Rapporten blev gemt, så du kan trykke på Send fejlrapport igen, når du er online.',
+          reportRateLimited: 'For mange rapporter på kort tid. Vent et par minutter og prøv igen.',
+          reportSendFailed: 'Kunne ikke sende fejlrapporten. Den blev gemt, så du kan prøve igen senere.',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -11553,6 +11585,11 @@
   const btnCleanUpdate = $('btnCleanUpdate');
   const btnOpenOutdoorQuick = $('btnOpenOutdoorQuick');
   const btnCopyDiag = $('btnCopyDiag');
+  const btnSendReport = $('btnSendReport');
+  const bugReportNoteInput = $('bugReportNoteInput');
+  const reportStatusText = $('reportStatusText');
+  const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
+  const PENDING_REPORT_KEY = 'soundseekers_pending_report_v1';
   const langSelect = $('langSelect');
   const diffSelect = $('diffSelect');
   const toneStyleSelect = $('toneStyleSelect');
@@ -17551,6 +17588,9 @@
     if (btnOpenOutdoorQuick) setTextIfChanged(btnOpenOutdoorQuick, L.btnOpenOutdoorQuick);
     setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
     if (btnCopyDiag) setTextIfChanged(btnCopyDiag, L.copyDiagBtn);
+    setTxt('lblBugReportNote', L.reportNoteLabel);
+    if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
+    if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
     setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
     setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
     setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
@@ -19260,6 +19300,82 @@
     });
   }
 
+  function scrubReportCoords(str) {
+    return String(str || '')
+      .replace(/\b-?\d{1,2}\.\d{4,}\s*[,/ ]\s*-?\d{1,3}\.\d{4,}\b/g, '[redacted-coords]')
+      .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
+  }
+
+  function setReportStatus(msg) {
+    if (reportStatusText) setTextIfChanged(reportStatusText, msg);
+    addLog(msg);
+    speakSystem(msg, true);
+  }
+
+  if (btnSendReport) {
+    btnSendReport.addEventListener('click', async () => {
+      if (btnSendReport.disabled) return;
+      const typedNote = bugReportNoteInput ? String(bugReportNoteInput.value || '').trim().slice(0, 300) : '';
+      let payload = null;
+      if (!typedNote) {
+        try {
+          const rawQueued = localStorage.getItem(PENDING_REPORT_KEY);
+          if (rawQueued) payload = JSON.parse(rawQueued);
+        } catch (_) {}
+      }
+      if (!payload || typeof payload !== 'object') {
+        const verEl = $('appVersionBadge');
+        const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        payload = {
+          version: verStr,
+          lang: state.lang,
+          mode: state.mode,
+          srMode: !!(chkSrMode && chkSrMode.checked),
+          device: scrubReportCoords(ua.slice(0, 180)),
+          note: scrubReportCoords(typedNote),
+          diagnostics: scrubReportCoords(buildDiagnosticsReport().slice(0, 8000))
+        };
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
+        setReportStatus(t().reportSavedOffline);
+        return;
+      }
+
+      btnSendReport.disabled = true;
+      if (reportStatusText) setTextIfChanged(reportStatusText, t().reportSending);
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      try {
+        const res = await fetch(BUG_REPORT_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (res.status === 429) {
+          setReportStatus(t().reportRateLimited);
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json().catch(() => ({}));
+        try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+        if (bugReportNoteInput) bugReportNoteInput.value = '';
+        if (typeof playHeadsetAck === 'function') playHeadsetAck();
+        const refId = (data && data.id) ? String(data.id) : 'ok';
+        setReportStatus(t().reportSentOk(refId));
+      } catch (_) {
+        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
+        setReportStatus(t().reportSendFailed);
+      } finally {
+        if (timer) clearTimeout(timer);
+        btnSendReport.disabled = false;
+      }
+    });
+  }
+
   btnCopyOm.addEventListener('click', async () => {
     const text = buildOmReportText();
     let copied = false;
@@ -19867,7 +19983,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.7') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.8') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;

@@ -5808,4 +5808,56 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), null, 'mainPlayCard must remain accessible during active play');
     } finally { env.cleanup(); }
   });
+
+  it('one-tap error reporter scrubs coordinates, sends online, queues offline, and retries queued report', async () => {
+    const sentPayloads = [];
+    const env = createGameEnv({
+      fetch: async (url, opts) => {
+        if (String(url).includes('/report')) {
+          sentPayloads.push(JSON.parse(opts.body));
+          return {
+            ok: true,
+            status: 201,
+            json: async () => ({ ok: true, id: 'rpt-test-123' })
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+    });
+    try {
+      const doc = env.document;
+      const noteEl = doc.getElementById('bugReportNoteInput');
+      const sendBtn = doc.getElementById('btnSendReport');
+      const statusEl = doc.getElementById('reportStatusText');
+      assert.ok(noteEl && sendBtn && statusEl, 'Error report UI elements must exist');
+
+      // 1. Online send scrubs GPS coordinates and clears input
+      noteEl.value = 'Audio dropped near 64.1466, -21.9426';
+      sendBtn.click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(sentPayloads.length, 1, 'Should POST report to Worker endpoint');
+      assert.ok(!sentPayloads[0].note.includes('64.1466'), 'Coordinates must be scrubbed client-side');
+      assert.ok(sentPayloads[0].note.includes('[redacted-coords]'), 'Scrubbed placeholder must be present');
+      assert.equal(noteEl.value, '', 'Note input must clear after successful send');
+      assert.ok(statusEl.textContent.includes('rpt-test-123'), 'Status readout must include report reference ID');
+
+      // 2. Offline send queues report in localStorage
+      env.window.navigator.onLine = false;
+      noteEl.value = 'Offline audio glitch';
+      sendBtn.click();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(sentPayloads.length, 1, 'Must not attempt network send while offline');
+      const queued = env.window.localStorage.getItem('soundseekers_pending_report_v1');
+      assert.ok(queued && queued.includes('Offline audio glitch'), 'Offline report must be saved to localStorage');
+
+      // 3. Back online: tapping Send with empty note flushes queued offline report
+      env.window.navigator.onLine = true;
+      noteEl.value = '';
+      sendBtn.click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(sentPayloads.length, 2, 'Queued offline report must flush when back online');
+      assert.equal(sentPayloads[1].note, 'Offline audio glitch');
+      assert.equal(env.window.localStorage.getItem('soundseekers_pending_report_v1'), null, 'Pending queue must clear after flush');
+    } finally { env.cleanup(); }
+  });
 });

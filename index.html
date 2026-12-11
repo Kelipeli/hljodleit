@@ -2377,6 +2377,14 @@
                   <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
                   <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
                 </div>
+                <div style="margin-top:10px;">
+                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+                  <input id="bugReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%; margin-bottom:6px;" />
+                  <div class="btn-row" style="margin-top:4px;">
+                    <button id="btnSendReport" class="small primary" type="button">Senda villuskýrslu</button>
+                  </div>
+                  <p id="reportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:6px 0 0;"></p>
+                </div>
               </div>
               <div>
                 <h5 id="uiLogTitle" style="margin:6px 0 6px; font-size:0.92rem;">Atburðaskrá</h5>
