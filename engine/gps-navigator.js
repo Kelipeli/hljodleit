@@ -72,7 +72,8 @@
     var gateBySpeed = Boolean(params.gateBySpeed) && dtGps >= 0.15 && dtGps <= 15;
     var maxPlausibleStep = Math.max(2.8, dtGps * 2.8);
 
-    if ((acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
+    var recentFix = dtGps <= 15;
+    if ((recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
 

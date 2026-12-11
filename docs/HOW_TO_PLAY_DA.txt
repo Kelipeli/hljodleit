@@ -1,7 +1,7 @@
 Lydjagt — Brugervejledning
 ==========================
 Følg 3D-lydene og løs gåderne — virker på højttaler og bedst med
-head-tracking hovedtelefoner!
+hovedtelefoner med hovedsporing!
 
 Hurtig guide (60 sekunder)
 --------------------------
@@ -15,8 +15,8 @@ Hurtig guide (60 sekunder)
    (eller vælg Park og stier OSM, Lineær rute, Radius, kortlagt rum eller
    Skift udendørs opsætning), og tillad sensorer.
 4. Drej langsomt rundt, indtil lyden er lige foran dig, gå hen mod væsnet,
-   og tryk på Red (eller ryst telefonen / klik én gang på hovedtelefoner),
-   når du er tæt nok på.
+   og tryk på Sig hej (eller ryst telefonen / klik én gang på
+   hovedtelefoner), når du er tæt nok på.
 5. Gennemfør en kort bevægelsesudfordring eller gåde, og følg derefter de
    magiske klokker tilbage til Eventyrporten ved hjemmebasen for at aflevere
    din ven og åbne kapitler i Eventyrbogen.
@@ -26,9 +26,9 @@ Sådan spiller du, aldersprofiler og point
 Magiske væsner kalder i 3D omkring dig. Med hovedtelefoner hører du venstre,
 højre, foran og bagved (lyde bag dig er blødere og dybere). På telefonens
 højttaler lyder en blød fremad-tone, når du peger inden for 15 grader af
-nærmeste væsen. Når du er inden for rækkevidde, trykker du på Red, ryster
-telefonen eller trykker én gang på Afspil/Pause på hovedtelefoner. Tre
-aldersprofiler tilpasser spillet: Under 6 år bruger rolig tilstand uden
+nærmeste væsen. Når du er inden for rækkevidde, trykker du på Sig hej,
+ryster telefonen eller trykker én gang på Afspil/Pause på hovedtelefoner.
+Tre aldersprofiler tilpasser spillet: Under 6 år bruger rolig tilstand uden
 flugt-tid, enkle retningsord, ingen gåder som standard samt stjernetegn og
 stjernekroner; 6 til 12 år bruger eventyrpoint, niveauer, ur-retninger og
 gåder fra niveau 2; Voksen måler O&M-gangpræcision uden hastværk på let og
@@ -45,18 +45,18 @@ drej 90 grader langs næste væg til hjørne 3, og tryk på Afslut rum. Op til 8
 navngivne rum kan gemmes og indlæses igen i hurtigindstillinger. Hvis bløde
 skridt i strømper ikke tælles, skift Skridtfølsomhed til Let eller Meget let
 (eller Fast i lommen) og brug Mål skridtlængde (5 m) under Indstillinger →
-Indendørs tilstand. Indendørs Sikre steder holder væsner på frie gulvområder
-uden at påvirke udendørs GPS. Hvis et møbel er i vejen, tryk på Lokkelyd
-eller lav et lille hop på stedet. Hvis små skridtafvigelser samler sig, kan
-du trykke på nulstil-banneret uden at miste væsner eller gå til hjemmebasen
-og trykke på Ved hjemmebase.
+Indendørs finjustering. Indendørs Sikre steder holder væsner på frie
+gulvområder uden at påvirke udendørs GPS. Hvis et møbel er i vejen, tryk på
+Lok nærmere eller lav et lille hop på stedet. Hvis små skridtafvigelser
+samler sig, kan du trykke på nulstil-banneret uden at miste væsner eller gå
+til hjemmebasen og trykke på Ved hjemmebase.
 
 Udendørs GPS, OpenStreetMap og offline-stier
 --------------------------------------------
 Spil altid på et åbent, sikkert område med telefonens højttaler eller åbne
 hovedtelefoner og en hjælper efter behov. Alle udendørs- og
 OpenStreetMap-indstillinger ligger nu samlet under Tilpas (hurtig opsætning)
-på Spil-fanen (med genvej fra Indstillinger → Udendørs / GPS). Vælg mellem
+på Spil-fanen (med genvej fra Indstillinger → Udendørs og GPS). Vælg mellem
 fire områdetilstande: Radius (12 til 250 m cirkel omkring start), Område
 (OpenStreetMap-parker og stier — fri vandring uden 35 m cirkelgrænse), Gået
 område (gå 3 til 8 GPS-hjørner omkring en gård eller park, så væsner bliver
@@ -144,7 +144,7 @@ A. Det er bevidst lyddæmpning, så talte hints, gåder og det nærmeste væsen
    indstillinger, hvis du vil have samme lydstyrke på alle væsner.
 
 Q4. Væsnet lyder som om det er bag en væg eller møbler.
-A. Tryk på Lokkelyd (eller lav et lille hop indendørs) for at få væsnet
+A. Tryk på Lok nærmere (eller lav et lille hop indendørs) for at få væsnet
    nærmere. I lange eller smalle rum er det bedst at bruge Kortlæg rum (2
    vægge) i stedet for en cirkel, eller mindske indendørs radius i
    hurtigindstillinger.

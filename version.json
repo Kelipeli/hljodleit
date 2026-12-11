@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 6,
-  "last_content_hash": "63fb609ccfd31f3047268c7665cde749c7a40acd7e5fbb18c720e64934c32067",
-  "last_built_sha256": "9510160a7e0cea6236e74780feddd15a0f7c1100bc1f71c876ef7af9bc4490a2",
+  "patch": 7,
+  "last_content_hash": "e69191169920290f977e4af1653fbe5fdf63796875cc8d69b04254a6246f8e3d",
+  "last_built_sha256": "3017231a013cb9d58556ba2bbad72f99bde249249e635634d5ebf0024729fe2d",
   "history": [
     {
       "version": "v1.0.0",
@@ -670,6 +670,15 @@
       "sha256": "9510160a7e0cea6236e74780feddd15a0f7c1100bc1f71c876ef7af9bc4490a2",
       "content_hash": "63fb609ccfd31f3047268c7665cde749c7a40acd7e5fbb18c720e64934c32067",
       "note": "v1.23.6 audit fixes: non-blocking level-up banner, no a11y thrash, throttled motion ticks, bbox OSM safety, wake-lock dedupe, headset recovery, dead-code cleanup"
+    },
+    {
+      "version": "v1.23.7",
+      "timestamp": "2026-12-11 10:49 UTC",
+      "filename": "soundseekers-poc-v1.23.7.html",
+      "size_kb": 47464.8,
+      "sha256": "3017231a013cb9d58556ba2bbad72f99bde249249e635634d5ebf0024729fe2d",
+      "content_hash": "8ff62bb7455da05cb38a7f7273d2e872595349039be57b8ae249e6c2bfb1ea86",
+      "note": "v1.23.7 pre-publish launch readiness: GPS tree-cover dropout recovery, HTMLAudio interrupt guard, 44px tap targets, High-Contrast inputs, trilingual copy alignment, PWA manifest polish"
     }
   ],
   "last_audio_sha": "ec2d1bc07b"

@@ -7,6 +7,7 @@
   <meta name="google" content="notranslate" />
   <meta name="app-version" content="__APP_VERSION__" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -553,7 +554,7 @@
 
     button:hover:not(:disabled) { border-color: var(--accent); background: #172554; }
     button:active:not(:disabled) { transform: scale(0.98); }
-    button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, [tabindex="0"]:focus-visible, [tabindex="-1"]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
     button.primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
     button.primary:hover:not(:disabled) { background: #0369a1; }
@@ -715,6 +716,18 @@
       border: 1px solid var(--panel-border);
       border-radius: 10px;
       padding: 10px 12px;
+      min-height: 44px;
+      font-size: 0.95rem;
+      width: 100%;
+    }
+
+    input[type="text"] {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      min-height: 44px;
       font-size: 0.95rem;
       width: 100%;
     }
@@ -727,12 +740,13 @@
     }
 
     .slider-row input[type="range"],
-    .inline-range-row input[type="range"] { flex: 1 1 110px; min-width: 0; max-width: 100%; accent-color: var(--accent); }
+    .inline-range-row input[type="range"] { flex: 1 1 110px; min-width: 0; max-width: 100%; min-height: 44px; accent-color: var(--accent); }
     .slider-val { min-width: 58px; text-align: right; font-size: 1.05rem; font-weight: 700; color: var(--accent); }
     .inline-range-row > span { font-size: 1.05rem; font-weight: 700; min-width: 58px; color: var(--accent); }
 
-    .toggle-list { display: grid; gap: 9px; font-size: 0.92rem; }
-    .toggle-list label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+    .toggle-list { display: grid; gap: 4px; font-size: 0.92rem; }
+    .toggle-list label, .sub-toggle-group label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; cursor: pointer; }
+    .toggle-list input[type="checkbox"], .sub-toggle-group input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--accent); }
 
     .safety-note {
       background: rgba(245, 158, 11, 0.14);
@@ -847,10 +861,19 @@
     body.high-contrast .badge.warn { background: #b45309; border: 1px solid #fde047; }
     body.high-contrast .badge.urgent { background: #b91c1c; border: 1px solid #fde047; }
 
+    body.high-contrast input[type="text"],
+    body.high-contrast select {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #fde047;
+    }
+
     body.high-contrast button:focus-visible,
     body.high-contrast select:focus-visible,
     body.high-contrast input:focus-visible,
     body.high-contrast summary:focus-visible,
+    body.high-contrast [tabindex="0"]:focus-visible,
+    body.high-contrast [tabindex="-1"]:focus-visible,
     body.high-contrast .game-stage:focus {
       outline: 4px solid #fde047;
     }
@@ -1813,7 +1836,7 @@
         <section class="card portal-banner hidden" id="portalBanner" aria-label="Ævintýrahlið" style="margin-bottom: 14px;">
           <div class="portal-banner-row">
             <span class="portal-banner-title" id="portalBannerTitle">Ævintýrahliðið opið</span>
-            <button id="btnDeliverPortal" class="small primary" type="button">Opna Ævintýrahliðið</button>
+            <button id="btnDeliverPortal" class="small primary" type="button">Hjálpa heim um Ævintýrahliðið</button>
           </div>
           <p class="portal-banner-sub" id="portalBannerSub"></p>
         </section>
@@ -1940,7 +1963,7 @@
           <!-- Core Big Play Buttons (Always Super Clean & Accessible) -->
           <div class="action-stack">
             <button id="btnStart" class="big-action primary" type="button">Byrja hljóðævintýri ▶️</button>
-            <button id="btnInteract" class="big-action success" type="button" disabled>Gakktu nær til að bjarga</button>
+            <button id="btnInteract" class="big-action success" type="button" disabled>Gakktu nær til að segja hæ</button>
             <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
           </div>
 

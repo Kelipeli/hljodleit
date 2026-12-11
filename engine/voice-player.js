@@ -409,9 +409,14 @@
               }
             };
             await el.play();
+            if (mySeq !== seqId) {
+              if (currentHtmlAudio === el) stopHtmlFallbackAudio();
+              return false;
+            }
             return true;
           } catch (htmlErr) {
-            stopHtmlFallbackAudio();
+            if (mySeq !== seqId) return false;
+            if (currentHtmlAudio === el) stopHtmlFallbackAudio();
             voiceSafetyUntil = 0;
             if (typeof console !== 'undefined' && console.warn) {
               console.warn('HTMLAudio fallback error:', clipId, htmlErr);

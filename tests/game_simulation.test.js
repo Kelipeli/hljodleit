@@ -3357,7 +3357,7 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.ok(doc.getElementById('modePill').textContent.includes('1/5'), `Expected live 1/5 Walk Goal tag on #modePill, got: ${doc.getElementById('modePill').textContent}`);
 
     // 4. Built-in Indoor Manual accurately points Step Sensitivity to Settings -> Indoor Mode
-    assert.ok(doc.getElementById('manBodyIndoor').textContent.includes('Settings → Indoor Mode'));
+    assert.ok(doc.getElementById('manBodyIndoor').textContent.includes('Settings → Indoor Fine-Tuning'));
     env.cleanup();
   });
 

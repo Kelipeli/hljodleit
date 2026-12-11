@@ -12,10 +12,10 @@ Flýtileiðarvísir (60 sekúndur)
    efst á heimaskjánum og ýttu á Stilla ef þú vilt breyta svæðisham, korti,
    fjarlægð vera eða aðgengi.
 3. Ýttu á Byrja hljóðævintýri, staðfestu núverandi uppsetningu á
-   upphafsspjaldinu (eða veldu Garður og stígar, Línulega leið, Radíus,
+   upphafsspjaldinu (eða veldu Garðar og stígar, Línulega leið, Radíus,
    kortlagt herbergi eða Breyta útistillingum) og leyfðu skynjaraheimildir.
 4. Snúðu þér hægt í hring þar til hljóðið er beint framundan, gakktu að
-   verunni og ýttu á Bjarga (eða hristu símann / ýttu einu sinni á
+   verunni og ýttu á Segja hæ (eða hristu símann / ýttu einu sinni á
    heyrnartól) þegar þú ert komin nógu nálægt.
 5. Leystu stutta hreyfiþraut eða gátu og fylgdu síðan töfrabjöllunum til
    baka að Ævintýrahliðinu á heimareit til að skila verunni heim og opna
@@ -27,14 +27,14 @@ Töfraverur gefa frá sér 3D hljóð umhverfis þig. Í heyrnartólum heyrirðu
 hvort veran er til vinstri, hægri, fyrir framan eða aftan (hljóð að aftan
 eru dempuð og dýpri). Í hátalara símans hljómar mjúkur framvísunartónn þegar
 þú snýrð innan við 15 gráður að verunni. Þegar þú ert í grípifjarlægð ýtirðu
-á Bjarga, hristir símann eða smellir einu sinni á Play/Pause á heyrnartólum.
-Þrjú aldurssnið laga leikinn að leikmanni: Yngri en 6 notar Rólegan gönguham
-án flóttatímamælinga, einföld stefnuorð, engar gátur sjálfgefið og veitir
-stjörnutákn og stjörnukórónur; 6 til 12 ára notar ævintýrastig, borð,
-klukkustefnu og gátur frá borði 2; Fullorðinn mælir O&M nákvæmni gönguleiðar
-án hraðarefsingar á auðveldu og miðlungs stigi með gátur virkar strax. Með
-Ævintýrahliðið kveikt fylgirðu verum aftur á heimareit til að fá bónus og
-hreinsa skrefaskekkju.
+á Segja hæ, hristir símann eða smellir einu sinni á Play/Pause á
+heyrnartólum. Þrjú aldurssnið laga leikinn að leikmanni: Yngri en 6 notar
+Rólegan gönguham án flóttatímamælinga, einföld stefnuorð, engar gátur
+sjálfgefið og veitir stjörnutákn og stjörnukórónur; 6 til 12 ára notar
+ævintýrastig, borð, klukkustefnu og gátur frá borði 2; Fullorðinn mælir O&M
+nákvæmni gönguleiðar án hraðarefsingar á auðveldu og miðlungs stigi með
+gátur virkar strax. Með Ævintýrahliðið kveikt fylgirðu verum aftur á
+heimareit til að fá bónus og hreinsa skrefaskekkju.
 
 Innanhúss hamur og kortlagning herbergis
 ----------------------------------------
@@ -46,18 +46,18 @@ snúðu 90 gráður að horni 3 og ýttu á Ljúka herbergi. Hægt er að vista 
 að 8 nefnd herbergi og hlaða þeim aftur í flýtistillingum. Ef mjúk skref á
 sokkum greinast illa skaltu lækka Skrefnæmi í Létt eða Mjög létt (eða Fast
 ef síminn er í vasa) og nota Mæla skreflengd (5 m) undir Stillingar →
-Innanhúss. Örugg svæði inni halda verum á opnum gólfflötum án þess að hafa
-áhrif á útiham. Ef húsgagn er fyrir skaltu nota Lokkahljóð eða taka lítið
-hopp á staðnum. Ef skrefaskekkja safnast upp á langri göngu birtist einn
-takki til að endurstilla miðju hér án þess að týna verum, eða þú getur
-gengið á heimareit og ýtt á Á heimareit.
+Innanhúss stillingar. Örugg svæði inni halda verum á opnum gólfflötum án
+þess að hafa áhrif á útiham. Ef húsgagn er fyrir skaltu nota Lokkahljóð eða
+taka lítið hopp á staðnum. Ef skrefaskekkja safnast upp á langri göngu
+birtist einn takki til að endurstilla miðju hér án þess að týna verum, eða
+þú getur gengið á heimareit og ýtt á Á heimareit.
 
 Utandyra, GPS, OpenStreetMap kort og gönguleiðir
 ------------------------------------------------
 Spilaðu alltaf á opnu, öruggu svæði í hátalara eða með opin heyrnartól og
 fylgd ef þörf er á. Allar úti- og kortastillingar eru nú samankomnar í
-Stilla á Spila-flipanum (með flýtitakka úr Stillingar → Utandyra / GPS). Þar
-velurðu á milli fjögurra útisvæðishama: Radíus (hringur 12–250 m um
+Stilla á Spila-flipanum (með flýtitakka úr Stillingar → Utandyra og GPS).
+Þar velurðu á milli fjögurra útisvæðishama: Radíus (hringur 12–250 m um
 upphafspunkt), Svæði (OpenStreetMap garðar og stígar — frjáls ganga án 35 m
 hringmarka), Gengið svæði (gakktu 3 til 8 GPS horn um lóð eða garð svo verur
 haldist alfarið innan marka) og Gönguleið / línuleg (setur verur framundan á

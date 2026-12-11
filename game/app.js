@@ -1147,7 +1147,7 @@
     const victoryOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
     const welcomeOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
 
-    const shellBg = [$('appHeader'), $('modeSwitchBar'), $('mainNav'), $('mainContent')];
+    const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
     const playCardSiblings = [
       welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
       portalBanner, indoorBoundaryBanner, startPromptCard, indoorRoomCard, cviFocusCard,
@@ -1158,10 +1158,10 @@
     if (drawerOpen) {
       shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
     } else if (startOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== startPromptCard) shouldIsolate.add(el); });
     } else if (roomOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== indoorRoomCard) shouldIsolate.add(el); });
     } else if (riddleOpen) {
       playCardSiblings.forEach((el) => { if (el && el !== riddleCard) shouldIsolate.add(el); });
@@ -10099,6 +10099,11 @@
       if (state.activeTab !== 'play') {
         e.preventDefault();
         switchTab('play', true);
+        return;
+      }
+      if (welcomeCard && !welcomeCard.classList.contains('hidden')) {
+        e.preventDefault();
+        dismissWelcomeCard(true);
         return;
       }
     }

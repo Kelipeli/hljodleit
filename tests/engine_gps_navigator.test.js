@@ -161,4 +161,25 @@ test.describe('Engine Unit Tests: engine/gps-navigator.js', () => {
     });
     assert.ok(gOff.offTrail && gOff.offTrail.distM >= 14.9);
   });
+
+  test('recovers player position after >15s GPS dropout under tree cover (acc 15-45m) while still blocking 1s multipath spikes', () => {
+    const origin = { lat: 64.14, lon: -21.92 };
+    const walked50m = Geom.metersOffsetToLatLon(0, 50, origin);
+    // 1-second 50m jump at acc 16m is still rejected as a multipath spike
+    const spike = GpsNav.filterGpsPosition({
+      lat: walked50m.lat, lon: walked50m.lon, acc: 16,
+      origin, originAccuracy: 6, playerX: 0, playerY: 0, playerHeading: 0,
+      lastMoveAtMs: 10000, nowMs: 11000, gateBySpeed: true
+    });
+    assert.equal(spike.action, 'rejected_spike', '1s 50m jump at acc 16m must still be rejected');
+
+    // 25-second GPS dropout recovery after walking 50m under trees (acc 16m) must move, not lock permanently
+    const recovered = GpsNav.filterGpsPosition({
+      lat: walked50m.lat, lon: walked50m.lon, acc: 16,
+      origin, originAccuracy: 6, playerX: 0, playerY: 0, playerHeading: 0,
+      lastMoveAtMs: 10000, nowMs: 35000, gateBySpeed: true
+    });
+    assert.equal(recovered.action, 'move', 'Post-dropout (>15s) 50m walk at acc 16m must recover position');
+    assert.ok(recovered.y > 0, 'Recovered position must advance toward new GPS fix');
+  });
 });

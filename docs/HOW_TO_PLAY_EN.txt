@@ -47,18 +47,19 @@ stand in Corner 1 along Wall 1, walk to Corner 2 and tap Mark Corner 2, turn
 90 degrees along Wall 2 to Corner 3, and tap Finish Room. Up to 8 named
 rooms can be saved and reloaded in Indoor Setup. If soft steps in socks
 miss, set Step Sensitivity to Light or Very Light (or Firm in a pocket) and
-run Measure Stride (5 m) under Settings → Indoor Mode. Indoor Safe Spots
-keep creatures on clear floor spaces without affecting Outdoor GPS mode. If
-furniture is in the way, tap Beckon Closer or hop lightly in place. If small
-step errors add up on a long walk, tap the one-tap reset banner to clear
-drift without losing creatures, or return to Home Base and tap At Home Base.
+run Measure Stride (5 m) under Settings → Indoor Fine-Tuning. Indoor Safe
+Spots keep creatures on clear floor spaces without affecting Outdoor GPS
+mode. If furniture is in the way, tap Beckon Closer or hop lightly in place.
+If small step errors add up on a long walk, tap the one-tap reset banner to
+clear drift without losing creatures, or return to Home Base and tap At Home
+Base.
 
 Outdoor GPS, OpenStreetMap & Offline Trails
 -------------------------------------------
 Always play in an open, safe space using your phone speaker or open-ear
 headphones, with supervision when needed. All outdoor and OpenStreetMap
 settings now live together in Setup on the Play tab (with a quick link from
-Settings → Outdoor / GPS). Pick from four area modes: Radius (12 to 250 m
+Settings → Outdoor & GPS). Pick from four area modes: Radius (12 to 250 m
 circle around start), Area (OpenStreetMap parks and footpaths — roam freely
 with no 35 m circle limit), Walked Custom Boundary (walk 3 to 8 GPS corners
 around a yard or park so creatures stay strictly inside), or Trail / Linear
@@ -147,9 +148,9 @@ A. That is intentional voice ducking and focus ducking so spoken hints,
    off under Advanced Settings if you prefer equal volume for all creatures.
 
 Q4. The creature sounds like it is behind a wall or furniture.
-A. Tap Lure Sound (or do a small hop indoors) to bring the creature into the
-   open. For long or narrow rooms, use Map Room (Walk 2 Walls) instead of a
-   circle, or lower Indoor Radius in Quick Settings.
+A. Tap Beckon Closer (or do a small hop indoors) to bring the creature into
+   the open. For long or narrow rooms, use Map Room (Walk 2 Walls) instead
+   of a circle, or lower Indoor Radius in Quick Settings.
 
 Q5. How do I map a rectangular room indoors?
 A. Open Quick Settings (or the Pre-Start card) in Indoor Mode and tap Map
@@ -167,7 +168,7 @@ A. Make sure motion and orientation permissions were allowed. Adjust Step
 Q7. The game says I am outside the indoor room, even though I am still inside.
 A. Small step errors can add up over a long walk. Tap the one-tap reset
    banner to clear drift without losing creatures, or walk back to your real
-   Home Base and tap On Home Base. Keeping Fairytale Portal on also resets
+   Home Base and tap At Home Base. Keeping Fairytale Portal on also resets
    drift automatically every time you deliver a creature.
 
 Q8. How can I make creatures easier to reach indoors?
