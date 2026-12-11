@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.10" />
+  <meta name="app-version" content="v1.23.12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -1515,7 +1515,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.10</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.12</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -7196,7 +7196,9 @@
           reportRateLimited: 'Of margar skýrslur á stuttum tíma. Bíddu nokkrar mínútur og reyndu aftur.',
           reportSendFailed: 'Ekki tókst að senda villuskýrslu. Skýrslan var vistuð svo þú getur reynt aftur síðar.',
           betaBannerSummary: 'Beta prófun — tilkynna villu',
+          betaBannerPending: 'Beta prófun — 1 ósend villuskýrsla bíður',
           betaBannerHint: 'Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.',
+          reportAutoSent: (id) => `Vistuð villuskýrsla sendist sjálfkrafa! Númer: ${id}.`,
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -7895,7 +7897,9 @@
           reportRateLimited: 'Too many reports sent recently. Please wait a few minutes and try again.',
           reportSendFailed: 'Could not send the error report. It was saved so you can try again later.',
           betaBannerSummary: 'Beta testing — report an issue',
+          betaBannerPending: 'Beta testing — 1 unsent report queued',
           betaBannerHint: 'Briefly describe what happened and tap Send. No GPS coordinates are shared.',
+          reportAutoSent: (id) => `Saved error report sent automatically! Reference: ${id}.`,
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -8594,7 +8598,9 @@
           reportRateLimited: 'For mange rapporter på kort tid. Vent et par minutter og prøv igen.',
           reportSendFailed: 'Kunne ikke sende fejlrapporten. Den blev gemt, så du kan prøve igen senere.',
           betaBannerSummary: 'Betatest — rapportér en fejl',
+          betaBannerPending: 'Betatest — 1 usendt rapport i kø',
           betaBannerHint: 'Beskriv kort hvad der skete, og tryk på Send. Ingen GPS-koordinater deles.',
+          reportAutoSent: (id) => `Gemt fejlrapport blev sendt automatisk! Nummer: ${id}.`,
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -8788,7 +8794,7 @@
       ],
       [
         "Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?",
-        "Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
+        "Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða opnaðu Stillingar → Ítarlegar stillingar og kennaratól), skrifaðu stutta lýsingu ef þú vilt og ýttu á Senda villuskýrslu. Skýrslan inniheldur útgáfunúmer, hljóð- og skynjarastöðu og síðustu atburði en aldrei nein GPS hnit, og ef þú ert án nets vistast hún og sendist sjálfkrafa þegar netsamband kemur aftur. Þú getur einnig notað Afrita greiningarskrá ef þú vilt afrita skýrsluna á klemmuspjald."
       ],
       [
         "Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?",
@@ -8867,7 +8873,7 @@
       ],
       [
         "Something acted strangely during testing. How do I send a diagnostics log?",
-        "Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
+        "Tap the Beta testing — report an issue banner at the top of the Play tab (or open Settings → Advanced & Teacher Tools), add a short optional description, and tap Send error report. The report includes app version, audio and sensor status, and recent events with zero GPS coordinates shared; if you are offline, it saves locally and sends automatically once back online. You can also tap Copy diagnostics to copy the log to your clipboard instead."
       ],
       [
         "How do I adjust creature spawn distance and outdoor OpenStreetMap settings?",
@@ -8946,7 +8952,7 @@
       ],
       [
         "Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?",
-        "Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
+        "Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), skriv evt. en kort beskrivelse, og tryk på Send fejlrapport. Rapporten indeholder version, lyd- og sensorstatus samt seneste hændelser uden GPS-koordinater; hvis du er offline, gemmes den lokalt og sendes automatisk, når du er online igen. Du kan også vælge Kopiér diagnostik for at kopiere loggen til udklipsholderen."
       ],
       [
         "Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?",
@@ -12453,7 +12459,7 @@
     await ensureAudioRunning();
     attachIndoorOrientationListeners();
     if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
-      speakSystem(t().msgMotionDenied, true);
+      speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       return false;
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
@@ -12560,7 +12566,7 @@
       state.indoorRoom.phase = 'idle';
       syncIndoorRoomUI();
       if (hadFocus) restorePlayFocus();
-      speakSystem(t().msgMotionDenied, true);
+      speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       return false;
     }
     requestWakeLock();
@@ -14099,7 +14105,7 @@
     if (cz.phase !== 'recording') return false;
     const L = t();
     if (!hasLiveGpsFixForRecording()) {
-      speakSystem(L.msgGpsWait, true);
+      speakSystem(L.msgGpsWait, true, ['gps_wait']);
       return false;
     }
     const pt = getCurrentEarthLatLon();
@@ -14167,7 +14173,7 @@
     let finalHomeMode = homeMode === 'here' ? 'here' : 'center';
     if (finalHomeMode === 'here') {
       if (!hasLiveGpsFixForRecording()) {
-        speakSystem(L.msgGpsWait, true);
+        speakSystem(L.msgGpsWait, true, ['gps_wait']);
         return false;
       }
       const cur = getCurrentEarthLatLon();
@@ -14455,7 +14461,7 @@
     if (!lr.recording) return false;
     const L = t();
     if (!hasLiveGpsFixForRecording()) {
-      if (isManual) speakSystem(L.msgGpsWait, true);
+      if (isManual) speakSystem(L.msgGpsWait, true, ['gps_wait']);
       return false;
     }
     const cur = getCurrentEarthLatLon();
@@ -15500,7 +15506,7 @@
 
     if (!isBrowsingMenus()) renderUI();
     resetRoundStats();
-    if (announce && state.running && !isBrowsingMenus()) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()));
+    if (announce && state.running && !isBrowsingMenus()) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()), true, ['start_round']);
   }
 
   function scheduleRespawn(delaySec, reason, avoidArchId) {
@@ -17099,7 +17105,7 @@
 
   function announceNearest() {
     if (!state.running) {
-      speakSystem(t().msgPausedHint, true);
+      speakSystem(t().msgPausedHint, true, ['paused_hint']);
       return;
     }
     state.roundHints++;
@@ -17111,7 +17117,7 @@
     }
     const nearest = getNearestUnfound();
     if (!nearest) {
-      speakSystem(state.pendingRespawns.length > 0 ? t().respawningBadge : t().msgAllFound);
+      speakSystem(state.pendingRespawns.length > 0 ? t().respawningBadge : t().msgAllFound, true, ['all_found']);
       return;
     }
     const name = nearest.target.arch.names[state.lang];
@@ -17694,7 +17700,8 @@
     setTxt('lblBugReportNote', L.reportNoteLabel);
     if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
     if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
-    setTxt('betaBannerSummary', L.betaBannerSummary);
+    if (typeof updateBetaBannerLabel === 'function') updateBetaBannerLabel();
+    else setTxt('betaBannerSummary', L.betaBannerSummary);
     setTxt('betaBannerHint', L.betaBannerHint);
     setTxt('lblBetaReportNote', L.reportNoteLabel);
     if (betaReportNoteInput && L.reportNotePlaceholder) betaReportNoteInput.placeholder = L.reportNotePlaceholder;
@@ -18962,7 +18969,7 @@
       if (autoStart) tick();
       if (opts && opts.silent) return;
       if (motionDenied) {
-        speakSystem(t().msgMotionDenied, true);
+        speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       } else {
         const L = t();
         let msg;
@@ -19039,7 +19046,7 @@
       if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
       applyLanguage();
       if (!(opts && opts.keepTab)) closeSettings();
-      speakSystem(t().msgGpsWait);
+      speakSystem(t().msgGpsWait, true, ['gps_wait']);
 
       let autoFetchedOsmForOrigin = false;
       const onGpsPos = (pos) => {
@@ -19215,7 +19222,7 @@
           state.permissions.geolocation = 'denied';
           clearActiveGpsWatch();
           enableSimMode({ silent: true });
-          speakSystem(t().msgGpsDenied, true);
+          speakSystem(t().msgGpsDenied, true, ['gps_denied']);
           return;
         }
         if (!state.gpsSignalLost) {
@@ -19421,11 +19428,22 @@
       .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
   }
 
-  function setReportStatus(msg, statusEl) {
+  function hasPendingBugReport() {
+    try { return Boolean(localStorage.getItem(PENDING_REPORT_KEY)); } catch (_) { return false; }
+  }
+
+  function updateBetaBannerLabel() {
+    const L = t();
+    const label = hasPendingBugReport() ? (L.betaBannerPending || L.betaBannerSummary) : L.betaBannerSummary;
+    const el = $('betaBannerSummary');
+    if (el) setTextIfChanged(el, label);
+  }
+
+  function setReportStatus(msg, statusEl, sysKeys = null) {
     const targetEl = statusEl || reportStatusText;
     if (targetEl) setTextIfChanged(targetEl, msg);
     addLog(msg);
-    speakSystem(msg, true);
+    speakSystem(msg, true, sysKeys);
   }
 
   let bugReportSending = false;
@@ -19456,7 +19474,8 @@
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
-      setReportStatus(t().reportSavedOffline, statusEl);
+      updateBetaBannerLabel();
+      setReportStatus(t().reportSavedOffline, statusEl, ['report_offline']);
       return;
     }
 
@@ -19480,13 +19499,16 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json().catch(() => ({}));
       try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+      updateBetaBannerLabel();
       if (noteEl) noteEl.value = '';
+      haptic([20, 40, 20]);
       if (typeof playHeadsetAck === 'function') playHeadsetAck();
       const refId = (data && data.id) ? String(data.id) : 'ok';
-      setReportStatus(t().reportSentOk(refId), statusEl);
+      setReportStatus(t().reportSentOk(refId), statusEl, ['report_sent']);
     } catch (_) {
       try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
-      setReportStatus(t().reportSendFailed, statusEl);
+      updateBetaBannerLabel();
+      setReportStatus(t().reportSendFailed, statusEl, ['report_offline']);
     } finally {
       if (timer) clearTimeout(timer);
       bugReportSending = false;
@@ -19494,6 +19516,49 @@
       if (btnBetaSendReport) btnBetaSendReport.disabled = false;
     }
   }
+
+  async function flushPendingBugReport() {
+    if (bugReportSending || !hasPendingBugReport()) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    let payload = null;
+    try {
+      const raw = localStorage.getItem(PENDING_REPORT_KEY);
+      if (raw) payload = JSON.parse(raw);
+    } catch (_) {}
+    if (!payload || typeof payload !== 'object') return;
+    bugReportSending = true;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(BUG_REPORT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+      updateBetaBannerLabel();
+      const refId = (data && data.id) ? String(data.id) : 'ok';
+      const msg = t().reportAutoSent ? t().reportAutoSent(refId) : t().reportSentOk(refId);
+      addLog(msg);
+      if (!state.running && !isBrowsingMenus()) {
+        if (betaReportStatusText) setTextIfChanged(betaReportStatusText, msg);
+        if (reportStatusText) setTextIfChanged(reportStatusText, msg);
+      }
+    } catch (_) {
+      // Keep queued for next online event
+    } finally {
+      if (timer) clearTimeout(timer);
+      bugReportSending = false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => { flushPendingBugReport(); });
+  }
+  updateBetaBannerLabel();
 
   if (btnSendReport) {
     btnSendReport.addEventListener('click', () => submitBugReport(bugReportNoteInput, reportStatusText));
@@ -20109,7 +20174,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.10') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.12') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;
@@ -20647,7 +20712,7 @@
           if (denied !== state.indoorFallbackControls) {
             state.indoorFallbackControls = denied;
             applyDisplayVisibility();
-            if (denied) speakSystem(t().msgMotionDenied, true);
+            if (denied) speakSystem(t().msgMotionDenied, true, ['motion_denied']);
           }
         }
       });
@@ -20681,14 +20746,14 @@
           spawnParkTargets(true);
         } else {
           const activeCnt = state.targets.filter((x) => !x.found).length;
-          speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()));
+          speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()), true, ['start_round']);
         }
       } else if (state.activeMovement) {
         playActiveMovementAudio(true);
       } else if (state.activeRiddle) {
         playActiveRiddleAudio();
       } else {
-        speakSystem(t().msgResume);
+        speakSystem(t().msgResume, true, ['resume_round']);
       }
       startTickLoop();
       setLabelWithIcon(btnStart, t().pause);

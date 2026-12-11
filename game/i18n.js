@@ -581,7 +581,9 @@
           reportRateLimited: 'Of margar skýrslur á stuttum tíma. Bíddu nokkrar mínútur og reyndu aftur.',
           reportSendFailed: 'Ekki tókst að senda villuskýrslu. Skýrslan var vistuð svo þú getur reynt aftur síðar.',
           betaBannerSummary: 'Beta prófun — tilkynna villu',
+          betaBannerPending: 'Beta prófun — 1 ósend villuskýrsla bíður',
           betaBannerHint: 'Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.',
+          reportAutoSent: (id) => `Vistuð villuskýrsla sendist sjálfkrafa! Númer: ${id}.`,
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -1280,7 +1282,9 @@
           reportRateLimited: 'Too many reports sent recently. Please wait a few minutes and try again.',
           reportSendFailed: 'Could not send the error report. It was saved so you can try again later.',
           betaBannerSummary: 'Beta testing — report an issue',
+          betaBannerPending: 'Beta testing — 1 unsent report queued',
           betaBannerHint: 'Briefly describe what happened and tap Send. No GPS coordinates are shared.',
+          reportAutoSent: (id) => `Saved error report sent automatically! Reference: ${id}.`,
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -1979,7 +1983,9 @@
           reportRateLimited: 'For mange rapporter på kort tid. Vent et par minutter og prøv igen.',
           reportSendFailed: 'Kunne ikke sende fejlrapporten. Den blev gemt, så du kan prøve igen senere.',
           betaBannerSummary: 'Betatest — rapportér en fejl',
+          betaBannerPending: 'Betatest — 1 usendt rapport i kø',
           betaBannerHint: 'Beskriv kort hvad der skete, og tryk på Send. Ingen GPS-koordinater deles.',
+          reportAutoSent: (id) => `Gemt fejlrapport blev sendt automatisk! Nummer: ${id}.`,
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -2173,7 +2179,7 @@
       ],
       [
         "Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?",
-        "Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
+        "Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða opnaðu Stillingar → Ítarlegar stillingar og kennaratól), skrifaðu stutta lýsingu ef þú vilt og ýttu á Senda villuskýrslu. Skýrslan inniheldur útgáfunúmer, hljóð- og skynjarastöðu og síðustu atburði en aldrei nein GPS hnit, og ef þú ert án nets vistast hún og sendist sjálfkrafa þegar netsamband kemur aftur. Þú getur einnig notað Afrita greiningarskrá ef þú vilt afrita skýrsluna á klemmuspjald."
       ],
       [
         "Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?",
@@ -2252,7 +2258,7 @@
       ],
       [
         "Something acted strangely during testing. How do I send a diagnostics log?",
-        "Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
+        "Tap the Beta testing — report an issue banner at the top of the Play tab (or open Settings → Advanced & Teacher Tools), add a short optional description, and tap Send error report. The report includes app version, audio and sensor status, and recent events with zero GPS coordinates shared; if you are offline, it saves locally and sends automatically once back online. You can also tap Copy diagnostics to copy the log to your clipboard instead."
       ],
       [
         "How do I adjust creature spawn distance and outdoor OpenStreetMap settings?",
@@ -2331,7 +2337,7 @@
       ],
       [
         "Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?",
-        "Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
+        "Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), skriv evt. en kort beskrivelse, og tryk på Send fejlrapport. Rapporten indeholder version, lyd- og sensorstatus samt seneste hændelser uden GPS-koordinater; hvis du er offline, gemmes den lokalt og sendes automatisk, når du er online igen. Du kan også vælge Kopiér diagnostik for at kopiere loggen til udklipsholderen."
       ],
       [
         "Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?",

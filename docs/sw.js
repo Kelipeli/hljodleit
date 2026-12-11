@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.23.10';
-const AUDIO_CACHE_NAME = 'hljodleit-audio-76843ce254';
+const CACHE_NAME = 'hljodleit-pwa-v1.23.12';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-1a7774167a';
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'

@@ -5841,7 +5841,7 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(noteEl.value, '', 'Note input must clear after successful send');
       assert.ok(statusEl.textContent.includes('rpt-test-123'), 'Status readout must include report reference ID');
 
-      // 2. Offline send queues report in localStorage
+      // 2. Offline send queues report in localStorage and updates Beta banner label
       env.window.navigator.onLine = false;
       noteEl.value = 'Offline audio glitch';
       sendBtn.click();
@@ -5849,15 +5849,17 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(sentPayloads.length, 1, 'Must not attempt network send while offline');
       const queued = env.window.localStorage.getItem('soundseekers_pending_report_v1');
       assert.ok(queued && queued.includes('Offline audio glitch'), 'Offline report must be saved to localStorage');
+      const betaSum = doc.getElementById('betaBannerSummary');
+      assert.ok(betaSum && /1\s+(ósend|unsent|usendt)/i.test(betaSum.textContent), 'Beta banner summary must indicate 1 queued report');
 
-      // 3. Back online: tapping Send with empty note flushes queued offline report
+      // 3. Back online: firing window online event auto-flushes queued offline report
       env.window.navigator.onLine = true;
-      noteEl.value = '';
-      sendBtn.click();
-      await new Promise((r) => setTimeout(r, 25));
-      assert.equal(sentPayloads.length, 2, 'Queued offline report must flush when back online');
+      env.window.dispatchEvent({ type: 'online' });
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(sentPayloads.length, 2, 'Queued offline report must auto-flush on online event');
       assert.equal(sentPayloads[1].note, 'Offline audio glitch');
-      assert.equal(env.window.localStorage.getItem('soundseekers_pending_report_v1'), null, 'Pending queue must clear after flush');
+      assert.equal(env.window.localStorage.getItem('soundseekers_pending_report_v1'), null, 'Pending queue must clear after auto-flush');
+      assert.ok(betaSum && !/1\s+(ósend|unsent|usendt)/i.test(betaSum.textContent), 'Beta banner summary must clear pending badge after auto-flush');
 
       // 4. Homepage collapsible Beta banner sends reports and hides during active play
       const betaWrap = doc.getElementById('betaBannerWrap');
@@ -5891,7 +5893,10 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       'tut_s3_indoor', 'tut_s3_outdoor', 'tut_s3_phone',
       'tut_s4', 'tut_s4_outdoor', 'tut_s4_noriddle',
       'tut_s5_portal', 'tut_s5_portal_home',
-      'tut_done_indoor', 'tut_done_outdoor', 'tut_done_phone'
+      'tut_done_indoor', 'tut_done_outdoor', 'tut_done_phone',
+      'start_round', 'resume_round', 'paused_hint',
+      'gps_wait', 'gps_denied', 'motion_denied',
+      'all_found', 'report_sent', 'report_offline'
     ];
     for (const lang of ['is', 'en', 'da']) {
       for (const k of tutKeys) {

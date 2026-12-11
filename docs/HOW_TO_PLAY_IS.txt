@@ -234,11 +234,13 @@ A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann 
    grunni.
 
 Q17. Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?
-A. Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita
-   greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer,
-   hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á
-   klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af
-   símanum.
+A. Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða
+   opnaðu Stillingar → Ítarlegar stillingar og kennaratól), skrifaðu stutta
+   lýsingu ef þú vilt og ýttu á Senda villuskýrslu. Skýrslan inniheldur
+   útgáfunúmer, hljóð- og skynjarastöðu og síðustu atburði en aldrei nein
+   GPS hnit, og ef þú ert án nets vistast hún og sendist sjálfkrafa þegar
+   netsamband kemur aftur. Þú getur einnig notað Afrita greiningarskrá ef þú
+   vilt afrita skýrsluna á klemmuspjald.
 
 Q18. Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?
 A. Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í

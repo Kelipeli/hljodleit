@@ -238,11 +238,13 @@ A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
    bevidst vil slette alt gemt indhold og starte forfra.
 
 Q17. Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?
-A. Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk
-   på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd-
-   og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til
-   udklipsholderen, som du kan indsætte i en besked. Intet sendes
-   automatisk.
+A. Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller
+   åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), skriv
+   evt. en kort beskrivelse, og tryk på Send fejlrapport. Rapporten
+   indeholder version, lyd- og sensorstatus samt seneste hændelser uden
+   GPS-koordinater; hvis du er offline, gemmes den lokalt og sendes
+   automatisk, når du er online igen. Du kan også vælge Kopiér diagnostik
+   for at kopiere loggen til udklipsholderen.
 
 Q18. Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?
 A. Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen

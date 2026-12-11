@@ -241,10 +241,13 @@ A. Yes. Once the game and your language's audio pack have loaded on your
    intentionally want to wipe all saved data and start fresh.
 
 Q17. Something acted strangely during testing. How do I send a diagnostics log?
-A. Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This
-   copies a short local summary (app version, audio and sensor status, and
-   the last 50 GPS and start/pause events) to your clipboard so you can
-   paste it into a message. Nothing is ever uploaded automatically.
+A. Tap the Beta testing — report an issue banner at the top of the Play tab
+   (or open Settings → Advanced & Teacher Tools), add a short optional
+   description, and tap Send error report. The report includes app version,
+   audio and sensor status, and recent events with zero GPS coordinates
+   shared; if you are offline, it saves locally and sends automatically once
+   back online. You can also tap Copy diagnostics to copy the log to your
+   clipboard instead.
 
 Q18. How do I adjust creature spawn distance and outdoor OpenStreetMap settings?
 A. All outdoor controls live together in Setup on the Play tab (or via Open

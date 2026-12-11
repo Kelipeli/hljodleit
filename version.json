@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 10,
-  "last_content_hash": "3c57893a650e116d3adada2ea29577ec8de10284d28eb132cb4b4e3f256cc81c",
-  "last_built_sha256": "8e34709ee23f2267ac203949a82ae28e5c1a10ab778011289ace2deefdf3ca8c",
+  "patch": 12,
+  "last_content_hash": "0b7bc95cbc99314d0052872ca868749834f198bef8952b7e3a416f83f2e02f3c",
+  "last_built_sha256": "83b5f585d2d345c256b478575fc6755b1560ef15f2a64aac4fb6b79956851078",
   "history": [
     {
       "version": "v1.0.0",
@@ -706,7 +706,25 @@
       "sha256": "8e34709ee23f2267ac203949a82ae28e5c1a10ab778011289ace2deefdf3ca8c",
       "content_hash": "3c57893a650e116d3adada2ea29577ec8de10284d28eb132cb4b4e3f256cc81c",
       "note": "v1.23.10: add 48 offline Piper TTS tutorial voice clips (is/en/da) and extend clip-queue ducking cap to 18s"
+    },
+    {
+      "version": "v1.23.11",
+      "timestamp": "2026-12-11 15:19 UTC",
+      "filename": "soundseekers-poc-v1.23.11.html",
+      "size_kb": 51845.2,
+      "sha256": "d3418685747f92db6f25598bd59cbf2e33bfd174a97f6c50214828a419f635ec",
+      "content_hash": "6a316af55c2fed99cfe819cb749c6c38fdabcd1249d24b10f208a0d6728530ce",
+      "note": "v1.23.11: 27 more offline Piper system clips, auto-flush queued offline bug reports on reconnect, and updated trilingual Help manuals"
+    },
+    {
+      "version": "v1.23.12",
+      "timestamp": "2026-12-11 15:19 UTC",
+      "filename": "soundseekers-poc-v1.23.12.html",
+      "size_kb": 51845.3,
+      "sha256": "83b5f585d2d345c256b478575fc6755b1560ef15f2a64aac4fb6b79956851078",
+      "content_hash": "0b7bc95cbc99314d0052872ca868749834f198bef8952b7e3a416f83f2e02f3c",
+      "note": ""
     }
   ],
-  "last_audio_sha": "76843ce254"
+  "last_audio_sha": "1a7774167a"
 }

@@ -1399,7 +1399,7 @@
     await ensureAudioRunning();
     attachIndoorOrientationListeners();
     if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
-      speakSystem(t().msgMotionDenied, true);
+      speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       return false;
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
@@ -1506,7 +1506,7 @@
       state.indoorRoom.phase = 'idle';
       syncIndoorRoomUI();
       if (hadFocus) restorePlayFocus();
-      speakSystem(t().msgMotionDenied, true);
+      speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       return false;
     }
     requestWakeLock();
@@ -3045,7 +3045,7 @@
     if (cz.phase !== 'recording') return false;
     const L = t();
     if (!hasLiveGpsFixForRecording()) {
-      speakSystem(L.msgGpsWait, true);
+      speakSystem(L.msgGpsWait, true, ['gps_wait']);
       return false;
     }
     const pt = getCurrentEarthLatLon();
@@ -3113,7 +3113,7 @@
     let finalHomeMode = homeMode === 'here' ? 'here' : 'center';
     if (finalHomeMode === 'here') {
       if (!hasLiveGpsFixForRecording()) {
-        speakSystem(L.msgGpsWait, true);
+        speakSystem(L.msgGpsWait, true, ['gps_wait']);
         return false;
       }
       const cur = getCurrentEarthLatLon();
@@ -3401,7 +3401,7 @@
     if (!lr.recording) return false;
     const L = t();
     if (!hasLiveGpsFixForRecording()) {
-      if (isManual) speakSystem(L.msgGpsWait, true);
+      if (isManual) speakSystem(L.msgGpsWait, true, ['gps_wait']);
       return false;
     }
     const cur = getCurrentEarthLatLon();
@@ -4446,7 +4446,7 @@
 
     if (!isBrowsingMenus()) renderUI();
     resetRoundStats();
-    if (announce && state.running && !isBrowsingMenus()) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()));
+    if (announce && state.running && !isBrowsingMenus()) speakSystem(t().msgStartDyn(roundCreatures.length, isRiddlesActive()), true, ['start_round']);
   }
 
   function scheduleRespawn(delaySec, reason, avoidArchId) {
@@ -6045,7 +6045,7 @@
 
   function announceNearest() {
     if (!state.running) {
-      speakSystem(t().msgPausedHint, true);
+      speakSystem(t().msgPausedHint, true, ['paused_hint']);
       return;
     }
     state.roundHints++;
@@ -6057,7 +6057,7 @@
     }
     const nearest = getNearestUnfound();
     if (!nearest) {
-      speakSystem(state.pendingRespawns.length > 0 ? t().respawningBadge : t().msgAllFound);
+      speakSystem(state.pendingRespawns.length > 0 ? t().respawningBadge : t().msgAllFound, true, ['all_found']);
       return;
     }
     const name = nearest.target.arch.names[state.lang];
@@ -6640,7 +6640,8 @@
     setTxt('lblBugReportNote', L.reportNoteLabel);
     if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
     if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
-    setTxt('betaBannerSummary', L.betaBannerSummary);
+    if (typeof updateBetaBannerLabel === 'function') updateBetaBannerLabel();
+    else setTxt('betaBannerSummary', L.betaBannerSummary);
     setTxt('betaBannerHint', L.betaBannerHint);
     setTxt('lblBetaReportNote', L.reportNoteLabel);
     if (betaReportNoteInput && L.reportNotePlaceholder) betaReportNoteInput.placeholder = L.reportNotePlaceholder;
@@ -7908,7 +7909,7 @@
       if (autoStart) tick();
       if (opts && opts.silent) return;
       if (motionDenied) {
-        speakSystem(t().msgMotionDenied, true);
+        speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       } else {
         const L = t();
         let msg;
@@ -7985,7 +7986,7 @@
       if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
       applyLanguage();
       if (!(opts && opts.keepTab)) closeSettings();
-      speakSystem(t().msgGpsWait);
+      speakSystem(t().msgGpsWait, true, ['gps_wait']);
 
       let autoFetchedOsmForOrigin = false;
       const onGpsPos = (pos) => {
@@ -8161,7 +8162,7 @@
           state.permissions.geolocation = 'denied';
           clearActiveGpsWatch();
           enableSimMode({ silent: true });
-          speakSystem(t().msgGpsDenied, true);
+          speakSystem(t().msgGpsDenied, true, ['gps_denied']);
           return;
         }
         if (!state.gpsSignalLost) {
@@ -8367,11 +8368,22 @@
       .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
   }
 
-  function setReportStatus(msg, statusEl) {
+  function hasPendingBugReport() {
+    try { return Boolean(localStorage.getItem(PENDING_REPORT_KEY)); } catch (_) { return false; }
+  }
+
+  function updateBetaBannerLabel() {
+    const L = t();
+    const label = hasPendingBugReport() ? (L.betaBannerPending || L.betaBannerSummary) : L.betaBannerSummary;
+    const el = $('betaBannerSummary');
+    if (el) setTextIfChanged(el, label);
+  }
+
+  function setReportStatus(msg, statusEl, sysKeys = null) {
     const targetEl = statusEl || reportStatusText;
     if (targetEl) setTextIfChanged(targetEl, msg);
     addLog(msg);
-    speakSystem(msg, true);
+    speakSystem(msg, true, sysKeys);
   }
 
   let bugReportSending = false;
@@ -8402,7 +8414,8 @@
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
-      setReportStatus(t().reportSavedOffline, statusEl);
+      updateBetaBannerLabel();
+      setReportStatus(t().reportSavedOffline, statusEl, ['report_offline']);
       return;
     }
 
@@ -8426,13 +8439,16 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json().catch(() => ({}));
       try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+      updateBetaBannerLabel();
       if (noteEl) noteEl.value = '';
+      haptic([20, 40, 20]);
       if (typeof playHeadsetAck === 'function') playHeadsetAck();
       const refId = (data && data.id) ? String(data.id) : 'ok';
-      setReportStatus(t().reportSentOk(refId), statusEl);
+      setReportStatus(t().reportSentOk(refId), statusEl, ['report_sent']);
     } catch (_) {
       try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
-      setReportStatus(t().reportSendFailed, statusEl);
+      updateBetaBannerLabel();
+      setReportStatus(t().reportSendFailed, statusEl, ['report_offline']);
     } finally {
       if (timer) clearTimeout(timer);
       bugReportSending = false;
@@ -8440,6 +8456,49 @@
       if (btnBetaSendReport) btnBetaSendReport.disabled = false;
     }
   }
+
+  async function flushPendingBugReport() {
+    if (bugReportSending || !hasPendingBugReport()) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    let payload = null;
+    try {
+      const raw = localStorage.getItem(PENDING_REPORT_KEY);
+      if (raw) payload = JSON.parse(raw);
+    } catch (_) {}
+    if (!payload || typeof payload !== 'object') return;
+    bugReportSending = true;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(BUG_REPORT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+      updateBetaBannerLabel();
+      const refId = (data && data.id) ? String(data.id) : 'ok';
+      const msg = t().reportAutoSent ? t().reportAutoSent(refId) : t().reportSentOk(refId);
+      addLog(msg);
+      if (!state.running && !isBrowsingMenus()) {
+        if (betaReportStatusText) setTextIfChanged(betaReportStatusText, msg);
+        if (reportStatusText) setTextIfChanged(reportStatusText, msg);
+      }
+    } catch (_) {
+      // Keep queued for next online event
+    } finally {
+      if (timer) clearTimeout(timer);
+      bugReportSending = false;
+    }
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => { flushPendingBugReport(); });
+  }
+  updateBetaBannerLabel();
 
   if (btnSendReport) {
     btnSendReport.addEventListener('click', () => submitBugReport(bugReportNoteInput, reportStatusText));
@@ -9593,7 +9652,7 @@
           if (denied !== state.indoorFallbackControls) {
             state.indoorFallbackControls = denied;
             applyDisplayVisibility();
-            if (denied) speakSystem(t().msgMotionDenied, true);
+            if (denied) speakSystem(t().msgMotionDenied, true, ['motion_denied']);
           }
         }
       });
@@ -9627,14 +9686,14 @@
           spawnParkTargets(true);
         } else {
           const activeCnt = state.targets.filter((x) => !x.found).length;
-          speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()));
+          speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()), true, ['start_round']);
         }
       } else if (state.activeMovement) {
         playActiveMovementAudio(true);
       } else if (state.activeRiddle) {
         playActiveRiddleAudio();
       } else {
-        speakSystem(t().msgResume);
+        speakSystem(t().msgResume, true, ['resume_round']);
       }
       startTickLoop();
       setLabelWithIcon(btnStart, t().pause);
