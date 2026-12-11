@@ -299,7 +299,7 @@
               g.gain.value = 1.15;
               src.connect(g).connect(bus);
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
-              voiceSafetyUntil = nowPerf() + Math.min(9000, Math.max(3000, clipMs + 1500));
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
               currentVoiceSource = src;
               var isLast = i >= sysKeys.length - 1;
               src.onended = function () {

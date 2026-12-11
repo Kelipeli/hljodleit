@@ -4623,6 +4623,33 @@
     return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
   }
 
+  function getTutorialStepClipKey(step) {
+    const noRiddle = !isRiddlesActive();
+    if (step === 5) {
+      const atHomeAlready = state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
+        state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= portalRadiusM() * 0.85);
+      return atHomeAlready ? 'tut_s5_portal_home' : 'tut_s5_portal';
+    }
+    if (state.mode === 'gps') {
+      if (step === 1) return 'tut_s1_outdoor';
+      if (step === 2) return 'tut_s2_outdoor';
+      if (step === 3) return 'tut_s3_outdoor';
+      if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4_outdoor';
+      return null;
+    }
+    const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
+    if (step === 1) return isIndoor ? 'tut_s1_indoor' : 'tut_s1_phone';
+    if (step === 2) return 'tut_s2';
+    if (step === 3) return isIndoor ? 'tut_s3_indoor' : 'tut_s3_phone';
+    if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4';
+    return null;
+  }
+
+  function getTutorialDoneClipKey() {
+    if (state.mode === 'gps') return 'tut_done_outdoor';
+    return state.mode === 'indoor' ? 'tut_done_indoor' : 'tut_done_phone';
+  }
+
   function setTutorialStep(step, opts = {}) {
     state.tutorialStep = step;
     if (step === 0) {
@@ -4639,13 +4666,15 @@
       // Focus before speaking so iOS VoiceOver reads heading + aria-describedby text without cancelling srLive
       focusSafely(tutorialTitle);
     }
-    speakSystem(msg, true);
+    const clipKey = getTutorialStepClipKey(step);
+    speakSystem(msg, true, clipKey ? [clipKey] : null);
   }
 
   function repeatTutorialInstruction() {
     if (state.tutorialStep <= 0) return;
     const msg = getTutorialStepText(state.tutorialStep);
-    if (msg) speakSystem(msg, true);
+    const clipKey = getTutorialStepClipKey(state.tutorialStep);
+    if (msg) speakSystem(msg, true, clipKey ? [clipKey] : null);
   }
 
   let tutorialStartedFromPausedSession = false;
@@ -4705,8 +4734,9 @@
             applyDisplayVisibility();
             if (state.tutorialStep > 0) {
               const updatedMsg = getTutorialStepText(state.tutorialStep);
+              const updatedKey = getTutorialStepClipKey(state.tutorialStep);
               tutorialText.textContent = updatedMsg;
-              speakSystem(updatedMsg, true);
+              speakSystem(updatedMsg, true, updatedKey ? [updatedKey] : null);
             }
             return;
           }
@@ -4799,7 +4829,8 @@
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
     if (!(opts && opts.skipSpawn)) {
       if (completed) {
-        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, null, true);
+        const doneKey = getTutorialDoneClipKey();
+        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, doneKey ? [doneKey] : null, true);
         spawnParkTargets(false);
       } else {
         spawnParkTargets(true);

@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 9,
-  "last_content_hash": "ed2b9b7e9261957d100b947832d58c7bd585ecbaf2222066fcabd16ef76566e8",
-  "last_built_sha256": "c306a763a55a992dd8057c91aa8158682966dd3c91067e276f736c9ba53359ae",
+  "patch": 10,
+  "last_content_hash": "3c57893a650e116d3adada2ea29577ec8de10284d28eb132cb4b4e3f256cc81c",
+  "last_built_sha256": "8e34709ee23f2267ac203949a82ae28e5c1a10ab778011289ace2deefdf3ca8c",
   "history": [
     {
       "version": "v1.0.0",
@@ -697,7 +697,16 @@
       "sha256": "c306a763a55a992dd8057c91aa8158682966dd3c91067e276f736c9ba53359ae",
       "content_hash": "ed2b9b7e9261957d100b947832d58c7bd585ecbaf2222066fcabd16ef76566e8",
       "note": "v1.23.9: collapsible Beta testing error-report banner on Play screen (hides during active play, shares helper with Advanced Settings)"
+    },
+    {
+      "version": "v1.23.10",
+      "timestamp": "2026-12-11 13:32 UTC",
+      "filename": "soundseekers-poc-v1.23.10.html",
+      "size_kb": 50971.3,
+      "sha256": "8e34709ee23f2267ac203949a82ae28e5c1a10ab778011289ace2deefdf3ca8c",
+      "content_hash": "3c57893a650e116d3adada2ea29577ec8de10284d28eb132cb4b4e3f256cc81c",
+      "note": "v1.23.10: add 48 offline Piper TTS tutorial voice clips (is/en/da) and extend clip-queue ducking cap to 18s"
     }
   ],
-  "last_audio_sha": "ec2d1bc07b"
+  "last_audio_sha": "76843ce254"
 }

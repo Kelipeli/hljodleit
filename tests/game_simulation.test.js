@@ -5882,4 +5882,22 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(betaWrap.classList.contains('hidden'), false, 'Beta banner must reappear when paused');
     } finally { env.cleanup(); }
   });
+
+  it('embeds all 48 offline Piper tutorial voice clips across is/en/da in audio_bundle.json', () => {
+    const bundle = loadAudioBundle();
+    const tutKeys = [
+      'tut_s1_indoor', 'tut_s1_outdoor', 'tut_s1_phone',
+      'tut_s2', 'tut_s2_outdoor',
+      'tut_s3_indoor', 'tut_s3_outdoor', 'tut_s3_phone',
+      'tut_s4', 'tut_s4_outdoor', 'tut_s4_noriddle',
+      'tut_s5_portal', 'tut_s5_portal_home',
+      'tut_done_indoor', 'tut_done_outdoor', 'tut_done_phone'
+    ];
+    for (const lang of ['is', 'en', 'da']) {
+      for (const k of tutKeys) {
+        const id = `${lang}|sys|${k}`;
+        assert.ok(bundle.tts[id] && bundle.tts[id].length > 500, `Missing offline tutorial clip ${id}`);
+      }
+    }
+  });
 });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.9" />
+  <meta name="app-version" content="v1.23.10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -1515,7 +1515,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.9</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.10</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -4754,7 +4754,7 @@
               g.gain.value = 1.15;
               src.connect(g).connect(bus);
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
-              voiceSafetyUntil = nowPerf() + Math.min(9000, Math.max(3000, clipMs + 1500));
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
               currentVoiceSource = src;
               var isLast = i >= sysKeys.length - 1;
               src.onended = function () {
@@ -15677,6 +15677,33 @@
     return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
   }
 
+  function getTutorialStepClipKey(step) {
+    const noRiddle = !isRiddlesActive();
+    if (step === 5) {
+      const atHomeAlready = state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
+        state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= portalRadiusM() * 0.85);
+      return atHomeAlready ? 'tut_s5_portal_home' : 'tut_s5_portal';
+    }
+    if (state.mode === 'gps') {
+      if (step === 1) return 'tut_s1_outdoor';
+      if (step === 2) return 'tut_s2_outdoor';
+      if (step === 3) return 'tut_s3_outdoor';
+      if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4_outdoor';
+      return null;
+    }
+    const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
+    if (step === 1) return isIndoor ? 'tut_s1_indoor' : 'tut_s1_phone';
+    if (step === 2) return 'tut_s2';
+    if (step === 3) return isIndoor ? 'tut_s3_indoor' : 'tut_s3_phone';
+    if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4';
+    return null;
+  }
+
+  function getTutorialDoneClipKey() {
+    if (state.mode === 'gps') return 'tut_done_outdoor';
+    return state.mode === 'indoor' ? 'tut_done_indoor' : 'tut_done_phone';
+  }
+
   function setTutorialStep(step, opts = {}) {
     state.tutorialStep = step;
     if (step === 0) {
@@ -15693,13 +15720,15 @@
       // Focus before speaking so iOS VoiceOver reads heading + aria-describedby text without cancelling srLive
       focusSafely(tutorialTitle);
     }
-    speakSystem(msg, true);
+    const clipKey = getTutorialStepClipKey(step);
+    speakSystem(msg, true, clipKey ? [clipKey] : null);
   }
 
   function repeatTutorialInstruction() {
     if (state.tutorialStep <= 0) return;
     const msg = getTutorialStepText(state.tutorialStep);
-    if (msg) speakSystem(msg, true);
+    const clipKey = getTutorialStepClipKey(state.tutorialStep);
+    if (msg) speakSystem(msg, true, clipKey ? [clipKey] : null);
   }
 
   let tutorialStartedFromPausedSession = false;
@@ -15759,8 +15788,9 @@
             applyDisplayVisibility();
             if (state.tutorialStep > 0) {
               const updatedMsg = getTutorialStepText(state.tutorialStep);
+              const updatedKey = getTutorialStepClipKey(state.tutorialStep);
               tutorialText.textContent = updatedMsg;
-              speakSystem(updatedMsg, true);
+              speakSystem(updatedMsg, true, updatedKey ? [updatedKey] : null);
             }
             return;
           }
@@ -15853,7 +15883,8 @@
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
     if (!(opts && opts.skipSpawn)) {
       if (completed) {
-        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, null, true);
+        const doneKey = getTutorialDoneClipKey();
+        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, doneKey ? [doneKey] : null, true);
         spawnParkTargets(false);
       } else {
         spawnParkTargets(true);
@@ -20078,7 +20109,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.9') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.10') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;
