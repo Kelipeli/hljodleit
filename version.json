@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 8,
-  "last_content_hash": "84d2af32e77edca4d72784e2731988e68dd0610b5a39ecdc559b8a98fa203149",
-  "last_built_sha256": "af76eb78f61ccf12f371bedbc9c84df40022ad7a91236d53b22f233111d8e480",
+  "patch": 9,
+  "last_content_hash": "ed2b9b7e9261957d100b947832d58c7bd585ecbaf2222066fcabd16ef76566e8",
+  "last_built_sha256": "c306a763a55a992dd8057c91aa8158682966dd3c91067e276f736c9ba53359ae",
   "history": [
     {
       "version": "v1.0.0",
@@ -688,6 +688,15 @@
       "sha256": "af76eb78f61ccf12f371bedbc9c84df40022ad7a91236d53b22f233111d8e480",
       "content_hash": "84d2af32e77edca4d72784e2731988e68dd0610b5a39ecdc559b8a98fa203149",
       "note": "v1.23.8: one-tap Cloudflare error reporter with D1 storage, offline queue, and optional GitHub Issues forwarding"
+    },
+    {
+      "version": "v1.23.9",
+      "timestamp": "2026-12-11 12:00 UTC",
+      "filename": "soundseekers-poc-v1.23.9.html",
+      "size_kb": 47475.2,
+      "sha256": "c306a763a55a992dd8057c91aa8158682966dd3c91067e276f736c9ba53359ae",
+      "content_hash": "ed2b9b7e9261957d100b947832d58c7bd585ecbaf2222066fcabd16ef76566e8",
+      "note": "v1.23.9: collapsible Beta testing error-report banner on Play screen (hides during active play, shares helper with Advanced Settings)"
     }
   ],
   "last_audio_sha": "ec2d1bc07b"

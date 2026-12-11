@@ -5858,6 +5858,28 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(sentPayloads.length, 2, 'Queued offline report must flush when back online');
       assert.equal(sentPayloads[1].note, 'Offline audio glitch');
       assert.equal(env.window.localStorage.getItem('soundseekers_pending_report_v1'), null, 'Pending queue must clear after flush');
+
+      // 4. Homepage collapsible Beta banner sends reports and hides during active play
+      const betaWrap = doc.getElementById('betaBannerWrap');
+      const betaNote = doc.getElementById('betaReportNoteInput');
+      const betaBtn = doc.getElementById('btnBetaSendReport');
+      const betaStatus = doc.getElementById('betaReportStatusText');
+      assert.ok(betaWrap && betaNote && betaBtn && betaStatus, 'Homepage Beta banner elements must exist');
+      assert.equal(betaWrap.classList.contains('hidden'), false, 'Beta banner should be visible when not actively playing');
+      betaNote.value = 'Homepage beta report';
+      betaBtn.click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(sentPayloads.length, 3, 'Homepage Beta banner must submit via shared reporter');
+      assert.equal(sentPayloads[2].note, 'Homepage beta report');
+      assert.equal(betaNote.value, '', 'Homepage Beta note input must clear after send');
+      assert.ok(betaStatus.textContent.includes('rpt-test-123'), 'Homepage Beta status must include reference ID');
+
+      // Starting active play hides the Beta banner; pausing brings it back
+      await env.dev.actions.enableIndoor(true);
+      assert.equal(env.dev.getState().running, true);
+      assert.equal(betaWrap.classList.contains('hidden'), true, 'Beta banner must hide during active play');
+      env.dev.actions.pause();
+      assert.equal(betaWrap.classList.contains('hidden'), false, 'Beta banner must reappear when paused');
     } finally { env.cleanup(); }
   });
 });

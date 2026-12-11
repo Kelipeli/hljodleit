@@ -1457,9 +1457,55 @@
       color: #fde047;
     }
 
+    .beta-banner-wrap {
+      margin-bottom: 12px;
+    }
+
+    .beta-banner {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .beta-banner > summary {
+      list-style: none;
+      cursor: pointer;
+      min-height: 44px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: #e0f2fe;
+    }
+
+    .beta-banner > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .beta-banner-body {
+      padding: 0 14px 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    body.high-contrast .beta-banner {
+      background: #000000;
+      border: 3px solid #fde047;
+      color: #ffffff;
+    }
+
+    body.high-contrast .beta-banner > summary {
+      color: #fde047;
+    }
+
     .hidden { display: none !important; }
     body.first-run .header-actions,
     body.first-run #modeSwitchBar, body.first-run #mainNav, body.first-run #mainTabList,
+    body.first-run #betaBannerWrap,
     body.first-run #mainPlayCard { display: none !important; }
   </style>
 </head>
@@ -1747,6 +1793,21 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
+        <!-- Collapsible Beta Testing Banner (1-swipe when collapsed, hides during active play) -->
+        <div id="betaBannerWrap" class="beta-banner-wrap">
+          <details id="betaReportBanner" class="beta-banner">
+            <summary id="betaBannerSummary">Beta prófun — tilkynna villu</summary>
+            <div class="beta-banner-body">
+              <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.</p>
+              <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+              <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
+              <div class="btn-row" style="margin-top:2px;">
+                <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>
+              </div>
+              <p id="betaReportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:2px 0 0;"></p>
+            </div>
+          </details>
+        </div>
         <!-- First-Run Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
         <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">

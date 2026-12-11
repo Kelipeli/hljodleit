@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.8" />
+  <meta name="app-version" content="v1.23.9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -1457,9 +1457,55 @@
       color: #fde047;
     }
 
+    .beta-banner-wrap {
+      margin-bottom: 12px;
+    }
+
+    .beta-banner {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .beta-banner > summary {
+      list-style: none;
+      cursor: pointer;
+      min-height: 44px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: #e0f2fe;
+    }
+
+    .beta-banner > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .beta-banner-body {
+      padding: 0 14px 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    body.high-contrast .beta-banner {
+      background: #000000;
+      border: 3px solid #fde047;
+      color: #ffffff;
+    }
+
+    body.high-contrast .beta-banner > summary {
+      color: #fde047;
+    }
+
     .hidden { display: none !important; }
     body.first-run .header-actions,
     body.first-run #modeSwitchBar, body.first-run #mainNav, body.first-run #mainTabList,
+    body.first-run #betaBannerWrap,
     body.first-run #mainPlayCard { display: none !important; }
   </style>
 </head>
@@ -1469,7 +1515,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.8</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.9</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -1747,6 +1793,21 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
+        <!-- Collapsible Beta Testing Banner (1-swipe when collapsed, hides during active play) -->
+        <div id="betaBannerWrap" class="beta-banner-wrap">
+          <details id="betaReportBanner" class="beta-banner">
+            <summary id="betaBannerSummary">Beta prófun — tilkynna villu</summary>
+            <div class="beta-banner-body">
+              <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.</p>
+              <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+              <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
+              <div class="btn-row" style="margin-top:2px;">
+                <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>
+              </div>
+              <p id="betaReportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:2px 0 0;"></p>
+            </div>
+          </details>
+        </div>
         <!-- First-Run Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
         <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
@@ -7134,6 +7195,8 @@
           reportSavedOffline: 'Ekkert netsamband. Villuskýrslan var vistuð og þú getur ýtt aftur á Senda þegar þú ert á neti.',
           reportRateLimited: 'Of margar skýrslur á stuttum tíma. Bíddu nokkrar mínútur og reyndu aftur.',
           reportSendFailed: 'Ekki tókst að senda villuskýrslu. Skýrslan var vistuð svo þú getur reynt aftur síðar.',
+          betaBannerSummary: 'Beta prófun — tilkynna villu',
+          betaBannerHint: 'Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -7831,6 +7894,8 @@
           reportSavedOffline: 'You are offline. The report was saved so you can tap Send error report again once back online.',
           reportRateLimited: 'Too many reports sent recently. Please wait a few minutes and try again.',
           reportSendFailed: 'Could not send the error report. It was saved so you can try again later.',
+          betaBannerSummary: 'Beta testing — report an issue',
+          betaBannerHint: 'Briefly describe what happened and tap Send. No GPS coordinates are shared.',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -8528,6 +8593,8 @@
           reportSavedOffline: 'Du er offline. Rapporten blev gemt, så du kan trykke på Send fejlrapport igen, når du er online.',
           reportRateLimited: 'For mange rapporter på kort tid. Vent et par minutter og prøv igen.',
           reportSendFailed: 'Kunne ikke sende fejlrapporten. Den blev gemt, så du kan prøve igen senere.',
+          betaBannerSummary: 'Betatest — rapportér en fejl',
+          betaBannerHint: 'Beskriv kort hvad der skete, og tryk på Send. Ingen GPS-koordinater deles.',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -11588,6 +11655,11 @@
   const btnSendReport = $('btnSendReport');
   const bugReportNoteInput = $('bugReportNoteInput');
   const reportStatusText = $('reportStatusText');
+  const betaBannerWrap = $('betaBannerWrap');
+  const betaReportBanner = $('betaReportBanner');
+  const betaReportNoteInput = $('betaReportNoteInput');
+  const btnBetaSendReport = $('btnBetaSendReport');
+  const betaReportStatusText = $('betaReportStatusText');
   const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
   const PENDING_REPORT_KEY = 'soundseekers_pending_report_v1';
   const langSelect = $('langSelect');
@@ -12141,7 +12213,7 @@
 
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
     const playCardSiblings = [
-      welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
+      betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
       portalBanner, indoorBoundaryBanner, startPromptCard, indoorRoomCard, cviFocusCard,
       mainPlayCard, $('simControls'), radarCard
     ];
@@ -17591,6 +17663,11 @@
     setTxt('lblBugReportNote', L.reportNoteLabel);
     if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
     if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
+    setTxt('betaBannerSummary', L.betaBannerSummary);
+    setTxt('betaBannerHint', L.betaBannerHint);
+    setTxt('lblBetaReportNote', L.reportNoteLabel);
+    if (betaReportNoteInput && L.reportNotePlaceholder) betaReportNoteInput.placeholder = L.reportNotePlaceholder;
+    if (btnBetaSendReport) setTextIfChanged(btnBetaSendReport, L.sendReportBtn);
     setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
     setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
     setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
@@ -17912,6 +17989,13 @@
       if (hadCviFocus || hadMainFocus) restorePlayFocus();
     } else if (mainPlayCard && mainPlayCard.classList.contains('hidden') !== showCviCard) {
       mainPlayCard.classList.toggle('hidden', showCviCard);
+    }
+    if (betaBannerWrap) {
+      const hideBeta = Boolean(state.running);
+      if (betaBannerWrap.classList.contains('hidden') !== hideBeta) {
+        if (hideBeta && betaReportBanner) betaReportBanner.open = false;
+        betaBannerWrap.classList.toggle('hidden', hideBeta);
+      }
     }
     if (showCviCard) {
       if (btnCviHint && btnCviHint.disabled !== !state.running) btnCviHint.disabled = !state.running;
@@ -19306,74 +19390,85 @@
       .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
   }
 
-  function setReportStatus(msg) {
-    if (reportStatusText) setTextIfChanged(reportStatusText, msg);
+  function setReportStatus(msg, statusEl) {
+    const targetEl = statusEl || reportStatusText;
+    if (targetEl) setTextIfChanged(targetEl, msg);
     addLog(msg);
     speakSystem(msg, true);
   }
 
-  if (btnSendReport) {
-    btnSendReport.addEventListener('click', async () => {
-      if (btnSendReport.disabled) return;
-      const typedNote = bugReportNoteInput ? String(bugReportNoteInput.value || '').trim().slice(0, 300) : '';
-      let payload = null;
-      if (!typedNote) {
-        try {
-          const rawQueued = localStorage.getItem(PENDING_REPORT_KEY);
-          if (rawQueued) payload = JSON.parse(rawQueued);
-        } catch (_) {}
-      }
-      if (!payload || typeof payload !== 'object') {
-        const verEl = $('appVersionBadge');
-        const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
-        const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
-        payload = {
-          version: verStr,
-          lang: state.lang,
-          mode: state.mode,
-          srMode: !!(chkSrMode && chkSrMode.checked),
-          device: scrubReportCoords(ua.slice(0, 180)),
-          note: scrubReportCoords(typedNote),
-          diagnostics: scrubReportCoords(buildDiagnosticsReport().slice(0, 8000))
-        };
-      }
+  let bugReportSending = false;
+  async function submitBugReport(noteEl, statusEl) {
+    if (bugReportSending) return;
+    const typedNote = noteEl ? String(noteEl.value || '').trim().slice(0, 300) : '';
+    let payload = null;
+    if (!typedNote) {
+      try {
+        const rawQueued = localStorage.getItem(PENDING_REPORT_KEY);
+        if (rawQueued) payload = JSON.parse(rawQueued);
+      } catch (_) {}
+    }
+    if (!payload || typeof payload !== 'object') {
+      const verEl = $('appVersionBadge');
+      const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+      const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+      payload = {
+        version: verStr,
+        lang: state.lang,
+        mode: state.mode,
+        srMode: !!(chkSrMode && chkSrMode.checked),
+        device: scrubReportCoords(ua.slice(0, 180)),
+        note: scrubReportCoords(typedNote),
+        diagnostics: scrubReportCoords(buildDiagnosticsReport().slice(0, 8000))
+      };
+    }
 
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
-        setReportStatus(t().reportSavedOffline);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (_) {}
+      setReportStatus(t().reportSavedOffline, statusEl);
+      return;
+    }
+
+    bugReportSending = true;
+    if (btnSendReport) btnSendReport.disabled = true;
+    if (btnBetaSendReport) btnBetaSendReport.disabled = true;
+    if (statusEl) setTextIfChanged(statusEl, t().reportSending);
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+    try {
+      const res = await fetch(BUG_REPORT_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (res.status === 429) {
+        setReportStatus(t().reportRateLimited, statusEl);
         return;
       }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json().catch(() => ({}));
+      try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
+      if (noteEl) noteEl.value = '';
+      if (typeof playHeadsetAck === 'function') playHeadsetAck();
+      const refId = (data && data.id) ? String(data.id) : 'ok';
+      setReportStatus(t().reportSentOk(refId), statusEl);
+    } catch (_) {
+      try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
+      setReportStatus(t().reportSendFailed, statusEl);
+    } finally {
+      if (timer) clearTimeout(timer);
+      bugReportSending = false;
+      if (btnSendReport) btnSendReport.disabled = false;
+      if (btnBetaSendReport) btnBetaSendReport.disabled = false;
+    }
+  }
 
-      btnSendReport.disabled = true;
-      if (reportStatusText) setTextIfChanged(reportStatusText, t().reportSending);
-      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
-      try {
-        const res = await fetch(BUG_REPORT_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: ctrl ? ctrl.signal : undefined
-        });
-        if (res.status === 429) {
-          setReportStatus(t().reportRateLimited);
-          return;
-        }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json().catch(() => ({}));
-        try { localStorage.removeItem(PENDING_REPORT_KEY); } catch (_) {}
-        if (bugReportNoteInput) bugReportNoteInput.value = '';
-        if (typeof playHeadsetAck === 'function') playHeadsetAck();
-        const refId = (data && data.id) ? String(data.id) : 'ok';
-        setReportStatus(t().reportSentOk(refId));
-      } catch (_) {
-        try { localStorage.setItem(PENDING_REPORT_KEY, JSON.stringify(payload)); } catch (__) {}
-        setReportStatus(t().reportSendFailed);
-      } finally {
-        if (timer) clearTimeout(timer);
-        btnSendReport.disabled = false;
-      }
-    });
+  if (btnSendReport) {
+    btnSendReport.addEventListener('click', () => submitBugReport(bugReportNoteInput, reportStatusText));
+  }
+  if (btnBetaSendReport) {
+    btnBetaSendReport.addEventListener('click', () => submitBugReport(betaReportNoteInput, betaReportStatusText));
   }
 
   btnCopyOm.addEventListener('click', async () => {
@@ -19983,7 +20078,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.8') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.9') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;
