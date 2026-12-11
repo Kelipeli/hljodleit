@@ -112,10 +112,10 @@
           tutStep1: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Snúðu þér rólega til hægri þar til mjúkur tónn hljómar.',
           tutStep2: 'Frábært, þú snýrð beint að henni! Skref 2 — Vísbending: Ýttu á "Hvar er hún?" hnappinn til að heyra stefnu og vegalengd. Þú getur líka alltaf notað Heimakall til að finna miðjuna aftur.',
           tutStep3: 'Vel gert! Skref 3 — Ganga nær: Gakktu rólega áfram og hlustaðu á hljóðið verða hærra þar til þú kemst alveg að verunni.',
-          tutStep4: 'Þú ert komin! Skref 4 — Bjarga verunni: Ýttu á Bjarga takkann, hristu símann eða smelltu á heyrnartólin — og veldu svo rétta svarið við gátunni.',
-          tutStep4NoRiddle: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Bjarga takkann (eða hristu símann) til að grípa engisprettuna!',
-          tutStep5Portal: 'Frábært! Skref 5 — Ævintýrahliðið: Engisprettan er í lófa þínum! Hlustaðu eftir glitrandi hörputóninum á heimareit og gakktu til baka — eða ýttu á Opna Ævintýrahliðið (eða Á heimareit) til að ljúka kennslu.',
-          tutStep5PortalAtHome: 'Frábært! Skref 5 — Ævintýrahliðið: Þú stendur þegar á heimareit með engisprettuna! Ýttu á Opna Ævintýrahliðið (eða Á heimareit) til að hleypa henni heim og ljúka kennslu.',
+          tutStep4: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Segja hæ takkann, hristu símann eða smelltu á heyrnartólin — og veldu svo rétta svarið við gátunni.',
+          tutStep4NoRiddle: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Segja hæ takkann (eða hristu símann) til að grípa engisprettuna!',
+          tutStep5Portal: 'Frábært! Skref 5 — Ævintýrahliðið: Engisprettan er í lófa þínum! Hlustaðu eftir glitrandi hörputóninum á heimareit og gakktu til baka — eða ýttu á Senda heim í Ævintýrahliðið (eða Á heimareit) til að ljúka kennslu.',
+          tutStep5PortalAtHome: 'Frábært! Skref 5 — Ævintýrahliðið: Þú stendur þegar á heimareit með engisprettuna! Ýttu á Senda heim í Ævintýrahliðið (eða Á heimareit) til að hleypa henni heim og ljúka kennslu.',
           tutDone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í garðinum.',
           diffGroup: 'Erfiðleikastig',
           diffEasy: 'Auðvelt — einfaldar gátur, kyrrar verur',
@@ -571,6 +571,7 @@
           msgUpdateOffline: 'Nettenging þarf að vera virk til að athuga hvort ný uppfærsla sé til.',
           copyDiagBtn: 'Afrita greiningarskrá',
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
+          diagCopyFailed: 'Ekki tókst að afrita greiningarskrá á klemmuspjald — sjá atburðaskrá.',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -801,10 +802,10 @@
           tutStep1: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn slowly right until you hear the chime.',
           tutStep2: 'Great, you are facing it! Step 2 — Hint: Tap the "Where is it?" Hint button to hear direction and distance. Remember you can always tap Call Home to find your way back to center.',
           tutStep3: 'Nice! Step 3 — Walk Closer: Walk calmly forward, listening as the sound grows louder and clearer until you reach the cricket.',
-          tutStep4: 'You made it! Step 4 — Rescue & Riddle: Tap the Rescue button, shake your phone, or click your headset — then listen to the creature\'s riddle and pick the right answer.',
-          tutStep4NoRiddle: 'You made it! Step 4 — Greet the Cricket: Tap the Rescue button (or shake your phone) to welcome the cricket!',
-          tutStep5Portal: 'Awesome! Step 5 — The Fairytale Portal: You are carrying the cricket! Follow the shimmering harp sound back to Home Base — or tap Open Fairytale Portal (or At Home Base) to finish the tutorial.',
-          tutStep5PortalAtHome: 'Awesome! Step 5 — The Fairytale Portal: You are already standing at Home Base with the cricket! Tap Open Fairytale Portal (or At Home Base) to send it home and finish the tutorial.',
+          tutStep4: 'You made it! Step 4 — Say Hello & Riddle: Tap the Say Hello button, shake your phone, or click your headset — then listen to the creature\'s riddle and pick the right answer.',
+          tutStep4NoRiddle: 'You made it! Step 4 — Greet the Cricket: Tap the Say Hello button (or shake your phone) to welcome the cricket!',
+          tutStep5Portal: 'Awesome! Step 5 — The Fairytale Portal: You are carrying the cricket! Follow the shimmering harp sound back to Home Base — or tap Send Home via Portal (or At Home Base) to finish the tutorial.',
+          tutStep5PortalAtHome: 'Awesome! Step 5 — The Fairytale Portal: You are already standing at Home Base with the cricket! Tap Send Home via Portal (or At Home Base) to send it home and finish the tutorial.',
           tutDone: 'Awesome! You finished the tutorial! Starting your real park adventure now.',
           diffGroup: 'Difficulty',
           diffEasy: 'Easy — simple riddles, stationary creatures',
@@ -1260,6 +1261,7 @@
           msgUpdateOffline: 'An internet connection is needed to check for updates.',
           copyDiagBtn: 'Copy diagnostics',
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
+          diagCopyFailed: 'Could not copy diagnostics to clipboard — check the event log.',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -1490,10 +1492,10 @@
           tutStep1: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej roligt til højre indtil den bløde tone lyder.',
           tutStep2: 'Flot, du peger direkte mod den! Trin 2 — Hint: Tryk på "Hvor er den?"-knappen for at høre retning og afstand. Du kan også altid bruge Kald hjem for at finde midten igen.',
           tutStep3: 'Godt gået! Trin 3 — Gå tættere på: Gå roligt fremad og lyt til lyden blive højere indtil du når græshoppen.',
-          tutStep4: 'Du er fremme! Trin 4 — Red væsnet: Tryk på Red-knappen, ryst telefonen eller klik på hovedtelefonerne — og vælg det rigtige svar på gåden.',
-          tutStep4NoRiddle: 'Du er fremme! Trin 4 — Hils på græshoppen: Tryk på Red-knappen (eller ryst telefonen) for at fange græshoppen!',
-          tutStep5Portal: 'Flot! Trin 5 — Eventyrportalen: Du bærer nu græshoppen! Følg den glitrende harpetone tilbage til hjemmebasen — eller tryk på Åbn Eventyrportalen (eller Ved hjemmebase) for at afslutte vejledningen.',
-          tutStep5PortalAtHome: 'Flot! Trin 5 — Eventyrportalen: Du står allerede ved hjemmebasen med græshoppen! Tryk på Åbn Eventyrportalen (eller Ved hjemmebase) for at sende den hjem og afslutte vejledningen.',
+          tutStep4: 'Du er fremme! Trin 4 — Sig hej og gåde: Tryk på Sig hej-knappen, ryst telefonen eller klik på hovedtelefonerne — og vælg det rigtige svar på gåden.',
+          tutStep4NoRiddle: 'Du er fremme! Trin 4 — Hils på græshoppen: Tryk på Sig hej-knappen (eller ryst telefonen) for at fange græshoppen!',
+          tutStep5Portal: 'Flot! Trin 5 — Eventyrportalen: Du bærer nu græshoppen! Følg den glitrende harpetone tilbage til hjemmebasen — eller tryk på Send hjem via portalen (eller Ved hjemmebase) for at afslutte vejledningen.',
+          tutStep5PortalAtHome: 'Flot! Trin 5 — Eventyrportalen: Du står allerede ved hjemmebasen med græshoppen! Tryk på Send hjem via portalen (eller Ved hjemmebase) for at sende den hjem og afslutte vejledningen.',
           tutDone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige eventyr i parken.',
           diffGroup: 'Sværhedsgrad',
           diffEasy: 'Let — enkle gåder, stille væsner',
@@ -1949,6 +1951,7 @@
           msgUpdateOffline: 'Internetforbindelse er nødvendig for at søge efter opdateringer.',
           copyDiagBtn: 'Kopiér diagnostik',
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
+          diagCopyFailed: 'Kunne ikke kopiere diagnostik til udklipsholder — se hændelsesloggen.',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -2079,7 +2082,7 @@
     "faq": [
       [
         "Ég heyri ekki veruna. Hvað get ég gert?",
-        "Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð í flýtiuppsetningu eða almennum stillingum. Ýttu á Hvar er hún? á leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og aftur á Halda áfram eftir að skipt er um forrit."
+        "Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð og rödd á upphafsspjaldinu eða í Stillingar → Leikreglur og hljóð. Ýttu á Hvar er hún? á leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og aftur á Halda áfram eftir að skipt er um forrit."
       ],
       [
         "Get ég spilað í hátalara símans án heyrnartóla?",
@@ -2107,7 +2110,7 @@
       ],
       [
         "Hvernig geri ég auðveldara að ná veru innanhúss?",
-        "Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni allt að 1,5 metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda aðeins innanhúss og trufla ekki útiham)."
+        "Opnaðu Stillingar → Innanhúss stillingar og auktu Grípiradíus inni allt að 1,5 metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda aðeins innanhúss og trufla ekki útiham)."
       ],
       [
         "Af hverju fór leikurinn í símahermi úti?",
@@ -2131,23 +2134,23 @@
       ],
       [
         "Hvað eru Hreyfiþrautir og Rólegur gönguhamur?",
-        "Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á þeim í almennum stillingum). Rólegur gönguhamur fjarlægir allar flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn geti farið örugglega á eigin hraða."
+        "Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á þeim í Stillingar → Leikreglur og hljóð). Rólegur gönguhamur fjarlægir allar flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn geti farið örugglega á eigin hraða."
       ],
       [
         "Hvernig nota ég skjálesara, CVI einfaldan fókus, skýr birtuskil og heyrnartólatakka?",
-        "Veldu skjálesaraham í flýtiuppsetningu eða flýtistillingum til að nota VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í sólskini eða CVI einföldum fókus fyrir svartan skjá með einu skýru tákni. Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause, Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli."
+        "Veldu Aðeins skjálesari á upphafsspjaldinu eða í Stillingar → Rödd, vísbendingar og aðgengi til að nota VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í Stilla í sólskini eða CVI einföldum fókus í Stillingar → Rödd, vísbendingar og aðgengi fyrir svartan skjá með einu skýru tákni. Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause, Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli."
       ],
       [
         "Virkar leikurinn án nets og hvernig fæ ég uppfærslur?",
-        "Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða ef þú opnar sjálfstæðu ein-skráar útgáfuna) virka Innanhúss hamur, Gengið svæði, uppteknar gönguleiðir og innbyggð 3 km kort fyrir Rauðavatn og Öskjuhlíð alveg án nets (og virkjast sjálfkrafa ef þú ert á staðnum án sambands). Nýtt tungumál og ný OpenStreetMap kort annars staðar þurfa nettengingu. Opnaðu Stillingar → Almennar stillingar → Uppfærslur og hrein endurstilling til að nota Athuga uppfærslu eða Hrein uppfærsla og endurstilla gögn ef þú vilt hreinsa gamalt biðminni og stillingar alveg út."
+        "Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða ef þú opnar sjálfstæðu ein-skráar útgáfuna) virka Innanhúss hamur, Gengið svæði, uppteknar gönguleiðir og innbyggð 3 km kort fyrir Rauðavatn og Öskjuhlíð alveg án nets (og virkjast sjálfkrafa ef þú ert á staðnum án sambands). Nýtt tungumál og ný OpenStreetMap kort annars staðar þurfa nettengingu. Til að uppfæra örugglega án þess að glata neinum gögnum opnarðu Stillingar → App og uppfærslur → Athuga uppfærslu. Notaðu aðeins Eyða öllum gögnum og endurhlaða appi (í Stillingar → Ítarlegar stillingar og kennaratól) ef þú vilt viljandi hreinsa öll vistuð gögn og byrja frá grunni."
       ],
       [
         "Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?",
-        "Opnaðu Stillingar, Almennar stillingar og Ítarlegar stillingar og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
+        "Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
       ],
       [
         "Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?",
-        "Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í gegnum Opna útistillingar og kort í Stillingar → Utandyra / GPS). Þar velurðu Útisvæðisham, OpenStreetMap öryggisreglu, Forðast tröppur og Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3 km eða Öskjuhlíð 3 km). Til að breyta fjarlægð vera notarðu sleðana fyrir lágmarks- og hámarksfjarlægð (5 til 120 m / 0 til 200 m) eða -5 m og +5 m hnappana við hliðina á þeim. Ef hámarksfjarlægð er sett á 0 birtast verur í nákvæmri lágmarksfjarlægð."
+        "Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í gegnum Opna útistillingar og kort í Stillingar → Utandyra og GPS). Þar velurðu Útisvæðisham, Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3 km eða Öskjuhlíð 3 km) og Fjarlægð vera (Stutt 10–20 m, Venjuleg 15–30 m, Löng 25–50 m eða Sérsniðin með Nákvæm fjarlægð, sleðum og -5 m / +5 m hnöppum). Opnaðu Kortasía og GPS-tól á sama stað fyrir OpenStreetMap öryggisreglu og Forðast tröppur."
       ]
     ]
   },
@@ -2158,7 +2161,7 @@
     "faq": [
       [
         "I cannot hear the creature. What can I do?",
-        "Turn up your phone volume, check the mute switch, and try Test 3D audio in quick setup or General Settings. Tap Where is it? on the Play screen for a spoken hint. On iPhone, tap Pause then Resume if audio stops after switching apps."
+        "Turn up your phone volume, check the mute switch, and try Test 3D Sound & Voice in Welcome Setup or Settings → Gameplay & Volume. Tap Where is it? on the Play screen for a spoken hint. On iPhone, tap Pause then Resume if audio stops after switching apps."
       ],
       [
         "Can I play through the phone speaker without headphones?",
@@ -2186,7 +2189,7 @@
       ],
       [
         "How can I make creatures easier to reach indoors?",
-        "Open Settings, Indoor Mode, and raise Indoor Catch Radius up to 1.5 m. You can also use Lure Sound or Jump Lure, or add Safe Spots for the exact open floor areas you want to use (Safe Spots apply indoors only and do not interfere with outdoor GPS)."
+        "Open Settings → Indoor Fine-Tuning and raise Indoor Catch Radius up to 1.5 m. You can also use Beckon Closer or Jump Lure, or add Safe Spots for the exact open floor areas you want to use (Safe Spots apply indoors only and do not interfere with outdoor GPS)."
       ],
       [
         "Why did Outdoor Mode switch to Phone Simulation?",
@@ -2210,23 +2213,23 @@
       ],
       [
         "What are Movement Challenges and Calm Mode?",
-        "Movement Challenges ask you to hop, march, or turn left or right when rescuing a creature (you can also tap the accessible +1 button or turn them off in General Settings). Calm Mode removes all escape timers and filters out jump challenges so cane users and younger children can move at a steady, safe pace."
+        "Movement Challenges ask you to hop, march, or turn left or right when rescuing a creature (you can also tap the accessible +1 button or turn them off in Settings → Gameplay & Volume). Calm Mode removes all escape timers and filters out jump challenges so cane users and younger children can move at a steady, safe pace."
       ],
       [
         "How do I use VoiceOver, TalkBack, CVI Focus, High Contrast, and Headset Controls?",
-        "Turn on Screen Reader Mode in quick setup or Quick Settings so VoiceOver or TalkBack never clashes with game speech. Turn on High Contrast for bright sunlight or CVI Simple Focus for a pure-black single-symbol view. With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next Track gives a hint or next choice, and Previous Track toggles Call Home."
+        "Turn on Screen Reader Only in Welcome Setup or Settings → Voice, Cues & Accessibility so VoiceOver or TalkBack never clashes with built-in game speech. Turn on High Contrast in Setup for bright sunlight, or CVI Simple Focus in Settings → Voice, Cues & Accessibility for a pure-black single-symbol view. With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next Track gives a hint or next choice, and Previous Track toggles Call Home."
       ],
       [
         "Can I play offline, and how do I get updates?",
-        "Yes. Once the game and your language's audio pack have loaded on your phone (or if you open the standalone single-file HTML build), Indoor Mode, Walked Custom Boundaries, Recorded Trails, and the bundled 3 km trail maps for Rauðavatn and Öskjuhlíð work completely offline (and auto-activate if you are physically there without signal). Downloading a new language or fetching fresh OpenStreetMap parks elsewhere requires internet. Open Settings → General Settings → Updates & Clean Reset to use Check for Update, or tap Clean update & reset local data to wipe stale caches and saved settings for a fresh update."
+        "Yes. Once the game and your language's audio pack have loaded on your phone (or if you open the standalone single-file HTML build), Indoor Mode, Walked Custom Boundaries, Recorded Trails, and the bundled 3 km trail maps for Rauðavatn and Öskjuhlíð work completely offline (and auto-activate if you are physically there without signal). Downloading a new language or fetching fresh OpenStreetMap parks elsewhere requires internet. To update safely while keeping all saved progress, open Settings → App & Updates → Check for Update. Only use Erase all saved data & reload app (under Settings → Advanced & Teacher Tools) if you intentionally want to wipe all saved data and start fresh."
       ],
       [
         "Something acted strangely during testing. How do I send a diagnostics log?",
-        "Open Settings, General Settings, and Advanced Settings, then tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
+        "Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
       ],
       [
         "How do I adjust creature spawn distance and outdoor OpenStreetMap settings?",
-        "All outdoor controls live together in Setup on the Play tab (or via Open Outdoor Setup & Map in Settings → Outdoor / GPS). There you pick Outdoor Play Mode, OpenStreetMap Safety Rule, Avoid Stairs, and Map Area (Current GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km). To change how far away creatures appear, use the Minimum and Maximum Spawn Distance sliders (5 to 120 m / 0 to 200 m) or the -5 m and +5 m buttons beside them. Setting Maximum to 0 spawns creatures at the exact Minimum distance."
+        "All outdoor controls live together in Setup on the Play tab (or via Open Outdoor Setup & Map in Settings → Outdoor & GPS). There you pick Outdoor Play Mode, Map Area (Current GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km), and Creature Distance presets (Short 10–20 m, Normal 15–30 m, Long 25–50 m, or Custom with the Exact distance checkbox, sliders, and -5 m / +5 m buttons). Open Map Filter & GPS Tools in the same panel for OpenStreetMap Safety Rule and Avoid Stairs."
       ]
     ]
   },
@@ -2237,7 +2240,7 @@
     "faq": [
       [
         "Jeg kan ikke høre væsnet. Hvad kan jeg gøre?",
-        "Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd i hurtig opsætning eller generelle indstillinger. Tryk på Hvor er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter Fortsæt, hvis lyden stopper efter app-skift."
+        "Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd og stemme på velkomstkortet eller i Indstillinger → Spilregler og lyd. Tryk på Hvor er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter Fortsæt, hvis lyden stopper efter app-skift."
       ],
       [
         "Kan jeg spille med telefonens højttaler uden hovedtelefoner?",
@@ -2265,7 +2268,7 @@
       ],
       [
         "Hvordan gør jeg det lettere at nå et væsen indendørs?",
-        "Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs op til 1,5 m. Du kan også bruge Lokkelyd eller hop-lokning, eller tilføje Sikre steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder kun indendørs og påvirker ikke udendørs GPS)."
+        "Åbn Indstillinger → Indendørs finjustering, og øg griberadius indendørs op til 1,5 m. Du kan også bruge Lok nærmere eller hop-lokning, eller tilføje Sikre steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder kun indendørs og påvirker ikke udendørs GPS)."
       ],
       [
         "Hvorfor skiftede udendørsspil til telefonsimulation?",
@@ -2289,23 +2292,23 @@
       ],
       [
         "Hvad er Bevægelsesudfordringer og Rolig stokke-tilstand?",
-        "Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre eller højre, når du redder et væsen (du kan også bruge +1-knappen eller slå dem fra i generelle indstillinger). Rolig stokke-tilstand fjerner alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og yngre børn kan gå i et roligt, sikkert tempo."
+        "Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre eller højre, når du redder et væsen (du kan også bruge +1-knappen eller slå dem fra i Indstillinger → Spilregler og lyd). Rolig stokke-tilstand fjerner alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og yngre børn kan gå i et roligt, sikkert tempo."
       ],
       [
         "Hvordan bruger jeg skærmlæser, CVI enkelt fokus, høj kontrast og hovedtelefon-knapper?",
-        "Slå skærmlæsertilstand til i hurtig opsætning eller hurtigindstillinger, så VoiceOver eller TalkBack ikke overlapper med spillets stemme. Slå Høj kontrast til i sollys eller CVI enkelt fokus for en sort skærm med ét tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige skifter Kald hjem."
+        "Slå Kun skærmlæser til på velkomstkortet eller i Indstillinger → Stemme, tips og tilgængelighed, så VoiceOver eller TalkBack ikke overlapper med spillets egen stemme. Slå Høj kontrast til under Tilpas i sollys eller CVI enkelt fokus i Indstillinger → Stemme, tips og tilgængelighed for en sort skærm med ét tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige skifter Kald hjem."
       ],
       [
         "Kan jeg spille uden internet, og hvordan får jeg opdateringer?",
-        "Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand, Gået område, optagne gangruter og de indbyggede 3 km stikort for Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort andre steder kræver internet. Åbn Indstillinger → Generelle indstillinger → Opdateringer og ren nulstilling for at bruge Søg efter opdatering, eller tryk på Ren opdatering og nulstil data for at rydde gammel cache og gemte indstillinger for en helt ren opdatering."
+        "Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand, Gået område, optagne gangruter og de indbyggede 3 km stikort for Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort andre steder kræver internet. For at opdatere sikkert uden at miste gemte fremskridt åbner du Indstillinger → App og opdateringer → Søg efter opdatering. Brug kun Slet alle gemte data og genindlæs app (under Indstillinger → Avancerede indstillinger og lærerværktøjer), hvis du bevidst vil slette alt gemt indhold og starte forfra."
       ],
       [
         "Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?",
-        "Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
+        "Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
       ],
       [
         "Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?",
-        "Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs / GPS). Der vælger du udendørs spiltilstand, OpenStreetMap sikkerhedsregel, Undgå trapper og Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km eller Öskjuhlíð 3 km). For at ændre afstanden til væsner bruger du skyderne for min. og maks. afstand (5 til 120 m / 0 til 200 m) eller knapperne -5 m og +5 m ved siden af. Sætter du maks. til 0, placeres væsner i den nøjagtige minimumsafstand."
+        "Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs og GPS). Der vælger du udendørs spiltilstand, Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km eller Öskjuhlíð 3 km) og forudindstilling for Væsners afstand (Kort 10–20 m, Normal 15–30 m, Lang 25–50 m eller Brugerdefineret med Nøjagtig afstand, skydere og -5 m / +5 m knapper). Åbn Kortfilter og GPS-værktøjer i samme panel for OpenStreetMap sikkerhedsregel og Undgå trapper."
       ]
     ]
   }

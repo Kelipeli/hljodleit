@@ -474,17 +474,17 @@
           <label><input type="checkbox" id="chkAdaptiveStride" checked /> <span id="lblAdaptiveStride">Aðlaga skreflengd eftir göngukrafti (Weinberg)</span></label>
           <label><input type="checkbox" id="chkStepAudio" checked /> <span id="lblStepAudio">Spila hljóðmerki við hvert skref, snúning og hopp</span></label>
           <label><input type="checkbox" id="chkHomeBeacon" checked /> <span id="lblHomeBeacon">Spila mjúkt þrívíddar-heimahljóð á heimareit</span></label>
-          <label><input type="checkbox" id="chkVoiceFeedback" checked /> <span id="lblVoiceFeedback">Talaðar tilkynningar (talgervill vafra)</span></label>
+          <label><input type="checkbox" id="chkVoiceFeedback" /> <span id="lblVoiceFeedback">Talaðar tilkynningar (talgervill vafra)</span></label>
         </div>
       </div>
     </details>
 
-    <!-- Desktop & Automated Sensor Simulator (Separate Collapsible Section) -->
+    <!-- Synthetic Sensor Simulator (Separate Collapsible Section) -->
     <details id="secSimulator">
-      <summary id="sumSimulator">Tölvu- og skynjarahermir (til prófana án göngu)</summary>
+      <summary id="sumSimulator">Tilbúinn skynjarahermir (prófanir án göngu)</summary>
       <div class="details-body">
         <p id="lblSimHint" style="margin:0; font-size:0.9rem; color:var(--muted);">
-          Notaðu hnappana hér að neðan á tölvu til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.
+          Notaðu hnappana hér að neðan til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.
         </p>
         <div class="btn-row">
           <button id="btnSimSlowStep" type="button" class="small">1 hægt barnaskref</button>
@@ -540,8 +540,8 @@
           bannerIdle: 'Ýttu á Virkja skynjara og byrja á heimareit til að prófa göngu og snúning.',
           bannerActive: (hz, gyroOk, pol, nfcTxt) =>
             `Skynjarar virkir (${hz} Hz). Snúningsnemi: ${gyroOk ? 'tiltækur' : 'ekki tiltækur, notar áttavita'}. Þyngdarás: ${pol}. ${nfcTxt}`,
-          bannerSimOnly: 'Engin raunveruleg símaskynjaramerki hafa borist enn. Þú getur prófað tölvuherminn hér fyrir neðan.',
-          bannerDenied: 'Aðgangi að hreyfi- eða stefnuskynjurum var hafnað. Opnaðu stillingar vafra eða notaðu tölvuherminn.',
+          bannerSimOnly: 'Engin raunveruleg símaskynjaramerki hafa borist enn. Þú getur prófað tilbúna skynjaraherminn hér fyrir neðan.',
+          bannerDenied: 'Aðgangi að hreyfi- eða stefnuskynjurum var hafnað. Opnaðu stillingar vafra eða notaðu tilbúna skynjaraherminn.',
           bannerInsecure: 'Skynjarar krefjast öruggrar HTTPS tengingar (eða localhost).',
           nfcReady: 'NFC valkostur studdur í þessum vafra.',
           nfcUnsupported: 'Vef-NFC er ekki stutt í þessum vafra (t.d. iPhone Safari); notaðu hnappinn á skjánum.',
@@ -582,8 +582,8 @@
           lblStepAudio: 'Spila hljóðmerki við hvert skref, snúning og hopp',
           lblHomeBeacon: 'Spila mjúkt þrívíddar-heimahljóð á heimareit',
           lblVoiceFeedback: 'Talaðar tilkynningar (talgervill vafra)',
-          sumSimulator: 'Tölvu- og skynjarahermir (til prófana án göngu)',
-          lblSimHint: 'Notaðu hnappana hér að neðan á tölvu til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.',
+          sumSimulator: 'Tilbúinn skynjarahermir (prófanir án göngu)',
+          lblSimHint: 'Notaðu hnappana hér að neðan til að senda tilbúin skynjaramerki í gegnum bæði reikniritin í einu.',
           btnSimSlowStep: '1 hægt barnaskref',
           btnSimWalk5: 'Ganga 5 skref áfram',
           btnSimFast5: 'Hröð ganga (5 skref)',
@@ -629,7 +629,7 @@
           bannerIdle: 'Press Enable Sensors and Start at Home Base to test walking and turning.',
           bannerActive: (hz, gyroOk, pol, nfcTxt) =>
             `Sensors active (${hz} Hz). Gyroscope: ${gyroOk ? 'available' : 'unavailable, using orientation fallback'}. Gravity frame: ${pol}. ${nfcTxt}`,
-          bannerSimOnly: 'No live phone sensor events received yet. You can test using the computer simulator below.',
+          bannerSimOnly: 'No live phone sensor events received yet. You can test using the synthetic sensor simulator below.',
           bannerDenied: 'Motion or orientation permission was denied. Check browser settings or use the simulator below.',
           bannerInsecure: 'Motion sensors require a secure HTTPS connection (or localhost).',
           nfcReady: 'Optional Web NFC supported in this browser.',
@@ -671,8 +671,8 @@
           lblStepAudio: 'Play sound cues on steps, turns, and jumps',
           lblHomeBeacon: 'Play soft 3D Home Base sound anchor',
           lblVoiceFeedback: 'Spoken voice announcements (browser speech)',
-          sumSimulator: 'Computer and Sensor Simulator (Test Without Walking)',
-          lblSimHint: 'Use the buttons below on a computer to feed synthetic sensor waveforms into both algorithms side by side.',
+          sumSimulator: 'Synthetic Sensor Simulator (Test Without Walking)',
+          lblSimHint: 'Use the buttons below to feed synthetic sensor waveforms into both algorithms side by side.',
           btnSimSlowStep: '1 Slow Child Step',
           btnSimWalk5: 'Walk 5 Steps Forward',
           btnSimFast5: 'Fast Walk (5 Steps)',
@@ -718,7 +718,7 @@
           bannerIdle: 'Tryk på Aktivér sensorer og start ved hjemmebasen for at teste gang og drejning.',
           bannerActive: (hz, gyroOk, pol, nfcTxt) =>
             `Sensorer aktive (${hz} Hz). Gyroskop: ${gyroOk ? 'tilgængeligt' : 'ikke tilgængeligt, bruger kompas'}. Tyngdeakse: ${pol}. ${nfcTxt}`,
-          bannerSimOnly: 'Ingen fysiske telefonsensorer modtaget endnu. Du kan teste med computersimulatoren nedenfor.',
+          bannerSimOnly: 'Ingen fysiske telefonsensorer modtaget endnu. Du kan teste med den syntetiske sensorsimulator nedenfor.',
           bannerDenied: 'Adgang til bevægelses- eller retningssensorer blev afvist. Tjek browserindstillinger eller brug simulatoren.',
           bannerInsecure: 'Bevægelsessensorer kræver en sikker HTTPS-forbindelse (eller localhost).',
           nfcReady: 'Valgfri Web NFC understøttes i denne browser.',
@@ -760,8 +760,8 @@
           lblStepAudio: 'Afspil lydsignaler ved skridt, drej og hop',
           lblHomeBeacon: 'Afspil blød 3D-hjemmelyd ved hjemmebasen',
           lblVoiceFeedback: 'Talte meddelelser (browserens talesyntese)',
-          sumSimulator: 'Computer- og sensorsimulator (test uden at gå)',
-          lblSimHint: 'Brug knapperne nedenfor på en computer til at sende syntetiske sensorsignaler gennem begge algoritmer samtidigt.',
+          sumSimulator: 'Syntetisk sensorsimulator (test uden at gå)',
+          lblSimHint: 'Brug knapperne nedenfor til at sende syntetiske sensorsignaler gennem begge algoritmer samtidigt.',
           btnSimSlowStep: '1 langsomt børneskridt',
           btnSimWalk5: 'Gå 5 skridt fremad',
           btnSimFast5: 'Hurtig gang (5 skridt)',
@@ -1025,11 +1025,11 @@
       // Detect saved Hljóðleit language or ?lang= parameter
       try {
         const qLang = new URLSearchParams(location.search).get('lang');
-        if (qLang && I18N[qLang]) {
+        if (qLang && Object.prototype.hasOwnProperty.call(I18N, qLang)) {
           state.lang = qLang;
         } else {
           const saved = JSON.parse(localStorage.getItem('soundseekers_prefs_v1') || 'null');
-          if (saved && saved.lang && I18N[saved.lang]) state.lang = saved.lang;
+          if (saved && saved.lang && Object.prototype.hasOwnProperty.call(I18N, saved.lang)) state.lang = saved.lang;
         }
       } catch (_) {}
       langSelect.value = state.lang;
@@ -1055,9 +1055,9 @@
         if (!msg) return;
         state.srFlip = !state.srFlip;
         state.lastSpoken = msg;
-        if (srLive) srLive.textContent = msg + (state.srFlip ? '\u00A0' : '');
         addLog(msg);
-        if (speakVoice && chkVoiceFeedback && chkVoiceFeedback.checked && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        const useBrowserSpeech = Boolean(speakVoice && chkVoiceFeedback && chkVoiceFeedback.checked && typeof window !== 'undefined' && 'speechSynthesis' in window);
+        if (useBrowserSpeech) {
           try {
             window.speechSynthesis.cancel();
             const utt = new SpeechSynthesisUtterance(msg);
@@ -1065,6 +1065,8 @@
             utt.rate = 1.02;
             window.speechSynthesis.speak(utt);
           } catch (_) {}
+        } else if (srLive) {
+          srLive.textContent = msg + (state.srFlip ? '\u00A0' : '');
         }
       }
 
@@ -1771,6 +1773,9 @@
       applyLanguage();
       if (typeof location !== 'undefined' && location.hash === '#home-checkin') {
         addLog('Home Base URL anchor detected.');
+      }
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     })();
   </script>

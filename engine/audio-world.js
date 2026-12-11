@@ -21,6 +21,7 @@
   var pointAlongPolyline = geom.pointAlongPolyline;
   var isInsideOsmAreaData = geom.isInsideOsmAreaData;
   var sampleOsmPaths = geom.sampleOsmPaths;
+  var evaluateOsmPointSafety = geom.evaluateOsmPointSafety;
 
   function normalizeRoom(room) {
     if (!room || room.active === false) return null;
@@ -134,6 +135,20 @@
       if (!hasObstacleLayers && osm && osm.active && osm.mode !== 'off' && hasOsmPaths) return true;
       return isPointSafe(x, y, true);
     };
+    var isPointHazardSafe = function (x, y) {
+      if (typeof c.isPointHazardSafe === 'function') return c.isPointHazardSafe(x, y, true);
+      if (hasOsm && typeof evaluateOsmPointSafety === 'function') {
+        return evaluateOsmPointSafety(x, y, {
+          osm: osm,
+          useOsm: true,
+          forSpawn: true,
+          refPt: anchor,
+          safeSpots: Array.isArray(c.safeSpots) ? c.safeSpots : null,
+          requireParkOrPath: false
+        });
+      }
+      return isPointSafe(x, y, true);
+    };
     var pickSafeOsmPathFallback = function (boundCenter, boundR) {
       if (!hasOsmPaths) return null;
       var pts = getOsmPathPts(4.0);
@@ -209,6 +224,8 @@
         if (widePathPt) return widePathPt;
       }
       var fallback = null;
+      var hazardSafeFallback = null;
+      var hazardSafeScore = -Infinity;
       for (var sIdx = 0; sIdx < 36; sIdx++) {
         var spreadDeg = sIdx < 24 ? 38 : 75;
         var relAng = (rand() * 2 - 1) * spreadDeg;
@@ -217,11 +234,15 @@
         var cx = anchor.x + Math.sin(worldRad) * fd;
         var cy = anchor.y + Math.cos(worldRad) * fd;
         if (!fallback) fallback = { x: cx, y: cy };
-        if (!isPointSafe(cx, cy, true)) continue;
-        var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
-        if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
+        if (isPointSafe(cx, cy, true)) {
+          var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+          if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
+        } else if (isPointHazardSafe(cx, cy)) {
+          var hsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+          if (hsc > hazardSafeScore) { hazardSafeScore = hsc; hazardSafeFallback = { x: cx, y: cy }; }
+        }
       }
-      return best || fallback || {
+      return best || hazardSafeFallback || fallback || {
         x: anchor.x + Math.sin((playerHeading * Math.PI) / 180) * effMin,
         y: anchor.y + Math.cos((playerHeading * Math.PI) / 180) * effMin
       };
@@ -330,6 +351,8 @@
 
     var rBest = null;
     var rBestScore = -Infinity;
+    var rHazardSafe = null;
+    var rHazardSafeScore = -Infinity;
     var rFallback = null;
     var baseAng = typeof c.sectorCenterDeg === 'number' ? c.sectorCenterDeg : rand() * 360;
     var sectorSpan = typeof c.sectorSpanDeg === 'number' ? c.sectorSpanDeg : 360;
@@ -349,16 +372,23 @@
         }
       }
       if (!rFallback) rFallback = { x: rcx, y: rcy };
-      if (!isPointSafe(rcx, rcy, true)) continue;
-      var rsc = scoreCandidate(rcx, rcy, rand() * 20);
-      if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+      if (isPointSafe(rcx, rcy, true)) {
+        var rsc = scoreCandidate(rcx, rcy, rand() * 20);
+        if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+      } else if (isPointHazardSafe(rcx, rcy)) {
+        var rhsc = scoreCandidate(rcx, rcy, rand() * 20);
+        if (rhsc > rHazardSafeScore) { rHazardSafeScore = rhsc; rHazardSafe = { x: rcx, y: rcy }; }
+      }
     }
     if (rBest) return rBest;
     if (hasOsmPaths) {
-      var anySafeOsmPath = pickSafeOsmPathFallback(null, null);
+      var capRadiusFallback = mode === 'radius' && !osm.isOfflinePack && Math.hypot(anchor.x - homeCenter.x, anchor.y - homeCenter.y) <= playBound;
+      var anySafeOsmPath = capRadiusFallback
+        ? pickSafeOsmPathFallback(homeCenter, playBound)
+        : pickSafeOsmPathFallback(null, null);
       if (anySafeOsmPath) return anySafeOsmPath;
     }
-    return rFallback || { x: anchor.x + effMin, y: anchor.y };
+    return rHazardSafe || rFallback || { x: anchor.x + effMin, y: anchor.y };
   }
 
   function computeSpreadPositions(count, center, protocol, ctx) {

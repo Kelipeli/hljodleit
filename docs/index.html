@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.4" />
+  <meta name="app-version" content="v1.23.5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -1446,7 +1446,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.4</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.5</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -3667,7 +3667,7 @@
 
   function evaluateOsmPointSafety(x, y, opts = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-    const { osm = null, useOsm = true, forSpawn = true, refPt = null, safeSpots = null } = opts || {};
+    const { osm = null, useOsm = true, forSpawn = true, refPt = null, safeSpots = null, requireParkOrPath = true } = opts || {};
     const osmActive = Boolean(useOsm && osm && osm.active !== false && osm.mode !== 'off');
 
     if (osmActive) {
@@ -3705,7 +3705,7 @@
       return safeSpots.some((sp) => sp && Number.isFinite(sp.x) && Number.isFinite(sp.y) && Math.hypot(x - sp.x, y - sp.y) <= sp.radius);
     }
 
-    if (osmActive) {
+    if (osmActive && requireParkOrPath) {
       const paths = Array.isArray(osm.paths) ? osm.paths : [];
       const parks = Array.isArray(osm.parks) ? osm.parks : [];
       if (osm.mode === 'paths_only' && paths.length > 0) {
@@ -5280,6 +5280,7 @@
   var pointAlongPolyline = geom.pointAlongPolyline;
   var isInsideOsmAreaData = geom.isInsideOsmAreaData;
   var sampleOsmPaths = geom.sampleOsmPaths;
+  var evaluateOsmPointSafety = geom.evaluateOsmPointSafety;
 
   function normalizeRoom(room) {
     if (!room || room.active === false) return null;
@@ -5393,6 +5394,20 @@
       if (!hasObstacleLayers && osm && osm.active && osm.mode !== 'off' && hasOsmPaths) return true;
       return isPointSafe(x, y, true);
     };
+    var isPointHazardSafe = function (x, y) {
+      if (typeof c.isPointHazardSafe === 'function') return c.isPointHazardSafe(x, y, true);
+      if (hasOsm && typeof evaluateOsmPointSafety === 'function') {
+        return evaluateOsmPointSafety(x, y, {
+          osm: osm,
+          useOsm: true,
+          forSpawn: true,
+          refPt: anchor,
+          safeSpots: Array.isArray(c.safeSpots) ? c.safeSpots : null,
+          requireParkOrPath: false
+        });
+      }
+      return isPointSafe(x, y, true);
+    };
     var pickSafeOsmPathFallback = function (boundCenter, boundR) {
       if (!hasOsmPaths) return null;
       var pts = getOsmPathPts(4.0);
@@ -5468,6 +5483,8 @@
         if (widePathPt) return widePathPt;
       }
       var fallback = null;
+      var hazardSafeFallback = null;
+      var hazardSafeScore = -Infinity;
       for (var sIdx = 0; sIdx < 36; sIdx++) {
         var spreadDeg = sIdx < 24 ? 38 : 75;
         var relAng = (rand() * 2 - 1) * spreadDeg;
@@ -5476,11 +5493,15 @@
         var cx = anchor.x + Math.sin(worldRad) * fd;
         var cy = anchor.y + Math.cos(worldRad) * fd;
         if (!fallback) fallback = { x: cx, y: cy };
-        if (!isPointSafe(cx, cy, true)) continue;
-        var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
-        if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
+        if (isPointSafe(cx, cy, true)) {
+          var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+          if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
+        } else if (isPointHazardSafe(cx, cy)) {
+          var hsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
+          if (hsc > hazardSafeScore) { hazardSafeScore = hsc; hazardSafeFallback = { x: cx, y: cy }; }
+        }
       }
-      return best || fallback || {
+      return best || hazardSafeFallback || fallback || {
         x: anchor.x + Math.sin((playerHeading * Math.PI) / 180) * effMin,
         y: anchor.y + Math.cos((playerHeading * Math.PI) / 180) * effMin
       };
@@ -5589,6 +5610,8 @@
 
     var rBest = null;
     var rBestScore = -Infinity;
+    var rHazardSafe = null;
+    var rHazardSafeScore = -Infinity;
     var rFallback = null;
     var baseAng = typeof c.sectorCenterDeg === 'number' ? c.sectorCenterDeg : rand() * 360;
     var sectorSpan = typeof c.sectorSpanDeg === 'number' ? c.sectorSpanDeg : 360;
@@ -5608,16 +5631,23 @@
         }
       }
       if (!rFallback) rFallback = { x: rcx, y: rcy };
-      if (!isPointSafe(rcx, rcy, true)) continue;
-      var rsc = scoreCandidate(rcx, rcy, rand() * 20);
-      if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+      if (isPointSafe(rcx, rcy, true)) {
+        var rsc = scoreCandidate(rcx, rcy, rand() * 20);
+        if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+      } else if (isPointHazardSafe(rcx, rcy)) {
+        var rhsc = scoreCandidate(rcx, rcy, rand() * 20);
+        if (rhsc > rHazardSafeScore) { rHazardSafeScore = rhsc; rHazardSafe = { x: rcx, y: rcy }; }
+      }
     }
     if (rBest) return rBest;
     if (hasOsmPaths) {
-      var anySafeOsmPath = pickSafeOsmPathFallback(null, null);
+      var capRadiusFallback = mode === 'radius' && !osm.isOfflinePack && Math.hypot(anchor.x - homeCenter.x, anchor.y - homeCenter.y) <= playBound;
+      var anySafeOsmPath = capRadiusFallback
+        ? pickSafeOsmPathFallback(homeCenter, playBound)
+        : pickSafeOsmPathFallback(null, null);
       if (anySafeOsmPath) return anySafeOsmPath;
     }
-    return rFallback || { x: anchor.x + effMin, y: anchor.y };
+    return rHazardSafe || rFallback || { x: anchor.x + effMin, y: anchor.y };
   }
 
   function computeSpreadPositions(count, center, protocol, ctx) {
@@ -6551,10 +6581,10 @@
           tutStep1: 'Skref 1 — Hlusta og snúa: Engispretta syngur hægra megin (kl. 3). Snúðu þér rólega til hægri þar til mjúkur tónn hljómar.',
           tutStep2: 'Frábært, þú snýrð beint að henni! Skref 2 — Vísbending: Ýttu á "Hvar er hún?" hnappinn til að heyra stefnu og vegalengd. Þú getur líka alltaf notað Heimakall til að finna miðjuna aftur.',
           tutStep3: 'Vel gert! Skref 3 — Ganga nær: Gakktu rólega áfram og hlustaðu á hljóðið verða hærra þar til þú kemst alveg að verunni.',
-          tutStep4: 'Þú ert komin! Skref 4 — Bjarga verunni: Ýttu á Bjarga takkann, hristu símann eða smelltu á heyrnartólin — og veldu svo rétta svarið við gátunni.',
-          tutStep4NoRiddle: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Bjarga takkann (eða hristu símann) til að grípa engisprettuna!',
-          tutStep5Portal: 'Frábært! Skref 5 — Ævintýrahliðið: Engisprettan er í lófa þínum! Hlustaðu eftir glitrandi hörputóninum á heimareit og gakktu til baka — eða ýttu á Opna Ævintýrahliðið (eða Á heimareit) til að ljúka kennslu.',
-          tutStep5PortalAtHome: 'Frábært! Skref 5 — Ævintýrahliðið: Þú stendur þegar á heimareit með engisprettuna! Ýttu á Opna Ævintýrahliðið (eða Á heimareit) til að hleypa henni heim og ljúka kennslu.',
+          tutStep4: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Segja hæ takkann, hristu símann eða smelltu á heyrnartólin — og veldu svo rétta svarið við gátunni.',
+          tutStep4NoRiddle: 'Þú ert komin! Skref 4 — Heilsa verunni: Ýttu á Segja hæ takkann (eða hristu símann) til að grípa engisprettuna!',
+          tutStep5Portal: 'Frábært! Skref 5 — Ævintýrahliðið: Engisprettan er í lófa þínum! Hlustaðu eftir glitrandi hörputóninum á heimareit og gakktu til baka — eða ýttu á Senda heim í Ævintýrahliðið (eða Á heimareit) til að ljúka kennslu.',
+          tutStep5PortalAtHome: 'Frábært! Skref 5 — Ævintýrahliðið: Þú stendur þegar á heimareit með engisprettuna! Ýttu á Senda heim í Ævintýrahliðið (eða Á heimareit) til að hleypa henni heim og ljúka kennslu.',
           tutDone: 'Til hamingju! Þú kannt núna leikinn! Nú byrjar alvöru hljóðleitin í garðinum.',
           diffGroup: 'Erfiðleikastig',
           diffEasy: 'Auðvelt — einfaldar gátur, kyrrar verur',
@@ -7010,6 +7040,7 @@
           msgUpdateOffline: 'Nettenging þarf að vera virk til að athuga hvort ný uppfærsla sé til.',
           copyDiagBtn: 'Afrita greiningarskrá',
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
+          diagCopyFailed: 'Ekki tókst að afrita greiningarskrá á klemmuspjald — sjá atburðaskrá.',
           msgUpdateChecking: 'Athuga hvort ný útgáfa sé tilbúin...',
           msgUpdateFound: 'Ný útgáfa fannst — endurhleð appið...',
           msgUpdateLatest: 'Þú ert með nýjustu útgáfuna!',
@@ -7240,10 +7271,10 @@
           tutStep1: 'Step 1 — Listen & Turn: A cricket is chirping to your right (3 o\'clock). Turn slowly right until you hear the chime.',
           tutStep2: 'Great, you are facing it! Step 2 — Hint: Tap the "Where is it?" Hint button to hear direction and distance. Remember you can always tap Call Home to find your way back to center.',
           tutStep3: 'Nice! Step 3 — Walk Closer: Walk calmly forward, listening as the sound grows louder and clearer until you reach the cricket.',
-          tutStep4: 'You made it! Step 4 — Rescue & Riddle: Tap the Rescue button, shake your phone, or click your headset — then listen to the creature\'s riddle and pick the right answer.',
-          tutStep4NoRiddle: 'You made it! Step 4 — Greet the Cricket: Tap the Rescue button (or shake your phone) to welcome the cricket!',
-          tutStep5Portal: 'Awesome! Step 5 — The Fairytale Portal: You are carrying the cricket! Follow the shimmering harp sound back to Home Base — or tap Open Fairytale Portal (or At Home Base) to finish the tutorial.',
-          tutStep5PortalAtHome: 'Awesome! Step 5 — The Fairytale Portal: You are already standing at Home Base with the cricket! Tap Open Fairytale Portal (or At Home Base) to send it home and finish the tutorial.',
+          tutStep4: 'You made it! Step 4 — Say Hello & Riddle: Tap the Say Hello button, shake your phone, or click your headset — then listen to the creature\'s riddle and pick the right answer.',
+          tutStep4NoRiddle: 'You made it! Step 4 — Greet the Cricket: Tap the Say Hello button (or shake your phone) to welcome the cricket!',
+          tutStep5Portal: 'Awesome! Step 5 — The Fairytale Portal: You are carrying the cricket! Follow the shimmering harp sound back to Home Base — or tap Send Home via Portal (or At Home Base) to finish the tutorial.',
+          tutStep5PortalAtHome: 'Awesome! Step 5 — The Fairytale Portal: You are already standing at Home Base with the cricket! Tap Send Home via Portal (or At Home Base) to send it home and finish the tutorial.',
           tutDone: 'Awesome! You finished the tutorial! Starting your real park adventure now.',
           diffGroup: 'Difficulty',
           diffEasy: 'Easy — simple riddles, stationary creatures',
@@ -7699,6 +7730,7 @@
           msgUpdateOffline: 'An internet connection is needed to check for updates.',
           copyDiagBtn: 'Copy diagnostics',
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
+          diagCopyFailed: 'Could not copy diagnostics to clipboard — check the event log.',
           msgUpdateChecking: 'Checking for a newer version...',
           msgUpdateFound: 'New version found — reloading app...',
           msgUpdateLatest: 'You are on the latest version!',
@@ -7929,10 +7961,10 @@
           tutStep1: 'Trin 1 — Lyt og drej: En græshoppe synger til højre (kl. 3). Drej roligt til højre indtil den bløde tone lyder.',
           tutStep2: 'Flot, du peger direkte mod den! Trin 2 — Hint: Tryk på "Hvor er den?"-knappen for at høre retning og afstand. Du kan også altid bruge Kald hjem for at finde midten igen.',
           tutStep3: 'Godt gået! Trin 3 — Gå tættere på: Gå roligt fremad og lyt til lyden blive højere indtil du når græshoppen.',
-          tutStep4: 'Du er fremme! Trin 4 — Red væsnet: Tryk på Red-knappen, ryst telefonen eller klik på hovedtelefonerne — og vælg det rigtige svar på gåden.',
-          tutStep4NoRiddle: 'Du er fremme! Trin 4 — Hils på græshoppen: Tryk på Red-knappen (eller ryst telefonen) for at fange græshoppen!',
-          tutStep5Portal: 'Flot! Trin 5 — Eventyrportalen: Du bærer nu græshoppen! Følg den glitrende harpetone tilbage til hjemmebasen — eller tryk på Åbn Eventyrportalen (eller Ved hjemmebase) for at afslutte vejledningen.',
-          tutStep5PortalAtHome: 'Flot! Trin 5 — Eventyrportalen: Du står allerede ved hjemmebasen med græshoppen! Tryk på Åbn Eventyrportalen (eller Ved hjemmebase) for at sende den hjem og afslutte vejledningen.',
+          tutStep4: 'Du er fremme! Trin 4 — Sig hej og gåde: Tryk på Sig hej-knappen, ryst telefonen eller klik på hovedtelefonerne — og vælg det rigtige svar på gåden.',
+          tutStep4NoRiddle: 'Du er fremme! Trin 4 — Hils på græshoppen: Tryk på Sig hej-knappen (eller ryst telefonen) for at fange græshoppen!',
+          tutStep5Portal: 'Flot! Trin 5 — Eventyrportalen: Du bærer nu græshoppen! Følg den glitrende harpetone tilbage til hjemmebasen — eller tryk på Send hjem via portalen (eller Ved hjemmebase) for at afslutte vejledningen.',
+          tutStep5PortalAtHome: 'Flot! Trin 5 — Eventyrportalen: Du står allerede ved hjemmebasen med græshoppen! Tryk på Send hjem via portalen (eller Ved hjemmebase) for at sende den hjem og afslutte vejledningen.',
           tutDone: 'Tillykke! Du har gennemført vejledningen! Nu starter det rigtige eventyr i parken.',
           diffGroup: 'Sværhedsgrad',
           diffEasy: 'Let — enkle gåder, stille væsner',
@@ -8388,6 +8420,7 @@
           msgUpdateOffline: 'Internetforbindelse er nødvendig for at søge efter opdateringer.',
           copyDiagBtn: 'Kopiér diagnostik',
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
+          diagCopyFailed: 'Kunne ikke kopiere diagnostik til udklipsholder — se hændelsesloggen.',
           msgUpdateChecking: 'Søger efter en nyere version...',
           msgUpdateFound: 'Ny version fundet — genindlæser appen...',
           msgUpdateLatest: 'Du har den nyeste version!',
@@ -8518,7 +8551,7 @@
     "faq": [
       [
         "Ég heyri ekki veruna. Hvað get ég gert?",
-        "Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð í flýtiuppsetningu eða almennum stillingum. Ýttu á Hvar er hún? á leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og aftur á Halda áfram eftir að skipt er um forrit."
+        "Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð og rödd á upphafsspjaldinu eða í Stillingar → Leikreglur og hljóð. Ýttu á Hvar er hún? á leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og aftur á Halda áfram eftir að skipt er um forrit."
       ],
       [
         "Get ég spilað í hátalara símans án heyrnartóla?",
@@ -8546,7 +8579,7 @@
       ],
       [
         "Hvernig geri ég auðveldara að ná veru innanhúss?",
-        "Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni allt að 1,5 metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda aðeins innanhúss og trufla ekki útiham)."
+        "Opnaðu Stillingar → Innanhúss stillingar og auktu Grípiradíus inni allt að 1,5 metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda aðeins innanhúss og trufla ekki útiham)."
       ],
       [
         "Af hverju fór leikurinn í símahermi úti?",
@@ -8570,23 +8603,23 @@
       ],
       [
         "Hvað eru Hreyfiþrautir og Rólegur gönguhamur?",
-        "Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á þeim í almennum stillingum). Rólegur gönguhamur fjarlægir allar flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn geti farið örugglega á eigin hraða."
+        "Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á þeim í Stillingar → Leikreglur og hljóð). Rólegur gönguhamur fjarlægir allar flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn geti farið örugglega á eigin hraða."
       ],
       [
         "Hvernig nota ég skjálesara, CVI einfaldan fókus, skýr birtuskil og heyrnartólatakka?",
-        "Veldu skjálesaraham í flýtiuppsetningu eða flýtistillingum til að nota VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í sólskini eða CVI einföldum fókus fyrir svartan skjá með einu skýru tákni. Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause, Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli."
+        "Veldu Aðeins skjálesari á upphafsspjaldinu eða í Stillingar → Rödd, vísbendingar og aðgengi til að nota VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í Stilla í sólskini eða CVI einföldum fókus í Stillingar → Rödd, vísbendingar og aðgengi fyrir svartan skjá með einu skýru tákni. Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause, Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli."
       ],
       [
         "Virkar leikurinn án nets og hvernig fæ ég uppfærslur?",
-        "Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða ef þú opnar sjálfstæðu ein-skráar útgáfuna) virka Innanhúss hamur, Gengið svæði, uppteknar gönguleiðir og innbyggð 3 km kort fyrir Rauðavatn og Öskjuhlíð alveg án nets (og virkjast sjálfkrafa ef þú ert á staðnum án sambands). Nýtt tungumál og ný OpenStreetMap kort annars staðar þurfa nettengingu. Opnaðu Stillingar → Almennar stillingar → Uppfærslur og hrein endurstilling til að nota Athuga uppfærslu eða Hrein uppfærsla og endurstilla gögn ef þú vilt hreinsa gamalt biðminni og stillingar alveg út."
+        "Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða ef þú opnar sjálfstæðu ein-skráar útgáfuna) virka Innanhúss hamur, Gengið svæði, uppteknar gönguleiðir og innbyggð 3 km kort fyrir Rauðavatn og Öskjuhlíð alveg án nets (og virkjast sjálfkrafa ef þú ert á staðnum án sambands). Nýtt tungumál og ný OpenStreetMap kort annars staðar þurfa nettengingu. Til að uppfæra örugglega án þess að glata neinum gögnum opnarðu Stillingar → App og uppfærslur → Athuga uppfærslu. Notaðu aðeins Eyða öllum gögnum og endurhlaða appi (í Stillingar → Ítarlegar stillingar og kennaratól) ef þú vilt viljandi hreinsa öll vistuð gögn og byrja frá grunni."
       ],
       [
         "Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?",
-        "Opnaðu Stillingar, Almennar stillingar og Ítarlegar stillingar og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
+        "Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af símanum."
       ],
       [
         "Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?",
-        "Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í gegnum Opna útistillingar og kort í Stillingar → Utandyra / GPS). Þar velurðu Útisvæðisham, OpenStreetMap öryggisreglu, Forðast tröppur og Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3 km eða Öskjuhlíð 3 km). Til að breyta fjarlægð vera notarðu sleðana fyrir lágmarks- og hámarksfjarlægð (5 til 120 m / 0 til 200 m) eða -5 m og +5 m hnappana við hliðina á þeim. Ef hámarksfjarlægð er sett á 0 birtast verur í nákvæmri lágmarksfjarlægð."
+        "Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í gegnum Opna útistillingar og kort í Stillingar → Utandyra og GPS). Þar velurðu Útisvæðisham, Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3 km eða Öskjuhlíð 3 km) og Fjarlægð vera (Stutt 10–20 m, Venjuleg 15–30 m, Löng 25–50 m eða Sérsniðin með Nákvæm fjarlægð, sleðum og -5 m / +5 m hnöppum). Opnaðu Kortasía og GPS-tól á sama stað fyrir OpenStreetMap öryggisreglu og Forðast tröppur."
       ]
     ]
   },
@@ -8597,7 +8630,7 @@
     "faq": [
       [
         "I cannot hear the creature. What can I do?",
-        "Turn up your phone volume, check the mute switch, and try Test 3D audio in quick setup or General Settings. Tap Where is it? on the Play screen for a spoken hint. On iPhone, tap Pause then Resume if audio stops after switching apps."
+        "Turn up your phone volume, check the mute switch, and try Test 3D Sound & Voice in Welcome Setup or Settings → Gameplay & Volume. Tap Where is it? on the Play screen for a spoken hint. On iPhone, tap Pause then Resume if audio stops after switching apps."
       ],
       [
         "Can I play through the phone speaker without headphones?",
@@ -8625,7 +8658,7 @@
       ],
       [
         "How can I make creatures easier to reach indoors?",
-        "Open Settings, Indoor Mode, and raise Indoor Catch Radius up to 1.5 m. You can also use Lure Sound or Jump Lure, or add Safe Spots for the exact open floor areas you want to use (Safe Spots apply indoors only and do not interfere with outdoor GPS)."
+        "Open Settings → Indoor Fine-Tuning and raise Indoor Catch Radius up to 1.5 m. You can also use Beckon Closer or Jump Lure, or add Safe Spots for the exact open floor areas you want to use (Safe Spots apply indoors only and do not interfere with outdoor GPS)."
       ],
       [
         "Why did Outdoor Mode switch to Phone Simulation?",
@@ -8649,23 +8682,23 @@
       ],
       [
         "What are Movement Challenges and Calm Mode?",
-        "Movement Challenges ask you to hop, march, or turn left or right when rescuing a creature (you can also tap the accessible +1 button or turn them off in General Settings). Calm Mode removes all escape timers and filters out jump challenges so cane users and younger children can move at a steady, safe pace."
+        "Movement Challenges ask you to hop, march, or turn left or right when rescuing a creature (you can also tap the accessible +1 button or turn them off in Settings → Gameplay & Volume). Calm Mode removes all escape timers and filters out jump challenges so cane users and younger children can move at a steady, safe pace."
       ],
       [
         "How do I use VoiceOver, TalkBack, CVI Focus, High Contrast, and Headset Controls?",
-        "Turn on Screen Reader Mode in quick setup or Quick Settings so VoiceOver or TalkBack never clashes with game speech. Turn on High Contrast for bright sunlight or CVI Simple Focus for a pure-black single-symbol view. With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next Track gives a hint or next choice, and Previous Track toggles Call Home."
+        "Turn on Screen Reader Only in Welcome Setup or Settings → Voice, Cues & Accessibility so VoiceOver or TalkBack never clashes with built-in game speech. Turn on High Contrast in Setup for bright sunlight, or CVI Simple Focus in Settings → Voice, Cues & Accessibility for a pure-black single-symbol view. With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next Track gives a hint or next choice, and Previous Track toggles Call Home."
       ],
       [
         "Can I play offline, and how do I get updates?",
-        "Yes. Once the game and your language's audio pack have loaded on your phone (or if you open the standalone single-file HTML build), Indoor Mode, Walked Custom Boundaries, Recorded Trails, and the bundled 3 km trail maps for Rauðavatn and Öskjuhlíð work completely offline (and auto-activate if you are physically there without signal). Downloading a new language or fetching fresh OpenStreetMap parks elsewhere requires internet. Open Settings → General Settings → Updates & Clean Reset to use Check for Update, or tap Clean update & reset local data to wipe stale caches and saved settings for a fresh update."
+        "Yes. Once the game and your language's audio pack have loaded on your phone (or if you open the standalone single-file HTML build), Indoor Mode, Walked Custom Boundaries, Recorded Trails, and the bundled 3 km trail maps for Rauðavatn and Öskjuhlíð work completely offline (and auto-activate if you are physically there without signal). Downloading a new language or fetching fresh OpenStreetMap parks elsewhere requires internet. To update safely while keeping all saved progress, open Settings → App & Updates → Check for Update. Only use Erase all saved data & reload app (under Settings → Advanced & Teacher Tools) if you intentionally want to wipe all saved data and start fresh."
       ],
       [
         "Something acted strangely during testing. How do I send a diagnostics log?",
-        "Open Settings, General Settings, and Advanced Settings, then tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
+        "Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This copies a short local summary (app version, audio and sensor status, and the last 50 GPS and start/pause events) to your clipboard so you can paste it into a message. Nothing is ever uploaded automatically."
       ],
       [
         "How do I adjust creature spawn distance and outdoor OpenStreetMap settings?",
-        "All outdoor controls live together in Setup on the Play tab (or via Open Outdoor Setup & Map in Settings → Outdoor / GPS). There you pick Outdoor Play Mode, OpenStreetMap Safety Rule, Avoid Stairs, and Map Area (Current GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km). To change how far away creatures appear, use the Minimum and Maximum Spawn Distance sliders (5 to 120 m / 0 to 200 m) or the -5 m and +5 m buttons beside them. Setting Maximum to 0 spawns creatures at the exact Minimum distance."
+        "All outdoor controls live together in Setup on the Play tab (or via Open Outdoor Setup & Map in Settings → Outdoor & GPS). There you pick Outdoor Play Mode, Map Area (Current GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km), and Creature Distance presets (Short 10–20 m, Normal 15–30 m, Long 25–50 m, or Custom with the Exact distance checkbox, sliders, and -5 m / +5 m buttons). Open Map Filter & GPS Tools in the same panel for OpenStreetMap Safety Rule and Avoid Stairs."
       ]
     ]
   },
@@ -8676,7 +8709,7 @@
     "faq": [
       [
         "Jeg kan ikke høre væsnet. Hvad kan jeg gøre?",
-        "Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd i hurtig opsætning eller generelle indstillinger. Tryk på Hvor er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter Fortsæt, hvis lyden stopper efter app-skift."
+        "Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd og stemme på velkomstkortet eller i Indstillinger → Spilregler og lyd. Tryk på Hvor er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter Fortsæt, hvis lyden stopper efter app-skift."
       ],
       [
         "Kan jeg spille med telefonens højttaler uden hovedtelefoner?",
@@ -8704,7 +8737,7 @@
       ],
       [
         "Hvordan gør jeg det lettere at nå et væsen indendørs?",
-        "Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs op til 1,5 m. Du kan også bruge Lokkelyd eller hop-lokning, eller tilføje Sikre steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder kun indendørs og påvirker ikke udendørs GPS)."
+        "Åbn Indstillinger → Indendørs finjustering, og øg griberadius indendørs op til 1,5 m. Du kan også bruge Lok nærmere eller hop-lokning, eller tilføje Sikre steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder kun indendørs og påvirker ikke udendørs GPS)."
       ],
       [
         "Hvorfor skiftede udendørsspil til telefonsimulation?",
@@ -8728,23 +8761,23 @@
       ],
       [
         "Hvad er Bevægelsesudfordringer og Rolig stokke-tilstand?",
-        "Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre eller højre, når du redder et væsen (du kan også bruge +1-knappen eller slå dem fra i generelle indstillinger). Rolig stokke-tilstand fjerner alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og yngre børn kan gå i et roligt, sikkert tempo."
+        "Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre eller højre, når du redder et væsen (du kan også bruge +1-knappen eller slå dem fra i Indstillinger → Spilregler og lyd). Rolig stokke-tilstand fjerner alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og yngre børn kan gå i et roligt, sikkert tempo."
       ],
       [
         "Hvordan bruger jeg skærmlæser, CVI enkelt fokus, høj kontrast og hovedtelefon-knapper?",
-        "Slå skærmlæsertilstand til i hurtig opsætning eller hurtigindstillinger, så VoiceOver eller TalkBack ikke overlapper med spillets stemme. Slå Høj kontrast til i sollys eller CVI enkelt fokus for en sort skærm med ét tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige skifter Kald hjem."
+        "Slå Kun skærmlæser til på velkomstkortet eller i Indstillinger → Stemme, tips og tilgængelighed, så VoiceOver eller TalkBack ikke overlapper med spillets egen stemme. Slå Høj kontrast til under Tilpas i sollys eller CVI enkelt fokus i Indstillinger → Stemme, tips og tilgængelighed for en sort skærm med ét tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige skifter Kald hjem."
       ],
       [
         "Kan jeg spille uden internet, og hvordan får jeg opdateringer?",
-        "Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand, Gået område, optagne gangruter og de indbyggede 3 km stikort for Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort andre steder kræver internet. Åbn Indstillinger → Generelle indstillinger → Opdateringer og ren nulstilling for at bruge Søg efter opdatering, eller tryk på Ren opdatering og nulstil data for at rydde gammel cache og gemte indstillinger for en helt ren opdatering."
+        "Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis du åbner den selvstændige enkeltfil-udgave), fungerer Indendørs tilstand, Gået område, optagne gangruter og de indbyggede 3 km stikort for Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort andre steder kræver internet. For at opdatere sikkert uden at miste gemte fremskridt åbner du Indstillinger → App og opdateringer → Søg efter opdatering. Brug kun Slet alle gemte data og genindlæs app (under Indstillinger → Avancerede indstillinger og lærerværktøjer), hvis du bevidst vil slette alt gemt indhold og starte forfra."
       ],
       [
         "Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?",
-        "Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
+        "Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd- og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til udklipsholderen, som du kan indsætte i en besked. Intet sendes automatisk."
       ],
       [
         "Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?",
-        "Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs / GPS). Der vælger du udendørs spiltilstand, OpenStreetMap sikkerhedsregel, Undgå trapper og Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km eller Öskjuhlíð 3 km). For at ændre afstanden til væsner bruger du skyderne for min. og maks. afstand (5 til 120 m / 0 til 200 m) eller knapperne -5 m og +5 m ved siden af. Sætter du maks. til 0, placeres væsner i den nøjagtige minimumsafstand."
+        "Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs og GPS). Der vælger du udendørs spiltilstand, Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km eller Öskjuhlíð 3 km) og forudindstilling for Væsners afstand (Kort 10–20 m, Normal 15–30 m, Lang 25–50 m eller Brugerdefineret med Nøjagtig afstand, skydere og -5 m / +5 m knapper). Åbn Kortfilter og GPS-værktøjer i samme panel for OpenStreetMap sikkerhedsregel og Undgå trapper."
       ]
     ]
   }
@@ -10114,10 +10147,24 @@
 
     function safeSet(key, valObj) {
       if (!store || typeof store.setItem !== 'function') return false;
+      var payload;
       try {
-        store.setItem(key, JSON.stringify(valObj));
+        payload = JSON.stringify(valObj);
+      } catch (_) {
+        return false;
+      }
+      try {
+        store.setItem(key, payload);
         return true;
       } catch (_) {
+        // Evict regenerable OSM map cache and retry once on QuotaExceededError so player progress still saves
+        if (key !== 'soundseekers_osm_cache_v1' && typeof store.removeItem === 'function') {
+          try {
+            store.removeItem('soundseekers_osm_cache_v1');
+            store.setItem(key, payload);
+            return true;
+          } catch (__) {}
+        }
         return false;
       }
     }
@@ -10164,14 +10211,14 @@
       return { bestScore: 0, bestLevel: 1, starTokens: 0 };
     }
 
-    function saveScoreRecord(score, level, starTokens) {
+    function saveScoreRecord(score, level, starTokens, opts) {
       var rec = loadScoreRecord();
       var safeScore = (typeof score === 'number' && Number.isFinite(score) && score >= 0) ? Math.floor(score) : 0;
       var safeLevel = (typeof level === 'number' && Number.isFinite(level) && level >= 1) ? Math.min(6, Math.floor(level)) : 1;
       var safeStars = (typeof starTokens === 'number' && Number.isFinite(starTokens) && starTokens >= 0) ? Math.floor(starTokens) : 0;
       rec.bestScore = Math.max(rec.bestScore || 0, safeScore);
       rec.bestLevel = Math.max(rec.bestLevel || 1, safeLevel);
-      rec.starTokens = Math.max(rec.starTokens || 0, safeStars);
+      rec.starTokens = (opts && opts.resetStars) ? safeStars : Math.max(rec.starTokens || 0, safeStars);
       safeSet(KEYS.SCORE, rec);
       return rec;
     }
@@ -10948,7 +10995,7 @@
     clearTimeout(id);
   }
 
-  const TRAILING_ICON_RE = /^(.*?)\s+((?:[\p{Extended_Pictographic}\p{Emoji_Presentation}\u2190-\u21FF\u25A0-\u27BF\u2B00-\u2BFF]\uFE0F?)+)$/u;
+  const TRAILING_ICON_RE = /^(.*?)\s+((?:[\p{Extended_Pictographic}\p{Emoji_Presentation}\u2190-\u21FF\u25A0-\u27BF\u2B00-\u2BFF]\uFE0F?\s*)+)$/u;
   function stripTrailingIcon(text) {
     const s = String(text ?? '');
     const m = s.match(TRAILING_ICON_RE);
@@ -11846,7 +11893,7 @@
   }
 
   function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
-    if (fallbackText) addLog(`${fallbackText} 🗣️`);
+    if (fallbackText) addLog(fallbackText);
     return voice.playClip(creatureId, lineKey, {
       onEnded,
       interrupt,
@@ -11911,6 +11958,12 @@
 
   function restorePlayFocus() {
     if (state.activeTab !== 'play') return;
+    if (cviFocusCard && !cviFocusCard.classList.contains('hidden')) {
+      if (btnCviHint && !btnCviHint.disabled) focusSafely(btnCviHint);
+      else if (btnCviAction && !btnCviAction.disabled) focusSafely(btnCviAction);
+      else if (btnCviPause) focusSafely(btnCviPause);
+      return;
+    }
     if (btnAnnounce && !btnAnnounce.disabled) focusSafely(btnAnnounce);
     else if (btnStart) focusSafely(btnStart);
   }
@@ -11967,7 +12020,11 @@
     const drawerOpen = Boolean(state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden'));
     const startOpen = Boolean(!drawerOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
     const roomOpen = Boolean(!drawerOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
-    const anyModal = drawerOpen || startOpen || roomOpen;
+    const riddleOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
+    const movementOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
+    const victoryOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden'));
+    const welcomeOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
+    const anyModal = drawerOpen || startOpen || roomOpen || riddleOpen || movementOpen || victoryOpen || welcomeOpen;
 
     // Always clear first to guarantee clean state transitions
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('mainNav'), $('mainContent')];
@@ -11991,6 +12048,22 @@
       [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => setBackgroundInert(el, true));
       playCardSiblings.forEach((el) => {
         if (el && el !== indoorRoomCard) setBackgroundInert(el, true);
+      });
+    } else if (riddleOpen) {
+      playCardSiblings.forEach((el) => {
+        if (el && el !== riddleCard) setBackgroundInert(el, true);
+      });
+    } else if (movementOpen) {
+      playCardSiblings.forEach((el) => {
+        if (el && el !== movementCard) setBackgroundInert(el, true);
+      });
+    } else if (victoryOpen) {
+      playCardSiblings.forEach((el) => {
+        if (el && el !== victoryCard) setBackgroundInert(el, true);
+      });
+    } else if (welcomeOpen) {
+      playCardSiblings.forEach((el) => {
+        if (el && el !== welcomeCard) setBackgroundInert(el, true);
       });
     }
   }
@@ -12061,8 +12134,9 @@
     }
     if (welcomeCard) welcomeCard.classList.add('hidden');
     if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    if (restoreFocus && btnStart) {
-      focusSafely(btnStart);
+    syncModalIsolation();
+    if (restoreFocus) {
+      restorePlayFocus();
     }
   }
 
@@ -12073,6 +12147,7 @@
     switchTab('play', false);
     setQuickDrawerOpen(false, 'none');
     syncWelcomeCard();
+    syncModalIsolation();
     const titleEl = $('welcomeTitle');
     if (titleEl) focusSafely(titleEl);
   }
@@ -12305,8 +12380,10 @@
     await ensureAudioRunning();
     attachIndoorOrientationListeners();
     if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
+      const hadFocus = isFocusInside(indoorRoomCard);
       state.indoorRoom.phase = 'idle';
       syncIndoorRoomUI();
+      if (hadFocus) restorePlayFocus();
       speakSystem(t().msgMotionDenied, true);
       return false;
     }
@@ -12502,6 +12579,7 @@
       state.difficulty = 'easy';
       state.riddlesUserOverride = 'off';
       if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+      if (state.activeRiddle && typeof closeRiddle === 'function') closeRiddle();
       if (chkCalmMode) chkCalmMode.checked = true;
       if (state.activeMovement && !state.activeMovement.challenge.calmSafe) closeMovementChallenge();
       state.strideProfile = 'custom';
@@ -12509,6 +12587,7 @@
       state.indoorStepSens = 'light';
       state.outdoorSpawnMinM = 8;
       state.outdoorSpawnMaxM = 15;
+      state.level = Math.max(1, Math.floor((state.starTokens || 0) / 3) + 1);
     } else if (valid === 'adult') {
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
@@ -12519,16 +12598,22 @@
       state.strideProfile = 'adult';
       state.strideM = 0.66;
       state.indoorStepSens = 'medium';
+      state.outdoorSpawnMinM = 15;
+      state.outdoorSpawnMaxM = 30;
+      if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
     } else {
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
       state.difficulty = 'easy';
       state.riddlesUserOverride = null;
+      if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
       if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
       if (chkCalmMode) chkCalmMode.checked = false;
       state.strideProfile = 'child_older';
       state.strideM = 0.52;
       state.indoorStepSens = 'medium';
+      state.outdoorSpawnMinM = 15;
+      state.outdoorSpawnMaxM = 30;
     }
 
     if (dirStyleSelect) dirStyleSelect.value = state.dirStyle;
@@ -12580,7 +12665,7 @@
     state.radarPeekActive = true;
     if (radarCard) radarCard.classList.remove('hidden');
     if (typeof drawRadar === 'function') drawRadar();
-    announceSR(t().msgRadarPeek);
+    speakSystem(t().msgRadarPeek, false, null, true);
     state.radarPeekTimerId = schedTimeout(() => {
       state.radarPeekTimerId = null;
       state.radarPeekActive = false;
@@ -12590,8 +12675,9 @@
 
   function applyDisplayVisibility() {
     if (state.showRadar) cancelRadarPeek();
+    const showCviSimControls = Boolean(state.cviFocus && state.running && (state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls)));
     const showPhonePad = state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls && !state.showComputerControls);
-    const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls);
+    const showCompCard = !!state.showComputerControls || (state.mode === 'indoor' && !!state.indoorFallbackControls) || showCviSimControls;
     if (radarCard) radarCard.classList.toggle('hidden', !(state.showRadar || state.radarPeekActive));
     const radarPeekWrap = $('btnRadarPeekWrap');
     if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!state.showRadar);
@@ -12689,7 +12775,7 @@
   function loadUsedRiddleKeys() { return storage.loadUsedRiddleKeys(); }
   function saveUsedRiddleKeys() { storage.saveUsedRiddleKeys(state.usedRiddleKeys); }
   function loadScoreRecord() { return storage.loadScoreRecord(); }
-  function saveScoreRecord(score, level) { return storage.saveScoreRecord(score, level, state.starTokens); }
+  function saveScoreRecord(score, level, opts) { return storage.saveScoreRecord(score, level, state.starTokens, opts); }
 
   function savePrefs() {
     storage.savePrefsRaw({
@@ -13016,6 +13102,7 @@
       });
       state.collectionChorusNodes = [];
     }
+    state.collectionChorusStarting = false;
     state.collectionChorusPlaying = false;
     if (btnFairytaleChorus) {
       setLabelWithIcon(btnFairytaleChorus, state.toneStyle === 'explorer' ? t().explorerChorusBtn : t().btnFairytaleChorus);
@@ -13024,19 +13111,23 @@
   }
 
   async function toggleFairytaleChorus() {
-    if (state.collectionChorusPlaying) {
+    if (state.collectionChorusPlaying || state.collectionChorusStarting) {
       stopFairytaleChorus();
       return;
     }
     const col = loadCollection();
     const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0);
     if (!unlocked.length) return;
-    initAudio();
-    await ensureAudioRunning();
-    await loadEmbeddedSfx();
-    if (!state.collectionOpen || !audioCtx) return;
-
-    state.collectionChorusPlaying = true;
+    state.collectionChorusStarting = true;
+    try {
+      initAudio();
+      await ensureAudioRunning();
+      await loadEmbeddedSfx();
+      if (!state.collectionChorusStarting || !state.collectionOpen || !audioCtx) return;
+      state.collectionChorusPlaying = true;
+    } finally {
+      state.collectionChorusStarting = false;
+    }
     const L = t();
     if (btnFairytaleChorus) {
       setLabelWithIcon(btnFairytaleChorus, L.btnStopChorus);
@@ -13274,10 +13365,21 @@
       btnDel.textContent = L.deleteRouteBtn;
       btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
       btnDel.addEventListener('click', () => {
+        const hadFocus = document.activeElement === btnDel;
         const list = loadSavedRoutes();
-        list.splice(idx, 1);
+        const removed = list.splice(idx, 1)[0];
         storage.saveRoutesList(list, 8);
         renderRoutes();
+        if (hadFocus) {
+          const remainingDel = routeList ? routeList.querySelectorAll('button.small') : [];
+          if (remainingDel.length > 0) focusSafely(remainingDel[Math.min(idx * 2, remainingDel.length - 1)]);
+          else if (btnSaveRoute) focusSafely(btnSaveRoute);
+        }
+        if (removed) {
+          const delMsg = `${L.deleteRouteBtn}: ${removed.name}`;
+          addLog(delMsg);
+          speakSystem(delMsg, true);
+        }
       });
       actions.appendChild(btnLoad);
       actions.appendChild(btnDel);
@@ -13320,10 +13422,13 @@
     storage.saveRoutesList(routes, 8);
     if (routeNameInput) routeNameInput.value = '';
     renderRoutes();
-    addLog(t().routeSaved(name));
+    const savedMsg = t().routeSaved(name);
+    addLog(savedMsg);
+    speakSystem(savedMsg, true);
   }
 
   function recordPlayerMovement(prevX, prevY, newX, newY) {
+    if (!state.running) return;
     const step = Math.hypot(newX - prevX, newY - prevY);
     if (step > 0 && Number.isFinite(step)) {
       state.om.walkedMetersTotal += step;
@@ -13602,6 +13707,16 @@
     return Geo.metersOffsetToLatLon(x, y, origin || OSM_PRESETS.klambratun);
   }
 
+  function hasLiveGpsFixForRecording() {
+    if (state.mode !== 'gps') return true;
+    return Boolean(
+      state.gpsOrigin &&
+      state.gpsLatestLatLon &&
+      Number.isFinite(state.gpsLatestLatLon.lat) &&
+      Number.isFinite(state.gpsLatestLatLon.lon)
+    );
+  }
+
   function getCurrentEarthLatLon() {
     if (state.gpsLatestLatLon && Number.isFinite(state.gpsLatestLatLon.lat) && Number.isFinite(state.gpsLatestLatLon.lon)) {
       return { ...state.gpsLatestLatLon };
@@ -13804,6 +13919,10 @@
     const cz = state.customZone;
     if (cz.phase !== 'recording') return false;
     const L = t();
+    if (!hasLiveGpsFixForRecording()) {
+      speakSystem(L.msgGpsWait, true);
+      return false;
+    }
     const pt = getCurrentEarthLatLon();
     const check = GpsNav.evaluatePolygonCornerAdd(cz.draftCorners, pt);
     if (!check.ok) {
@@ -13868,6 +13987,10 @@
     let homeLL;
     let finalHomeMode = homeMode === 'here' ? 'here' : 'center';
     if (finalHomeMode === 'here') {
+      if (!hasLiveGpsFixForRecording()) {
+        speakSystem(L.msgGpsWait, true);
+        return false;
+      }
       const cur = getCurrentEarthLatLon();
       homeLL = { lat: cur.lat, lon: cur.lon };
     } else {
@@ -13919,6 +14042,10 @@
   function moveCustomZoneHomeHere() {
     const cz = state.customZone;
     if (!hasActiveCustomZone()) return false;
+    if (!hasLiveGpsFixForRecording()) {
+      speakSystem(t().msgGpsWait, true);
+      return false;
+    }
     const cur = getCurrentEarthLatLon();
     cz.activeZone.home = { lat: cur.lat, lon: cur.lon };
     cz.activeZone.homeMode = 'here';
@@ -14112,14 +14239,22 @@
     if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
     if (typeof closeOutdoorImport === 'function') closeOutdoorImport(false);
     const lr = state.linearRoute;
-    const startPt = getCurrentEarthLatLon();
     lr.recording = true;
-    lr.draftPoints = [{ lat: startPt.lat, lon: startPt.lon, acc: startPt.acc, auto: false, hasRealGps: !!state.gpsLatestLatLon }];
     lr.refBearingDeg = null;
-    lr.prevLegPt = { lat: startPt.lat, lon: startPt.lon };
-    renderLinearRouteUI();
-    syncRecordingWakeAndMedia();
-    speakSystem(t().msgLinearStart(lr.turnAngleDeg), true);
+    if (hasLiveGpsFixForRecording()) {
+      const startPt = getCurrentEarthLatLon();
+      lr.draftPoints = [{ lat: startPt.lat, lon: startPt.lon, acc: startPt.acc, auto: false, hasRealGps: true }];
+      lr.prevLegPt = { lat: startPt.lat, lon: startPt.lon };
+      renderLinearRouteUI();
+      syncRecordingWakeAndMedia();
+      speakSystem(t().msgLinearStart(lr.turnAngleDeg), true);
+    } else {
+      lr.draftPoints = [];
+      lr.prevLegPt = null;
+      renderLinearRouteUI();
+      syncRecordingWakeAndMedia();
+      speakSystem(t().msgGpsWait, true);
+    }
     if (btnLinearMarkPt) focusSafely(btnLinearMarkPt);
   }
 
@@ -14140,6 +14275,10 @@
     const lr = state.linearRoute;
     if (!lr.recording) return false;
     const L = t();
+    if (!hasLiveGpsFixForRecording()) {
+      if (isManual) speakSystem(L.msgGpsWait, true);
+      return false;
+    }
     const cur = getCurrentEarthLatLon();
     if (lr.draftPoints.length > 0) {
       const last = lr.draftPoints[lr.draftPoints.length - 1];
@@ -14149,7 +14288,7 @@
         return false;
       }
     }
-    lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc: cur.acc, auto: !isManual });
+    lr.draftPoints.push({ lat: cur.lat, lon: cur.lon, acc: cur.acc, auto: !isManual, hasRealGps: true });
     lr.refBearingDeg = null;
     lr.prevLegPt = { lat: cur.lat, lon: cur.lon };
     haptic(25);
@@ -14194,12 +14333,14 @@
     const L = t();
     if (!lr.recording) return false;
     const rawPts = lr.draftPoints.map((p) => ({ lat: p.lat, lon: p.lon, auto: p.auto !== false }));
-    const endPt = getCurrentEarthLatLon();
-    if (rawPts.length > 0) {
-      const last = rawPts[rawPts.length - 1];
-      const dEnd = gpsToMeters(endPt.lat, endPt.lon, last);
-      if (Math.hypot(dEnd.x, dEnd.y) >= 3.0) {
-        rawPts.push({ lat: endPt.lat, lon: endPt.lon, auto: false });
+    if (hasLiveGpsFixForRecording()) {
+      const endPt = getCurrentEarthLatLon();
+      if (rawPts.length > 0) {
+        const last = rawPts[rawPts.length - 1];
+        const dEnd = gpsToMeters(endPt.lat, endPt.lon, last);
+        if (Math.hypot(dEnd.x, dEnd.y) >= 3.0) {
+          rawPts.push({ lat: endPt.lat, lon: endPt.lon, auto: false });
+        }
       }
     }
     const pts = simplifyLinearRoutePoints(rawPts, 1.5);
@@ -14347,19 +14488,26 @@
     const url = buildShareLink(code);
     state.lastShareUrl = url;
     const L = t();
-    let copied = false;
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      try {
-        navigator.clipboard.writeText(url).catch(() => {});
-        copied = true;
-      } catch (_) {}
-    }
     if (typeof navigator.share === 'function') {
       try {
         navigator.share({ title: name, url }).catch(() => {});
       } catch (_) {}
     }
-    speakSystem(copied ? L.msgShareCopied(name) : L.msgShareReady(name), true);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        Promise.resolve(navigator.clipboard.writeText(url)).then(
+          () => {
+            if (typeof playHeadsetAck === 'function') playHeadsetAck();
+            speakSystem(L.msgShareCopied(name), true);
+          },
+          () => {
+            speakSystem(L.msgShareReady(name), true);
+          }
+        );
+        return url;
+      } catch (_) {}
+    }
+    speakSystem(L.msgShareReady(name), true);
     return url;
   }
 
@@ -14781,7 +14929,7 @@
     }
   }
 
-  function isPointSafe(x, y, forSpawn = true) {
+  function isPointSafe(x, y, forSpawn = true, requireParkOrPath = true) {
     const useOsm = state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off';
     const refPt = state.mode === 'gps' ? state.player : (state.parkCenter || state.player);
     return evaluateOsmPointSafety(x, y, {
@@ -14789,7 +14937,8 @@
       useOsm,
       forSpawn,
       refPt,
-      safeSpots: state.mode === 'gps' ? [] : state.safeSpots
+      safeSpots: state.mode === 'gps' ? [] : state.safeSpots,
+      requireParkOrPath
     });
   }
 
@@ -14904,7 +15053,7 @@
       return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
     }
     const queryOrigin = forceOrigin || OSM_PRESETS[state.osm.preset] || state.gpsOrigin || OSM_PRESETS.klambratun;
-    const frameOrigin = (opts.useGpsFrame && state.gpsOrigin) ? state.gpsOrigin : queryOrigin;
+    const frameOrigin = ((opts.useGpsFrame || (!forceOrigin && state.mode === 'gps')) && state.gpsOrigin) ? state.gpsOrigin : queryOrigin;
     const cacheKey = `${queryOrigin.lat.toFixed(3)},${queryOrigin.lon.toFixed(3)}`;
     const spawnMax = getOutdoorSpawnRange().maxM;
     const baseQ = state.outdoorAreaMode === 'radius' ? state.playRadiusM : Math.max(state.playRadiusM, spawnMax * 2.2, 120);
@@ -15017,10 +15166,21 @@
       btnDel.textContent = L.safeSpotRemoveBtn;
       btnDel.setAttribute('aria-label', `${L.safeSpotRemoveBtn}: ${sp.name}`);
       btnDel.addEventListener('click', () => {
-        state.safeSpots.splice(idx, 1);
+        const hadFocus = document.activeElement === btnDel;
+        const removed = state.safeSpots.splice(idx, 1)[0];
         renderSafeSpots();
         savePrefs();
         renderUI();
+        if (hadFocus) {
+          const remaining = safeSpotList ? safeSpotList.querySelectorAll('button') : [];
+          if (remaining.length > 0) focusSafely(remaining[Math.min(idx, remaining.length - 1)]);
+          else if (btnAddSafeSpot) focusSafely(btnAddSafeSpot);
+        }
+        if (removed) {
+          const rmMsg = `${L.safeSpotRemoveBtn}: ${removed.name}`;
+          addLog(rmMsg);
+          speakSystem(rmMsg, true);
+        }
       });
       item.appendChild(info);
       item.appendChild(btnDel);
@@ -15045,7 +15205,9 @@
     renderSafeSpots();
     savePrefs();
     renderUI();
-    addLog(L.msgSafeSpotAdded(name, r));
+    const addedMsg = L.msgSafeSpotAdded(name, r);
+    addLog(addedMsg);
+    speakSystem(addedMsg, true);
     return spot;
   }
 
@@ -15075,6 +15237,7 @@
     return Object.assign({
       rand,
       isPointSafe,
+      isPointHazardSafe: (x, y, forSpawn = true) => isPointSafe(x, y, forSpawn, false),
       isIndoor: state.mode === 'indoor',
       outdoorAreaMode: state.outdoorAreaMode || 'radius',
       captureRadiusM: captureRadius(),
@@ -15128,7 +15291,9 @@
       state.levelBannerOpen = false;
       victoryCard.classList.add('hidden');
     }
-    if (!opts.keepParkCenter && !(state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone())) {
+    if (state.mode === 'indoor') {
+      state.parkCenter = { x: 0, y: 0 };
+    } else if (!opts.keepParkCenter && !(state.outdoorAreaMode === 'custom' && hasActiveCustomZone())) {
       state.parkCenter = { x: state.player.x, y: state.player.y };
     }
 
@@ -15504,15 +15669,18 @@
       state.indoorBoundaryGraceUntil = nowPerf() + 4000;
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-    if (completed) {
-      if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, null, true);
-      spawnParkTargets(false);
-    } else {
-      spawnParkTargets(true);
+    if (!(opts && opts.skipSpawn)) {
+      if (completed) {
+        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, null, true);
+        spawnParkTargets(false);
+      } else {
+        spawnParkTargets(true);
+      }
+      if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
     }
-    if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
     tutorialStartedFromPausedSession = false;
-    if (hadFocus) restorePlayFocus();
+    syncModalIsolation();
+    if (hadFocus && !(opts && opts.skipSpawn)) restorePlayFocus();
   }
 
   // =========================================================================
@@ -15710,6 +15878,9 @@
       victoryCard.classList.add('hidden');
     }
     const useSoundMatch = state.tutorialStep === 0 && state.catchesTotal >= 2 && rand() < 0.30;
+    if (useSoundMatch && (!EMBEDDED_AUDIO.tts || !EMBEDDED_AUDIO.tts[`${state.lang}|sys|sound_match`])) {
+      loadExternalAudioBundle(state.lang);
+    }
     const pool = getRiddlePool(target.arch);
     const riddle = useSoundMatch ? buildSoundMatchRiddle(target) : (pickNextRiddle(target) || pool[0]);
     state.activeRiddle = { target, riddle, selectedIdx: 0 };
@@ -15732,6 +15903,7 @@
     });
 
     riddleCard.classList.remove('hidden');
+    syncModalIsolation();
     highlightRiddleChoice(0, false);
     if (riddleTitle && typeof riddleTitle.focus === 'function') {
       try { riddleTitle.focus({ preventScroll: true }); } catch (_) {}
@@ -15781,6 +15953,7 @@
     }
     state.activeRiddle = null;
     riddleCard.classList.add('hidden');
+    syncModalIsolation();
     if (hadFocus) {
       if (state.tutorialStep > 0 && tutorialCard && !tutorialCard.classList.contains('hidden')) {
         focusSafely(tutorialTitle);
@@ -15954,6 +16127,7 @@
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
     renderMovementCard();
     if (movementCard) movementCard.classList.remove('hidden');
+    syncModalIsolation();
     if (movementTitle && typeof movementTitle.focus === 'function') {
       try { movementTitle.focus({ preventScroll: true }); } catch (_) {}
     }
@@ -15968,6 +16142,7 @@
     clearMovementHintTimer();
     state.activeMovement = null;
     if (movementCard) movementCard.classList.add('hidden');
+    syncModalIsolation();
     if (hadFocus) {
       if (state.tutorialStep > 0 && tutorialCard && !tutorialCard.classList.contains('hidden')) {
         focusSafely(tutorialTitle);
@@ -16023,8 +16198,7 @@
     const name = target.arch.names[state.lang];
     closeMovementChallenge();
     const msg = t().msgMovementSkipped(name);
-    announceSR(msg);
-    addLog(msg);
+    speakSystem(msg, true);
     renderUI(undefined, true);
     focusGameStage();
   }
@@ -16157,11 +16331,18 @@
 
   function playPortalVoice(clipKey, fairytaleMsg, explorerMsg, onDone = null, announce = true) {
     if (state.toneStyle === 'explorer' && explorerMsg) {
-      if (chkSrMode && chkSrMode.checked && !announce) {
+      if (chkSrMode && chkSrMode.checked) {
+        if (announce) announceSR(explorerMsg);
         if (typeof onDone === 'function') onDone();
         return;
       }
-      speakSystem(explorerMsg, true, null, !announce, onDone);
+      if (hasNativeSpeechVoice(t().locale)) {
+        speakSystem(explorerMsg, true, null, !announce, onDone);
+      } else {
+        // iOS Safari has no built-in Icelandic speechSynthesis voice; play the recorded Piper clip so Explorer Home Base is never dead-silent
+        devSim.lastSpokenText = String(explorerMsg);
+        playPiperClip('portal', clipKey, announce ? explorerMsg : null, onDone, true);
+      }
       return;
     }
     if (announce && fairytaleMsg) announceSR(fairytaleMsg);
@@ -16224,6 +16405,7 @@
     victoryRule.textContent = unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} • ${ruleSummary}` : ruleSummary;
     setLabelWithIcon(btnPlayAgain, L.continueLevelBtn(newLevel));
     victoryCard.classList.remove('hidden');
+    syncModalIsolation();
 
     const lvlMsg = L.msgLevelUp(newLevel, lvlName, unlockedRiddlesNow ? `${L.msgRiddlesUnlocked} ${ruleSummary}` : ruleSummary);
     addLog(lvlMsg);
@@ -17612,9 +17794,11 @@
     const cviVisChanged = Boolean(cviFocusCard && cviFocusCard.classList.contains('hidden') === showCviCard);
     if (cviVisChanged) {
       const hadCviFocus = !showCviCard && isFocusInside(cviFocusCard);
+      const hadMainFocus = showCviCard && isFocusInside(mainPlayCard);
       cviFocusCard.classList.toggle('hidden', !showCviCard);
       if (mainPlayCard) mainPlayCard.classList.toggle('hidden', showCviCard);
-      if (hadCviFocus) restorePlayFocus();
+      if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
+      if (hadCviFocus || hadMainFocus) restorePlayFocus();
     } else if (mainPlayCard && mainPlayCard.classList.contains('hidden') !== showCviCard) {
       mainPlayCard.classList.toggle('hidden', showCviCard);
     }
@@ -17872,6 +18056,7 @@
       const hadFocus = isFocusInside(victoryCard);
       state.levelBannerOpen = false;
       if (victoryCard) victoryCard.classList.add('hidden');
+      syncModalIsolation();
       if (hadFocus) restorePlayFocus();
     }
   }
@@ -18476,6 +18661,7 @@
 
       const modeChanged = state.mode !== 'indoor';
       if (modeChanged) {
+        if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
         closeStartPrompt(false);
         state.sessionConfigured = false;
         if (!autoStart && !state.running) state.hasStartedOnce = false;
@@ -18521,9 +18707,17 @@
       if (motionDenied) {
         speakSystem(t().msgMotionDenied, true);
       } else {
-        const msg = autoStart
-          ? t().msgIndoorCenterReady(state.indoorRadiusM.toFixed(1), state.indoorCatchRadiusM.toFixed(1))
-          : t().msgIndoorStart;
+        const L = t();
+        let msg;
+        if (autoStart && isIndoorRoomActive()) {
+          const w = Number(state.indoorRoom.widthM || 3).toFixed(1);
+          const l = Number(state.indoorRoom.lengthM || 3).toFixed(1);
+          msg = `${L.lastIndoorRoom(w, l)} — ${L.msgIndoorStart}`;
+        } else {
+          msg = autoStart
+            ? L.msgIndoorCenterReady(state.indoorRadiusM.toFixed(1), state.indoorCatchRadiusM.toFixed(1))
+            : L.msgIndoorStart;
+        }
         speakSystem(msg);
       }
     } finally {
@@ -18559,14 +18753,18 @@
       state.gpsSignalLost = false;
       attachIndoorOrientationListeners();
 
+      if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
       releasePortalQueue(false);
       closeStartPrompt(false);
       cancelIndoorRoomMapping(false, false);
       cancelStrideCalibration(false);
+      resetCustomZoneDraft();
+      resetLinearRouteDraft();
       state.sessionConfigured = false;
       if (!state.running) state.hasStartedOnce = false;
       state.mode = 'gps';
       state.gpsOrigin = null;
+      state.gpsLatestLatLon = null;
       state.gpsOriginAccuracy = Infinity;
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
@@ -18671,9 +18869,10 @@
           state.lastGpsMoveAt = nowGps;
           reprojectActiveCustomZone();
           reprojectActiveLinearRoute({ anchorHome: true });
-          if (state.linearRoute && state.linearRoute.recording && state.linearRoute.draftPoints.length === 1 && !state.linearRoute.draftPoints[0].hasRealGps) {
-            state.linearRoute.draftPoints[0] = { lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true };
+          if (state.linearRoute && state.linearRoute.recording && (state.linearRoute.draftPoints.length === 0 || (state.linearRoute.draftPoints.length === 1 && !state.linearRoute.draftPoints[0].hasRealGps))) {
+            state.linearRoute.draftPoints = [{ lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true }];
             state.linearRoute.prevLegPt = { lat: latitude, lon: longitude };
+            renderLinearRouteUI();
           }
           const appliedOfflinePreset = syncGpsPresetForOrigin(state.gpsOrigin);
           if (state.tutorialStep === 0) spawnParkTargets(true);
@@ -18789,9 +18988,12 @@
   function enableSimMode(opts = {}) {
     const wasNonSim = state.mode !== 'sim';
     if (wasNonSim) {
+      if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
       releasePortalQueue(false);
       state.walkGoalProgress = 0;
     }
+    resetCustomZoneDraft();
+    resetLinearRouteDraft();
     clearActiveGpsWatch();
     window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
     window.removeEventListener('deviceorientation', handleOrientation, true);
@@ -18832,6 +19034,7 @@
     state.score = 0;
     state.starTokens = 0;
     state.level = 1;
+    saveScoreRecord(0, 1, { resetStars: true });
     state.streak = 0;
     state.catchesTotal = 0;
     state.levelCatches = 0;
@@ -18857,7 +19060,7 @@
       chkRiddlesEnabled.checked = false;
     }
     dismissLevelBanner();
-    if (state.mode === 'sim') {
+    if (state.mode === 'sim' || state.mode === 'indoor') {
       state.player.x = 0;
       state.player.y = 0;
     }
@@ -18935,26 +19138,36 @@
   if (btnCopyDiag) {
     btnCopyDiag.addEventListener('click', async () => {
       const report = buildDiagnosticsReport();
+      let copied = false;
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(report);
+          copied = true;
         }
       } catch (_) {}
-      addLog(t().diagCopied);
-      speakSystem(t().diagCopied, true);
+      const msg = copied ? t().diagCopied : (t().diagCopyFailed || report.slice(0, 140));
+      if (copied && typeof playHeadsetAck === 'function') playHeadsetAck();
+      addLog(msg);
+      speakSystem(msg, true);
     });
   }
 
   btnCopyOm.addEventListener('click', async () => {
     const text = buildOmReportText();
+    let copied = false;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
     } catch (_) {}
-    speakSystem(t().omCopied, true);
+    if (copied && typeof playHeadsetAck === 'function') playHeadsetAck();
+    speakSystem(copied ? t().omCopied : text.slice(0, 180), true);
   });
 
   btnExportOm.addEventListener('click', () => {
     const csv = buildOmCsv();
+    let exported = false;
     try {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -18965,7 +19178,12 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      exported = true;
     } catch (_) {}
+    if (exported) {
+      if (typeof playHeadsetAck === 'function') playHeadsetAck();
+      speakSystem(t().exportOmBtn ? `${stripTrailingIcon(t().exportOmBtn)}.` : t().omCopied, true);
+    }
   });
 
     // Swipe gestures on active riddle card (disabled when Screen Reader Mode is ON so tapping choices 1-3 is rock-solid)
@@ -19184,6 +19402,8 @@
       }
       return;
     }
+    // Never mutate live gameplay, audio, or #srLive while browsing Quick Setup or Settings
+    if (isBrowsingMenus()) return;
     // Keep 3D Gyro heading locked while thinking about a riddle, while ignoring steps/jumps/shakes
     if (state.activeRiddle) return;
 
@@ -19311,7 +19531,14 @@
   }
 
   function handleLanguageSelection(newLang) {
-    if (!I18N[newLang]) return;
+    if (!Object.prototype.hasOwnProperty.call(I18N, newLang)) return;
+    if (state.collectionPreviewTimerId) {
+      clearSchedTimeout(state.collectionPreviewTimerId);
+      state.collectionPreviewTimerId = null;
+    }
+    state.collectionPreviewPlaying = false;
+    if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
+    stopAllVoice();
     state.lang = newLang;
     if (langSelect) setValIfChanged(langSelect, state.lang);
     if (homeLangSelect) setValIfChanged(homeLangSelect, state.lang);
@@ -19532,7 +19759,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.4') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.5') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;
@@ -19888,6 +20115,7 @@
   if (btnOutdoorImportCancel) btnOutdoorImportCancel.addEventListener('click', () => closeOutdoorImport(true));
   if (btnShareBannerOutdoor) btnShareBannerOutdoor.addEventListener('click', async () => {
     hideShareImportBanner(false);
+    dismissWelcomeCard(false);
     await enableGpsMode({ keepTab: true });
     setQuickDrawerOpen(true);
   });
@@ -20049,6 +20277,8 @@
     if (shouldRun && !state.running) {
       cancelIndoorRoomMapping(false, false);
       cancelStrideCalibration(false);
+      resetCustomZoneDraft();
+      resetLinearRouteDraft();
       setQuickDrawerOpen(false);
       dismissWelcomeCard(false);
       closeStartPrompt(false);
@@ -20095,8 +20325,14 @@
         spawnParkTargets(true);
       } else if (!state.hasStartedOnce) {
         state.hasStartedOnce = true;
-        const activeCnt = state.targets.filter((x) => !x.found).length;
-        speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()));
+        state.om.walkedSinceCatch = 0;
+        const preWalkDist = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+        if (state.mode === 'gps' && state.outdoorAreaMode === 'radius' && preWalkDist > 3) {
+          spawnParkTargets(true);
+        } else {
+          const activeCnt = state.targets.filter((x) => !x.found).length;
+          speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()));
+        }
       } else if (state.activeMovement) {
         playActiveMovementAudio(true);
       } else if (state.activeRiddle) {
@@ -20375,7 +20611,7 @@
 
   btnMode.addEventListener('click', () => enableGpsMode());
   if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(true));
-  if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); closeSettings(); });
+  if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); setQuickDrawerOpen(false, 'play'); });
   if (strideSlider) {
     strideSlider.addEventListener('input', (e) => {
       state.strideM = Math.min(0.85, Math.max(0.32, parseFloat(e.target.value) || 0.52));
@@ -20409,6 +20645,7 @@
       savePrefs();
       renderUI();
       addLog(t().msgSafeSpotsCleared);
+      speakSystem(t().msgSafeSpotsCleared, true);
     });
   }
   if (radarCanvas) {
@@ -20506,13 +20743,13 @@
       }
       savePrefs();
       if (OSM_PRESETS[state.osm.preset]) {
-        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true });
+        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true, useGpsFrame: state.mode === 'gps' });
       }
       syncStartPromptCard();
     });
   }
   if (btnFetchOsm) {
-    btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true }));
+    btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true, useGpsFrame: state.mode === 'gps' }));
   }
   btnRespawn.addEventListener('click', () => {
     if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }
@@ -20585,9 +20822,18 @@
     });
   }
   if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
-  if (btnCviAction) btnCviAction.addEventListener('click', () => interactWithNearest());
+  if (btnCviAction) btnCviAction.addEventListener('click', () => {
+    if (isPortalDeliveryPending() && state.mode === 'indoor') {
+      deliverCarriedToPortal({ manualCheckIn: true });
+      return;
+    }
+    interactWithNearest();
+  });
   if (btnCviCallHome) btnCviCallHome.addEventListener('click', () => toggleCallHome());
-  if (btnCviPause) btnCviPause.addEventListener('click', () => setGameRunning(false, false));
+  if (btnCviPause) btnCviPause.addEventListener('click', () => {
+    setGameRunning(false, false);
+    restorePlayFocus();
+  });
   if (btnCviExit) {
     btnCviExit.addEventListener('click', () => {
       state.cviFocus = false;
@@ -21409,7 +21655,16 @@
 
   // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(() => {
+      if (navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function') {
+        navigator.serviceWorker.ready.then((reg) => {
+          const worker = (reg && reg.active) || navigator.serviceWorker.controller;
+          if (worker && typeof worker.postMessage === 'function') {
+            worker.postMessage({ type: 'WARM_AUDIO', urls: ['./audio_sfx.json', `./audio_${state.lang}.json`] });
+          }
+        }).catch(() => {});
+      }
+    }).catch(() => {});
   }
   state.usedRiddleKeys = loadUsedRiddleKeys();
   state.usedMovementIds = loadUsedMovementIds();

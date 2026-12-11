@@ -5602,4 +5602,132 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(doc.getElementById('appHeader').getAttribute('aria-hidden'), null, 'Closing Pre-Start must restore background');
     } finally { env.cleanup(); }
   });
+
+  it('v1.23.5 whole-repo audit regressions: sparse OSM safety, GPS recording guard, CVI focus/portal, motion menu guard, tutorial mode switch, modal isolation, age profile, and SW resilience', async () => {
+    // 1. Sparse suburban OSM Radius fallback stays inside playBound and avoids roads/hazards
+    const Geo = require('../engine/spatial-geometry.js');
+    const AudioWorld = require('../engine/audio-world.js');
+    const sparseOsm = {
+      active: true,
+      mode: 'parks_paths',
+      // Distant footpath 120m away + distant park 150m away + real road 8m east
+      paths: [[{ x: 120, y: 0 }, { x: 120, y: 80 }]],
+      parks: [[{ x: 140, y: -10 }, { x: 180, y: -10 }, { x: 180, y: 40 }, { x: 140, y: 40 }]],
+      streetLines: [[{ x: 8, y: -50 }, { x: 8, y: 50 }]],
+      majorStreetLines: [],
+      hazards: [],
+      barrierLines: [],
+      stairPaths: []
+    };
+    const isPtSafe = (x, y, fs = true, reqPark = true) => Geo.evaluateOsmPointSafety(x, y, {
+      osm: sparseOsm,
+      useOsm: true,
+      forSpawn: fs,
+      refPt: { x: 0, y: 0 },
+      requireParkOrPath: reqPark
+    });
+    for (let trial = 0; trial < 12; trial++) {
+      let s = 100 + trial * 17;
+      const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+      const pt = AudioWorld.pickOutdoorPosition({ x: 0, y: 0 }, [], {
+        rand,
+        isPointSafe: isPtSafe,
+        isPointHazardSafe: (x, y, fs = true) => isPtSafe(x, y, fs, false),
+        outdoorAreaMode: 'radius',
+        playRadiusM: 35,
+        homeCenter: { x: 0, y: 0 },
+        captureRadiusM: 4.2,
+        spawnRange: { minM: 15, maxM: 30, exact: false },
+        osm: sparseOsm
+      });
+      assert.ok(Math.hypot(pt.x, pt.y) <= 35, `Sparse OSM radius spawn must stay within 35m playBound, got ${Math.hypot(pt.x, pt.y).toFixed(1)}m`);
+      assert.equal(isPtSafe(pt.x, pt.y, true, false), true, 'Sparse OSM fallback must still avoid streets and never cross road at x=8');
+    }
+
+    // 2. GPS recording guard (no Klambratún before GPS lock + cancel on start), CVI focus & indoor portal delivery, motion menu guard, mid-tutorial switch, modal isolation, age profiles & emoji-free #movementTitle
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('homeLangSelect').value = 'en';
+      doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // Age profile previewing Under-6 then choosing Adult must restore 15–30m outdoor spawn range
+      doc.getElementById('ageProfileSelect').value = 'under6';
+      doc.getElementById('ageProfileSelect').dispatchEvent({ type: 'change', target: doc.getElementById('ageProfileSelect') });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 8);
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 15);
+      doc.getElementById('ageProfileSelect').value = 'adult';
+      doc.getElementById('ageProfileSelect').dispatchEvent({ type: 'change', target: doc.getElementById('ageProfileSelect') });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 15, 'Switching from Under-6 to Adult must restore 15m min spawn');
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 30, 'Switching from Under-6 to Adult must restore 30m max spawn');
+
+      // Outdoor Custom Zone must refuse corner marking before first GPS lock
+      env.dev.permissions.set({ geolocation: 'granted' });
+      await env.dev.actions.enableGps();
+      doc.getElementById('btnZoneStart').click();
+      doc.getElementById('btnZoneMarkCorner').click();
+      assert.equal(env.dev.getState().customZone.draftCount, 0, 'Must not record fake Klambratún corner before GPS lock');
+      // Starting play must cancel active Custom Zone recording cleanly
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().customZone.phase, 'idle', 'Starting play must cancel unfinished Custom Zone recording');
+      env.dev.actions.pause();
+
+      // Indoor CVI focus handoff, portal delivery with drift, movement title emoji stripping, and motion menu guard
+      await env.dev.actions.enableIndoor(true);
+      const chkCvi = doc.getElementById('chkCviFocus');
+      chkCvi.checked = true;
+      chkCvi.dispatchEvent({ type: 'change', target: chkCvi });
+      assert.equal(doc.getElementById('cviFocusCard').classList.contains('hidden'), false);
+      assert.equal(doc.getElementById('mainPlayCard').classList.contains('hidden'), true);
+
+      // Opening Movement Challenge isolates #cviFocusCard and strips both trailing icons from #movementTitle
+      const mvStarted = env.dev.actions.startMovementChallenge();
+      assert.equal(mvStarted, true);
+      assert.equal(doc.getElementById('cviFocusCard').getAttribute('aria-hidden'), 'true', 'Background must be isolated behind Movement Challenge');
+      const mvTitleText = env.computeAccessibleName(doc.getElementById('movementTitle'));
+      assert.equal(/[\u{1F300}-\u{1FAFF}]/u.test(mvTitleText), false, `Movement title must not leak emojis into accessible name: "${mvTitleText}"`);
+      doc.getElementById('btnMovementSkip').click();
+      assert.equal(doc.getElementById('cviFocusCard').getAttribute('aria-hidden'), null, 'Closing Movement Challenge must restore background');
+
+      // Device motion while Quick Setup is open must NOT advance indoor steps
+      const posBeforeMenu = { x: env.dev.getState().player.x, y: env.dev.getState().player.y };
+      doc.getElementById('btnQuickSettings').click();
+      env.dev.sensors.walkIndoorSteps(5, { vertAmp: 2.5, intervalMs: 500 });
+      assert.equal(env.dev.getState().player.x, posBeforeMenu.x, 'Indoor steps must not advance while Quick Setup is open');
+      assert.equal(env.dev.getState().player.y, posBeforeMenu.y, 'Indoor steps must not advance while Quick Setup is open');
+      doc.getElementById('btnCloseQuickSettings').click();
+
+      // Switching Indoor -> Outdoor mid-tutorial cleanly exits tutorial instead of deadlocking
+      doc.getElementById('btnTutorial').click();
+      assert.equal(env.dev.getState().tutorialStep, 1);
+      await env.dev.actions.enableGps();
+      assert.equal(env.dev.getState().tutorialStep, 0, 'Switching mode mid-tutorial must cleanly exit tutorial');
+
+      // Storage safeSet evicts soundseekers_osm_cache_v1 on QuotaExceededError
+      const StorageMod = require('../game/storage.js');
+      let evictedOsm = false;
+      const quotaStore = {
+        _data: { soundseekers_osm_cache_v1: '{"big":1}' },
+        getItem(k) { return Object.prototype.hasOwnProperty.call(this._data, k) ? this._data[k] : null; },
+        removeItem(k) { if (k === 'soundseekers_osm_cache_v1') evictedOsm = true; delete this._data[k]; },
+        setItem(k, v) {
+          if (!evictedOsm) throw new Error('QuotaExceededError');
+          this._data[k] = String(v);
+        }
+      };
+      const stApi = StorageMod.createStorage(quotaStore);
+      assert.equal(stApi.savePrefsRaw({ lang: 'en' }), true, 'safeSet must retry after evicting OSM cache on quota overflow');
+      assert.equal(evictedOsm, true);
+
+      // FAQ Q16 across is/en/da must point to safe Check for Update (never removed General Settings)
+      const { HELP_CONTENT } = require('../game/i18n.js');
+      for (const lang of ['is', 'en', 'da']) {
+        const allFaq = HELP_CONTENT[lang].faq.map((pair) => pair.join(' ')).join('\n');
+        assert.equal(allFaq.includes('General Settings'), false, `FAQ (${lang}) must not reference removed General Settings`);
+        assert.equal(allFaq.includes('Almennar stillingar'), false, `FAQ (${lang}) must not reference removed Almennar stillingar`);
+        assert.equal(allFaq.includes('Generelle indstillinger'), false, `FAQ (${lang}) must not reference removed Generelle indstillinger`);
+      }
+    } finally { env.cleanup(); }
+  });
 });

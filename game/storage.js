@@ -39,10 +39,24 @@
 
     function safeSet(key, valObj) {
       if (!store || typeof store.setItem !== 'function') return false;
+      var payload;
       try {
-        store.setItem(key, JSON.stringify(valObj));
+        payload = JSON.stringify(valObj);
+      } catch (_) {
+        return false;
+      }
+      try {
+        store.setItem(key, payload);
         return true;
       } catch (_) {
+        // Evict regenerable OSM map cache and retry once on QuotaExceededError so player progress still saves
+        if (key !== 'soundseekers_osm_cache_v1' && typeof store.removeItem === 'function') {
+          try {
+            store.removeItem('soundseekers_osm_cache_v1');
+            store.setItem(key, payload);
+            return true;
+          } catch (__) {}
+        }
         return false;
       }
     }
@@ -89,14 +103,14 @@
       return { bestScore: 0, bestLevel: 1, starTokens: 0 };
     }
 
-    function saveScoreRecord(score, level, starTokens) {
+    function saveScoreRecord(score, level, starTokens, opts) {
       var rec = loadScoreRecord();
       var safeScore = (typeof score === 'number' && Number.isFinite(score) && score >= 0) ? Math.floor(score) : 0;
       var safeLevel = (typeof level === 'number' && Number.isFinite(level) && level >= 1) ? Math.min(6, Math.floor(level)) : 1;
       var safeStars = (typeof starTokens === 'number' && Number.isFinite(starTokens) && starTokens >= 0) ? Math.floor(starTokens) : 0;
       rec.bestScore = Math.max(rec.bestScore || 0, safeScore);
       rec.bestLevel = Math.max(rec.bestLevel || 1, safeLevel);
-      rec.starTokens = Math.max(rec.starTokens || 0, safeStars);
+      rec.starTokens = (opts && opts.resetStars) ? safeStars : Math.max(rec.starTokens || 0, safeStars);
       safeSet(KEYS.SCORE, rec);
       return rec;
     }

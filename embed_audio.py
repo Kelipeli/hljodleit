@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 
 TEMPLATE = "index.html"
 BUNDLE = os.path.join("audio_cache", "audio_bundle.json")
@@ -147,6 +148,9 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
             f.write(motion_lab_html)
     elif os.path.exists("motion-lab.html"):
         shutil.copy2("motion-lab.html", os.path.join(DOCS_DIR, "motion-lab.html"))
+    export_script = os.path.join("scripts", "export_manuals.js")
+    if os.path.exists(export_script) and shutil.which("node"):
+        subprocess.run(["node", export_script], check=True)
     print(f"Updated GitHub Pages folder: {DOCS_DIR}/ (index.html, {', '.join(split_summary)}, manifest.json, sw.js, .nojekyll)")
 
 

@@ -129,9 +129,9 @@ Hjálp og algengar spurningar
 ============================
 Q1. Ég heyri ekki veruna. Hvað get ég gert?
 A. Hækkaðu hljóðstyrk símans, athugaðu hljóðlaus-rofann og prófaðu 3D hljóð
-   í flýtiuppsetningu eða almennum stillingum. Ýttu á Hvar er hún? á
-   leikskjánum til að fá vísbendingu. Á iPhone getur þurft að ýta á Pásu og
-   aftur á Halda áfram eftir að skipt er um forrit.
+   og rödd á upphafsspjaldinu eða í Stillingar → Leikreglur og hljóð. Ýttu á
+   Hvar er hún? á leikskjánum til að fá vísbendingu. Á iPhone getur þurft að
+   ýta á Pásu og aftur á Halda áfram eftir að skipt er um forrit.
 
 Q2. Get ég spilað í hátalara símans án heyrnartóla?
 A. Já. Snúðu þér hægt í hring og hlustaðu eftir mjúka framvísunartóninum sem
@@ -168,10 +168,10 @@ A. Lítil skrefaskekkja getur safnast upp á langri göngu. Ýttu á Ég er í
    sjálfkrafa í hvert sinn sem þú skilar veru.
 
 Q8. Hvernig geri ég auðveldara að ná veru innanhúss?
-A. Opnaðu Stillingar, Innanhúss hamur og auktu Grípiradíus inni allt að 1,5
-   metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg svæði
-   inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda aðeins
-   innanhúss og trufla ekki útiham).
+A. Opnaðu Stillingar → Innanhúss stillingar og auktu Grípiradíus inni allt
+   að 1,5 metra. Þú getur einnig notað Lokkahljóð, hopplokk, eða skráð Örugg
+   svæði inni á nákvæmlega þeim opnu gólfflötum sem þú vilt nota (þau gilda
+   aðeins innanhúss og trufla ekki útiham).
 
 Q9. Af hverju fór leikurinn í símahermi úti?
 A. GPS merki var ekki tiltækt eða staðsetningarheimild var hafnað. Athugaðu
@@ -208,16 +208,18 @@ A. Ævintýrahliðið er heimareiturinn þar sem björguðum verum er skilað
 Q14. Hvað eru Hreyfiþrautir og Rólegur gönguhamur?
 A. Hreyfiþrautir biðja þig um að hoppa, ganga á staðnum eða snúa til vinstri
    eða hægri þegar þú bjargar veru (einnig má nota +1 takkann eða slökkva á
-   þeim í almennum stillingum). Rólegur gönguhamur fjarlægir allar
-   flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri börn
-   geti farið örugglega á eigin hraða.
+   þeim í Stillingar → Leikreglur og hljóð). Rólegur gönguhamur fjarlægir
+   allar flóttatímamælingar og sleppir hoppþrautum svo stafnotendur og yngri
+   börn geti farið örugglega á eigin hraða.
 
 Q15. Hvernig nota ég skjálesara, CVI einfaldan fókus, skýr birtuskil og heyrnartólatakka?
-A. Veldu skjálesaraham í flýtiuppsetningu eða flýtistillingum til að nota
-   VoiceOver eða TalkBack án raddárekstra. Kveiktu á Skýrum birtuskilum í
-   sólskini eða CVI einföldum fókus fyrir svartan skjá með einu skýru tákni.
-   Með heyrnartólum í Handfrjálsum ham bjargar eða staðfestir Play/Pause,
-   Næsta gefur vísbendingu eða næsta val og Fyrra kveikir á Heimakalli.
+A. Veldu Aðeins skjálesari á upphafsspjaldinu eða í Stillingar → Rödd,
+   vísbendingar og aðgengi til að nota VoiceOver eða TalkBack án
+   raddárekstra. Kveiktu á Skýrum birtuskilum í Stilla í sólskini eða CVI
+   einföldum fókus í Stillingar → Rödd, vísbendingar og aðgengi fyrir
+   svartan skjá með einu skýru tákni. Með heyrnartólum í Handfrjálsum ham
+   bjargar eða staðfestir Play/Pause, Næsta gefur vísbendingu eða næsta val
+   og Fyrra kveikir á Heimakalli.
 
 Q16. Virkar leikurinn án nets og hvernig fæ ég uppfærslur?
 A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann (eða
@@ -225,24 +227,24 @@ A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann 
    svæði, uppteknar gönguleiðir og innbyggð 3 km kort fyrir Rauðavatn og
    Öskjuhlíð alveg án nets (og virkjast sjálfkrafa ef þú ert á staðnum án
    sambands). Nýtt tungumál og ný OpenStreetMap kort annars staðar þurfa
-   nettengingu. Opnaðu Stillingar → Almennar stillingar → Uppfærslur og
-   hrein endurstilling til að nota Athuga uppfærslu eða Hrein uppfærsla og
-   endurstilla gögn ef þú vilt hreinsa gamalt biðminni og stillingar alveg
-   út.
+   nettengingu. Til að uppfæra örugglega án þess að glata neinum gögnum
+   opnarðu Stillingar → App og uppfærslur → Athuga uppfærslu. Notaðu aðeins
+   Eyða öllum gögnum og endurhlaða appi (í Stillingar → Ítarlegar stillingar
+   og kennaratól) ef þú vilt viljandi hreinsa öll vistuð gögn og byrja frá
+   grunni.
 
 Q17. Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?
-A. Opnaðu Stillingar, Almennar stillingar og Ítarlegar stillingar og ýttu á
-   Afrita greiningarskrá. Það afritar stutta staðbundna skýrslu
-   (útgáfunúmer, hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði)
-   á klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa
-   af símanum.
+A. Opnaðu Stillingar → Ítarlegar stillingar og kennaratól og ýttu á Afrita
+   greiningarskrá. Það afritar stutta staðbundna skýrslu (útgáfunúmer,
+   hljóð- og skynjarastöðu og síðustu 50 GPS- og stöðuatburði) á
+   klemmuspjaldið sem þú getur límt í skilaboð. Ekkert er sent sjálfkrafa af
+   símanum.
 
 Q18. Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?
 A. Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í
-   gegnum Opna útistillingar og kort í Stillingar → Utandyra / GPS). Þar
-   velurðu Útisvæðisham, OpenStreetMap öryggisreglu, Forðast tröppur og
-   Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3 km eða Öskjuhlíð 3 km).
-   Til að breyta fjarlægð vera notarðu sleðana fyrir lágmarks- og
-   hámarksfjarlægð (5 til 120 m / 0 til 200 m) eða -5 m og +5 m hnappana við
-   hliðina á þeim. Ef hámarksfjarlægð er sett á 0 birtast verur í nákvæmri
-   lágmarksfjarlægð.
+   gegnum Opna útistillingar og kort í Stillingar → Utandyra og GPS). Þar
+   velurðu Útisvæðisham, Kortasvæði (Núverandi GPS sjálfvirkt, Rauðavatn 3
+   km eða Öskjuhlíð 3 km) og Fjarlægð vera (Stutt 10–20 m, Venjuleg 15–30 m,
+   Löng 25–50 m eða Sérsniðin með Nákvæm fjarlægð, sleðum og -5 m / +5 m
+   hnöppum). Opnaðu Kortasía og GPS-tól á sama stað fyrir OpenStreetMap
+   öryggisreglu og Forðast tröppur.

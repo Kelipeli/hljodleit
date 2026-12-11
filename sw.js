@@ -1,8 +1,10 @@
 const CACHE_NAME = 'hljodleit-pwa-v5';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-v5';
 const NETWORK_TIMEOUT_MS = 2500;
-const ASSETS = [
-  './index.html',
+const CORE_ASSETS = [
+  './index.html'
+];
+const OPTIONAL_ASSETS = [
   './motion-lab.html',
   './manifest.json',
   './icon-192.png',
@@ -12,10 +14,38 @@ const ASSETS = [
   './HOW_TO_PLAY_DA.txt'
 ];
 
+function isValidJsonResponse(res) {
+  if (!res || !res.ok) return false;
+  const ct = res.headers && typeof res.headers.get === 'function'
+    ? String(res.headers.get('content-type') || '').toLowerCase()
+    : '';
+  // Allow empty content-type only when test/local server omits it, but reject HTML captive-portal responses
+  if (ct.includes('text/html')) return false;
+  return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
+}
+
+async function warmAudioUrls(urls) {
+  if (!Array.isArray(urls) || !urls.length) return;
+  const cache = await caches.open(AUDIO_CACHE_NAME);
+  await Promise.allSettled(urls.map(async (rawUrl) => {
+    if (typeof rawUrl !== 'string' || !/audio_(sfx|is|en|da)\.json$/.test(rawUrl)) return;
+    const existing = await cache.match(rawUrl, { ignoreSearch: true });
+    if (existing) return;
+    const res = await fetch(rawUrl);
+    if (isValidJsonResponse(res)) {
+      await cache.put(rawUrl, res.clone());
+    }
+  }));
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
-      .then((c) => Promise.allSettled(ASSETS.map((url) => c.add(url))))
+      .then(async (c) => {
+        // Core app shell MUST succeed before activating; otherwise abort install so the previous working offline cache stays intact.
+        await Promise.all(CORE_ASSETS.map((url) => c.add(url)));
+        await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -33,7 +63,13 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (!e.data) return;
+  if (e.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (e.data.type === 'WARM_AUDIO' && Array.isArray(e.data.urls)) {
+    const p = warmAudioUrls(e.data.urls).catch(() => {});
+    if (typeof e.waitUntil === 'function') e.waitUntil(p);
+  }
 });
 
 self.addEventListener('fetch', (e) => {
@@ -56,7 +92,7 @@ self.addEventListener('fetch', (e) => {
         if (cached) return cached;
         try {
           const res = await fetch(e.request);
-          if (res && res.ok) cache.put(e.request, res.clone()).catch(() => {});
+          if (isValidJsonResponse(res)) cache.put(e.request, res.clone()).catch(() => {});
           return res;
         } catch (_) {
           return new Response('Offline', { status: 503, statusText: 'Offline' });
@@ -96,7 +132,7 @@ self.addEventListener('fetch', (e) => {
       const guardedNet = networkPromise.then(
         (res) => {
           if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
-          return res;
+          return (res && res.ok) ? res : cached;
         },
         () => {
           if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);

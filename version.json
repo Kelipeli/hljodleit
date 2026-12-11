@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 4,
-  "last_content_hash": "31915b18b937df09bb475a025eec7a0e0ba179c842de77986f370337b94d4d30",
-  "last_built_sha256": "4a955446bbaa0af4bf12709a9b8dbdd54c7c69b22a52b1655c59fc32f384c0b2",
+  "patch": 5,
+  "last_content_hash": "04d657880b04e3de2b962cfcf23f19c7c26033a9d95b9c1791a7d07e868701ae",
+  "last_built_sha256": "dc34ce7a5bc36994f3e8b1d60ce830c24531b61de5235fabf0f5853bfe635fc6",
   "history": [
     {
       "version": "v1.0.0",
@@ -652,6 +652,15 @@
       "sha256": "4a955446bbaa0af4bf12709a9b8dbdd54c7c69b22a52b1655c59fc32f384c0b2",
       "content_hash": "31915b18b937df09bb475a025eec7a0e0ba179c842de77986f370337b94d4d30",
       "note": ""
+    },
+    {
+      "version": "v1.23.5",
+      "timestamp": "2026-12-11 09:37 UTC",
+      "filename": "soundseekers-poc-v1.23.5.html",
+      "size_kb": 47459.6,
+      "sha256": "dc34ce7a5bc36994f3e8b1d60ce830c24531b61de5235fabf0f5853bfe635fc6",
+      "content_hash": "2ac92d04cafaaea483ed263c0b542a9a6b145a28ed49021d302a0753dc2970c5",
+      "note": "Whole-repo audit fixes: outdoor OSM/GPS safety, CVI focus and portal, modal isolation, motion menu guard, VoiceOver/Explorer feedback, SW offline resilience, Motion Lab and docs"
     }
   ],
   "last_audio_sha": "ec2d1bc07b"

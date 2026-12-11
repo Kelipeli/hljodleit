@@ -130,10 +130,10 @@ and paste it into a message for the developer.
 Help and frequently asked questions
 ===================================
 Q1. I cannot hear the creature. What can I do?
-A. Turn up your phone volume, check the mute switch, and try Test 3D audio
-   in quick setup or General Settings. Tap Where is it? on the Play screen
-   for a spoken hint. On iPhone, tap Pause then Resume if audio stops after
-   switching apps.
+A. Turn up your phone volume, check the mute switch, and try Test 3D Sound &
+   Voice in Welcome Setup or Settings → Gameplay & Volume. Tap Where is it?
+   on the Play screen for a spoken hint. On iPhone, tap Pause then Resume if
+   audio stops after switching apps.
 
 Q2. Can I play through the phone speaker without headphones?
 A. Yes. Turn slowly in place and listen for the soft front-facing chime that
@@ -171,10 +171,10 @@ A. Small step errors can add up over a long walk. Tap the one-tap reset
    drift automatically every time you deliver a creature.
 
 Q8. How can I make creatures easier to reach indoors?
-A. Open Settings, Indoor Mode, and raise Indoor Catch Radius up to 1.5 m.
-   You can also use Lure Sound or Jump Lure, or add Safe Spots for the exact
-   open floor areas you want to use (Safe Spots apply indoors only and do
-   not interfere with outdoor GPS).
+A. Open Settings → Indoor Fine-Tuning and raise Indoor Catch Radius up to
+   1.5 m. You can also use Beckon Closer or Jump Lure, or add Safe Spots for
+   the exact open floor areas you want to use (Safe Spots apply indoors only
+   and do not interfere with outdoor GPS).
 
 Q9. Why did Outdoor Mode switch to Phone Simulation?
 A. GPS was unavailable or location permission was denied. Check your phone
@@ -214,16 +214,18 @@ A. The Fairytale Portal is your Home Base where rescued creatures are
 Q14. What are Movement Challenges and Calm Mode?
 A. Movement Challenges ask you to hop, march, or turn left or right when
    rescuing a creature (you can also tap the accessible +1 button or turn
-   them off in General Settings). Calm Mode removes all escape timers and
-   filters out jump challenges so cane users and younger children can move
-   at a steady, safe pace.
+   them off in Settings → Gameplay & Volume). Calm Mode removes all escape
+   timers and filters out jump challenges so cane users and younger children
+   can move at a steady, safe pace.
 
 Q15. How do I use VoiceOver, TalkBack, CVI Focus, High Contrast, and Headset Controls?
-A. Turn on Screen Reader Mode in quick setup or Quick Settings so VoiceOver
-   or TalkBack never clashes with game speech. Turn on High Contrast for
-   bright sunlight or CVI Simple Focus for a pure-black single-symbol view.
-   With headphones in Hands-Free mode, Play/Pause rescues or confirms, Next
-   Track gives a hint or next choice, and Previous Track toggles Call Home.
+A. Turn on Screen Reader Only in Welcome Setup or Settings → Voice, Cues &
+   Accessibility so VoiceOver or TalkBack never clashes with built-in game
+   speech. Turn on High Contrast in Setup for bright sunlight, or CVI Simple
+   Focus in Settings → Voice, Cues & Accessibility for a pure-black
+   single-symbol view. With headphones in Hands-Free mode, Play/Pause
+   rescues or confirms, Next Track gives a hint or next choice, and Previous
+   Track toggles Call Home.
 
 Q16. Can I play offline, and how do I get updates?
 A. Yes. Once the game and your language's audio pack have loaded on your
@@ -232,22 +234,22 @@ A. Yes. Once the game and your language's audio pack have loaded on your
    trail maps for Rauðavatn and Öskjuhlíð work completely offline (and
    auto-activate if you are physically there without signal). Downloading a
    new language or fetching fresh OpenStreetMap parks elsewhere requires
-   internet. Open Settings → General Settings → Updates & Clean Reset to use
-   Check for Update, or tap Clean update & reset local data to wipe stale
-   caches and saved settings for a fresh update.
+   internet. To update safely while keeping all saved progress, open
+   Settings → App & Updates → Check for Update. Only use Erase all saved
+   data & reload app (under Settings → Advanced & Teacher Tools) if you
+   intentionally want to wipe all saved data and start fresh.
 
 Q17. Something acted strangely during testing. How do I send a diagnostics log?
-A. Open Settings, General Settings, and Advanced Settings, then tap Copy
-   Diagnostics. This copies a short local summary (app version, audio and
-   sensor status, and the last 50 GPS and start/pause events) to your
-   clipboard so you can paste it into a message. Nothing is ever uploaded
-   automatically.
+A. Open Settings → Advanced & Teacher Tools and tap Copy Diagnostics. This
+   copies a short local summary (app version, audio and sensor status, and
+   the last 50 GPS and start/pause events) to your clipboard so you can
+   paste it into a message. Nothing is ever uploaded automatically.
 
 Q18. How do I adjust creature spawn distance and outdoor OpenStreetMap settings?
 A. All outdoor controls live together in Setup on the Play tab (or via Open
-   Outdoor Setup & Map in Settings → Outdoor / GPS). There you pick Outdoor
-   Play Mode, OpenStreetMap Safety Rule, Avoid Stairs, and Map Area (Current
-   GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3 km). To change how far away
-   creatures appear, use the Minimum and Maximum Spawn Distance sliders (5
-   to 120 m / 0 to 200 m) or the -5 m and +5 m buttons beside them. Setting
-   Maximum to 0 spawns creatures at the exact Minimum distance.
+   Outdoor Setup & Map in Settings → Outdoor & GPS). There you pick Outdoor
+   Play Mode, Map Area (Current GPS auto, Rauðavatn 3 km, or Öskjuhlíð 3
+   km), and Creature Distance presets (Short 10–20 m, Normal 15–30 m, Long
+   25–50 m, or Custom with the Exact distance checkbox, sliders, and -5 m /
+   +5 m buttons). Open Map Filter & GPS Tools in the same panel for
+   OpenStreetMap Safety Rule and Avoid Stairs.

@@ -128,10 +128,10 @@ besked til udvikleren.
 Hjælp og ofte stillede spørgsmål
 ================================
 Q1. Jeg kan ikke høre væsnet. Hvad kan jeg gøre?
-A. Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd i hurtig
-   opsætning eller generelle indstillinger. Tryk på Hvor er det? på
-   spilskærmen for et hint. På iPhone kan du trykke på Pause og derefter
-   Fortsæt, hvis lyden stopper efter app-skift.
+A. Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd og stemme
+   på velkomstkortet eller i Indstillinger → Spilregler og lyd. Tryk på Hvor
+   er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og
+   derefter Fortsæt, hvis lyden stopper efter app-skift.
 
 Q2. Kan jeg spille med telefonens højttaler uden hovedtelefoner?
 A. Ja. Drej langsomt rundt, og lyt efter den bløde fremad-tone, der lyder,
@@ -169,10 +169,10 @@ A. Små skridtafvigelser kan samle sig på en længere gåtur. Tryk på
    nulstiller også afvigelse automatisk, hver gang du afleverer et væsen.
 
 Q8. Hvordan gør jeg det lettere at nå et væsen indendørs?
-A. Åbn Indstillinger, Indendørs tilstand, og øg griberadius indendørs op til
-   1,5 m. Du kan også bruge Lokkelyd eller hop-lokning, eller tilføje Sikre
-   steder på de præcise åbne gulvområder, du vil bruge (Sikre steder gælder
-   kun indendørs og påvirker ikke udendørs GPS).
+A. Åbn Indstillinger → Indendørs finjustering, og øg griberadius indendørs
+   op til 1,5 m. Du kan også bruge Lok nærmere eller hop-lokning, eller
+   tilføje Sikre steder på de præcise åbne gulvområder, du vil bruge (Sikre
+   steder gælder kun indendørs og påvirker ikke udendørs GPS).
 
 Q9. Hvorfor skiftede udendørsspil til telefonsimulation?
 A. GPS var ikke tilgængelig, eller placeringstilladelsen blev afvist. Tjek
@@ -212,17 +212,18 @@ A. Eventyrporten er hjemmebasen, hvor reddede væsner afleveres sikkert (til
 Q14. Hvad er Bevægelsesudfordringer og Rolig stokke-tilstand?
 A. Bevægelsesudfordringer beder dig hoppe, marchere eller dreje til venstre
    eller højre, når du redder et væsen (du kan også bruge +1-knappen eller
-   slå dem fra i generelle indstillinger). Rolig stokke-tilstand fjerner
-   alle flugt-timere og springer hop-udfordringer over, så stokkebrugere og
-   yngre børn kan gå i et roligt, sikkert tempo.
+   slå dem fra i Indstillinger → Spilregler og lyd). Rolig stokke-tilstand
+   fjerner alle flugt-timere og springer hop-udfordringer over, så
+   stokkebrugere og yngre børn kan gå i et roligt, sikkert tempo.
 
 Q15. Hvordan bruger jeg skærmlæser, CVI enkelt fokus, høj kontrast og hovedtelefon-knapper?
-A. Slå skærmlæsertilstand til i hurtig opsætning eller hurtigindstillinger,
-   så VoiceOver eller TalkBack ikke overlapper med spillets stemme. Slå Høj
-   kontrast til i sollys eller CVI enkelt fokus for en sort skærm med ét
-   tydeligt symbol. Med hovedtelefoner i Håndfri tilstand redder eller
-   bekræfter Afspil/Pause, Næste giver et hint eller næste valg, og Forrige
-   skifter Kald hjem.
+A. Slå Kun skærmlæser til på velkomstkortet eller i Indstillinger → Stemme,
+   tips og tilgængelighed, så VoiceOver eller TalkBack ikke overlapper med
+   spillets egen stemme. Slå Høj kontrast til under Tilpas i sollys eller
+   CVI enkelt fokus i Indstillinger → Stemme, tips og tilgængelighed for en
+   sort skærm med ét tydeligt symbol. Med hovedtelefoner i Håndfri tilstand
+   redder eller bekræfter Afspil/Pause, Næste giver et hint eller næste
+   valg, og Forrige skifter Kald hjem.
 
 Q16. Kan jeg spille uden internet, og hvordan får jeg opdateringer?
 A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
@@ -230,24 +231,25 @@ A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
    Gået område, optagne gangruter og de indbyggede 3 km stikort for
    Rauðavatn og Öskjuhlíð helt uden internet (og aktiveres automatisk, hvis
    du er på stedet uden forbindelse). Et nyt sprog og nye OpenStreetMap-kort
-   andre steder kræver internet. Åbn Indstillinger → Generelle indstillinger
-   → Opdateringer og ren nulstilling for at bruge Søg efter opdatering,
-   eller tryk på Ren opdatering og nulstil data for at rydde gammel cache og
-   gemte indstillinger for en helt ren opdatering.
+   andre steder kræver internet. For at opdatere sikkert uden at miste gemte
+   fremskridt åbner du Indstillinger → App og opdateringer → Søg efter
+   opdatering. Brug kun Slet alle gemte data og genindlæs app (under
+   Indstillinger → Avancerede indstillinger og lærerværktøjer), hvis du
+   bevidst vil slette alt gemt indhold og starte forfra.
 
 Q17. Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?
-A. Åbn Indstillinger, Generelle indstillinger og Avancerede indstillinger,
-   og tryk på Kopiér diagnostik. Det kopierer en kort lokal oversigt
-   (version, lyd- og sensorstatus samt de seneste 50 GPS- og
-   start/pause-hændelser) til udklipsholderen, som du kan indsætte i en
-   besked. Intet sendes automatisk.
+A. Åbn Indstillinger → Avancerede indstillinger og lærerværktøjer, og tryk
+   på Kopiér diagnostik. Det kopierer en kort lokal oversigt (version, lyd-
+   og sensorstatus samt de seneste 50 GPS- og start/pause-hændelser) til
+   udklipsholderen, som du kan indsætte i en besked. Intet sendes
+   automatisk.
 
 Q18. Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?
 A. Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen
-   (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs /
-   GPS). Der vælger du udendørs spiltilstand, OpenStreetMap sikkerhedsregel,
-   Undgå trapper og Kortområde (Nuværende GPS automatisk, Rauðavatn 3 km
-   eller Öskjuhlíð 3 km). For at ændre afstanden til væsner bruger du
-   skyderne for min. og maks. afstand (5 til 120 m / 0 til 200 m) eller
-   knapperne -5 m og +5 m ved siden af. Sætter du maks. til 0, placeres
-   væsner i den nøjagtige minimumsafstand.
+   (eller via Åbn udendørs opsætning og kort i Indstillinger → Udendørs og
+   GPS). Der vælger du udendørs spiltilstand, Kortområde (Nuværende GPS
+   automatisk, Rauðavatn 3 km eller Öskjuhlíð 3 km) og forudindstilling for
+   Væsners afstand (Kort 10–20 m, Normal 15–30 m, Lang 25–50 m eller
+   Brugerdefineret med Nøjagtig afstand, skydere og -5 m / +5 m knapper).
+   Åbn Kortfilter og GPS-værktøjer i samme panel for OpenStreetMap
+   sikkerhedsregel og Undgå trapper.

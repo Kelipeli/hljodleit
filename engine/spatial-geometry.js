@@ -603,7 +603,7 @@
 
   function evaluateOsmPointSafety(x, y, opts = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-    const { osm = null, useOsm = true, forSpawn = true, refPt = null, safeSpots = null } = opts || {};
+    const { osm = null, useOsm = true, forSpawn = true, refPt = null, safeSpots = null, requireParkOrPath = true } = opts || {};
     const osmActive = Boolean(useOsm && osm && osm.active !== false && osm.mode !== 'off');
 
     if (osmActive) {
@@ -641,7 +641,7 @@
       return safeSpots.some((sp) => sp && Number.isFinite(sp.x) && Number.isFinite(sp.y) && Math.hypot(x - sp.x, y - sp.y) <= sp.radius);
     }
 
-    if (osmActive) {
+    if (osmActive && requireParkOrPath) {
       const paths = Array.isArray(osm.paths) ? osm.paths : [];
       const parks = Array.isArray(osm.parks) ? osm.parks : [];
       if (osm.mode === 'paths_only' && paths.length > 0) {

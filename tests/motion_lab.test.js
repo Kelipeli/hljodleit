@@ -233,4 +233,20 @@ describe('Motion Lab 4. Out-and-Back Loop, Home-Base Recalibration, Pause/Interr
 
     env.cleanup();
   });
+
+  it('uses phone-only simulator copy, guards ?lang=constructor, and avoids VoiceOver double-talk by default', () => {
+    const env = createLabEnv({ devSim: true, search: '?devsim=1&lang=constructor' });
+    const doc = env.document;
+    assert.equal(doc.documentElement.lang, 'is', 'Invalid ?lang=constructor must safely fall back to Icelandic');
+    assert.equal(doc.getElementById('chkVoiceFeedback').checked, false, 'Browser speechSynthesis checkbox must start unchecked so VoiceOver does not double-talk');
+    for (const lang of ['is', 'en', 'da']) {
+      const sel = doc.getElementById('langSelect');
+      sel.value = lang;
+      sel.dispatchEvent({ type: 'change', target: sel });
+      const sumTxt = doc.getElementById('sumSimulator').textContent.toLowerCase();
+      const hintTxt = doc.getElementById('lblSimHint').textContent.toLowerCase();
+      assert.equal(/tölvu|computer|desktop/.test(sumTxt + ' ' + hintTxt), false, `Motion Lab (${lang}) must not mention computer/desktop`);
+    }
+    env.cleanup();
+  });
 });
