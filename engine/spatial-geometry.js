@@ -601,6 +601,39 @@
     };
   }
 
+  function getPolyBbox(pts) {
+    if (!Array.isArray(pts) || pts.length === 0) return null;
+    if (pts._bbox && pts._bboxLen === pts.length) return pts._bbox;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p) continue;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const bbox = { minX, maxX, minY, maxY };
+    try { pts._bbox = bbox; pts._bboxLen = pts.length; } catch (_) {}
+    return bbox;
+  }
+
+  function pointNearBbox(x, y, pts, pad) {
+    const b = getPolyBbox(pts);
+    if (!b) return false;
+    return x >= b.minX - pad && x <= b.maxX + pad && y >= b.minY - pad && y <= b.maxY + pad;
+  }
+
+  function segNearBbox(x1, y1, x2, y2, pts) {
+    const b = getPolyBbox(pts);
+    if (!b) return false;
+    const sMinX = x1 < x2 ? x1 : x2;
+    const sMaxX = x1 > x2 ? x1 : x2;
+    const sMinY = y1 < y2 ? y1 : y2;
+    const sMaxY = y1 > y2 ? y1 : y2;
+    return sMaxX >= b.minX && sMinX <= b.maxX && sMaxY >= b.minY && sMinY <= b.maxY;
+  }
+
   function evaluateOsmPointSafety(x, y, opts = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     const { osm = null, useOsm = true, forSpawn = true, refPt = null, safeSpots = null, requireParkOrPath = true } = opts || {};
@@ -614,25 +647,25 @@
       const stairPaths = Array.isArray(osm.stairPaths) ? osm.stairPaths : [];
 
       for (const poly of hazards) {
-        if (pointInPolygon(x, y, poly)) return false;
+        if (pointNearBbox(x, y, poly, 0) && pointInPolygon(x, y, poly)) return false;
       }
       for (const road of streetLines) {
-        if (pointToPolylineDist(x, y, road) <= 3.2) return false;
+        if (pointNearBbox(x, y, road, 3.2) && pointToPolylineDist(x, y, road) <= 3.2) return false;
       }
       for (const road of majorStreetLines) {
-        if (pointToPolylineDist(x, y, road) <= 5.0) return false;
+        if (pointNearBbox(x, y, road, 5.0) && pointToPolylineDist(x, y, road) <= 5.0) return false;
       }
       for (const bar of barrierLines) {
-        if (pointToPolylineDist(x, y, bar) <= 2.2) return false;
+        if (pointNearBbox(x, y, bar, 2.2) && pointToPolylineDist(x, y, bar) <= 2.2) return false;
       }
       if (osm.avoidStairs) {
         for (const st of stairPaths) {
-          if (pointToPolylineDist(x, y, st) <= 2.5) return false;
+          if (pointNearBbox(x, y, st, 2.5) && pointToPolylineDist(x, y, st) <= 2.5) return false;
         }
       }
       if (forSpawn && streetLines.length > 0 && refPt && Number.isFinite(refPt.x) && Number.isFinite(refPt.y)) {
         for (const road of streetLines) {
-          if (segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
+          if (segNearBbox(refPt.x, refPt.y, x, y, road) && segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
         }
       }
     }
@@ -645,12 +678,12 @@
       const paths = Array.isArray(osm.paths) ? osm.paths : [];
       const parks = Array.isArray(osm.parks) ? osm.parks : [];
       if (osm.mode === 'paths_only' && paths.length > 0) {
-        return paths.some((line) => pointToPolylineDist(x, y, line) <= 6.0);
+        return paths.some((line) => pointNearBbox(x, y, line, 6.0) && pointToPolylineDist(x, y, line) <= 6.0);
       }
       if (osm.mode === 'parks_paths' && (parks.length > 0 || paths.length > 0)) {
-        const inPark = parks.some((poly) => pointInPolygon(x, y, poly));
+        const inPark = parks.some((poly) => pointNearBbox(x, y, poly, 0) && pointInPolygon(x, y, poly));
         if (inPark) return true;
-        return paths.some((line) => pointToPolylineDist(x, y, line) <= 12.0);
+        return paths.some((line) => pointNearBbox(x, y, line, 12.0) && pointToPolylineDist(x, y, line) <= 12.0);
       }
     }
 
@@ -661,8 +694,8 @@
     if (!Number.isFinite(x) || !Number.isFinite(y) || !osm || osm.active === false) return false;
     const parks = Array.isArray(osm.parks) ? osm.parks : [];
     const paths = Array.isArray(osm.paths) ? osm.paths : [];
-    if (parks.some((poly) => pointInPolygon(x, y, poly))) return true;
-    return paths.some((line) => pointToPolylineDist(x, y, line) <= 12.0);
+    if (parks.some((poly) => pointNearBbox(x, y, poly, 0) && pointInPolygon(x, y, poly))) return true;
+    return paths.some((line) => pointNearBbox(x, y, line, 12.0) && pointToPolylineDist(x, y, line) <= 12.0);
   }
 
   function sampleOsmPaths(osm, stepM = 4.0) {

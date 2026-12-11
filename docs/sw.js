@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.23.5';
+const CACHE_NAME = 'hljodleit-pwa-v1.23.6';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-ec2d1bc07b';
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
@@ -42,8 +42,8 @@ self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (c) => {
-        // Core app shell MUST succeed before activating; otherwise abort install so the previous working offline cache stays intact.
-        await Promise.all(CORE_ASSETS.map((url) => c.add(url)));
+        // Core app shell MUST succeed before activating; bypass HTTP cache so freshly published releases are never stale.
+        await Promise.all(CORE_ASSETS.map((url) => c.add(typeof Request === 'function' ? new Request(url, { cache: 'reload' }) : url)));
         await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
       })
       .then(() => self.skipWaiting())

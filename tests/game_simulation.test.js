@@ -5730,4 +5730,82 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       }
     } finally { env.cleanup(); }
   });
+
+  it('v1.23.6 audit regressions: non-blocking level-up banner, Welcome age re-tap preservation, paths_only radius cap, and ghost tutorial cricket cleanup', async () => {
+    // 1. paths_only in Radius mode (35m) must NOT escape outside playBound when only path is 120m away
+    const Geo = require('../engine/spatial-geometry.js');
+    const AudioWorld = require('../engine/audio-world.js');
+    const farPathOsm = {
+      active: true,
+      mode: 'paths_only',
+      isOfflinePack: false,
+      paths: [[{ x: 120, y: -40 }, { x: 120, y: 40 }]],
+      parks: [],
+      streetLines: [],
+      majorStreetLines: [],
+      hazards: [],
+      barrierLines: [],
+      stairPaths: []
+    };
+    const isSafe = (x, y, fs = true, reqPark = true) => Geo.evaluateOsmPointSafety(x, y, {
+      osm: farPathOsm, useOsm: true, forSpawn: fs, refPt: { x: 0, y: 0 }, requireParkOrPath: reqPark
+    });
+    const pt = AudioWorld.pickOutdoorPosition({ x: 0, y: 0 }, [], {
+      rand: () => 0.4,
+      isPointSafe: isSafe,
+      isPointHazardSafe: (x, y, fs = true) => isSafe(x, y, fs, false),
+      outdoorAreaMode: 'radius',
+      playRadiusM: 35,
+      homeCenter: { x: 0, y: 0 },
+      captureRadiusM: 4.2,
+      spawnRange: { minM: 15, maxM: 30, exact: false },
+      osm: farPathOsm
+    });
+    assert.ok(Math.hypot(pt.x, pt.y) <= 35, `paths_only Radius fallback must stay within 35m, got ${Math.hypot(pt.x, pt.y).toFixed(1)}m`);
+
+    // 2. Welcome age re-tap must preserve custom spawn distance and stride; mid-tutorial GPS switch clears ghost cricket; level-up banner stays non-blocking during active play
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('btnWelcomeAgeAdult').click();
+      doc.getElementById('btnWelcomeDone').click();
+
+      // Customize spawn preset to Long (25-50m) and stride to 0.72m
+      const spSel = doc.getElementById('spawnPresetSelect');
+      spSel.value = 'long';
+      spSel.dispatchEvent({ type: 'change', target: spSel });
+      const strideEl = doc.getElementById('strideSlider');
+      strideEl.value = '0.72';
+      strideEl.dispatchEvent({ type: 'input', target: strideEl });
+      strideEl.dispatchEvent({ type: 'change', target: strideEl });
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 25);
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 50);
+
+      // Reopen Welcome and re-tap Adult (already active) -> must NOT wipe custom 25-50m or 0.72m stride
+      doc.getElementById('btnReopenWelcome').click();
+      doc.getElementById('btnWelcomeAgeAdult').click();
+      doc.getElementById('btnWelcomeDone').click();
+      assert.equal(env.dev.getState().outdoorSpawnMinM, 25, 'Re-tapping already-active Adult must preserve custom min spawn');
+      assert.equal(env.dev.getState().outdoorSpawnMaxM, 50, 'Re-tapping already-active Adult must preserve custom max spawn');
+      assert.ok(Math.abs(env.dev.getState().strideM - 0.72) < 1e-6, 'Re-tapping already-active Adult must preserve calibrated stride');
+
+      // Mid-tutorial switch to Outdoor GPS must clear the ghost tutorial cricket immediately
+      env.dev.permissions.set({ geolocation: 'granted' });
+      doc.getElementById('btnTutorial').click();
+      assert.equal(env.dev.getState().tutorialStep, 1);
+      assert.equal(env.dev.getState().targets.length, 1);
+      await env.dev.actions.enableGps();
+      assert.equal(env.dev.getState().tutorialStep, 0);
+      assert.equal(env.dev.getState().targets.length, 0, 'Switching to GPS mid-tutorial must clear ghost tutorial cricket until GPS locks');
+
+      // Mid-play level-up banner must NOT mark mainPlayCard inert/aria-hidden while game is running
+      await env.dev.actions.enableIndoor(true);
+      const stBefore = env.dev.getState();
+      assert.equal(stBefore.running, true);
+      doc.getElementById('victoryCard').classList.remove('hidden');
+      // Force level-up state via catches or check syncModalIsolation when victoryCard is shown during running
+      env.dev.advanceTime(100);
+      assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), null, 'mainPlayCard must remain accessible during active play');
+    } finally { env.cleanup(); }
+  });
 });

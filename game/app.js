@@ -1053,7 +1053,6 @@
   }
 
   // VoiceOver-safe focus helpers: never yank focus unexpectedly, ONLY relocate focus when a focused card/panel hides
-  function focusGameStage() {}
 
   function isFocusInside(container) {
     if (!container || typeof document === 'undefined' || !document.activeElement) return false;
@@ -1124,11 +1123,14 @@
 
   function setBackgroundInert(el, isolated) {
     if (!el) return;
+    const isCurrentlyIsolated = el.getAttribute('aria-hidden') === 'true' && el.hasAttribute('inert');
     if (isolated) {
+      if (isCurrentlyIsolated) return;
       el.setAttribute('aria-hidden', 'true');
       el.setAttribute('inert', '');
       try { el.inert = true; } catch (_) {}
     } else {
+      if (!el.hasAttribute('aria-hidden') && !el.hasAttribute('inert')) return;
       el.removeAttribute('aria-hidden');
       el.removeAttribute('inert');
       try { el.inert = false; } catch (_) {}
@@ -1141,50 +1143,38 @@
     const roomOpen = Boolean(!drawerOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
     const riddleOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
     const movementOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
-    const victoryOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden'));
+    // Keep the auto-closing mid-play level-up banner non-blocking while running so Hint/Pause/Say Hello/CVI stay usable
+    const victoryOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
     const welcomeOpen = Boolean(!drawerOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
-    const anyModal = drawerOpen || startOpen || roomOpen || riddleOpen || movementOpen || victoryOpen || welcomeOpen;
 
-    // Always clear first to guarantee clean state transitions
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('mainNav'), $('mainContent')];
     const playCardSiblings = [
       welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
       portalBanner, indoorBoundaryBanner, startPromptCard, indoorRoomCard, cviFocusCard,
       mainPlayCard, $('simControls'), radarCard
     ];
-    shellBg.forEach((el) => setBackgroundInert(el, false));
-    playCardSiblings.forEach((el) => setBackgroundInert(el, false));
+    const shouldIsolate = new Set();
 
-    if (!anyModal) return;
     if (drawerOpen) {
-      shellBg.forEach((el) => setBackgroundInert(el, true));
+      shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
     } else if (startOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => setBackgroundInert(el, true));
-      playCardSiblings.forEach((el) => {
-        if (el && el !== startPromptCard) setBackgroundInert(el, true);
-      });
+      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      playCardSiblings.forEach((el) => { if (el && el !== startPromptCard) shouldIsolate.add(el); });
     } else if (roomOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => setBackgroundInert(el, true));
-      playCardSiblings.forEach((el) => {
-        if (el && el !== indoorRoomCard) setBackgroundInert(el, true);
-      });
+      [$('appHeader'), $('modeSwitchBar'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      playCardSiblings.forEach((el) => { if (el && el !== indoorRoomCard) shouldIsolate.add(el); });
     } else if (riddleOpen) {
-      playCardSiblings.forEach((el) => {
-        if (el && el !== riddleCard) setBackgroundInert(el, true);
-      });
+      playCardSiblings.forEach((el) => { if (el && el !== riddleCard) shouldIsolate.add(el); });
     } else if (movementOpen) {
-      playCardSiblings.forEach((el) => {
-        if (el && el !== movementCard) setBackgroundInert(el, true);
-      });
+      playCardSiblings.forEach((el) => { if (el && el !== movementCard) shouldIsolate.add(el); });
     } else if (victoryOpen) {
-      playCardSiblings.forEach((el) => {
-        if (el && el !== victoryCard) setBackgroundInert(el, true);
-      });
+      playCardSiblings.forEach((el) => { if (el && el !== victoryCard) shouldIsolate.add(el); });
     } else if (welcomeOpen) {
-      playCardSiblings.forEach((el) => {
-        if (el && el !== welcomeCard) setBackgroundInert(el, true);
-      });
+      playCardSiblings.forEach((el) => { if (el && el !== welcomeCard) shouldIsolate.add(el); });
     }
+
+    shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
+    playCardSiblings.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
   }
 
   function setQuickDrawerOpen(open, restoreTarget = 'play') {
@@ -1455,8 +1445,11 @@
     renderIndoorRoomList();
     if (!indoorRoomCard) return;
     const rec = isIndoorRoomRecording();
-    indoorRoomCard.classList.toggle('hidden', !rec);
-    syncModalIsolation();
+    const visChanged = indoorRoomCard.classList.contains('hidden') === rec;
+    if (visChanged) {
+      indoorRoomCard.classList.toggle('hidden', !rec);
+      syncModalIsolation();
+    }
     setAttrIfChanged(indoorRoomCard, 'aria-label', L.indoorRoomAria);
     if (indoorRoomTitle) setTextIfChanged(indoorRoomTitle, L.indoorRoomTitle);
     if (btnRoomCorner2) setTextIfChanged(btnRoomCorner2, L.roomCorner2Btn);
@@ -2416,7 +2409,7 @@
       btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
       btnLoad.addEventListener('click', () => {
         clearTargets();
-        victoryCard.classList.add('hidden');
+        dismissLevelBanner();
         if (state.mode === 'indoor' && rt.radius <= 20) {
           state.indoorRadiusM = Math.max(2, rt.radius);
           if (indoorRadiusSlider) indoorRadiusSlider.value = String(state.indoorRadiusM);
@@ -2444,7 +2437,10 @@
           state.osm.active = Boolean(srcOsm.active);
           if (srcOsm.mode && ['parks_paths', 'paths_only', 'off'].includes(srcOsm.mode)) state.osm.mode = srcOsm.mode;
           if (Array.isArray(srcOsm.parks)) state.osm.parks = srcOsm.parks;
-          if (Array.isArray(srcOsm.paths)) state.osm.paths = srcOsm.paths;
+          if (Array.isArray(srcOsm.paths)) {
+            state.osm.paths = srcOsm.paths;
+            state.osm.sampledPaths = Geo.sampleOsmPaths({ active: true, paths: state.osm.paths }, 4.0);
+          }
           if (Array.isArray(srcOsm.hazards)) state.osm.hazards = srcOsm.hazards;
           if (Array.isArray(srcOsm.streetLines)) state.osm.streetLines = srcOsm.streetLines;
           if (Array.isArray(srcOsm.majorStreetLines)) state.osm.majorStreetLines = srcOsm.majorStreetLines;
@@ -3964,6 +3960,7 @@
     const placeName = map.name || (presetKey === 'oskjuhlid' ? 'Öskjuhlíð' : 'Rauðavatn');
     state.osm.parks = [];
     state.osm.paths = localPaths;
+    state.osm.sampledPaths = Geo.sampleOsmPaths({ active: true, paths: localPaths }, 4.0);
     state.osm.hazards = [];
     state.osm.streetLines = [];
     state.osm.majorStreetLines = [];
@@ -4000,6 +3997,7 @@
     state.osm.majorStreetLines = [];
     state.osm.barrierLines = [];
     state.osm.stairPaths = [];
+    state.osm.sampledPaths = [];
     state.osm.counts = { parks: 0, paths: 0, hazards: 0, stairs: 0 };
     if (opts.statusKey) {
       state.osm.statusKey = opts.statusKey;
@@ -4027,6 +4025,7 @@
     state.osm.majorStreetLines = parsed.majorStreetLines || [];
     state.osm.barrierLines = parsed.barrierLines || [];
     state.osm.stairPaths = parsed.stairPaths || [];
+    state.osm.sampledPaths = Geo.sampleOsmPaths({ active: true, paths: state.osm.paths }, 4.0);
     state.osm.counts = parsed.counts || { parks: 0, paths: 0, hazards: 0, stairs: 0 };
     state.osm.origin = origin || null;
     state.osm.isOfflinePack = false;
@@ -4053,6 +4052,7 @@
     const refPt = state.mode === 'gps' ? state.player : (state.parkCenter || state.player);
     return evaluateOsmPointSafety(x, y, {
       osm: state.osm,
+      preSampledOsmPaths: Array.isArray(state.osm.sampledPaths) && state.osm.sampledPaths.length > 0 ? state.osm.sampledPaths : null,
       useOsm,
       forSpawn,
       refPt,
@@ -4369,6 +4369,7 @@
       safeSpots: state.mode === 'gps' ? [] : state.safeSpots,
       indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
       osm: state.osm,
+      preSampledOsmPaths: Array.isArray(state.osm.sampledPaths) && state.osm.sampledPaths.length > 0 ? state.osm.sampledPaths : null,
       linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
       customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
       customMetrics: hasActiveCustomZone() ? state.customZone.metrics : null,
@@ -4407,8 +4408,7 @@
   function spawnParkTargets(announce = true, opts = {}) {
     clearTargets();
     if (!opts.keepBanner) {
-      state.levelBannerOpen = false;
-      victoryCard.classList.add('hidden');
+      dismissLevelBanner();
     }
     if (state.mode === 'indoor') {
       state.parkCenter = { x: 0, y: 0 };
@@ -4548,8 +4548,7 @@
 
   function dropCustomTargetHere() {
     const arch = CREATURES[state.targets.length % CREATURES.length];
-    state.levelBannerOpen = false;
-    victoryCard.classList.add('hidden');
+    dismissLevelBanner();
     state.targets.push(createTarget(arch, state.player.x, state.player.y, getActiveLevelRules(), {
       uid: `custom-${nowEpoch()}`,
       lastPlayedAt: nowPerf(),
@@ -4795,8 +4794,8 @@
       } else {
         spawnParkTargets(true);
       }
-      if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
     }
+    if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
     tutorialStartedFromPausedSession = false;
     syncModalIsolation();
     if (hadFocus && !(opts && opts.skipSpawn)) restorePlayFocus();
@@ -5307,7 +5306,6 @@
     }
     updateSummaryBox();
     renderUI(undefined, true);
-    focusGameStage();
   }
 
   function skipMovementChallenge() {
@@ -5319,7 +5317,6 @@
     const msg = t().msgMovementSkipped(name);
     speakSystem(msg, true);
     renderUI(undefined, true);
-    focusGameStage();
   }
 
   function recordMovementAction(actionType, fromAccessibleBtn = false) {
@@ -5663,7 +5660,6 @@
     updateSummaryBox();
     renderUI(undefined, true);
     updateMediaMetadata(true);
-    if (!opts.silentFocus) focusGameStage();
     return true;
   }
 
@@ -5740,6 +5736,7 @@
     const effRatio = state.om.walkedSinceCatch > 0.5 ? Math.min(1.0, Math.max(0.2, straightStart / walkedSinceCatch)) : 1.0;
     const effPct = Math.round(effRatio * 100);
     state.om.efficiencies.push(effRatio);
+    if (state.om.efficiencies.length > 500) state.om.efficiencies.shift();
     if (target.startSide === 'left') {
       state.om.leftCatches++;
       state.om.leftSecSum += (target.elapsedSec || 0);
@@ -5790,6 +5787,7 @@
       points: res.total,
       mode: state.mode
     });
+    if (state.om.events.length > 500) state.om.events.shift();
     saveScoreRecord(state.score, state.level);
 
     const catchToastText = res.ageMode === 'under6'
@@ -5842,7 +5840,6 @@
       if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
         speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
       }
-      focusGameStage();
       return;
     }
 
@@ -5896,7 +5893,6 @@
     updateSummaryBox();
     renderUI(undefined, true);
     updateMediaMetadata(true);
-    focusGameStage();
   }
 
   function submitRiddleAnswer(choiceIdx) {
@@ -5919,7 +5915,6 @@
       // In tutorial, keep cricket close so the kid can immediately try again
       if (state.tutorialStep > 0) {
         setTutorialStep(4);
-        focusGameStage();
         return;
       }
 
@@ -5948,7 +5943,6 @@
       target.riddleIndex = (target.riddleIndex + 1) % pool.length;
       updateSummaryBox();
       renderUI();
-      focusGameStage();
     }
   }
 
@@ -6874,9 +6868,12 @@
     const now = nowPerf();
     const activeR = activePlayRadiusM();
 
-    // Keep radar smooth when visible, and throttle non-critical DOM text updates to ~3.5 Hz for VoiceOver stability,
+    // Keep radar smooth (~10 Hz) when visible, and throttle non-critical DOM text updates to ~3.5 Hz for VoiceOver stability,
     // while ALWAYS updating button enabled/disabled transitions immediately on catch-range entry/exit!
-    if ((state.showRadar || state.radarPeekActive) && state.activeTab === 'play') drawRadar(nearest);
+    if ((state.showRadar || state.radarPeekActive) && state.activeTab === 'play' && (force || !state.lastRadarDrawAt || now - state.lastRadarDrawAt >= 100)) {
+      state.lastRadarDrawAt = now;
+      drawRadar(nearest);
+    }
     if (btnAnnounce && btnAnnounce.disabled !== !state.running) {
       btnAnnounce.disabled = !state.running;
     }
@@ -6979,9 +6976,11 @@
       if (indoorBoundarySub && L.indoorBoundarySub) setTextIfChanged(indoorBoundarySub, L.indoorBoundarySub(directionPhrase(homeRel)));
       if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
     }
-    if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
-    if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
-    if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
+    if (force) {
+      if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
+      if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
+      if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
+    }
 
     let rLabel;
     if (state.mode === 'indoor') {
@@ -7173,10 +7172,11 @@
   function dismissLevelBanner() {
     if (state.levelBannerOpen || (victoryCard && !victoryCard.classList.contains('hidden'))) {
       const hadFocus = isFocusInside(victoryCard);
+      const lostFocus = typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body);
       state.levelBannerOpen = false;
       if (victoryCard) victoryCard.classList.add('hidden');
       syncModalIsolation();
-      if (hadFocus) restorePlayFocus();
+      if (hadFocus || lostFocus) restorePlayFocus();
     }
   }
 
@@ -7417,7 +7417,14 @@
 
   function handleHeadsetAction(gesture, sourceAction = 'media') {
     if (state.headsetMode === 'off') return false;
-    if (audioCtx && audioCtx.state === 'interrupted') return false;
+    if (audioCtx && (audioCtx.state === 'interrupted' || audioCtx.state === 'suspended')) {
+      if (state.running) {
+        ensureAudioRunning();
+        reassertMediaAnchor();
+      } else if (audioCtx.state === 'interrupted') {
+        return false;
+      }
+    }
 
     // Keep OS media session playing during hands-free single-click pauses (before any early lockout return)
     if (state.running && state.headsetMode === 'handsfree' && sourceAction === 'pause') {
@@ -7545,20 +7552,36 @@
     return false;
   }
 
+  let wakeLockRequestPromise = null;
   async function requestWakeLock() {
-    if (!('wakeLock' in navigator)) return;
-    try {
-      if (!state.wakeLock) {
-        state.wakeLock = await navigator.wakeLock.request('screen');
-        state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+    if (!('wakeLock' in navigator) || state.wakeLock || wakeLockRequestPromise) return;
+    wakeLockRequestPromise = (async () => {
+      try {
+        const lock = await navigator.wakeLock.request('screen');
+        if (!lock) return;
+        if (state.wakeLock || (!state.running && !isOutdoorRecordingActive())) {
+          try { await lock.release(); } catch (_) {}
+          return;
+        }
+        state.wakeLock = lock;
+        if (typeof lock.addEventListener === 'function') {
+          lock.addEventListener('release', () => {
+            if (state.wakeLock === lock) state.wakeLock = null;
+          });
+        }
+      } catch (_) {
+      } finally {
+        wakeLockRequestPromise = null;
       }
-    } catch (_) {}
+    })();
+    return wakeLockRequestPromise;
   }
 
   async function releaseWakeLock() {
-    if (state.wakeLock) {
-      try { await state.wakeLock.release(); } catch (_) {}
-      state.wakeLock = null;
+    const lock = state.wakeLock;
+    state.wakeLock = null;
+    if (lock) {
+      try { await lock.release(); } catch (_) {}
     }
   }
 
@@ -7694,7 +7717,12 @@
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
         if (state.running && state.activeMovement) feedMovementHeading(state.player.heading);
         const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-        if (state.running && hDiff >= 0.8) tick();
+        if (state.running && hDiff >= 0.8) {
+          if (ev._forceSimGyro || now - (state.lastHeadingTickAt || 0) >= 40) {
+            state.lastHeadingTickAt = now;
+            tick();
+          }
+        }
       } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
         const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
         state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
@@ -7872,7 +7900,10 @@
       state.gpsSignalLost = false;
       attachIndoorOrientationListeners();
 
-      if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
+      if (state.tutorialStep > 0) {
+        endTutorial(false, { skipSpawn: true });
+        clearTargets();
+      }
       releasePortalQueue(false);
       closeStartPrompt(false);
       cancelIndoorRoomMapping(false, false);
@@ -8107,7 +8138,10 @@
   function enableSimMode(opts = {}) {
     const wasNonSim = state.mode !== 'sim';
     if (wasNonSim) {
-      if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
+      if (state.tutorialStep > 0) {
+        endTutorial(false, { skipSpawn: true });
+        clearTargets();
+      }
       releasePortalQueue(false);
       state.walkGoalProgress = 0;
     }
@@ -8590,7 +8624,10 @@
 
     if (state.mode === 'indoor' && res.gyroUpdated) {
       const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-      if (hDiff >= 0.4) tick();
+      if (hDiff >= 0.4 && now - (state.lastHeadingTickAt || 0) >= 40) {
+        state.lastHeadingTickAt = now;
+        tick();
+      }
     }
   }
   window.addEventListener('devicemotion', handleDeviceMotionEvent);
@@ -8633,19 +8670,16 @@
   if (btnHomeCheckInPlay) {
     btnHomeCheckInPlay.addEventListener('click', () => {
       recenterIndoorHome(false, false);
-      focusGameStage();
     });
   }
   if (btnResetCenterNow) {
     btnResetCenterNow.addEventListener('click', () => {
       recenterIndoorHome(false, false);
-      focusGameStage();
     });
   }
   if (btnBeckon) {
     btnBeckon.addEventListener('click', () => {
       beckonNearestCreature();
-      focusGameStage();
     });
   }
 
@@ -9463,7 +9497,6 @@
       setLabelWithIcon(btnStart, t().pause);
       renderUI(undefined, true);
       tick();
-      focusGameStage();
     } else if (!shouldRun && state.running) {
       state.running = false;
       stopTickLoop();
@@ -9738,6 +9771,8 @@
       if (strideProfileSelect) strideProfileSelect.value = 'custom';
       if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
       syncSliderAria();
+    });
+    strideSlider.addEventListener('change', () => {
       savePrefs();
     });
   }
@@ -9900,9 +9935,19 @@
   bindWelcomeLang(btnWelcomeLangIs, 'is');
   bindWelcomeLang(btnWelcomeLangEn, 'en');
   bindWelcomeLang(btnWelcomeLangDa, 'da');
-  if (btnWelcomeAgeUnder6) btnWelcomeAgeUnder6.addEventListener('click', () => applyAgeProfile('under6'));
-  if (btnWelcomeAge6to12) btnWelcomeAge6to12.addEventListener('click', () => applyAgeProfile('age6to12'));
-  if (btnWelcomeAgeAdult) btnWelcomeAgeAdult.addEventListener('click', () => applyAgeProfile('adult'));
+  const bindWelcomeAge = (btn, profile) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      if (state.ageProfile === profile) {
+        syncWelcomeCard();
+        return;
+      }
+      applyAgeProfile(profile);
+    });
+  };
+  bindWelcomeAge(btnWelcomeAgeUnder6, 'under6');
+  bindWelcomeAge(btnWelcomeAge6to12, 'age6to12');
+  bindWelcomeAge(btnWelcomeAgeAdult, 'adult');
   if (btnWelcomeSr) {
     btnWelcomeSr.addEventListener('click', () => {
       if (!chkSrMode) return;
@@ -9973,30 +10018,26 @@
     chk.addEventListener('change', savePrefs);
   });
 
-  btnAnnounce.addEventListener('click', () => { announceNearest(); focusGameStage(); });
+  btnAnnounce.addEventListener('click', () => { announceNearest(); });
   btnInteract.addEventListener('click', () => {
     interactWithNearest();
-    focusGameStage();
   });
 
   btnRepeatRiddle.addEventListener('click', () => {
     if (!state.activeRiddle) return;
     playActiveRiddleAudio();
-    focusGameStage();
   });
 
   if (btnRepeatMovement) {
     btnRepeatMovement.addEventListener('click', () => {
       if (!state.activeMovement) return;
       playActiveMovementAudio(true);
-      focusGameStage();
     });
   }
   if (btnMovementStep) {
     btnMovementStep.addEventListener('click', () => {
       if (!state.activeMovement) return;
       recordMovementAction(state.activeMovement.challenge.action, true);
-      focusGameStage();
     });
   }
   if (btnMovementSkip) {

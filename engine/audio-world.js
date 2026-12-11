@@ -344,8 +344,9 @@
         if (pSc > pBestScore) { pBestScore = pSc; pBest = { x: ppt.x, y: ppt.y }; }
       }
       if (pBest) return pBest;
-      var safeTrailPt = pickSafeOsmPathFallback(enforceRadiusCap ? homeCenter : null, enforceRadiusCap ? playBound : null)
-        || pickSafeOsmPathFallback(null, null);
+      var safeTrailPt = enforceRadiusCap
+        ? pickSafeOsmPathFallback(homeCenter, playBound)
+        : pickSafeOsmPathFallback(null, null);
       if (safeTrailPt) return safeTrailPt;
     }
 
@@ -686,7 +687,21 @@
         }
       }
 
-      if (insideModeBounds && (isPointSafe(nx, ny, false) || !isPointSafe(tg.x, tg.y, false))) {
+      var needSafeCheck = !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
+        || Math.hypot(nx - tg._lastSafeX, ny - tg._lastSafeY) >= 0.35;
+      var moveAllowed = insideModeBounds;
+      if (insideModeBounds && needSafeCheck) {
+        if (isPointSafe(nx, ny, false)) {
+          tg._lastSafeX = nx;
+          tg._lastSafeY = ny;
+        } else if (!isPointSafe(tg.x, tg.y, false)) {
+          tg._lastSafeX = nx;
+          tg._lastSafeY = ny;
+        } else {
+          moveAllowed = false;
+        }
+      }
+      if (moveAllowed) {
         tg.x = nx;
         tg.y = ny;
       } else if (insideModeBounds) {
