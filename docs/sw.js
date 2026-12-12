@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.23.12';
+const CACHE_NAME = 'hljodleit-pwa-v1.23.13';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-1a7774167a';
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [

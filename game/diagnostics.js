@@ -10,7 +10,7 @@
     var cfg = (opts && typeof opts === 'object') ? opts : {};
     var maxEntries = (typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 5)
       ? Math.floor(cfg.maxEntries)
-      : 50;
+      : 120;
     var nowPerf = typeof cfg.nowPerf === 'function'
       ? cfg.nowPerf
       : function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
@@ -40,10 +40,25 @@
         'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a'),
         'Perms: geo=' + String(s.permGeo || 'unknown') + ', motion=' + String(s.permMotion || 'unknown') + ', orient=' + String(s.permOrient || 'unknown'),
         'Player: x=' + Number(s.playerX || 0).toFixed(1) + 'm, y=' + Number(s.playerY || 0).toFixed(1) + 'm, h=' + Math.round(Number(s.playerHeading || 0)) + 'deg',
-        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium'),
-        'Outdoor: r=' + String(s.playRadiusM) + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive),
-        'Recent events (' + events.length + '):'
+        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium') + ', steps=' + Number(s.indoorSteps || 0) + ', motionEv=' + Number(s.motionEvents || 0),
+        'Outdoor: r=' + String(s.playRadiusM) + 'm, spawn=' + String(s.spawnMinM !== undefined ? s.spawnMinM : '?') + '-' + String(s.spawnMaxM !== undefined ? s.spawnMaxM : '?') + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive)
       ];
+      if (s.level !== undefined) {
+        lines.push('Gameplay: lvl=' + s.level + ', score=' + Number(s.score || 0) + ', catches=' + Number(s.catchesTotal || 0) + ', diff=' + String(s.difficulty || 'easy') + ', activePref=' + String(s.activeCountPref || 'auto') + ', tutStep=' + Number(s.tutorialStep || 0));
+      }
+      if (s.toggles) {
+        lines.push('Toggles: ' + String(s.toggles));
+      }
+      if (s.mapState) {
+        lines.push('Map: ' + String(s.mapState));
+      }
+      if (s.encounterState) {
+        lines.push('Encounter: ' + String(s.encounterState));
+      }
+      if (s.targetsSummary) {
+        lines.push('Targets: ' + String(s.targetsSummary));
+      }
+      lines.push('Recent events (' + events.length + '):');
       for (var i = 0; i < events.length; i++) lines.push(events[i]);
       return lines.join('\n');
     }

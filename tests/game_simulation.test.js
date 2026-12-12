@@ -144,9 +144,9 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
     const in1 = env.dev.audio.computeDistanceCues(1, 4, true).atten;
     const in4 = env.dev.audio.computeDistanceCues(4, 4, true).atten;
     assert.ok(in1 / in4 >= 3.2, `Expected strong indoor 1m vs 4m contrast (>=3.2x), got ${(in1 / in4).toFixed(2)}x`);
-    // Distant outdoor creatures (35m park edge) stay audible over open-ear wind (>= 0.08)
+    // Distant outdoor creatures (35m park edge) drop clearly in volume vs near while staying audible (>= 0.04)
     const out35 = env.dev.audio.computeDistanceCues(35, 35, false).atten;
-    assert.ok(out35 >= 0.08, `Expected outdoor 35m gain >= 0.08, got ${out35}`);
+    assert.ok(out35 >= 0.04 && out35 <= 0.09, `Expected outdoor 35m gain in [0.04, 0.09], got ${out35}`);
     env.cleanup();
   });
 
@@ -5904,5 +5904,75 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         assert.ok(bundle.tts[id] && bundle.tts[id].length > 500, `Missing offline tutorial clip ${id}`);
       }
     }
+  });
+
+  it('v1.23.13 field-test fixes: steeper outdoor volume, 60Hz smooth turn puzzles, riddles-off persistence, area-mode hop, and rich diagnostics', async () => {
+    const sent = [];
+    const env = createGameEnv({
+      fetch: async (url, opts) => {
+        if (String(url).includes('/report')) {
+          sent.push(JSON.parse(opts.body));
+          return { ok: true, status: 201, json: async () => ({ ok: true, id: 'rpt-rich-1' }) };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+    });
+    try {
+      const doc = env.document;
+      // 1. Steeper outdoor volume curve: 60m must be clearly quieter than 15m (and <= 0.045)
+      const out5 = env.dev.audio.computeDistanceCues(5, 35, false).atten;
+      const out15 = env.dev.audio.computeDistanceCues(15, 35, false).atten;
+      const out60 = env.dev.audio.computeDistanceCues(60, 35, false).atten;
+      assert.ok(out5 > out15 * 2.5, `Expected 5m (${out5}) >> 15m (${out15})`);
+      assert.ok(out60 < out15 * 0.4 && out60 >= 0.03, `Expected 60m (${out60}) much quieter than 15m (${out15}) while >= 0.03`);
+
+      // 2. Explicit riddles OFF stays OFF even when re-selecting age6to12
+      const chkRid = doc.getElementById('chkRiddlesEnabled');
+      chkRid.checked = false;
+      chkRid.dispatchEvent({ type: 'change', target: chkRid });
+      const ageSel = doc.getElementById('ageProfileSelect');
+      ageSel.value = 'age6to12';
+      ageSel.dispatchEvent({ type: 'change', target: ageSel });
+      assert.equal(chkRid.checked, false, 'Re-selecting age6to12 must preserve explicit riddles OFF');
+
+      // 3. Outdoor area mode: 60 Hz smooth compass turns (0.6 deg/tick) must complete turn_right movement puzzle
+      env.dev.permissions.set({ geolocation: 'granted', motion: 'granted', orientation: 'granted' });
+      const areaSel = doc.getElementById('outdoorAreaModeSelect');
+      areaSel.value = 'area';
+      areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      await env.dev.actions.enableGps();
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
+      env.dev.actions.start();
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.0, bearingRelDeg: 0 });
+      // Trigger a turn_right movement challenge via dev helper and verify smooth 0.6deg turns
+      env.dev.actions.startMovementChallenge('mv_e_r1');
+      assert.ok(env.dev.getState().activeMovement, 'Movement challenge must be active');
+      for (let step = 1; step <= 130; step++) {
+        // Simulate 60 Hz iPhone compass turning smoothly by 0.6 deg per frame (total 78 deg)
+        env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: (step * 0.6) % 360 });
+        env.dev.advanceTime(16);
+      }
+      assert.equal(env.dev.getState().activeMovement, null, 'Smooth 60 Hz turns must accumulate and complete outdoor movement puzzle');
+
+      // 4. Outdoor area mode: walking 65m away from creature for >4s relocates it closer
+      env.dev.spawnEncounter({ creatureId: 'owl', distM: 65, bearingRelDeg: 180 });
+      for (let i = 0; i < 25; i++) env.dev.advanceTime(250);
+      const owls = env.dev.getState().targets.filter((t) => !t.found && t.id === 'owl');
+      assert.ok(owls.length > 0);
+      const p = env.dev.getState().player;
+      const newDist = Math.hypot(owls[0].x - p.x, owls[0].y - p.y);
+      assert.ok(newDist < 45, `Stranded 65m creature in area mode must relocate closer, got ${newDist.toFixed(1)}m`);
+
+      // 5. Rich diagnostics payload includes Gameplay, Toggles, Map, Encounter, and Targets
+      doc.getElementById('btnSendReport').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(sent.length, 1);
+      const diagText = sent[0].diagnostics;
+      assert.ok(diagText.includes('Gameplay:'), 'Diagnostics must include Gameplay line');
+      assert.ok(diagText.includes('Toggles:'), 'Diagnostics must include Toggles line');
+      assert.ok(diagText.includes('Map:'), 'Diagnostics must include Map line');
+      assert.ok(diagText.includes('Encounter:'), 'Diagnostics must include Encounter line');
+      assert.ok(diagText.includes('Targets:'), 'Diagnostics must include Targets line');
+    } finally { env.cleanup(); }
   });
 });

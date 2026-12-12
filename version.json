@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 23,
-  "patch": 12,
-  "last_content_hash": "0b7bc95cbc99314d0052872ca868749834f198bef8952b7e3a416f83f2e02f3c",
-  "last_built_sha256": "83b5f585d2d345c256b478575fc6755b1560ef15f2a64aac4fb6b79956851078",
+  "patch": 13,
+  "last_content_hash": "e1cf118af9089ff3532893b4ffb55d0e19caa654a48be2f23111a50b1832b311",
+  "last_built_sha256": "21e17b803dda62e109c0194a6d4bc344c89218fd78a440d006261fa6803b2e16",
   "history": [
     {
       "version": "v1.0.0",
@@ -724,6 +724,15 @@
       "sha256": "83b5f585d2d345c256b478575fc6755b1560ef15f2a64aac4fb6b79956851078",
       "content_hash": "0b7bc95cbc99314d0052872ca868749834f198bef8952b7e3a416f83f2e02f3c",
       "note": ""
+    },
+    {
+      "version": "v1.23.13",
+      "timestamp": "2026-12-12 09:42 UTC",
+      "filename": "soundseekers-poc-v1.23.13.html",
+      "size_kb": 51852.3,
+      "sha256": "21e17b803dda62e109c0194a6d4bc344c89218fd78a440d006261fa6803b2e16",
+      "content_hash": "e1cf118af9089ff3532893b4ffb55d0e19caa654a48be2f23111a50b1832b311",
+      "note": "v1.23.13: fix outdoor volume curve, 60Hz smooth-turn movement puzzles, riddles-off persistence, area-mode far-creature relocation, and rich error diagnostics"
     }
   ],
   "last_audio_sha": "1a7774167a"

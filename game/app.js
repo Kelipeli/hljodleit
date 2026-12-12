@@ -183,6 +183,7 @@
   // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules (game/rules.js)
   // =========================================================================
   function isRiddlesActive() {
+    if (state.riddlesUserOverride === 'off' && !chkRiddlesEnabled.checked) return false;
     if (state.tutorialStep > 0) {
       if (state.ageProfile === 'under6' && !chkRiddlesEnabled.checked) return false;
       return true;
@@ -1727,9 +1728,13 @@
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
       state.difficulty = 'easy';
-      state.riddlesUserOverride = null;
       if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
-      if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+      if (state.riddlesUserOverride === 'off') {
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+      } else {
+        state.riddlesUserOverride = null;
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+      }
       if (chkCalmMode) chkCalmMode.checked = false;
       state.strideProfile = 'child_older';
       state.strideM = 0.52;
@@ -2699,9 +2704,19 @@
   }
 
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
-    ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 50, nowPerf: () => nowPerf() })
+    ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
   function recordDiag(tag, detail) { diag.record(tag, detail); }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('error', (ev) => {
+      const msg = ev && ev.message ? String(ev.message).slice(0, 140) : 'window error';
+      recordDiag('error', `${msg} (${ev && ev.lineno ? ev.lineno : 0})`);
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const reason = ev && ev.reason ? String(ev.reason.message || ev.reason).slice(0, 140) : 'unhandled rejection';
+      recordDiag('error', `promise: ${reason}`);
+    });
+  }
 
   function buildDiagnosticsReport() {
     const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
@@ -2709,6 +2724,48 @@
     const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
     const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
+    const unfound = state.targets.filter((tg) => !tg.found);
+    const targetsList = unfound.map((tg) => {
+      const dx = tg.x - state.player.x;
+      const dy = tg.y - state.player.y;
+      const d = Math.hypot(dx, dy).toFixed(1);
+      const rel = Math.round(relativeAngleDeg(dx, dy, state.player.heading));
+      return `${tg.arch.id}@${d}m(${rel}deg)`;
+    });
+    const targetsSummary = `${unfound.length}/${state.targets.length} active${targetsList.length ? ' [' + targetsList.join(', ') + ']' : ''}, pendingRespawns=${state.pendingRespawns.length}`;
+    const toggles = [
+      `riddles=${isRiddlesActive() ? 'on' : 'off'}(chk=${!!(chkRiddlesEnabled && chkRiddlesEnabled.checked)},ov=${state.riddlesUserOverride || 'auto'})`,
+      `move=${isMovementChallengesActive() ? 'on' : 'off'}`,
+      `portal=${isHomePortalActive() ? 'on' : 'off'}(carried=${state.carriedCreatures.length})`,
+      `calm=${!!(chkCalmMode && chkCalmMode.checked)}`,
+      `sr=${!!(chkSrMode && chkSrMode.checked)}`,
+      `speech=${!!(chkSpeech && chkSpeech.checked)}`,
+      `autoAnn=${!!(chkAutoAnnounce && chkAutoAnnounce.checked)}`,
+      `focusDuck=${!!(chkFocusDuck && chkFocusDuck.checked)}`,
+      `headShadow=${!!(chkHeadShadow && chkHeadShadow.checked)}`,
+      `heading=${state.headingMode}`,
+      `headset=${state.headsetMode}`
+    ].join(', ');
+    const osmCounts = (state.osm && state.osm.counts) || {};
+    const mapState = [
+      `areaMode=${state.outdoorAreaMode}`,
+      `osm=${Boolean(state.osm && state.osm.active)}(${state.osm ? state.osm.mode : 'off'})`,
+      `preset=${state.osmPreset || 'auto'}`,
+      `paths=${osmCounts.paths || 0}`,
+      `parks=${osmCounts.parks || 0}`,
+      `bldg=${osmCounts.buildings || 0}`,
+      `roads=${osmCounts.roads || 0}`,
+      `customZone=${hasActiveCustomZone()}`,
+      `linearRoute=${hasActiveLinearRoute()}`
+    ].join(', ');
+    const mv = state.activeMovement;
+    const rid = state.activeRiddle;
+    const encounterState = [
+      `riddle=${rid ? (rid.target.arch.id + ':' + (rid.riddle && rid.riddle.key ? rid.riddle.key : 'q')) : 'none'}`,
+      `movement=${mv ? (mv.challenge.action + ' ' + mv.progress + '/' + mv.challenge.targetCount + ' hints=' + mv.hintsUsed + '/' + mv.maxHints) : 'none'}`,
+      `hasOrient=${state.hasOrientationHeading}`
+    ].join(', ');
+
     return diag.formatReport({
       version: verStr,
       platform,
@@ -2735,8 +2792,20 @@
       indoorSteps: (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0,
       motionEvents: motionEventCount,
       playRadiusM: state.playRadiusM,
+      spawnMinM: state.outdoorSpawnMinM,
+      spawnMaxM: state.outdoorSpawnMaxM,
       gpsAccuracy: state.gpsAccuracy,
-      stepGateActive: state.outdoorMotionSeenAt > 0
+      stepGateActive: state.outdoorMotionSeenAt > 0,
+      level: state.level,
+      score: state.score,
+      catchesTotal: state.catchesTotal,
+      difficulty: state.difficulty,
+      activeCountPref: state.activeCountPref,
+      tutorialStep: state.tutorialStep,
+      toggles,
+      mapState,
+      encounterState,
+      targetsSummary
     });
   }
 
@@ -5283,6 +5352,7 @@
       straySteps: 0
     };
     state.movementOpenedAt = nowPerf();
+    recordDiag('movement', `start ${challenge.action} target=${challenge.targetCount} mode=${state.mode}/${state.outdoorAreaMode}`);
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
     renderMovementCard();
     if (movementCard) movementCard.classList.remove('hidden');
@@ -5417,8 +5487,10 @@
     const now = nowPerf();
     const prev = typeof mv.lastHeadingDeg === 'number' ? mv.lastHeadingDeg : newHeadingDeg;
     const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
+    // Ignore tiny sub-1.5° compass jitter WITHOUT advancing lastHeadingDeg so smooth 60 Hz turns still accumulate!
+    if (Math.abs(delta) < 1.5) return;
     mv.lastHeadingDeg = newHeadingDeg;
-    if (Math.abs(delta) < 1.5 || Math.abs(delta) > 120) return;
+    if (Math.abs(delta) > 120) return;
     // Adult cane-wobble grace: require a deliberate 75° wrong turn AND ignore wrong-turn wobble during the first 2.5s settle window
     const isAdult = state.ageProfile === 'adult';
     const wantLeft = mv.challenge.action === 'turn_left';
@@ -5434,10 +5506,12 @@
     if (mv.turnAccumDeg <= -leftThresh) {
       mv.turnAccumDeg = 0;
       mv.lastTurnAt = now;
+      recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
       recordMovementAction('turn_left', false);
     } else if (mv.turnAccumDeg >= rightThresh) {
       mv.turnAccumDeg = 0;
       mv.lastTurnAt = now;
+      recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
       recordMovementAction('turn_right', false);
     }
   }
@@ -6067,15 +6141,23 @@
     const distText = distancePhrase(nearest.dist);
     const distKey = distanceSysKey(nearest.dist);
 
+    const otherTargets = state.targets
+      .filter((tg) => !tg.found && tg !== nearest.target)
+      .map((tg) => {
+        const od = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
+        return `${tg.arch.names[state.lang]} ${distancePhrase(od)}`;
+      });
+    const othersSuffix = otherTargets.length > 0 ? ` (${otherTargets.join(', ')})` : '';
+
     if (nearest.dist <= captureRadius()) {
-      speakSystem(t().msgNearPrompt(name), true, ['near']);
+      speakSystem(t().msgNearPrompt(name) + othersSuffix, true, ['near']);
     } else {
       const rules = getActiveLevelRules();
       if (state.tutorialStep === 0 && !nearest.target.noTimeout && !rules.calmMode && rules.level >= 2) {
         const rem = Math.max(1, Math.ceil((nearest.target.timeLimitSec || 0) - (nearest.target.elapsedSec || 0)));
-        speakSystem(t().msgHintTimed(name, dirText, distText, rem), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
+        speakSystem(t().msgHintTimed(name, dirText, distText, rem) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
       } else {
-        speakSystem(t().msgHint(name, dirText, distText), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
+        speakSystem(t().msgHint(name, dirText, distText) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
       }
     }
 
@@ -6227,7 +6309,38 @@
             tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
             playRespawnChime(tg.panner.input);
           }
+          recordDiag('respawn', `linear-hop ${tg.arch.id} dist=${dist.toFixed(1)}m`);
           addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+        }
+      } else if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'area' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive) {
+        // In Outdoor Area Mode, relocate stranded creatures into the player's current spawn ring if they drift far away
+        const areaHopDist = Math.max(45, getOutdoorSpawnRange().maxM * 1.5);
+        if (dist > areaHopDist) {
+          if (!tg._areaFarSince) tg._areaFarSince = now;
+          if (now - tg._areaFarSince >= 4000) {
+            tg._areaFarSince = 0;
+            const others = state.targets.filter((o) => !o.found && o !== tg);
+            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+            const nextDx = nextPos.x - state.player.x;
+            const nextDy = nextPos.y - state.player.y;
+            tg.x = nextPos.x;
+            tg.y = nextPos.y;
+            tg.announcedFar = false;
+            tg.announcedClose = false;
+            tg.announcedNear = false;
+            dx = nextDx;
+            dy = nextDy;
+            dist = Math.hypot(dx, dy);
+            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+            if (tg.panner && audioCtx) {
+              tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
+              playRespawnChime(tg.panner.input);
+            }
+            recordDiag('respawn', `area-hop ${tg.arch.id} newDist=${dist.toFixed(1)}m`);
+            addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+          }
+        } else {
+          tg._areaFarSince = 0;
         }
       }
 
@@ -8763,15 +8876,17 @@
     if (state.activeRiddle) return;
 
     if (state.activeMovement) {
-      if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading)) {
+      if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading || state.headingMode === 'course')) {
         state.player.heading = res.headingDeg;
         feedMovementHeading(res.headingDeg);
       }
       if (res.jump) {
+        recordDiag('movement', `detect jump expected=${state.activeMovement.challenge.action}`);
         recordMovementAction('jump', false);
         return;
       }
       if (res.step) {
+        recordDiag('movement', `detect step expected=${state.activeMovement.challenge.action}`);
         recordMovementAction('steps', false);
         return;
       }

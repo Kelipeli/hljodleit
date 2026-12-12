@@ -15,7 +15,7 @@
     const d = Math.max(refDist, safeDist);
     const atten = isIndoor
       ? Math.min(1.0, Math.max(0.055, refDist / d))
-      : Math.min(1.0, Math.max(0.075, Math.pow(refDist / d, 0.78)));
+      : Math.min(1.0, Math.max(0.032, Math.pow(refDist / d, 1.18)));
 
     const airM = Math.max(0, safeDist - refDist);
     const airDecay = isIndoor ? 4.5 : Math.max(12.0, targetSpan * 0.55);

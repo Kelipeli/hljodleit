@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.23.12" />
+  <meta name="app-version" content="v1.23.13" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -1515,7 +1515,7 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.12</span>
+          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">v1.23.13</span>
         </div>
         <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
@@ -3982,7 +3982,7 @@
     const d = Math.max(refDist, safeDist);
     const atten = isIndoor
       ? Math.min(1.0, Math.max(0.055, refDist / d))
-      : Math.min(1.0, Math.max(0.075, Math.pow(refDist / d, 0.78)));
+      : Math.min(1.0, Math.max(0.032, Math.pow(refDist / d, 1.18)));
 
     const airM = Math.max(0, safeDist - refDist);
     const airDecay = isIndoor ? 4.5 : Math.max(12.0, targetSpan * 0.55);
@@ -10663,7 +10663,7 @@
     var cfg = (opts && typeof opts === 'object') ? opts : {};
     var maxEntries = (typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 5)
       ? Math.floor(cfg.maxEntries)
-      : 50;
+      : 120;
     var nowPerf = typeof cfg.nowPerf === 'function'
       ? cfg.nowPerf
       : function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
@@ -10693,10 +10693,25 @@
         'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a'),
         'Perms: geo=' + String(s.permGeo || 'unknown') + ', motion=' + String(s.permMotion || 'unknown') + ', orient=' + String(s.permOrient || 'unknown'),
         'Player: x=' + Number(s.playerX || 0).toFixed(1) + 'm, y=' + Number(s.playerY || 0).toFixed(1) + 'm, h=' + Math.round(Number(s.playerHeading || 0)) + 'deg',
-        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium'),
-        'Outdoor: r=' + String(s.playRadiusM) + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive),
-        'Recent events (' + events.length + '):'
+        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium') + ', steps=' + Number(s.indoorSteps || 0) + ', motionEv=' + Number(s.motionEvents || 0),
+        'Outdoor: r=' + String(s.playRadiusM) + 'm, spawn=' + String(s.spawnMinM !== undefined ? s.spawnMinM : '?') + '-' + String(s.spawnMaxM !== undefined ? s.spawnMaxM : '?') + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive)
       ];
+      if (s.level !== undefined) {
+        lines.push('Gameplay: lvl=' + s.level + ', score=' + Number(s.score || 0) + ', catches=' + Number(s.catchesTotal || 0) + ', diff=' + String(s.difficulty || 'easy') + ', activePref=' + String(s.activeCountPref || 'auto') + ', tutStep=' + Number(s.tutorialStep || 0));
+      }
+      if (s.toggles) {
+        lines.push('Toggles: ' + String(s.toggles));
+      }
+      if (s.mapState) {
+        lines.push('Map: ' + String(s.mapState));
+      }
+      if (s.encounterState) {
+        lines.push('Encounter: ' + String(s.encounterState));
+      }
+      if (s.targetsSummary) {
+        lines.push('Targets: ' + String(s.targetsSummary));
+      }
+      lines.push('Recent events (' + events.length + '):');
       for (var i = 0; i < events.length; i++) lines.push(events[i]);
       return lines.join('\n');
     }
@@ -11243,6 +11258,7 @@
   // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules (game/rules.js)
   // =========================================================================
   function isRiddlesActive() {
+    if (state.riddlesUserOverride === 'off' && !chkRiddlesEnabled.checked) return false;
     if (state.tutorialStep > 0) {
       if (state.ageProfile === 'under6' && !chkRiddlesEnabled.checked) return false;
       return true;
@@ -12787,9 +12803,13 @@
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
       state.difficulty = 'easy';
-      state.riddlesUserOverride = null;
       if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
-      if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+      if (state.riddlesUserOverride === 'off') {
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+      } else {
+        state.riddlesUserOverride = null;
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+      }
       if (chkCalmMode) chkCalmMode.checked = false;
       state.strideProfile = 'child_older';
       state.strideM = 0.52;
@@ -13759,9 +13779,19 @@
   }
 
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
-    ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 50, nowPerf: () => nowPerf() })
+    ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
   function recordDiag(tag, detail) { diag.record(tag, detail); }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('error', (ev) => {
+      const msg = ev && ev.message ? String(ev.message).slice(0, 140) : 'window error';
+      recordDiag('error', `${msg} (${ev && ev.lineno ? ev.lineno : 0})`);
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const reason = ev && ev.reason ? String(ev.reason.message || ev.reason).slice(0, 140) : 'unhandled rejection';
+      recordDiag('error', `promise: ${reason}`);
+    });
+  }
 
   function buildDiagnosticsReport() {
     const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
@@ -13769,6 +13799,48 @@
     const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
     const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
+    const unfound = state.targets.filter((tg) => !tg.found);
+    const targetsList = unfound.map((tg) => {
+      const dx = tg.x - state.player.x;
+      const dy = tg.y - state.player.y;
+      const d = Math.hypot(dx, dy).toFixed(1);
+      const rel = Math.round(relativeAngleDeg(dx, dy, state.player.heading));
+      return `${tg.arch.id}@${d}m(${rel}deg)`;
+    });
+    const targetsSummary = `${unfound.length}/${state.targets.length} active${targetsList.length ? ' [' + targetsList.join(', ') + ']' : ''}, pendingRespawns=${state.pendingRespawns.length}`;
+    const toggles = [
+      `riddles=${isRiddlesActive() ? 'on' : 'off'}(chk=${!!(chkRiddlesEnabled && chkRiddlesEnabled.checked)},ov=${state.riddlesUserOverride || 'auto'})`,
+      `move=${isMovementChallengesActive() ? 'on' : 'off'}`,
+      `portal=${isHomePortalActive() ? 'on' : 'off'}(carried=${state.carriedCreatures.length})`,
+      `calm=${!!(chkCalmMode && chkCalmMode.checked)}`,
+      `sr=${!!(chkSrMode && chkSrMode.checked)}`,
+      `speech=${!!(chkSpeech && chkSpeech.checked)}`,
+      `autoAnn=${!!(chkAutoAnnounce && chkAutoAnnounce.checked)}`,
+      `focusDuck=${!!(chkFocusDuck && chkFocusDuck.checked)}`,
+      `headShadow=${!!(chkHeadShadow && chkHeadShadow.checked)}`,
+      `heading=${state.headingMode}`,
+      `headset=${state.headsetMode}`
+    ].join(', ');
+    const osmCounts = (state.osm && state.osm.counts) || {};
+    const mapState = [
+      `areaMode=${state.outdoorAreaMode}`,
+      `osm=${Boolean(state.osm && state.osm.active)}(${state.osm ? state.osm.mode : 'off'})`,
+      `preset=${state.osmPreset || 'auto'}`,
+      `paths=${osmCounts.paths || 0}`,
+      `parks=${osmCounts.parks || 0}`,
+      `bldg=${osmCounts.buildings || 0}`,
+      `roads=${osmCounts.roads || 0}`,
+      `customZone=${hasActiveCustomZone()}`,
+      `linearRoute=${hasActiveLinearRoute()}`
+    ].join(', ');
+    const mv = state.activeMovement;
+    const rid = state.activeRiddle;
+    const encounterState = [
+      `riddle=${rid ? (rid.target.arch.id + ':' + (rid.riddle && rid.riddle.key ? rid.riddle.key : 'q')) : 'none'}`,
+      `movement=${mv ? (mv.challenge.action + ' ' + mv.progress + '/' + mv.challenge.targetCount + ' hints=' + mv.hintsUsed + '/' + mv.maxHints) : 'none'}`,
+      `hasOrient=${state.hasOrientationHeading}`
+    ].join(', ');
+
     return diag.formatReport({
       version: verStr,
       platform,
@@ -13795,8 +13867,20 @@
       indoorSteps: (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0,
       motionEvents: motionEventCount,
       playRadiusM: state.playRadiusM,
+      spawnMinM: state.outdoorSpawnMinM,
+      spawnMaxM: state.outdoorSpawnMaxM,
       gpsAccuracy: state.gpsAccuracy,
-      stepGateActive: state.outdoorMotionSeenAt > 0
+      stepGateActive: state.outdoorMotionSeenAt > 0,
+      level: state.level,
+      score: state.score,
+      catchesTotal: state.catchesTotal,
+      difficulty: state.difficulty,
+      activeCountPref: state.activeCountPref,
+      tutorialStep: state.tutorialStep,
+      toggles,
+      mapState,
+      encounterState,
+      targetsSummary
     });
   }
 
@@ -16343,6 +16427,7 @@
       straySteps: 0
     };
     state.movementOpenedAt = nowPerf();
+    recordDiag('movement', `start ${challenge.action} target=${challenge.targetCount} mode=${state.mode}/${state.outdoorAreaMode}`);
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
     renderMovementCard();
     if (movementCard) movementCard.classList.remove('hidden');
@@ -16477,8 +16562,10 @@
     const now = nowPerf();
     const prev = typeof mv.lastHeadingDeg === 'number' ? mv.lastHeadingDeg : newHeadingDeg;
     const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
+    // Ignore tiny sub-1.5° compass jitter WITHOUT advancing lastHeadingDeg so smooth 60 Hz turns still accumulate!
+    if (Math.abs(delta) < 1.5) return;
     mv.lastHeadingDeg = newHeadingDeg;
-    if (Math.abs(delta) < 1.5 || Math.abs(delta) > 120) return;
+    if (Math.abs(delta) > 120) return;
     // Adult cane-wobble grace: require a deliberate 75° wrong turn AND ignore wrong-turn wobble during the first 2.5s settle window
     const isAdult = state.ageProfile === 'adult';
     const wantLeft = mv.challenge.action === 'turn_left';
@@ -16494,10 +16581,12 @@
     if (mv.turnAccumDeg <= -leftThresh) {
       mv.turnAccumDeg = 0;
       mv.lastTurnAt = now;
+      recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
       recordMovementAction('turn_left', false);
     } else if (mv.turnAccumDeg >= rightThresh) {
       mv.turnAccumDeg = 0;
       mv.lastTurnAt = now;
+      recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
       recordMovementAction('turn_right', false);
     }
   }
@@ -17127,15 +17216,23 @@
     const distText = distancePhrase(nearest.dist);
     const distKey = distanceSysKey(nearest.dist);
 
+    const otherTargets = state.targets
+      .filter((tg) => !tg.found && tg !== nearest.target)
+      .map((tg) => {
+        const od = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
+        return `${tg.arch.names[state.lang]} ${distancePhrase(od)}`;
+      });
+    const othersSuffix = otherTargets.length > 0 ? ` (${otherTargets.join(', ')})` : '';
+
     if (nearest.dist <= captureRadius()) {
-      speakSystem(t().msgNearPrompt(name), true, ['near']);
+      speakSystem(t().msgNearPrompt(name) + othersSuffix, true, ['near']);
     } else {
       const rules = getActiveLevelRules();
       if (state.tutorialStep === 0 && !nearest.target.noTimeout && !rules.calmMode && rules.level >= 2) {
         const rem = Math.max(1, Math.ceil((nearest.target.timeLimitSec || 0) - (nearest.target.elapsedSec || 0)));
-        speakSystem(t().msgHintTimed(name, dirText, distText, rem), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
+        speakSystem(t().msgHintTimed(name, dirText, distText, rem) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
       } else {
-        speakSystem(t().msgHint(name, dirText, distText), true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
+        speakSystem(t().msgHint(name, dirText, distText) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey]);
       }
     }
 
@@ -17287,7 +17384,38 @@
             tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
             playRespawnChime(tg.panner.input);
           }
+          recordDiag('respawn', `linear-hop ${tg.arch.id} dist=${dist.toFixed(1)}m`);
           addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+        }
+      } else if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'area' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive) {
+        // In Outdoor Area Mode, relocate stranded creatures into the player's current spawn ring if they drift far away
+        const areaHopDist = Math.max(45, getOutdoorSpawnRange().maxM * 1.5);
+        if (dist > areaHopDist) {
+          if (!tg._areaFarSince) tg._areaFarSince = now;
+          if (now - tg._areaFarSince >= 4000) {
+            tg._areaFarSince = 0;
+            const others = state.targets.filter((o) => !o.found && o !== tg);
+            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+            const nextDx = nextPos.x - state.player.x;
+            const nextDy = nextPos.y - state.player.y;
+            tg.x = nextPos.x;
+            tg.y = nextPos.y;
+            tg.announcedFar = false;
+            tg.announcedClose = false;
+            tg.announcedNear = false;
+            dx = nextDx;
+            dy = nextDy;
+            dist = Math.hypot(dx, dy);
+            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+            if (tg.panner && audioCtx) {
+              tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
+              playRespawnChime(tg.panner.input);
+            }
+            recordDiag('respawn', `area-hop ${tg.arch.id} newDist=${dist.toFixed(1)}m`);
+            addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+          }
+        } else {
+          tg._areaFarSince = 0;
         }
       }
 
@@ -19823,15 +19951,17 @@
     if (state.activeRiddle) return;
 
     if (state.activeMovement) {
-      if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading)) {
+      if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading || state.headingMode === 'course')) {
         state.player.heading = res.headingDeg;
         feedMovementHeading(res.headingDeg);
       }
       if (res.jump) {
+        recordDiag('movement', `detect jump expected=${state.activeMovement.challenge.action}`);
         recordMovementAction('jump', false);
         return;
       }
       if (res.step) {
+        recordDiag('movement', `detect step expected=${state.activeMovement.challenge.action}`);
         recordMovementAction('steps', false);
         return;
       }
@@ -20174,7 +20304,7 @@
       };
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('v1.23.12') ? `${base} (${verStr})` : base);
+      const withVer = (base) => (verStr && !verStr.includes('v1.23.13') ? `${base} (${verStr})` : base);
       const startedAt = Date.now();
       const settleForVoiceOver = async (minMs = 450) => {
         if (DEV_SIM_ENABLED) return;
