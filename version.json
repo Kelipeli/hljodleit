@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 23,
-  "patch": 13,
-  "last_content_hash": "e1cf118af9089ff3532893b4ffb55d0e19caa654a48be2f23111a50b1832b311",
-  "last_built_sha256": "21e17b803dda62e109c0194a6d4bc344c89218fd78a440d006261fa6803b2e16",
+  "minor": 25,
+  "patch": 0,
+  "last_content_hash": "97b4c5d90c82a1a28743fe120e4f90870f63b1cb1a406ab98d27699a2793aad0",
+  "last_built_sha256": "236cda48a800d8b25d20b0f8c192ceff8ac7b7b4e6b1562980d21aa41873f509",
   "history": [
     {
       "version": "v1.0.0",
@@ -733,6 +733,33 @@
       "sha256": "21e17b803dda62e109c0194a6d4bc344c89218fd78a440d006261fa6803b2e16",
       "content_hash": "e1cf118af9089ff3532893b4ffb55d0e19caa654a48be2f23111a50b1832b311",
       "note": "v1.23.13: fix outdoor volume curve, 60Hz smooth-turn movement puzzles, riddles-off persistence, area-mode far-creature relocation, and rich error diagnostics"
+    },
+    {
+      "version": "v1.24.0",
+      "timestamp": "2026-12-13 09:00 UTC",
+      "filename": "soundseekers-poc-v1.24.0.html",
+      "size_kb": 51877.7,
+      "sha256": "b97b97e680383ddf25b5e2e323add06babb1f347fe2461652112b5b3ad0a76f4",
+      "content_hash": "03acebd8d5c69b85be99d25d6aee5322fb7a3e0883ea97d7caa18a426aa4d91c",
+      "note": "v1.24.0: comprehensive independent review remediation (privacy, GPS, boundaries, accessibility, audio/sensors, offline PWA)"
+    },
+    {
+      "version": "v1.24.1",
+      "timestamp": "2026-12-13 09:49 UTC",
+      "filename": "soundseekers-poc-v1.24.1.html",
+      "size_kb": 51892.3,
+      "sha256": "b9d8cd7327f97f1fa24abdd31f2303e7cfe58ab789dd260bc6de697d79b17824",
+      "content_hash": "ca77dbdff00207fad7c140e0d561fb6ec1fc07ad0cf0e2e242e68e4b63f374f9",
+      "note": ""
+    },
+    {
+      "version": "v1.25.0",
+      "timestamp": "2026-12-13 10:00 UTC",
+      "filename": "soundseekers-poc-v1.25.0.html",
+      "size_kb": 52013.1,
+      "sha256": "236cda48a800d8b25d20b0f8c192ceff8ac7b7b4e6b1562980d21aa41873f509",
+      "content_hash": "e9c1b7a8d8f467d567bd72e33e35bc2b341b7c6cc520bba4cba3ad4a52c04825",
+      "note": "v1.25.0: Learn the Sounds, Practise a Skill (10 O&M exercises) & What Did I Just Hear?"
     }
   ],
   "last_audio_sha": "1a7774167a"

@@ -194,10 +194,25 @@ def main():
             motion_lab_html = inline_local_scripts(f.read(), base_dir)
         assert_no_external_scripts(motion_lab_html, "docs/motion-lab.html")
 
-    with open(BUNDLE, "r", encoding="utf-8") as f:
-        bundle_str = f.read()
+    if os.path.exists(BUNDLE):
+        with open(BUNDLE, "r", encoding="utf-8") as f:
+            bundle_str = f.read()
+        bundle_obj = json.loads(bundle_str)
+    else:
+        # Reconstruct master bundle cleanly from published split packs on a fresh clone
+        pack_names = ("audio_sfx.json", "audio_is.json", "audio_en.json", "audio_da.json")
+        reconstructed = {"sfx": {}, "tts": {}}
+        for pname in pack_names:
+            ppath = os.path.join(DOCS_DIR, pname)
+            if not os.path.exists(ppath):
+                raise FileNotFoundError(f"Missing both {BUNDLE} and {ppath}")
+            with open(ppath, "r", encoding="utf-8") as pf:
+                part = json.load(pf)
+            reconstructed["sfx"].update(part.get("sfx") or {})
+            reconstructed["tts"].update(part.get("tts") or {})
+        bundle_obj = reconstructed
+        bundle_str = json.dumps(bundle_obj, ensure_ascii=False, separators=(",", ":"))
 
-    bundle_obj = json.loads(bundle_str)
     audio_sha = hashlib.sha256(bundle_str.encode("utf-8")).hexdigest()[:10]
     extra_pwa = []
     for pwa_file in ("sw.js", "manifest.json"):
@@ -236,9 +251,15 @@ def main():
     version_str = f"v{major}.{minor}.{patch}"
     print(f"Building {version_str} — Embedding {len(bundle_obj['sfx'])} SFX clips and {len(bundle_obj['tts'])} TTS clips...")
 
-    built = html.replace(MARKER, f"const EMBEDDED_AUDIO = {bundle_str};", 1)
-    built = built.replace("__APP_VERSION__", version_str)
-    web_html = html.replace("__APP_VERSION__", version_str)
+    def stamp_version(doc_html):
+        return (
+            doc_html
+            .replace('content="__APP_VERSION__"', f'content="{version_str}"')
+            .replace('>__APP_VERSION__<', f'>{version_str}<')
+        )
+
+    built = stamp_version(html.replace(MARKER, f"const EMBEDDED_AUDIO = {bundle_str};", 1))
+    web_html = stamp_version(html)
     assert_no_external_scripts(built, OUT_LOCAL)
     assert_no_external_scripts(web_html, os.path.join(DOCS_DIR, "index.html"))
 

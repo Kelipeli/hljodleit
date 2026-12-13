@@ -1190,7 +1190,7 @@
 
     .tab-btn {
       min-width: 0;
-      padding: 11px 6px;
+      padding: 10px 6px;
       border-radius: 14px;
       border: 1px solid rgba(148, 163, 184, 0.35);
       background: rgba(15, 23, 42, 0.72);
@@ -1198,11 +1198,11 @@
       font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
-      min-height: 46px;
+      min-height: 48px;
       text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.2;
     }
 
     .tab-btn[aria-selected="true"] {
@@ -1515,16 +1515,15 @@
       <div>
         <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
           <h1 id="uiTitle">Hljóðleit</h1>
-          <span id="appVersionBadge" style="font-size:0.78rem; color:var(--muted);">__APP_VERSION__</span>
         </div>
-        <p id="uiSubtitle">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
+        <p id="uiSubtitle" class="hidden">Eltu hljóðin í 3D og leystu gáturnar — virkar í hátalara og best með heyrnartólum með höfuðrakningu!</p>
       </div>
       <div class="header-actions">
         <label for="homeLangSelect" id="lblHomeLang" class="sr-only">Tungumál</label>
         <select id="homeLangSelect" class="header-lang-select">
-          <option value="is">Íslenska</option>
-          <option value="en">English</option>
-          <option value="da">Dansk</option>
+          <option value="is" lang="is">Íslenska</option>
+          <option value="en" lang="en">English</option>
+          <option value="da" lang="da">Dansk</option>
         </select>
       </div>
     </header>
@@ -1743,6 +1742,9 @@
               <label style="display:flex;align-items:center;gap:4px;"><input id="chkAvoidStairs" type="checkbox" checked /> <span id="lblAvoidStairs">Forðast tröppur</span></label>
             </div>
             <div class="osm-status" id="gpsStatusText">GPS: bíður eftir merki</div>
+            <div class="btn-row" style="margin-top:4px;">
+              <button id="btnCheckGpsStatus" class="small" type="button">Athuga GPS stöðu</button>
+            </div>
             <div class="btn-row">
               <button id="btnFetchOsm" class="small primary" type="button">Uppfæra kort <span aria-hidden="true">🌍</span></button>
               <button id="btnMode" class="small" type="button">Endurræsa GPS <span aria-hidden="true">🌍</span></button>
@@ -1793,34 +1795,22 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
-        <!-- Collapsible Beta Testing Banner (1-swipe when collapsed, hides during active play) -->
-        <div id="betaBannerWrap" class="beta-banner-wrap">
-          <details id="betaReportBanner" class="beta-banner">
-            <summary id="betaBannerSummary">Beta prófun — tilkynna villu</summary>
-            <div class="beta-banner-body">
-              <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.</p>
-              <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
-              <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
-              <div class="btn-row" style="margin-top:2px;">
-                <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>
-              </div>
-              <p id="betaReportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:2px 0 0;"></p>
-            </div>
-          </details>
-        </div>
         <!-- First-Run Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
         <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Veldu tungumál, aldurshóp og skjálesara.</p>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Veldu tungumál, skjálesara og aldurshóp.</p>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
             <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
-              <button id="btnWelcomeLangIs" class="welcome-pill" type="button" aria-pressed="true">Íslenska</button>
-              <button id="btnWelcomeLangEn" class="welcome-pill" type="button" aria-pressed="false">English</button>
-              <button id="btnWelcomeLangDa" class="welcome-pill" type="button" aria-pressed="false">Dansk</button>
+              <button id="btnWelcomeLangIs" class="welcome-pill" type="button" lang="is" aria-pressed="true">Íslenska</button>
+              <button id="btnWelcomeLangEn" class="welcome-pill" type="button" lang="en" aria-pressed="false">English</button>
+              <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
             </div>
+          </div>
+          <div class="welcome-row">
+            <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
           </div>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeAge">Hver er að spila?</span>
@@ -1831,13 +1821,10 @@
             </div>
             <p id="welcomeAgeHint" class="hint-text" style="text-align:left; margin:2px 0 0; color:#bae6fd;"></p>
           </div>
-          <div class="welcome-row">
-            <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
-          </div>
           <div class="btn-row">
-            <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
-            <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
             <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
+            <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
+            <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
           </div>
         </section>
 
@@ -1868,10 +1855,13 @@
         </section>
 
         <!-- Active Riddle Encounter Panel -->
-        <section class="card riddle-card hidden" id="riddleCard" aria-label="Gáta" style="margin-bottom: 14px;">
+        <section class="card riddle-card hidden" id="riddleCard" aria-labelledby="riddleTitle" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
             <h2 id="riddleTitle" style="color:#e9d5ff;" tabindex="-1">Gáta!</h2>
-            <button id="btnRepeatRiddle" class="small purple" type="button">Endurtaka gátu 🔊</button>
+            <div class="btn-row" style="gap:6px;">
+              <button id="btnRepeatRiddle" class="small purple" type="button">Endurtaka gátu 🔊</button>
+              <button id="btnRiddlePause" class="small warn" type="button">Pása</button>
+            </div>
           </div>
           <div class="riddle-question" id="riddleQuestion"></div>
           <div class="riddle-choices" id="riddleChoices"></div>
@@ -1879,13 +1869,16 @@
         </section>
 
         <!-- Active Movement Challenge Panel -->
-        <section class="card movement-card hidden" id="movementCard" aria-label="Hreyfiþraut" style="margin-bottom: 14px;">
+        <section class="card movement-card hidden" id="movementCard" aria-labelledby="movementTitle" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
             <h2 id="movementTitle" style="color:#86efac;" tabindex="-1">Hreyfiþraut! 🏃</h2>
-            <button id="btnRepeatMovement" class="small" type="button">Endurtaka þraut 🔊</button>
+            <div class="btn-row" style="gap:6px;">
+              <button id="btnRepeatMovement" class="small" type="button">Endurtaka þraut 🔊</button>
+              <button id="btnMovementPause" class="small warn" type="button">Pása</button>
+            </div>
           </div>
           <div class="riddle-question" id="movementQuestion"></div>
-          <div class="movement-progress" id="movementProgress" aria-live="polite"></div>
+          <div class="movement-progress" id="movementProgress"></div>
           <div class="movement-actions">
             <button id="btnMovementStep" class="primary" type="button">Skynja hreyfingu (+1)</button>
             <button id="btnMovementSkip" class="small" type="button">Sleppa þraut</button>
@@ -1894,7 +1887,7 @@
         </section>
 
         <!-- Fairytale Portal Escort Banner (shown while carrying rescued creatures back to Home Base) -->
-        <section class="card portal-banner hidden" id="portalBanner" aria-label="Ævintýrahlið" style="margin-bottom: 14px;">
+        <section class="card portal-banner hidden" id="portalBanner" aria-labelledby="portalBannerTitle" style="margin-bottom: 14px;">
           <div class="portal-banner-row">
             <span class="portal-banner-title" id="portalBannerTitle">Ævintýrahliðið opið</span>
             <button id="btnDeliverPortal" class="small primary" type="button">Hjálpa heim um Ævintýrahliðið</button>
@@ -1903,12 +1896,153 @@
         </section>
 
         <!-- Indoor Drift / Outside-Area Recovery Banner (shown indoors when estimated position drifts past boundary) -->
-        <section class="card indoor-boundary-banner hidden" id="indoorBoundaryBanner" role="region" aria-label="Endurstilla miðju innanhúss" style="margin-bottom: 14px;">
+        <section class="card indoor-boundary-banner hidden" id="indoorBoundaryBanner" role="region" aria-labelledby="indoorBoundaryTitle" style="margin-bottom: 14px;">
           <div class="portal-banner-row">
             <span class="portal-banner-title" id="indoorBoundaryTitle">Út fyrir innanhúss svæði</span>
             <button id="btnResetCenterNow" class="small primary" type="button">Ég er í herberginu — endurstilla miðju hér</button>
           </div>
           <p class="portal-banner-sub" id="indoorBoundarySub"></p>
+        </section>
+
+        <!-- Learning Hub Dialog: Learn to Play, Learn the Sounds, Practise a Skill, Practice Progress & What Did I Just Hear -->
+        <section class="card welcome-card hidden" id="learningHubCard" role="dialog" aria-modal="true" aria-labelledby="learningTitle" style="margin-bottom: 14px;">
+          <h2 id="learningTitle" tabindex="-1" style="margin:0; font-size:1.12rem; color:#e0f2fe;">Læra að spila</h2>
+          <p id="learningSub" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
+
+          <!-- View 1: Learn to Play Hub -->
+          <div id="learningViewHub" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <button id="btnLearningGuidedTut" class="big-action" type="button">Leiðsögn í gegnum leikinn</button>
+            <button id="btnLearningOpenSounds" class="big-action primary" type="button">Læra hljóðin</button>
+            <button id="btnLearningOpenSkills" class="big-action primary" type="button">Æfa færni</button>
+            <button id="btnLearningClose" class="small" type="button">Til baka</button>
+          </div>
+
+          <!-- View 2: Learn the Sounds Categories -->
+          <div id="learningViewSoundCats" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div id="learningSoundCatList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <button id="btnLearningOpenQuiz" class="small primary" type="button">Prófa hljóðþekkingu</button>
+            <button id="btnLearningSoundCatsBack" class="small" type="button">Til baka</button>
+          </div>
+
+          <!-- View 3: Sound Category Items List -->
+          <div id="learningViewSoundList" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div id="learningSoundItemList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <button id="btnLearningSoundListBack" class="small" type="button">Til baka í flokka</button>
+          </div>
+
+          <!-- View 4: Single Sound Lesson -->
+          <div id="learningViewSoundLesson" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <p id="learningLessonBody" class="summary-box" style="margin:0; font-size:0.94rem;"></p>
+            <div class="btn-row">
+              <button id="btnLessonPlay" class="small primary" type="button">Spila hljóð</button>
+              <button id="btnLessonMean" class="small" type="button">Hvað þýðir það?</button>
+              <button id="btnLessonWhen" class="small" type="button">Hvenær heyri ég það?</button>
+            </div>
+            <div class="btn-row">
+              <button id="btnLessonPractise" class="small" type="button">Æfa þessa færni</button>
+              <button id="btnLessonNext" class="small" type="button">Næsta hljóð</button>
+              <button id="btnLessonBack" class="small" type="button">Til baka</button>
+            </div>
+          </div>
+
+          <!-- View 5: Creature Sound Explorer (All 7 Creatures) -->
+          <div id="learningViewCreatures" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div id="learningCreaturePicker" class="btn-row"></div>
+            <p id="learningCreatureStatus" class="summary-box" style="margin:0; font-size:0.92rem;"></p>
+            <div class="btn-row">
+              <button id="btnCreatureHearCall" class="small primary" type="button">Heyra kall</button>
+              <button id="btnCreatureHearNear" class="small" type="button">Heyra nálægt</button>
+              <button id="btnCreatureHearFar" class="small" type="button">Heyra langt í burtu</button>
+            </div>
+            <div class="btn-row">
+              <button id="btnCreatureHearLeft" class="small" type="button">Heyra til vinstri</button>
+              <button id="btnCreatureHearRight" class="small" type="button">Heyra til hægri</button>
+              <button id="btnCreatureHearAhead" class="small" type="button">Heyra beint áfram</button>
+              <button id="btnCreatureHearBehind" class="small" type="button">Heyra fyrir aftan</button>
+            </div>
+            <div class="btn-row">
+              <button id="btnCreaturePractise" class="small" type="button">Æfa að finna hana</button>
+              <button id="btnCreatureFact" class="small" type="button">Heyra skemmtilega staðreynd</button>
+              <button id="btnCreatureBack" class="small" type="button">Til baka í flokka</button>
+            </div>
+          </div>
+
+          <!-- View 6: Test Your Sound Knowledge Quiz -->
+          <div id="learningViewQuiz" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <p id="learningQuizPrompt" style="margin:0; font-weight:600; font-size:0.98rem;"></p>
+            <div id="learningQuizChoices" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <p id="learningQuizFeedback" class="summary-box" style="margin:0; font-size:0.9rem;"></p>
+            <div class="btn-row">
+              <button id="btnQuizReplay" class="small primary" type="button">Spila hljóð aftur</button>
+              <button id="btnQuizClue" class="small" type="button">Gefa vísbendingu</button>
+              <button id="btnQuizExplain" class="small" type="button">Útskýra svarið</button>
+              <button id="btnQuizSkip" class="small" type="button">Sleppa</button>
+              <button id="btnQuizFinish" class="small" type="button">Ljúka æfingu</button>
+            </div>
+          </div>
+
+          <!-- View 7: Practise a Skill Menu -->
+          <div id="learningViewSkills" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <div>
+              <label for="learningDiffSelect" id="lblLearningDiff" style="font-weight:600; margin-right:8px;">Stuðningsstig:</label>
+              <select id="learningDiffSelect">
+                <option value="learn" id="optLearnDiffLearn">Læra</option>
+                <option value="practise" id="optLearnDiffPractise">Æfa</option>
+                <option value="challenge" id="optLearnDiffChallenge">Áskorun</option>
+              </select>
+            </div>
+            <div id="learningSkillList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div class="btn-row">
+              <button id="btnLearningOpenProgress" class="small" type="button">Æfingaframvindan mín</button>
+              <button id="btnLearningSkillsBack" class="small" type="button">Til baka</button>
+            </div>
+          </div>
+
+          <!-- View 8: Active Practice Exercise (Predictable Screen-Reader Layout) -->
+          <div id="learningViewExercise" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <p id="learningExInstruction" class="summary-box" style="margin:0; font-size:0.96rem;"></p>
+            <div id="learningExActions" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div id="learningExControlsWrap" class="btn-row">
+              <button id="btnExRepeat" class="small" type="button">Endurtaka leiðbeiningar</button>
+              <button id="btnExReplay" class="small primary" type="button">Spila hljóð aftur</button>
+              <button id="btnExHint" class="small" type="button">Gefa vísbendingu</button>
+              <button id="btnExPause" class="small" type="button">Gera hlé á æfingu</button>
+              <button id="btnExFinish" class="small" type="button">Ljúka æfingu</button>
+            </div>
+            <div id="learningExDoneWrap" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <p id="learningExDoneSummary" class="summary-box" style="margin:0; font-size:0.94rem;"></p>
+              <div class="btn-row">
+                <button id="btnExDoneAgain" class="small primary" type="button">Æfa aftur</button>
+                <button id="btnExDoneNext" class="small" type="button">Prófa næstu færni</button>
+                <button id="btnExDoneChoose" class="small" type="button">Velja aðra færni</button>
+                <button id="btnExDoneLearnMenu" class="small" type="button">Til baka í Læra að spila</button>
+                <button id="btnExDoneStartGame" class="small" type="button">Byrja venjulegan leik</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- View 9: My Practice Progress -->
+          <div id="learningViewProgress" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <p id="learningProgressSummary" class="summary-box" style="margin:0; font-size:0.94rem;"></p>
+            <div id="learningProgressList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            <div class="btn-row">
+              <button id="btnProgressRead" class="small primary" type="button">Lesa framvindu upphátt</button>
+              <button id="btnProgressClear" class="small warn" type="button">Hreinsa æfingasögu</button>
+              <button id="btnProgressBack" class="small" type="button">Til baka</button>
+            </div>
+          </div>
+
+          <!-- View 10: What Did I Just Hear? -->
+          <div id="learningViewWhatHeard" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+            <p id="learningWhatBody" class="summary-box" style="margin:0; font-size:0.94rem;"></p>
+            <div class="btn-row">
+              <button id="btnWhatReplay" class="small primary" type="button">Spila hljóðið aftur</button>
+              <button id="btnWhatAction" class="small" type="button">Hvað á ég að gera?</button>
+              <button id="btnWhatPrev" class="small" type="button">Heyra fyrra hljóð</button>
+              <button id="btnWhatLearnMore" class="small" type="button">Læra tengd hljóð</button>
+              <button id="btnWhatReturn" class="small" type="button">Til baka</button>
+            </div>
+          </div>
         </section>
 
         <!-- Pre-Start Setup Prompt (dialog isolated from background while open) -->
@@ -1919,6 +2053,11 @@
           <div id="startPromptIndoorPane" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
             <div id="startPromptIndoorSameWrap" class="hidden">
               <button id="btnStartPromptIndoorSame" class="big-action primary" type="button">Sama og síðast</button>
+            </div>
+            <div class="btn-row" role="group" aria-label="Stærð rýmis">
+              <button id="btnPresetRoom2" class="small" type="button">Lítið rými (2 m)</button>
+              <button id="btnPresetRoom3" class="small" type="button">Meðalrými (3 m)</button>
+              <button id="btnPresetRoom5" class="small" type="button">Stórt rými (5 m)</button>
             </div>
             <div class="inline-range-row">
               <label for="startPromptIndoorRadius" id="lblStartPromptIndoorRadius">Innanhúss radíus (frá miðju):</label>
@@ -2047,8 +2186,10 @@
           <div class="quick-actions-row">
             <span id="btnBeckonWrap"><button id="btnBeckon" class="small" type="button" disabled>Lokkahljóð <span aria-hidden="true">🎵</span></button></span>
             <span id="btnHomeCheckInPlayWrap"><button id="btnHomeCheckInPlay" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button></span>
-            <button id="btnCallHome" class="small" type="button">Heimakall <span aria-hidden="true">🏠</span></button>
+            <span id="btnCallHomeWrap"><button id="btnCallHome" class="small" type="button">Leiðbeina mér heim <span aria-hidden="true">🏠</span></button></span>
+            <span id="btnWhatDidIHearWrap" class="hidden"><button id="btnWhatDidIHear" class="small" type="button">Hvað var ég að heyra?</button></span>
             <span id="btnRadarPeekWrap"><button id="btnRadarPeek" class="small" type="button">Kíkja á kort <span aria-hidden="true">👁️</span></button></span>
+            <button id="btnLearnToPlay" class="small" type="button">Læra að spila</button>
             <button id="btnTutorial" class="small" type="button">Kennsla <span aria-hidden="true">🎓</span></button>
           </div>
 
@@ -2087,6 +2228,7 @@
         <h2 id="collectionHeading" style="margin-top:0;">Hljóðsafn 📚</h2>
         <div class="summary-box" id="collectionStats" style="margin-bottom:10px;">Fundnar verur alls: 0</div>
         <div class="btn-row" style="margin-bottom:14px;">
+          <button id="btnBackFromCollection" class="small" type="button">Til baka í leik</button>
           <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland 🎵</button>
         </div>
         <h3 id="storybookHeading" class="group-heading" style="margin-bottom:8px;">Ævintýrabókin</h3>
@@ -2101,7 +2243,10 @@
     <!-- =================================================================== -->
     <div id="panelSettings" class="tab-panel" role="tabpanel" aria-labelledby="tabSettings" hidden>
       <section class="card">
-        <h2 id="settingsHeading" style="margin-top:0;">Stillingar ⚙️</h2>
+        <div class="btn-row" style="justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 id="settingsHeading" style="margin:0;">Stillingar ⚙️</h2>
+          <button id="btnBackFromSettings" class="small" type="button">Til baka í leik</button>
+        </div>
 
         <!-- 0. PLAYER AGE PROFILE (Top of Settings — 1-tap preset for <6, 6-12, Adult) -->
         <div class="settings-group" style="margin-bottom:14px;">
@@ -2188,9 +2333,9 @@
               <div>
                 <label for="langSelect" id="lblLangGroup" style="display:block; font-weight:600; margin-bottom:4px;">Tungumál</label>
                 <select id="langSelect">
-                  <option value="is" selected>Íslenska</option>
-                  <option value="en">English</option>
-                  <option value="da">Dansk</option>
+                  <option value="is" lang="is" selected>Íslenska</option>
+                  <option value="en" lang="en">English</option>
+                  <option value="da" lang="da">Dansk</option>
                 </select>
               </div>
               <div class="slider-row">
@@ -2374,6 +2519,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">__APP_VERSION__</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
             </div>
@@ -2467,6 +2613,30 @@
         <details class="settings-section" id="secGuide">
           <summary><span role="heading" aria-level="3" id="sumGuide">Leiðbeiningar, handbók og algengar spurningar <span aria-hidden="true">📖</span></span></summary>
           <div class="settings-body">
+            <div class="settings-group">
+              <h4 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h4>
+              <ol class="guide-list" id="quickStartList">
+                <li id="qsItem1"></li>
+                <li id="qsItem2"></li>
+                <li id="qsItem3"></li>
+                <li id="qsItem4"></li>
+                <li id="qsItem5"></li>
+              </ol>
+            </div>
+            <div id="betaBannerWrap" class="beta-banner-wrap">
+              <details id="betaReportBanner" class="beta-banner">
+                <summary id="betaBannerSummary">Beta prófun — tilkynna villu</summary>
+                <div class="beta-banner-body">
+                  <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.</p>
+                  <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+                  <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
+                  <div class="btn-row" style="margin-top:2px;">
+                    <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>
+                  </div>
+                  <p id="betaReportStatusText" class="osm-status" role="status" aria-live="polite" aria-atomic="true" style="margin:2px 0 0;"></p>
+                </div>
+              </details>
+            </div>
             <div class="settings-group" id="faqSection">
               <h4 class="group-heading" id="faqHeading">Algengar spurningar</h4>
               <div id="faqList">
@@ -2489,16 +2659,6 @@
                 <details><summary id="faqQ16"></summary><p id="faqA16"></p></details>
                 <details><summary id="faqQ17"></summary><p id="faqA17"></p></details>
               </div>
-            </div>
-            <div class="settings-group">
-              <h4 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h4>
-              <ol class="guide-list" id="quickStartList">
-                <li id="qsItem1"></li>
-                <li id="qsItem2"></li>
-                <li id="qsItem3"></li>
-                <li id="qsItem4"></li>
-                <li id="qsItem5"></li>
-              </ol>
             </div>
             <div class="settings-group manual-sub">
               <h4 class="group-heading" id="grpUserManual">Notendahandbók</h4>

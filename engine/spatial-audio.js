@@ -89,13 +89,15 @@
       }
 
       if (!useHeadShadow) {
+        const backFactorSimple = Math.max(0, -cosA);
+        const rearSimpleHz = airHz * Math.pow(4200 / 18000, backFactorSimple);
         setParam(this.leftGain.gain, Math.max(0.12, 0.5 - 0.5 * sinA), 0.04);
         setParam(this.rightGain.gain, Math.max(0.12, 0.5 + 0.5 * sinA), 0.04);
         setParam(this.leftDelay.delayTime, 0, 0.02);
         setParam(this.rightDelay.delayTime, 0, 0.02);
         setParam(this.leftShadow.frequency, 18000, 0.04);
         setParam(this.rightShadow.frequency, 18000, 0.04);
-        setParam(this.pinnaLPF.frequency, Math.max(1600, airHz), 0.04);
+        setParam(this.pinnaLPF.frequency, Math.max(1400, rearSimpleHz), 0.04);
         this.initialized = true;
         return;
       }

@@ -330,9 +330,10 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
     assert.ok(env.document.getElementById('modePill').textContent.includes('4.0 m'));
     assert.equal(env.dev.getState().targets[0].uid, beforeUid);
 
-    // Default distance style is meters: at 1.4m indoors, hint reports "1 meter" cleanly
+    // Default distance style is meters: at 1.4m indoors, hint reports "1 meter" cleanly; #btnInteract stays focusable via aria-disabled
     env.dev.spawnEncounter({ creatureId: 'cricket', distM: 1.4, bearingRelDeg: 0 });
-    assert.equal(env.document.getElementById('btnInteract').disabled, true);
+    assert.equal(env.document.getElementById('btnInteract').disabled, false);
+    assert.equal(env.document.getElementById('btnInteract').getAttribute('aria-disabled'), 'true');
     env.dev.actions.hint();
     assert.ok(env.dev.audio.inspect().lastSpokenText.includes('1 meter'), `Expected 1 meter in hint, got: ${env.dev.audio.inspect().lastSpokenText}`);
 
@@ -362,10 +363,11 @@ describe('3. Movement, Indoor Mode, GPS Filtering, Permissions & Obstacles', () 
     const st = env.dev.getState();
     assert.equal(st.mode, 'indoor');
     assert.equal(st.indoorFallbackControls, true);
-    assert.equal(env.document.getElementById('simControls').classList.contains('hidden'), false, 'Fallback controls must be visible when indoor sensors are denied');
+    assert.equal(env.document.getElementById('phoneSimPad').classList.contains('hidden'), false, 'Single accessible movement control set must be visible when indoor sensors are denied');
+    assert.equal(env.document.getElementById('simControls').classList.contains('hidden'), true, 'Duplicate movement controls must stay hidden when indoor sensors are denied');
 
     // Pressing Walk Forward moves by indoor stride (0.52m) rather than outdoor step
-    env.document.getElementById('btnWalkFwd').click();
+    env.document.getElementById('btnPhoneWalkFwd').click();
     assert.ok(Math.abs(env.dev.getState().player.y - 0.52) < 0.01);
     env.cleanup();
   });
@@ -1426,7 +1428,8 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     distSelect.dispatchEvent({ type: 'change', target: distSelect });
     env.dev.actions.hint();
     assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('very close'), 'Simple-words mode must speak very close');
-    assert.equal(doc.getElementById('btnInteract').disabled, true);
+    assert.equal(doc.getElementById('btnInteract').disabled, false);
+    assert.equal(doc.getElementById('btnInteract').getAttribute('aria-disabled'), 'true');
 
     doc.getElementById('btnBeckon').click();
     const distAfterBeckon = env.dev.getState().targets[0].dist;
@@ -3372,13 +3375,13 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.ok(/speaker/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should note phone speaker playability');
     assert.ok(/head-tracking headphone/i.test(doc.getElementById('welcomeSub').textContent), 'Welcome subtitle should recommend head-tracking headphones');
     const ageHint = doc.getElementById('welcomeAgeHint');
-    assert.ok(ageHint.textContent.includes('0.52 m'), `Default 6-12 welcome age hint must show 0.52 m, got: ${ageHint.textContent}`);
+    assert.ok(/creatures|puzzles|points/i.test(ageHint.textContent), `Default 6-12 welcome age hint must show friendly summary, got: ${ageHint.textContent}`);
 
     doc.getElementById('btnWelcomeAgeUnder6').click();
-    assert.ok(/Under 6/i.test(ageHint.textContent), 'Welcome age hint must update live for Under 6');
+    assert.ok(/Gentle play|No time pressure/i.test(ageHint.textContent), 'Welcome age hint must update live for Under 6');
     doc.getElementById('btnWelcomeAge6to12').click();
     assert.ok(Math.abs(env.dev.getState().strideM - 0.52) < 0.001, `6-12 profile strideM must match 0.52m preset, got ${env.dev.getState().strideM}`);
-    assert.ok(ageHint.textContent.includes('0.52 m'));
+    assert.ok(/creatures|puzzles|points/i.test(ageHint.textContent));
 
     // 2. Test 3D Sound button on Welcome Card runs audio test without dismissing card; Start Tutorial dismisses card and starts Step 1
     doc.getElementById('btnWelcomeTestAudio').click();
@@ -5195,11 +5198,11 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       doc.getElementById('homeLangSelect').dispatchEvent({ type: 'change', target: doc.getElementById('homeLangSelect') });
       doc.getElementById('btnWelcomeDone').click();
 
-      // 1. From default Indoor mode, clicking btnOpenOutdoorQuick awaits enableGpsMode and opens Outdoor pane directly (never Indoor pane)
+      // 1. From default Indoor mode, clicking btnOpenOutdoorQuick opens Outdoor pane WITHOUT destroying active indoor mode or starting GPS
       assert.equal(env.dev.getState().mode, 'indoor');
       doc.getElementById('btnOpenOutdoorQuick').click();
       await new Promise((r) => setTimeout(r, 30));
-      assert.equal(env.dev.getState().mode, 'gps');
+      assert.equal(env.dev.getState().mode, 'indoor', 'Opening Outdoor setup shortcut must NOT silently switch active mode to GPS');
       assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
       assert.equal(doc.getElementById('quickOutdoorPane').classList.contains('hidden'), false, 'Outdoor pane must be visible');
       assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), true, 'Indoor pane must remain hidden');
@@ -5209,6 +5212,7 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       doc.getElementById('btnCloseQuickSettings').click();
       doc.getElementById('chkSrMode').checked = true;
       doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+      await env.dev.actions.enableGps();
       env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
       env.dev.actions.start();
       assert.equal(env.dev.getState().running, true);
@@ -5527,11 +5531,10 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
         assert.ok(words <= 6, `Checkbox label #${lblId} should stay concise (<=6 words), got ${words} words`);
       }
 
-      // Open Indoor Setup shortcut from Settings switches to Indoor and opens Quick Setup
+      // Open Indoor Setup shortcut from Settings opens Indoor Quick Setup WITHOUT destroying active GPS mode
       doc.getElementById('btnOpenIndoorQuick').click();
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(env.dev.getState().activeTab, 'play');
-      assert.equal(env.dev.getState().mode, 'indoor');
+      assert.equal(env.dev.getState().mode, 'gps', 'Opening Indoor setup shortcut must NOT silently switch active GPS mode');
       assert.equal(doc.getElementById('quickSettingsDrawer').classList.contains('hidden'), false);
       assert.equal(doc.getElementById('quickIndoorPane').classList.contains('hidden'), false);
     } finally { env.cleanup(); }
@@ -5973,6 +5976,356 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.ok(diagText.includes('Map:'), 'Diagnostics must include Map line');
       assert.ok(diagText.includes('Encounter:'), 'Diagnostics must include Encounter line');
       assert.ok(diagText.includes('Targets:'), 'Diagnostics must include Targets line');
+    } finally { env.cleanup(); }
+  });
+});
+
+describe('21. v1.24.0 Independent Review Remediation (Privacy, GPS, Boundaries, Accessibility & Sensors)', () => {
+  it('enforces zero live-GPS network transmission, relative-meter share links, comma/DMS scrubbing, and multi-report offline queue', async () => {
+    const fetchUrls = [];
+    const sentPayloads = [];
+    const env = createGameEnv({
+      fetch: async (url, opts) => {
+        const u = String(url || '');
+        fetchUrls.push(u);
+        if (u.includes('/report')) {
+          sentPayloads.push(JSON.parse(opts.body));
+          return { ok: true, status: 201, json: async () => ({ ok: true, id: `rpt-${sentPayloads.length}` }) };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+    });
+    try {
+      const doc = env.document;
+      env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+      await env.dev.gps.start();
+      env.dev.gps.emitFix({ lat: 64.146612, lon: -21.942634, accuracy: 5 });
+      await new Promise((r) => setTimeout(r, 25));
+
+      const leakedUrls = fetchUrls.filter((u) => u.includes('overpass') || u.includes('openstreetmap') || u.includes('64.14'));
+      assert.equal(leakedUrls.length, 0, `Live GPS coordinates must never be transmitted to Overpass/OSM, got: ${leakedUrls.join(', ')}`);
+
+      // Multi-report offline queue + comma/semicolon/DMS coordinate scrubbing
+      env.navigator.onLine = false;
+      const noteEl = doc.getElementById('bugReportNoteInput');
+      noteEl.value = 'Stuck near 64,1466; -21,9426 and 64°08\'47"N';
+      doc.getElementById('btnSendReport').click();
+      await new Promise((r) => setTimeout(r, 15));
+      noteEl.value = 'Second offline issue latitude: 64.1500';
+      doc.getElementById('btnSendReport').click();
+      await new Promise((r) => setTimeout(r, 15));
+
+      const queuedRaw = env.storage.getItem('soundseekers_pending_report_v1');
+      const queued = JSON.parse(queuedRaw);
+      assert.equal(Array.isArray(queued), true);
+      assert.equal(queued.length, 2, 'Two offline reports must both be preserved in queue');
+      assert.ok(!queued[0].note.includes('64,1466'), 'Decimal-comma coordinates must be scrubbed');
+      assert.ok(!queued[0].note.includes('64°08'), 'DMS coordinates must be scrubbed');
+      assert.ok(!queued[1].note.includes('64.1500'), 'Labeled latitude must be scrubbed');
+
+      // Reconnecting flushes both reports without overwriting
+      env.navigator.onLine = true;
+      env.window.dispatchEvent({ type: 'online' });
+      await new Promise((r) => setTimeout(r, 35));
+      assert.equal(sentPayloads.length, 2, 'Online reconnect must flush both queued reports');
+    } finally { env.cleanup(); }
+  });
+
+  it('preserves outdoor north on calibration, rejects 900m origin & standing-still spikes, keeps Home Base on level-up, and aligns Call Home Hint', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.dev.permissions.set({ geolocation: 'granted', orientation: 'granted', motion: 'granted' });
+
+      // Indoor creature before switching to GPS must be cleared so it cannot be caught before GPS lock
+      env.dev.actions.start();
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.5, bearingRelDeg: 0 });
+      await env.dev.gps.start();
+      assert.equal(env.dev.getState().targets.length, 0, 'Switching to GPS must clear old indoor targets');
+
+      // Initial 900m GPS fix must be rejected and NOT set origin
+      env.dev.gps.emitFix({ lat: 64.1466, lon: -21.9426, accuracy: 900 });
+      assert.equal(env.dev.getState().gpsOrigin, null, '900m accuracy initial fix must not establish playable GPS origin');
+
+      // Valid GPS lock
+      env.dev.gps.emitFix({ lat: 64.1466, lon: -21.9426, accuracy: 5 });
+      assert.ok(env.dev.getState().gpsOrigin, 'Valid 5m GPS fix must establish playable GPS origin');
+
+      // Standing still for 17 readings must NOT expire spike protection (100m jump rejected)
+      for (let i = 0; i < 17; i++) {
+        env.dev.advanceTime(1200);
+        env.dev.gps.emitFix({ lat: 64.1466, lon: -21.9426, accuracy: 6 });
+      }
+      env.dev.advanceTime(1200);
+      env.dev.gps.emitFix({ lat: 64.1475, lon: -21.9426, accuracy: 18 }); // ~100m spike
+      const pAfterSpike = env.dev.getState().player;
+      assert.ok(Math.hypot(pAfterSpike.x, pAfterSpike.y) < 5, `Standing-still 100m spike must be rejected, player moved to (${pAfterSpike.x.toFixed(1)}, ${pAfterSpike.y.toFixed(1)})`);
+
+      // Outdoor Calibrate Forward must preserve geographic north (facing east -> heading converges to ~90, never resets to 0)
+      for (let i = 0; i < 12; i++) env.dev.sensors.setCompass(90);
+      doc.getElementById('btnCalibrateHeading').click();
+      for (let i = 0; i < 12; i++) env.dev.sensors.setCompass(90);
+      assert.ok(Math.abs(env.dev.getState().player.heading - 90) < 5, `Outdoor calibration must preserve geographic north, got heading ${env.dev.getState().player.heading}`);
+
+      // Call Home overrides touchscreen Hint so Hint points Home (behind player) instead of creature ahead
+      env.dev.setPlayer({ x: 0, y: 20, heading: 0 });
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 10, bearingRelDeg: 0 });
+      doc.getElementById('btnCallHome').click();
+      doc.getElementById('btnAnnounce').click();
+      const hintSpoken = (env.dev.audio.inspect().lastSpokenText || '').toLowerCase();
+      assert.ok(hintSpoken.includes('home') || hintSpoken.includes('behind') || hintSpoken.includes('6'), `Call Home hint must point Home, got: ${hintSpoken}`);
+    } finally { env.cleanup(); }
+  });
+
+  it('enforces SR portal carry announcement, paused encounter controls, single-skip exemption, focusable Interact, slow gyro turns, and translated regions', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      doc.getElementById('chkSrMode').click();
+
+      // Translated accessible region names (no hardcoded Icelandic aria-label)
+      assert.equal(doc.getElementById('movementCard').getAttribute('aria-label'), null);
+      assert.equal(doc.getElementById('movementCard').getAttribute('aria-labelledby'), 'movementTitle');
+      assert.equal(doc.getElementById('portalBanner').getAttribute('aria-label'), null);
+      assert.equal(doc.getElementById('portalBanner').getAttribute('aria-labelledby'), 'portalBannerTitle');
+
+      // Disable riddles + movement to test SR first indoor catch portal announcement
+      if (doc.getElementById('chkRiddlesEnabled').checked) doc.getElementById('chkRiddlesEnabled').click();
+      if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+      env.dev.actions.start();
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+      doc.getElementById('btnInteract').click();
+      const srText = (doc.getElementById('srLive').textContent || '').toLowerCase();
+      assert.ok(srText.includes('portal') || srText.includes('home'), `SR first catch must include return-home instruction, got: ${srText}`);
+
+      // Deliver carried creature, then test Skip Movement Challenge exemption + paused movement button
+      doc.getElementById('btnInteract').click();
+      doc.getElementById('chkMovementChallenges').click();
+      env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.startMovementChallenge('mv_e_l1');
+      assert.ok(env.dev.getState().activeMovement);
+
+      // Pause/Resume inside movement card (#15)
+      doc.getElementById('btnMovementPause').click();
+      assert.equal(env.dev.getState().running, false, 'Movement card Pause button must pause game');
+      doc.getElementById('btnMovementPause').click();
+      assert.equal(env.dev.getState().running, true, 'Movement card Pause button must resume game');
+
+      // 65-degree turn must NOT complete turn_left challenge (#23)
+      env.dev.sensors.setCompass(0);
+      env.dev.advanceTime(600);
+      env.dev.sensors.setCompass(295); // -65 deg
+      assert.ok(env.dev.getState().activeMovement, '65-degree turn must not complete turn challenge');
+
+      // Skip marks creature exempt so re-interacting catches instead of looping into another challenge (#25)
+      doc.getElementById('btnMovementSkip').click();
+      assert.equal(env.dev.getState().activeMovement, null);
+      doc.getElementById('btnInteract').click();
+      assert.equal(env.dev.getState().activeMovement, null, 'Skipped creature must not immediately trigger another movement challenge');
+
+      // Slow 3 deg/s gyro turn over 10 seconds in IndoorPdrEngine must track smoothly (~30 deg, not eaten as drift) (#21)
+      const { IndoorPdrEngine } = require('../engine/pdr-motion.js');
+      const pdr = new IndoorPdrEngine({ gravityPolarity: 1 });
+      for (let i = 0; i < 500; i++) {
+        pdr.update({
+          nowMs: 1000 + i * 20,
+          accWithGrav: { x: 0, y: 0, z: 9.81 },
+          rotationRate: { alpha: -3.0, beta: 0, gamma: 0 }
+        });
+      }
+      assert.ok(pdr.headingDeg >= 20 && pdr.headingDeg <= 40, `Slow 3 deg/s turn over 10s must track ~30 deg, got ${pdr.headingDeg.toFixed(1)} deg`);
+    } finally { env.cleanup(); }
+  });
+
+  it('enforces menu accessibility review fixes: reload modal isolation, safe menu exploration, route bounds, Call Home reset, Cancel rollback, and empty collection', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('btnWelcomeLangEn').click();
+      doc.getElementById('btnWelcomeDone').click();
+      env.dev.actions.start();
+
+      // 1. Critical #0: Reloading after completing Welcome must NOT leave #mainPlayCard inert or aria-hidden
+      const saved = Object.fromEntries(env.storage._map.entries());
+      const reloaded = createGameEnv({ initialStorage: saved });
+      try {
+        const rDoc = reloaded.document;
+        assert.equal(rDoc.getElementById('welcomeCard').classList.contains('hidden'), true);
+        assert.equal(rDoc.getElementById('mainPlayCard').getAttribute('aria-hidden'), null, 'Reloaded Play card must NOT be aria-hidden');
+        assert.equal(rDoc.getElementById('mainPlayCard').hasAttribute('inert'), false, 'Reloaded Play card must NOT be inert');
+        assert.equal(rDoc.getElementById('btnStart').disabled, false, 'Reloaded Start button must be accessible');
+
+        // 2. High 4: Pre-Start Cancel rolls back slider and room preset changes without saving
+        rDoc.getElementById('btnStart').click();
+        assert.equal(reloaded.dev.getState().startPromptOpen, true);
+        rDoc.getElementById('btnPresetRoom2').click();
+        assert.equal(reloaded.dev.getState().indoorRadiusM, 2);
+        rDoc.getElementById('btnStartPromptCancel').click();
+        assert.equal(reloaded.dev.getState().indoorRadiusM, 5, 'Cancelling Pre-Start must roll back indoor radius');
+
+        // 3. Critical #4: Call Home hidden before play starts
+        assert.equal(rDoc.getElementById('btnCallHomeWrap').classList.contains('hidden'), true, 'Call Home must be hidden before gameplay starts');
+
+        // 4. Medium 3: Empty Collection shows friendly welcome message
+        rDoc.getElementById('tabCollection').click();
+        assert.ok(rDoc.getElementById('collectionStats').textContent.toLowerCase().includes('empty'), 'Empty collection should display welcoming empty message');
+        rDoc.getElementById('btnBackFromCollection').click();
+        assert.equal(reloaded.dev.getState().activeTab, 'play');
+      } finally { reloaded.cleanup(); }
+
+      // 5. Critical #1: Opening Outdoor Quick Settings during an indoor escort preserves indoor mode, position, and carried creature
+      if (doc.getElementById('chkRiddlesEnabled').checked) doc.getElementById('chkRiddlesEnabled').click();
+      if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
+      env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.interact();
+      assert.equal(env.dev.getState().carriedCreatures.length, 1);
+      doc.getElementById('btnOpenOutdoorQuick').click();
+      assert.equal(env.dev.getState().mode, 'indoor', 'Opening Outdoor Quick Setup must keep indoor mode');
+      assert.equal(env.dev.getState().carriedCreatures.length, 1, 'Opening Outdoor Quick Setup must preserve carried creature');
+      doc.getElementById('btnCloseQuickSettingsBottom').click();
+
+      // 6. Critical #5: Reopening Welcome during an active movement challenge is blocked cleanly
+      doc.getElementById('chkMovementChallenges').click();
+      env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+      env.dev.actions.startMovementChallenge('mv_e_l1');
+      doc.getElementById('btnReopenWelcome').click();
+      assert.equal(doc.getElementById('welcomeCard').classList.contains('hidden'), true, 'Welcome must not open over an active movement challenge');
+      assert.ok(env.dev.getState().activeMovement, 'Active movement challenge must remain intact');
+    } finally { env.cleanup(); }
+  });
+});
+
+describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () => {
+  it('opens Learn to Play hub, verifies all 27 sound lessons, creature spatial L/R & Near/Far previews, cleanup, and missing-audio fallback', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('btnWelcomeLangEn').click();
+      doc.getElementById('btnWelcomeDone').click();
+
+      // Open Learn to Play hub -> isolates Play card, Back restores cleanly
+      doc.getElementById('btnLearnToPlay').click();
+      assert.equal(env.dev.learning.getState().open, true);
+      assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), 'true');
+      doc.getElementById('btnLearningClose').click();
+      assert.equal(env.dev.learning.getState().open, false);
+      assert.equal(doc.getElementById('mainPlayCard').getAttribute('aria-hidden'), null);
+
+      // Open Learn the Sounds -> verify every lesson resolves cleanly
+      doc.getElementById('btnLearnToPlay').click();
+      doc.getElementById('btnLearningOpenSounds').click();
+      assert.equal(env.dev.learning.getState().view, 'learningViewSoundCats');
+      const { SOUND_LESSONS } = require('../game/content.js');
+      for (const lesson of SOUND_LESSONS) {
+        const ok = await env.dev.learning.playLesson(lesson.id);
+        assert.equal(ok, true, `Sound lesson ${lesson.id} must resolve to a real playable sound`);
+      }
+
+      // Creature spatial previews: Left vs Right and Near vs Far use real HeadShadowPanner without unlocking Collection
+      await env.dev.learning.playCreaturePreview('cricket', { distM: 2.2, relDeg: -90 });
+      const leftP = env.dev.learning.getState().lastPreviewPanner;
+      await env.dev.learning.playCreaturePreview('cricket', { distM: 2.2, relDeg: 90 });
+      const rightP = env.dev.learning.getState().lastPreviewPanner;
+      assert.ok(leftP && rightP, 'Creature previews must record spatial panner state');
+      assert.ok(leftP.leftGain > leftP.rightGain, 'Left preview must be louder in left ear');
+      assert.ok(rightP.rightGain > rightP.leftGain, 'Right preview must be louder in right ear');
+      assert.ok(env.dev.learning.getState().activeSources <= 1, 'Repeated previews must not accumulate audio sources');
+
+      await env.dev.learning.playCreaturePreview('cricket', { distM: 1.2, relDeg: 0 });
+      const nearP = env.dev.learning.getState().lastPreviewPanner;
+      await env.dev.learning.playCreaturePreview('cricket', { distM: 8.5, relDeg: 0 });
+      const farP = env.dev.learning.getState().lastPreviewPanner;
+      assert.ok(nearP.distGain > farP.distGain, `Near preview must be louder than far preview (near=${nearP.distGain}, far=${farP.distGain})`);
+      assert.ok(farP.wetGain >= nearP.wetGain, 'Far preview must have equal or higher reverb send');
+
+      // Collection remains completely untouched (0 discoveries)
+      assert.equal(env.storage.getItem('soundseekers_collection_v1'), null, 'Creature previews must never unlock Collection');
+
+      // Missing audio buffer produces graceful fallback message
+      env.dev.audio.setClipData('sfx', 'owl', null);
+      const missOk = await env.dev.learning.playCreaturePreview('owl', { distM: 2.0, relDeg: 0 });
+      assert.equal(missOk, false);
+      assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('unavailable'), 'Missing audio must speak graceful recovery message');
+
+      // Exiting cancels all pending timers and active sources
+      env.dev.learning.exit();
+      assert.equal(env.dev.learning.getState().scheduledTimers, 0);
+      assert.equal(env.dev.learning.getState().activeSources, 0);
+    } finally { env.cleanup(); }
+  });
+
+  it('drives sensor exercises (wraparound turn, pause/resume, insufficient space), enforces full gameplay isolation, and supports What Did I Just Hear', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('btnWelcomeLangEn').click();
+      doc.getElementById('btnWelcomeDone').click();
+
+      const scoreBefore = env.dev.getState().score;
+      const levelBefore = env.dev.getState().level;
+
+      // 1. Start turn_to_sound exercise -> pause blocks progress -> resume + real orientation wraparound completes!
+      env.dev.sensors.setCompass(350);
+      env.dev.learning.startExercise('turn_to_sound', 'learn');
+      assert.equal(env.dev.learning.getState().active, true);
+      const targetDeg = env.dev.learning.getState().targetDirectionDeg;
+
+      // Pausing prevents heading updates from completing the exercise
+      env.dev.learning.pause();
+      assert.equal(env.dev.learning.getState().paused, true);
+      for (let i = 0; i < 15; i++) {
+        env.dev.sensors.setCompass(targetDeg);
+        env.dev.advanceTime(100);
+      }
+      assert.equal(env.dev.learning.getState().phase, 'active', 'Paused exercise must not complete');
+
+      // Resuming + holding target direction for >450ms completes exercise cleanly
+      env.dev.learning.resume();
+      for (let i = 0; i < 15; i++) {
+        env.dev.sensors.setCompass(targetDeg);
+        env.dev.advanceTime(100);
+      }
+      assert.equal(env.dev.learning.getState().phase, 'done', 'Holding aligned direction must complete turn_to_sound');
+
+      // 2. Strict isolation: score, level, Collection, and regular game running state untouched!
+      assert.equal(env.dev.getState().score, scoreBefore, 'Practice must never modify game score');
+      assert.equal(env.dev.getState().level, levelBefore, 'Practice must never modify game level');
+      assert.equal(env.dev.getState().running, false, 'Completing practice must never auto-start a regular game');
+      assert.equal(env.storage.getItem('soundseekers_collection_v1'), null, 'Practice must never unlock Collection');
+
+      // Practice progress persisted under its own versioned key
+      const progRaw = env.storage.getItem('soundseekers_practice_progress_v1');
+      assert.ok(progRaw && JSON.parse(progRaw).turn_to_sound.completed >= 1, 'Practice progress must persist separately');
+
+      // 3. Insufficient space check on walk_to_sound redirects safely to turn_to_sound
+      env.dev.learning.exit();
+      doc.getElementById('indoorRadiusSlider').value = '1.5'; // below captureRadius + 0.8m if clamped -> test with tight catch radius
+      doc.getElementById('indoorCatchSlider').value = '1.5';
+      doc.getElementById('indoorCatchSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorCatchSlider') });
+      doc.getElementById('indoorRadiusSlider').value = '2.0';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      const startedWalk = env.dev.learning.startExercise('walk_to_sound', 'learn');
+      assert.equal(startedWalk, false, 'Insufficient play space must refuse walking exercise');
+      assert.equal(env.dev.learning.getState().exerciseId, 'turn_to_sound', 'Insufficient space must offer turning exercise instead');
+      env.dev.learning.exit();
+
+      // 4. "What did I just hear?" records up to 5 meaningful sounds, explains the latest, and jumps to Sound Library
+      env.dev.learning.recordSound('alignment_chime');
+      env.dev.learning.recordSound('near_chirp');
+      assert.equal(env.dev.learning.getState().soundHistory.slice(0, 2).join(','), 'near_chirp,alignment_chime');
+      env.dev.learning.openWhatHeard();
+      assert.equal(env.dev.learning.getState().view, 'learningViewWhatHeard');
+      assert.ok(doc.getElementById('learningWhatBody').textContent.toLowerCase().includes('close'), 'What Did I Just Hear must explain the latest sound');
+      doc.getElementById('btnWhatPrev').click();
+      assert.ok(doc.getElementById('learningWhatBody').textContent.toLowerCase().includes('direction'), 'Previous button must explain the prior sound');
+      doc.getElementById('btnWhatLearnMore').click();
+      assert.equal(env.dev.learning.getState().view, 'learningViewSoundLesson', 'Learn related sounds must jump to the matching lesson');
+      env.dev.learning.exit();
     } finally { env.cleanup(); }
   });
 });

@@ -19,13 +19,33 @@
     SCORE: 'soundseekers_score_v1',
     OSM_CACHE: 'soundseekers_osm_cache_v1',
     USED_RIDDLES: 'soundseekers_used_riddles_v1',
-    USED_MOVEMENT: 'soundseekers_used_movement_v1'
+    USED_MOVEMENT: 'soundseekers_used_movement_v1',
+    PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1'
   };
 
   var PREFS_SCHEMA_VERSION = 3;
 
   function createStorage(storageObj) {
-    var store = storageObj || (typeof localStorage !== 'undefined' ? localStorage : null);
+    var store = null;
+    var blocked = false;
+    if (storageObj) {
+      store = storageObj;
+    } else {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) store = localStorage;
+      } catch (_) {
+        blocked = true;
+        store = null;
+      }
+    }
+    var memFallback = {};
+    if (!store) {
+      store = {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(memFallback, k) ? memFallback[k] : null; },
+        setItem: function (k, v) { memFallback[k] = String(v); },
+        removeItem: function (k) { delete memFallback[k]; }
+      };
+    }
 
     function safeGet(key, fallbackStr) {
       if (!store || typeof store.getItem !== 'function') return fallbackStr;
@@ -321,9 +341,69 @@
       return safeSet(KEYS.INDOOR_ROOMS, list);
     }
 
+    function loadPracticeProgress() {
+      try {
+        var parsed = JSON.parse(safeGet(KEYS.PRACTICE_PROGRESS, '{}'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        var clean = {};
+        Object.keys(parsed).forEach(function (k) {
+          var v = parsed[k];
+          if (!v || typeof v !== 'object') return;
+          clean[String(k).slice(0, 40)] = {
+            attempts: Math.max(0, Math.floor(Number(v.attempts) || 0)),
+            completed: Math.max(0, Math.floor(Number(v.completed) || 0)),
+            hintsUsed: Math.max(0, Math.floor(Number(v.hintsUsed) || 0)),
+            lastDifficulty: ['learn', 'practise', 'challenge'].includes(v.lastDifficulty) ? v.lastDifficulty : 'learn',
+            bestAngleErrDeg: Number.isFinite(v.bestAngleErrDeg) ? Math.max(0, Math.round(v.bestAngleErrDeg)) : null,
+            lastSteps: Number.isFinite(v.lastSteps) ? Math.max(0, Math.floor(v.lastSteps)) : null,
+            retryFlag: Boolean(v.retryFlag)
+          };
+        });
+        return clean;
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function recordPracticeResult(skillId, result) {
+      if (!skillId) return false;
+      var id = String(skillId).slice(0, 40);
+      var map = loadPracticeProgress();
+      var prev = map[id] || {
+        attempts: 0,
+        completed: 0,
+        hintsUsed: 0,
+        lastDifficulty: 'learn',
+        bestAngleErrDeg: null,
+        lastSteps: null,
+        retryFlag: false
+      };
+      var r = (result && typeof result === 'object') ? result : {};
+      prev.attempts += 1;
+      if (r.completed) prev.completed += 1;
+      prev.hintsUsed += Math.max(0, Math.floor(Number(r.hintsUsed) || 0));
+      if (['learn', 'practise', 'challenge'].includes(r.difficulty)) prev.lastDifficulty = r.difficulty;
+      if (Number.isFinite(r.angleErrDeg)) {
+        var err = Math.max(0, Math.round(r.angleErrDeg));
+        prev.bestAngleErrDeg = (prev.bestAngleErrDeg === null) ? err : Math.min(prev.bestAngleErrDeg, err);
+      }
+      if (Number.isFinite(r.steps)) {
+        prev.lastSteps = Math.max(0, Math.floor(r.steps));
+      }
+      if (typeof r.retryFlag === 'boolean') prev.retryFlag = r.retryFlag;
+      map[id] = prev;
+      return safeSet(KEYS.PRACTICE_PROGRESS, map);
+    }
+
+    function clearPracticeProgress() {
+      return safeSet(KEYS.PRACTICE_PROGRESS, {});
+    }
+
     return {
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
+      isBlocked: function () { return blocked; },
+      rawStore: store,
       loadUsedMovementIds: function () { return loadUsedIdMap(KEYS.USED_MOVEMENT); },
       saveUsedMovementIds: function (m) { return saveUsedIdMap(KEYS.USED_MOVEMENT, m); },
       loadUsedRiddleKeys: function () { return loadUsedIdMap(KEYS.USED_RIDDLES); },
@@ -345,7 +425,10 @@
       deleteLinearRouteRecord: deleteLinearRouteRecord,
       loadSavedIndoorRooms: loadSavedIndoorRooms,
       saveIndoorRoomRecord: saveIndoorRoomRecord,
-      deleteIndoorRoomRecord: deleteIndoorRoomRecord
+      deleteIndoorRoomRecord: deleteIndoorRoomRecord,
+      loadPracticeProgress: loadPracticeProgress,
+      recordPracticeResult: recordPracticeResult,
+      clearPracticeProgress: clearPracticeProgress
     };
   }
 

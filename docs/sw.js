@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.23.13';
+const CACHE_NAME = 'hljodleit-pwa-v1.25.0';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-1a7774167a';
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
@@ -24,18 +24,64 @@ function isValidJsonResponse(res) {
   return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
 }
 
+async function isValidAudioPackResponse(res) {
+  if (!isValidJsonResponse(res)) return false;
+  try {
+    if (typeof res.clone === 'function' && typeof res.json === 'function') {
+      const parsed = await res.clone().json();
+      return Boolean(parsed && typeof parsed === 'object' && (parsed.sfx || parsed.tts));
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function cleanupOldAudioCaches() {
+  try {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k.startsWith('hljodleit-audio-') && k !== AUDIO_CACHE_NAME)
+        .map((k) => caches.delete(k))
+    );
+  } catch (_) {}
+}
+
+async function matchFallbackOldAudioCache(req) {
+  try {
+    const keys = await caches.keys();
+    const oldAudioKeys = keys.filter((k) => k.startsWith('hljodleit-audio-') && k !== AUDIO_CACHE_NAME);
+    for (const k of oldAudioKeys) {
+      const oldCache = await caches.open(k);
+      const hit = await oldCache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+    }
+  } catch (_) {}
+  return null;
+}
+
 async function warmAudioUrls(urls) {
   if (!Array.isArray(urls) || !urls.length) return;
   const cache = await caches.open(AUDIO_CACHE_NAME);
+  let cachedAny = false;
   await Promise.allSettled(urls.map(async (rawUrl) => {
     if (typeof rawUrl !== 'string' || !/audio_(sfx|is|en|da)\.json$/.test(rawUrl)) return;
     const existing = await cache.match(rawUrl, { ignoreSearch: true });
-    if (existing) return;
+    if (existing && await isValidAudioPackResponse(existing)) {
+      cachedAny = true;
+      return;
+    }
+    if (existing && typeof cache.delete === 'function') {
+      await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
+    }
     const res = await fetch(rawUrl);
-    if (isValidJsonResponse(res)) {
+    if (await isValidAudioPackResponse(res)) {
       await cache.put(rawUrl, res.clone());
+      cachedAny = true;
     }
   }));
+  if (cachedAny) await cleanupOldAudioCaches();
 }
 
 self.addEventListener('install', (e) => {
@@ -55,7 +101,8 @@ self.addEventListener('activate', (e) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((k) => k.startsWith('hljodleit-') && k !== CACHE_NAME && k !== AUDIO_CACHE_NAME)
+          // Preserve prior hljodleit-audio-* caches until a fresh validated audio pack is written to AUDIO_CACHE_NAME
+          .filter((k) => k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-') && k !== CACHE_NAME)
           .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
@@ -84,17 +131,26 @@ self.addEventListener('fetch', (e) => {
   if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
   // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
-  // AUDIO_CACHE_NAME so code-only releases reuse cached audio with 0 extra mobile downloads.
+  // AUDIO_CACHE_NAME; validate JSON before caching and keep previous audio cache as offline fallback.
   if (/\/audio_(sfx|is|en|da|bundle)\.json$/.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) return cached;
+        if (cached) {
+          if (await isValidAudioPackResponse(cached)) return cached;
+          if (typeof cache.delete === 'function') await cache.delete(e.request, { ignoreSearch: true }).catch(() => {});
+        }
         try {
           const res = await fetch(e.request);
-          if (isValidJsonResponse(res)) cache.put(e.request, res.clone()).catch(() => {});
+          if (await isValidAudioPackResponse(res)) {
+            const writePromise = cache.put(e.request, res.clone()).then(() => cleanupOldAudioCaches()).catch(() => {});
+            if (typeof e.waitUntil === 'function') e.waitUntil(writePromise);
+            else await writePromise;
+          }
           return res;
         } catch (_) {
+          const fallbackOld = await matchFallbackOldAudioCache(e.request);
+          if (fallbackOld) return fallbackOld;
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         }
       })

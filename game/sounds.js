@@ -303,9 +303,11 @@
       const ctx = getCtx();
       const voice = getVoiceBus();
       if (!ctx || !voice) return;
+      // Distinct 3-note descending turnaround cadence (clearly separated from upward 2-note playBeckonChime)
       const t0 = ctx.currentTime;
-      playKalimbaNote(ctx, voice, 587.33, t0, 0.14, 0.14);
-      playKalimbaNote(ctx, voice, 783.99, t0 + 0.12, 0.18, 0.14);
+      playKalimbaNote(ctx, voice, 783.99, t0, 0.14, 0.15);
+      playKalimbaNote(ctx, voice, 659.25, t0 + 0.13, 0.14, 0.14);
+      playKalimbaNote(ctx, voice, 523.25, t0 + 0.26, 0.22, 0.16);
     }
 
     function playLinearTurnAheadChime(isRight) {

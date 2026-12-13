@@ -265,6 +265,79 @@
     return [header].concat(rows).join('\n');
   }
 
+  var PRACTICE_DIFFICULTIES = {
+    learn: { id: 'learn', turnTolDeg: 30, holdMs: 450, memoryDelayMs: 1200, distractors: 1, clockPool: [12, 3, 6, 9], dirPool: ['left', 'right'] },
+    practise: { id: 'practise', turnTolDeg: 20, holdMs: 500, memoryDelayMs: 2200, distractors: 1, clockPool: [12, 3, 6, 9, 2, 10], dirPool: ['left', 'right', 'ahead', 'behind'] },
+    challenge: { id: 'challenge', turnTolDeg: 15, holdMs: 550, memoryDelayMs: 3200, distractors: 2, clockPool: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], dirPool: ['left', 'right', 'ahead', 'behind', 'front_left', 'front_right'] }
+  };
+
+  function getPracticeDifficultyConfig(level) {
+    return PRACTICE_DIFFICULTIES[level] || PRACTICE_DIFFICULTIES.learn;
+  }
+
+  function evaluateAngularErrorDeg(currentDeg, targetDeg) {
+    var cur = Number(currentDeg) || 0;
+    var tgt = Number(targetDeg) || 0;
+    var signed = ((tgt - cur + 540) % 360) - 180;
+    return { signedDeg: signed, absDeg: Math.abs(signed) };
+  }
+
+  function evaluatePracticeTurn(accumDeg, targetDeg, tolDeg) {
+    var acc = Number(accumDeg) || 0;
+    var tgt = Number(targetDeg) || 90;
+    var tol = Math.max(8, Number(tolDeg) || 20);
+    var err = Math.abs(acc - tgt);
+    var sameSign = (tgt > 0 && acc > 0) || (tgt < 0 && acc < 0);
+    return {
+      matched: Boolean(sameSign && Math.abs(acc) >= Math.abs(tgt) - tol),
+      overshot: Boolean(sameSign && Math.abs(acc) > Math.abs(tgt) + tol * 1.5),
+      errorDeg: Math.round(err)
+    };
+  }
+
+  function evaluateNearFarChoice(choiceIdx, distA, distB) {
+    var closerIdx = distA <= distB ? 0 : 1;
+    return { correct: choiceIdx === closerIdx, closerIdx: closerIdx };
+  }
+
+  function summarizePracticeProgress(progressMap, exercises) {
+    var map = (progressMap && typeof progressMap === 'object') ? progressMap : {};
+    var list = Array.isArray(exercises) ? exercises : [];
+    var tried = [];
+    var completed = [];
+    var totalAttempts = 0;
+    var totalCompleted = 0;
+    list.forEach(function (ex) {
+      var rec = map[ex.id];
+      if (!rec) return;
+      if ((rec.attempts || 0) > 0) {
+        tried.push(ex.id);
+        totalAttempts += rec.attempts || 0;
+      }
+      if ((rec.completed || 0) > 0) {
+        completed.push(ex.id);
+        totalCompleted += rec.completed || 0;
+      }
+    });
+    return {
+      triedIds: tried,
+      completedIds: completed,
+      totalSkills: list.length,
+      totalAttempts: totalAttempts,
+      totalCompleted: totalCompleted
+    };
+  }
+
+  function pickNextRecommendedSkill(progressMap, exercises) {
+    var map = (progressMap && typeof progressMap === 'object') ? progressMap : {};
+    var list = Array.isArray(exercises) ? exercises.slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); }) : [];
+    for (var i = 0; i < list.length; i++) {
+      var rec = map[list[i].id];
+      if (!rec || !(rec.completed > 0)) return list[i].id;
+    }
+    return list.length ? list[0].id : null;
+  }
+
   var api = {
     LEVEL_CONFIGS: LEVEL_CONFIGS,
     getLevelConfig: getLevelConfig,
@@ -277,7 +350,14 @@
     avgEfficiencyPct: avgEfficiencyPct,
     csvCell: csvCell,
     buildOmReportText: buildOmReportText,
-    buildOmCsv: buildOmCsv
+    buildOmCsv: buildOmCsv,
+    PRACTICE_DIFFICULTIES: PRACTICE_DIFFICULTIES,
+    getPracticeDifficultyConfig: getPracticeDifficultyConfig,
+    evaluateAngularErrorDeg: evaluateAngularErrorDeg,
+    evaluatePracticeTurn: evaluatePracticeTurn,
+    evaluateNearFarChoice: evaluateNearFarChoice,
+    summarizePracticeProgress: summarizePracticeProgress,
+    pickNextRecommendedSkill: pickNextRecommendedSkill
   };
 
   if (typeof module !== 'undefined' && module.exports) {

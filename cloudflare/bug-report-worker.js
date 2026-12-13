@@ -39,11 +39,13 @@ function corsHeaders(origin) {
   return h;
 }
 
-// Strip any raw latitude/longitude coordinate pairs for child/tester privacy
+// Strip any raw latitude/longitude coordinate pairs (dots, commas, semicolons, DMS) for child/tester privacy
 function scrubCoordinates(text) {
   return String(text || '')
-    .replace(/\b-?\d{1,2}\.\d{4,}\s*[,/ ]\s*-?\d{1,3}\.\d{4,}\b/g, '[redacted-coords]')
-    .replace(/\b(lat|lon|lng)\s*[:=]\s*-?\d{1,3}\.\d+/gi, '$1:[redacted]');
+    .replace(/(^|[^0-9])-?\d{1,2}[.,]\d{3,}\s*[,;/\s]\s*-?\d{1,3}[.,]\d{3,}(?=$|[^0-9])/g, '$1[redacted-coords]')
+    .replace(/\b(lat|lon|lng|latitude|longitude)\s*[:=]\s*-?\d{1,3}[.,]\d+/gi, '$1:[redacted]')
+    .replace(/\b\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*\d{1,2}(?:[.,]\d+)?\s*["″]?\s*[NSEW]\b/gi, '[redacted-coords]')
+    .replace(/\b(room|zone|route)\s*[:=]\s*"[^"]*"/gi, '$1:[redacted]');
 }
 
 async function sha256Hex(str) {
@@ -144,19 +146,40 @@ export default {
     const ipHash = (await sha256Hex(ip)).slice(0, 16);
     const nowMs = Date.now();
 
-    if (env.DB) {
+    if (!env.DB) {
+      return new Response(JSON.stringify({ ok: false, error: 'Storage unavailable' }), { status: 503, headers });
+    }
+
+    const rawClientId = String(payload.clientId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    const id = rawClientId || `rpt-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    // Idempotent retry check: if this clientId was already durably stored, return 200 without duplicating
+    if (rawClientId) {
       try {
-        const sinceIso = new Date(nowMs - RATE_LIMIT_WINDOW_MS).toISOString();
-        const cntRow = await env.DB.prepare(
-          'SELECT COUNT(*) AS cnt FROM bug_reports WHERE ip_hash = ? AND created_at >= ?'
-        ).bind(ipHash, sinceIso).first();
-        if (cntRow && Number(cntRow.cnt) >= RATE_LIMIT_MAX) {
-          return new Response(JSON.stringify({ ok: false, error: 'Too many reports, please wait a few minutes' }), { status: 429, headers });
+        const existing = await env.DB.prepare(
+          'SELECT id, github_issue_url FROM bug_reports WHERE id = ?'
+        ).bind(id).first();
+        if (existing && existing.id) {
+          return new Response(JSON.stringify({
+            ok: true,
+            id: existing.id,
+            duplicate: true,
+            githubIssue: null
+          }), { status: 200, headers });
         }
       } catch (_) {}
     }
 
-    const id = `rpt-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    try {
+      const sinceIso = new Date(nowMs - RATE_LIMIT_WINDOW_MS).toISOString();
+      const cntRow = await env.DB.prepare(
+        'SELECT COUNT(*) AS cnt FROM bug_reports WHERE ip_hash = ? AND created_at >= ?'
+      ).bind(ipHash, sinceIso).first();
+      if (cntRow && Number(cntRow.cnt) >= RATE_LIMIT_MAX) {
+        return new Response(JSON.stringify({ ok: false, error: 'Too many reports, please wait a few minutes' }), { status: 429, headers });
+      }
+    } catch (_) {}
+
     const report = {
       id,
       createdAt: new Date(nowMs).toISOString(),
@@ -173,34 +196,39 @@ export default {
       return new Response(JSON.stringify({ ok: false, error: 'Empty report' }), { status: 400, headers });
     }
 
+    // Persist durably in D1 FIRST before any optional GitHub forwarding
+    try {
+      await env.DB.prepare(
+        `INSERT INTO bug_reports (id, created_at, ip_hash, version, lang, mode, sr_mode, device, note, diagnostics, github_issue_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        report.id,
+        report.createdAt,
+        ipHash,
+        report.version,
+        report.lang,
+        report.mode,
+        report.srMode ? 1 : 0,
+        report.device,
+        report.note,
+        report.diagnostics,
+        ''
+      ).run();
+    } catch (dbErr) {
+      return new Response(JSON.stringify({ ok: false, error: 'Storage error' }), { status: 500, headers });
+    }
+
     let ghResult = { created: false };
     try {
       ghResult = await createGitHubIssue(env, report);
+      if (ghResult.created && ghResult.url) {
+        await env.DB.prepare('UPDATE bug_reports SET github_issue_url = ? WHERE id = ?')
+          .bind(ghResult.url, report.id)
+          .run()
+          .catch(() => {});
+      }
     } catch (err) {
       ghResult = { created: false, error: String(err && err.message || err).slice(0, 120) };
-    }
-
-    if (env.DB) {
-      try {
-        await env.DB.prepare(
-          `INSERT INTO bug_reports (id, created_at, ip_hash, version, lang, mode, sr_mode, device, note, diagnostics, github_issue_url)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).bind(
-          report.id,
-          report.createdAt,
-          ipHash,
-          report.version,
-          report.lang,
-          report.mode,
-          report.srMode ? 1 : 0,
-          report.device,
-          report.note,
-          report.diagnostics,
-          ghResult.url || ''
-        ).run();
-      } catch (dbErr) {
-        return new Response(JSON.stringify({ ok: false, error: 'Storage error' }), { status: 500, headers });
-      }
     }
 
     return new Response(JSON.stringify({

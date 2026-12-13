@@ -354,8 +354,8 @@
               clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(base64ToArrayBuffer(b64)));
             }
             if (mySeq !== seqId) return false;
-            if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
-              try { await ctx.resume(); } catch (_) {}
+            if (ctx.state !== 'running') {
+              await ensureAudioRunning();
             }
             if (mySeq !== seqId) return false;
             stopActiveNodesOnly();

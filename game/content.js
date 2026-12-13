@@ -969,13 +969,84 @@
         oskjuhlid: { lat: 64.1292, lon: -21.9190, radiusM: 3000, hasOfflinePaths: true }
       };
 
+      const SOUND_CATEGORIES = [
+        { id: 'essential', lessonIds: ['creature_call', 'alignment_chime', 'near_chirp', 'catch_fanfare', 'home_guidance', 'boundary_warn'] },
+        { id: 'creatures', isCreatureLibrary: true, lessonIds: [] },
+        { id: 'finding', lessonIds: ['alignment_chime', 'near_chirp', 'beckon_chime', 'scurry_sound', 'respawn_chime'] },
+        { id: 'home_portal', lessonIds: ['home_anchor', 'home_guidance', 'portal_beacon', 'portal_delivered', 'home_checkin'] },
+        { id: 'movement', lessonIds: ['footstep_tick', 'compass_tick', 'movement_step', 'movement_mismatch', 'headset_ack'] },
+        { id: 'warnings', lessonIds: ['boundary_warn', 'off_trail_warn', 'gps_lost_demo', 'gps_recovered_demo', 'turn_ahead_warn', 'trail_end_chime', 'timer_tick'] },
+        { id: 'rewards', lessonIds: ['catch_fanfare', 'level_up_fanfare', 'portal_delivered'] },
+        { id: 'outdoor_trail', lessonIds: ['turn_ahead_warn', 'trail_end_chime', 'room_corner', 'room_finish'] }
+      ];
+
+      const SOUND_LESSONS = [
+        { id: 'creature_call', category: 'essential', soundType: 'creature', creatureId: 'cricket', relatedSkill: 'find_direction' },
+        { id: 'alignment_chime', category: 'essential', soundType: 'pack', fn: 'playAlignmentChime', relatedSkill: 'turn_to_sound' },
+        { id: 'near_chirp', category: 'essential', soundType: 'pack', fn: 'playNearExcitementChirp', relatedSkill: 'walk_to_sound' },
+        { id: 'catch_fanfare', category: 'essential', soundType: 'pack', fn: 'playCelebrationFanfare', relatedSkill: 'practice_adventure' },
+        { id: 'home_guidance', category: 'home_portal', soundType: 'home_beacon', relatedSkill: 'find_home' },
+        { id: 'boundary_warn', category: 'warnings', soundType: 'pack', fn: 'playBoundaryRustle', relatedSkill: 'walk_to_sound', isSafety: true },
+        { id: 'beckon_chime', category: 'finding', soundType: 'pack', fn: 'playBeckonChime', relatedSkill: 'walk_to_sound' },
+        { id: 'scurry_sound', category: 'finding', soundType: 'pack', fn: 'playScurrySound', relatedSkill: 'turn_to_sound' },
+        { id: 'respawn_chime', category: 'finding', soundType: 'pack', fn: 'playRespawnChime', relatedSkill: 'find_direction' },
+        { id: 'home_anchor', category: 'home_portal', soundType: 'home_brook', relatedSkill: 'find_home' },
+        { id: 'portal_beacon', category: 'home_portal', soundType: 'portal_beacon', relatedSkill: 'find_home' },
+        { id: 'portal_delivered', category: 'home_portal', soundType: 'pack', fn: 'playFairytalePortalOpenFanfare', relatedSkill: 'practice_adventure' },
+        { id: 'home_checkin', category: 'home_portal', soundType: 'pack', fn: 'playHomeCheckInChime', relatedSkill: 'find_home' },
+        { id: 'footstep_tick', category: 'movement', soundType: 'pack', fn: 'playFootstepSound', relatedSkill: 'walk_to_sound' },
+        { id: 'compass_tick', category: 'movement', soundType: 'pack', fn: 'playCompassTick', relatedSkill: 'turn_to_sound' },
+        { id: 'movement_step', category: 'movement', soundType: 'pack', fn: 'playMovementStepNote', args: [2], relatedSkill: 'movement_practice' },
+        { id: 'movement_mismatch', category: 'movement', soundType: 'pack', fn: 'playMovementMismatchTone', relatedSkill: 'movement_practice' },
+        { id: 'headset_ack', category: 'movement', soundType: 'pack', fn: 'playHeadsetAck', args: ['confirm'], relatedSkill: 'turn_to_sound' },
+        { id: 'off_trail_warn', category: 'warnings', soundType: 'pack', fn: 'playBoundaryRustle', relatedSkill: 'find_home', isSafety: true },
+        { id: 'gps_lost_demo', category: 'warnings', soundType: 'spoken_demo', demoKey: 'gps_lost', relatedSkill: 'find_home', isSafety: true },
+        { id: 'gps_recovered_demo', category: 'warnings', soundType: 'spoken_demo', demoKey: 'gps_recovered', relatedSkill: 'find_home', isSafety: true },
+        { id: 'turn_ahead_warn', category: 'warnings', soundType: 'pack', fn: 'playLinearTurnAheadChime', args: [true], relatedSkill: 'clock_directions', isSafety: true },
+        { id: 'trail_end_chime', category: 'warnings', soundType: 'pack', fn: 'playLinearEndChime', relatedSkill: 'find_home', isSafety: true },
+        { id: 'timer_tick', category: 'warnings', soundType: 'pack', fn: 'playTimerTick', relatedSkill: 'walk_to_sound', isSafety: true },
+        { id: 'level_up_fanfare', category: 'rewards', soundType: 'pack', fn: 'playLevelUpFanfare', relatedSkill: 'practice_adventure' },
+        { id: 'room_corner', category: 'outdoor_trail', soundType: 'pack', fn: 'playRoomCornerChime', relatedSkill: 'walk_to_sound' },
+        { id: 'room_finish', category: 'outdoor_trail', soundType: 'pack', fn: 'playRoomFinishChord', relatedSkill: 'walk_to_sound' }
+      ];
+
+      const SOUND_QUIZ_ITEMS = [
+        { id: 'q_align', lessonId: 'alignment_chime', tier: 1, distractors: ['home_guidance', 'scurry_sound'] },
+        { id: 'q_near', lessonId: 'near_chirp', tier: 1, distractors: ['boundary_warn', 'catch_fanfare'] },
+        { id: 'q_catch', lessonId: 'catch_fanfare', tier: 1, distractors: ['movement_mismatch', 'boundary_warn'] },
+        { id: 'q_home', lessonId: 'home_guidance', tier: 1, distractors: ['alignment_chime', 'beckon_chime'] },
+        { id: 'q_boundary', lessonId: 'boundary_warn', tier: 1, distractors: ['near_chirp', 'catch_fanfare'] },
+        { id: 'q_portal', lessonId: 'portal_beacon', tier: 2, distractors: ['home_anchor', 'trail_end_chime'] },
+        { id: 'q_beckon', lessonId: 'beckon_chime', tier: 2, distractors: ['trail_end_chime', 'scurry_sound'] },
+        { id: 'q_trail_end', lessonId: 'trail_end_chime', tier: 2, distractors: ['beckon_chime', 'turn_ahead_warn'] },
+        { id: 'q_mismatch', lessonId: 'movement_mismatch', tier: 2, distractors: ['movement_step', 'alignment_chime'] },
+        { id: 'q_level', lessonId: 'level_up_fanfare', tier: 2, distractors: ['portal_delivered', 'respawn_chime'] }
+      ];
+
+      const PRACTICE_EXERCISES = [
+        { id: 'find_direction', order: 1, requiresWalking: false, relatedSound: 'creature_call' },
+        { id: 'turn_to_sound', order: 2, requiresWalking: false, relatedSound: 'alignment_chime' },
+        { id: 'clock_directions', order: 3, requiresWalking: false, relatedSound: 'alignment_chime' },
+        { id: 'near_far', order: 4, requiresWalking: false, relatedSound: 'creature_call' },
+        { id: 'walk_to_sound', order: 5, requiresWalking: true, relatedSound: 'near_chirp' },
+        { id: 'find_home', order: 6, requiresWalking: true, relatedSound: 'home_guidance' },
+        { id: 'spatial_memory', order: 7, requiresWalking: false, relatedSound: 'creature_call' },
+        { id: 'selective_listening', order: 8, requiresWalking: false, relatedSound: 'creature_call' },
+        { id: 'movement_practice', order: 9, requiresWalking: false, relatedSound: 'movement_step' },
+        { id: 'practice_adventure', order: 10, requiresWalking: true, relatedSound: 'portal_beacon' }
+      ];
+
   var api = {
     CREATURES: CREATURES,
     CREATURE_FACTS: CREATURE_FACTS,
     MOVEMENT_HINTS: MOVEMENT_HINTS,
     MOVEMENT_CHALLENGES: MOVEMENT_CHALLENGES,
     STORYBOOK_CHAPTERS: STORYBOOK_CHAPTERS,
-    OSM_PRESETS: OSM_PRESETS
+    OSM_PRESETS: OSM_PRESETS,
+    SOUND_CATEGORIES: SOUND_CATEGORIES,
+    SOUND_LESSONS: SOUND_LESSONS,
+    SOUND_QUIZ_ITEMS: SOUND_QUIZ_ITEMS,
+    PRACTICE_EXERCISES: PRACTICE_EXERCISES
   };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

@@ -192,7 +192,7 @@
               var s = proj.alongDistM + dir * alongStep;
               if (s < 0 || s > totalLen) continue;
               var pt = pointAlongPolyline(line, s);
-              if (!pt) continue;
+              if (!pt || !isPointSafe(pt.x, pt.y, true)) continue;
               var dirBonus = dir === primaryDir ? 180 : 40;
               var staggerBonus = -Math.abs(alongStep - targetSlotDist) * 14;
               var sc = scoreCandidate(pt.x, pt.y, dirBonus + staggerBonus + (rand() * 10));
@@ -200,7 +200,18 @@
             }
             if (best) return best;
           }
+          // Relax preferred spawn distance along the recorded trail before ever giving up (never spawn beyond trail endpoints)
+          for (var sRelax = 0; sRelax <= totalLen + 0.01; sRelax += 2.0) {
+            var rpt = pointAlongPolyline(line, Math.min(totalLen, sRelax));
+            if (!rpt || !isPointSafe(rpt.x, rpt.y, true)) continue;
+            var rDist = Math.hypot(rpt.x - anchor.x, rpt.y - anchor.y);
+            if (rDist < capR + 0.6) continue;
+            var rsc = scoreCandidate(rpt.x, rpt.y, -Math.abs(rDist - targetSlotDist) * 8 + (rand() * 10));
+            if (rsc > bestScore) { bestScore = rsc; best = { x: rpt.x, y: rpt.y }; }
+          }
+          return best;
         }
+        return null;
       }
       if (hasOsmPaths) {
         var pathPts = getOsmPathPts(3.5);
@@ -223,7 +234,6 @@
         var widePathPt = pickSafeOsmPathFallback(null, null);
         if (widePathPt) return widePathPt;
       }
-      var fallback = null;
       var hazardSafeFallback = null;
       var hazardSafeScore = -Infinity;
       for (var sIdx = 0; sIdx < 36; sIdx++) {
@@ -233,7 +243,6 @@
         var fd = exact ? effMin : (effMin + rand() * (effMax - effMin));
         var cx = anchor.x + Math.sin(worldRad) * fd;
         var cy = anchor.y + Math.cos(worldRad) * fd;
-        if (!fallback) fallback = { x: cx, y: cy };
         if (isPointSafe(cx, cy, true)) {
           var fsc = scoreCandidate(cx, cy, (1 - Math.abs(relAng) / 90) * 140);
           if (fsc > bestScore) { bestScore = fsc; best = { x: cx, y: cy }; }
@@ -242,10 +251,7 @@
           if (hsc > hazardSafeScore) { hazardSafeScore = hsc; hazardSafeFallback = { x: cx, y: cy }; }
         }
       }
-      return best || hazardSafeFallback || fallback || {
-        x: anchor.x + Math.sin((playerHeading * Math.PI) / 180) * effMin,
-        y: anchor.y + Math.cos((playerHeading * Math.PI) / 180) * effMin
-      };
+      return best || hazardSafeFallback || null;
     }
 
     // 1b. CUSTOM WALKED BOUNDARY MODE
@@ -282,7 +288,7 @@
           var ucx = minX + rand() * (maxX - minX);
           var ucy = minY + rand() * (maxY - minY);
           if (!isInsidePolygonWithInset(ucx, ucy, poly, inset)) continue;
-          if (inset > 0 && !isPointSafe(ucx, ucy, true)) continue;
+          if (!isPointSafe(ucx, ucy, true)) continue;
           var ud = Math.hypot(ucx - anchor.x, ucy - anchor.y);
           if (ud < capR + 0.5 && us < 70) continue;
           var usc = scoreCandidate(ucx, ucy, rand() * 25);
@@ -290,8 +296,10 @@
         }
       }
       if (cBest) return cBest;
-      if (metrics && metrics.safeCenter) return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
-      return { x: poly[0].x, y: poly[0].y };
+      if (metrics && metrics.safeCenter && isPointSafe(metrics.safeCenter.x, metrics.safeCenter.y, true)) {
+        return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
+      }
+      return null;
     }
 
     // 2. AREA MODE (OSM parks/walkways — free roam around current position)
@@ -354,7 +362,6 @@
     var rBestScore = -Infinity;
     var rHazardSafe = null;
     var rHazardSafeScore = -Infinity;
-    var rFallback = null;
     var baseAng = typeof c.sectorCenterDeg === 'number' ? c.sectorCenterDeg : rand() * 360;
     var sectorSpan = typeof c.sectorSpanDeg === 'number' ? c.sectorSpanDeg : 360;
     for (var rs = 0; rs < 48; rs++) {
@@ -372,7 +379,6 @@
           rcy = homeCenter.y + (rcy - homeCenter.y) * scHome;
         }
       }
-      if (!rFallback) rFallback = { x: rcx, y: rcy };
       if (isPointSafe(rcx, rcy, true)) {
         var rsc = scoreCandidate(rcx, rcy, rand() * 20);
         if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
@@ -389,7 +395,7 @@
         : pickSafeOsmPathFallback(null, null);
       if (anySafeOsmPath) return anySafeOsmPath;
     }
-    return rHazardSafe || rFallback || { x: anchor.x + effMin, y: anchor.y };
+    return rHazardSafe || null;
   }
 
   function computeSpreadPositions(count, center, protocol, ctx) {
@@ -440,15 +446,25 @@
       var sSpan = 360 / Math.max(1, n);
       var bestPt = null;
       var bestScore = -1;
-      var fallbackPt = null;
-      var attempts = 36;
+      var attempts = 44;
+      var insideIndoorBound = function (x, y) {
+        if (room) {
+          return Math.abs(x - center.x) <= Math.max(0.5, room.halfW * 0.90) &&
+            Math.abs(y - center.y) <= Math.max(0.5, room.halfL * 0.90);
+        }
+        if (c.isIndoor) {
+          return Math.hypot(x - center.x, y - center.y) <= maxFromCenter;
+        }
+        return true;
+      };
       for (var s = 0; s < attempts; s++) {
         var cand;
-        if (hasSafeSpots) {
+        if (hasSafeSpots && s < 28) {
           cand = sampleInSafeSpot();
+          if (!insideIndoorBound(cand.x, cand.y)) continue;
         } else if (room) {
-          var hw = Math.max(0.6, room.halfW * 0.84);
-          var hl = Math.max(0.6, room.halfL * 0.84);
+          var hw = Math.max(0.5, room.halfW * 0.84);
+          var hl = Math.max(0.5, room.halfL * 0.84);
           cand = {
             x: center.x + (rand() * 2 - 1) * hw,
             y: center.y + (rand() * 2 - 1) * hl
@@ -462,7 +478,6 @@
           var dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
           cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
         }
-        if (!fallbackPt) fallbackPt = cand;
         if (!isPointSafe(cand.x, cand.y, true)) continue;
         if (placed.length === 0) {
           bestPt = cand;
@@ -484,7 +499,7 @@
         var pt = path[Math.floor(rand() * path.length)];
         if (pt && isPointSafe(pt.x, pt.y, true)) bestPt = { x: pt.x, y: pt.y };
       }
-      placed.push(bestPt || fallbackPt || { x: center.x + minFromCenter, y: center.y });
+      if (bestPt) placed.push(bestPt);
     }
 
     for (var iter = 0; iter < 16; iter++) {
@@ -506,12 +521,12 @@
           }
         }
       }
-      if (!hasSafeSpots) {
+      if (room || !hasSafeSpots) {
         for (var ci = 0; ci < placed.length; ci++) {
           var clamped;
           if (room) {
-            var chw = Math.max(0.6, room.halfW * 0.85);
-            var chl = Math.max(0.6, room.halfL * 0.85);
+            var chw = Math.max(0.5, room.halfW * 0.85);
+            var chl = Math.max(0.5, room.halfL * 0.85);
             clamped = {
               x: Math.max(center.x - chw, Math.min(center.x + chw, placed[ci].x)),
               y: Math.max(center.y - chl, Math.min(center.y + chl, placed[ci].y))
@@ -548,21 +563,32 @@
     var minPlayerSep = Math.max(capR + 0.6, activeR * 0.35);
     var room = normalizeRoom(c.indoorRoom);
 
+    var insideIndoorBound = function (x, y) {
+      if (room) {
+        return Math.abs(x - homeCenter.x) <= Math.max(0.5, room.halfW * 0.90) &&
+          Math.abs(y - homeCenter.y) <= Math.max(0.5, room.halfL * 0.90);
+      }
+      if (c.isIndoor) {
+        return Math.hypot(x - homeCenter.x, y - homeCenter.y) <= maxFromCenter;
+      }
+      return true;
+    };
+
     var bestPos = null;
     var bestScore = -Infinity;
-    var fallbackPos = null;
 
-    for (var s = 0; s < 40; s++) {
+    for (var s = 0; s < 48; s++) {
       var cx, cy;
-      if (hasSafeSpots) {
+      if (hasSafeSpots && s < 28) {
         var sp = safeSpots[Math.floor(rand() * safeSpots.length)];
         var sang = rand() * Math.PI * 2;
         var sr = Math.sqrt(rand()) * sp.radius;
         cx = sp.x + Math.sin(sang) * sr;
         cy = sp.y + Math.cos(sang) * sr;
+        if (!insideIndoorBound(cx, cy)) continue;
       } else if (room) {
-        var hw = Math.max(0.6, room.halfW * 0.84);
-        var hl = Math.max(0.6, room.halfL * 0.84);
+        var hw = Math.max(0.5, room.halfW * 0.84);
+        var hl = Math.max(0.5, room.halfL * 0.84);
         cx = homeCenter.x + (rand() * 2 - 1) * hw;
         cy = homeCenter.y + (rand() * 2 - 1) * hl;
       } else {
@@ -571,7 +597,6 @@
         cx = homeCenter.x + Math.sin(ang) * dist;
         cy = homeCenter.y + Math.cos(ang) * dist;
       }
-      if (!fallbackPos) fallbackPos = { x: cx, y: cy };
       if (!isPointSafe(cx, cy, true)) continue;
 
       var playerDist = Math.hypot(cx - playerPos.x, cy - playerPos.y);
@@ -595,7 +620,7 @@
         bestPos = { x: cx, y: cy };
       }
     }
-    return bestPos || fallbackPos || { x: homeCenter.x + minFromCenter, y: homeCenter.y };
+    return bestPos;
   }
 
   function stepTargetsWandering(activeTargets, params) {

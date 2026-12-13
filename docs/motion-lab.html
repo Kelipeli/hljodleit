@@ -869,13 +869,14 @@
       if (hasRot) {
         // Only lock onto 3D Gyro when real non-zero rotation packets stream (prevents iOS dead-zero gyro stall)
         if (rawGyroMag > 0.05) this.hasGyro = true;
-        if (Math.abs(accelMag - 9.81) < 0.55 && rawGyroMag < 4.5) {
+        // Restrict gyro bias learning strictly to verified rest (< 1.2 deg/s for >= 800ms) so slow deliberate 2-4 deg/s turns are never eaten as drift
+        if (Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 1.2) {
           if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
-          if (nowMs - this.stillSinceMs >= 350) {
-            const bAlpha = Math.min(0.25, dt / 1.1);
-            this.gyroBias.x = Math.max(-6, Math.min(6, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
-            this.gyroBias.y = Math.max(-6, Math.min(6, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
-            this.gyroBias.z = Math.max(-6, Math.min(6, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
+          if (nowMs - this.stillSinceMs >= 800) {
+            const bAlpha = Math.min(0.06, dt / 4.0);
+            this.gyroBias.x = Math.max(-1.5, Math.min(1.5, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
+            this.gyroBias.y = Math.max(-1.5, Math.min(1.5, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
+            this.gyroBias.z = Math.max(-1.5, Math.min(1.5, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
           }
         } else {
           this.stillSinceMs = null;
@@ -907,7 +908,7 @@
       if (hasRot) {
         const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
         yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
-        const inHandheldDeadband = rawGyroMag < 4.5 && Math.abs(yawRateDegPerSec) < 0.65;
+        const inHandheldDeadband = rawGyroMag < 1.2 && Math.abs(yawRateDegPerSec) < 0.70;
         if (allowGyroHeading && !inHandheldDeadband && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
           this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
           gyroUpdated = true;
@@ -967,18 +968,28 @@
         this.minFlightMag = 9.81;
       }
 
-      // 2. 2-Peak Lateral Shake Detector (suppresses false steps during shake; ignores jump landing rebound)
+      // 2. 2-Peak Lateral Shake Detector (requires release below 6.5 m/s² OR horizontal sign reversal so one sustained push cannot fire twice)
+      if (this.shakeArmed === undefined) this.shakeArmed = true;
+      const curShakeSign = Math.abs(hx) >= Math.abs(hy) ? (hx >= 0 ? 1 : -1) : (hy >= 0 ? 1 : -1);
+      if (dynMag < 6.5 || (this.lastShakeSign && curShakeSign !== this.lastShakeSign && dynMag > 10.0)) {
+        this.shakeArmed = true;
+      }
       if (shakeEnabled && nowMs - this.lastJumpMs > 650 && dynMag > 12.2 && (horizMag >= Math.abs(vertDyn) * 0.75 || dynMag > 14.5)) {
         this.pendingStep = null;
         this.shakePeaks = this.shakePeaks.filter((t0) => nowMs - t0 <= 750);
         const lastPk = this.shakePeaks.length ? this.shakePeaks[this.shakePeaks.length - 1] : -9999;
-        if (nowMs - lastPk >= 90) this.shakePeaks.push(nowMs);
+        if (this.shakeArmed && nowMs - lastPk >= 90) {
+          this.shakePeaks.push(nowMs);
+          this.shakeArmed = false;
+          this.lastShakeSign = curShakeSign;
+        }
         this.suppressStepsUntilMs = Math.max(this.suppressStepsUntilMs, nowMs + 420);
         this.inPositiveLobe = false;
         if (this.shakePeaks.length >= 2 && nowMs - this.lastShakeMs > shakeCooldownMs) {
           this.shakes++;
           this.lastShakeMs = nowMs;
           this.shakePeaks = [];
+          this.shakeArmed = false;
           return this._makeResult({ shake: true, gyroUpdated });
         }
         return this._makeResult({ gyroUpdated });
