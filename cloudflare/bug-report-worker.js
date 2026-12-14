@@ -39,9 +39,12 @@ function corsHeaders(origin) {
   return h;
 }
 
-// Strip any raw latitude/longitude coordinate pairs (DD, DDM, DMS, commas, semicolons, international/IS/DA compass letters, URLs) for child/tester privacy
+// Strip any raw latitude/longitude coordinate pairs, URLs, share tokens, and private names for child/tester privacy
 function scrubCoordinates(text) {
   return String(text || '')
+    .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+    .replace(/\b(?:share|route|zone)=[A-Za-z0-9_~.%-]{8,}/gi, '[redacted-share]')
+    .replace(/\beyJ[A-Za-z0-9_=-]{8,}/g, '[redacted-token]')
     .replace(/geo:\s*-?\d{1,2}[.,]\d+\s*[,;]\s*-?\d{1,3}[.,]\d+/gi, '[redacted-coords]')
     .replace(/(@|[?&](?:q|ll|sll|center|point|loc|bbox)=)-?\d{1,3}[.,]\d{2,}(?:\s*[,;+\s]\s*-?\d{1,3}[.,]\d{2,})+/gi, '$1[redacted-coords]')
     .replace(/([?&](?:mlat|mlon|lat|lon|lng)=)-?\d{1,3}[.,]\d+/gi, '$1[redacted]')

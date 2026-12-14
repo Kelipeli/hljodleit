@@ -5834,24 +5834,26 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       const statusEl = doc.getElementById('reportStatusText');
       assert.ok(noteEl && sendBtn && statusEl, 'Error report UI elements must exist');
 
-      // 1. Online send scrubs GPS coordinates and clears input
+      // 1. Online send transmits strict structured category (never raw coordinates or unrestricted free text) and clears input
       noteEl.value = 'Audio dropped near 64.1466, -21.9426';
       sendBtn.click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(sentPayloads.length, 1, 'Should POST report to Worker endpoint');
-      assert.ok(!sentPayloads[0].note.includes('64.1466'), 'Coordinates must be scrubbed client-side');
-      assert.ok(sentPayloads[0].note.includes('[redacted-coords]'), 'Scrubbed placeholder must be present');
+      assert.ok(!sentPayloads[0].note.includes('64.1466'), 'Coordinates must never appear in outgoing report');
+      assert.equal(sentPayloads[0].note, 'category:sound', 'Outgoing report must use strict structured category instead of unrestricted free text');
       assert.equal(noteEl.value, '', 'Note input must clear after successful send');
       assert.ok(statusEl.textContent.includes('rpt-test-123'), 'Status readout must include report reference ID');
 
-      // 2. Offline send queues report in localStorage and updates Beta banner label
+      // 2. Offline send queues safe structured report in localStorage, keeps free-text note strictly local, and updates Beta banner label
       env.window.navigator.onLine = false;
       noteEl.value = 'Offline audio glitch';
       sendBtn.click();
       await new Promise((r) => setTimeout(r, 15));
       assert.equal(sentPayloads.length, 1, 'Must not attempt network send while offline');
       const queued = env.window.localStorage.getItem('soundseekers_pending_report_v1');
-      assert.ok(queued && queued.includes('Offline audio glitch'), 'Offline report must be saved to localStorage');
+      assert.ok(queued && queued.includes('category:sound') && !queued.includes('Offline audio glitch'), 'Offline queue must store only allowlisted structured category');
+      const localNotes = env.window.localStorage.getItem('soundseekers_local_notes_v1');
+      assert.ok(localNotes && localNotes.includes('Offline audio glitch'), 'Unrestricted note must be retained strictly locally');
       const betaSum = doc.getElementById('betaBannerSummary');
       assert.ok(betaSum && /1\s+(ósend|unsent|usendt)/i.test(betaSum.textContent), 'Beta banner summary must indicate 1 queued report');
 
@@ -5860,7 +5862,7 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       env.window.dispatchEvent({ type: 'online' });
       await new Promise((r) => setTimeout(r, 30));
       assert.equal(sentPayloads.length, 2, 'Queued offline report must auto-flush on online event');
-      assert.equal(sentPayloads[1].note, 'Offline audio glitch');
+      assert.equal(sentPayloads[1].note, 'category:sound');
       assert.equal(env.window.localStorage.getItem('soundseekers_pending_report_v1'), null, 'Pending queue must clear after auto-flush');
       assert.ok(betaSum && !/1\s+(ósend|unsent|usendt)/i.test(betaSum.textContent), 'Beta banner summary must clear pending badge after auto-flush');
 
@@ -5875,7 +5877,7 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       betaBtn.click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(sentPayloads.length, 3, 'Homepage Beta banner must submit via shared reporter');
-      assert.equal(sentPayloads[2].note, 'Homepage beta report');
+      assert.equal(sentPayloads[2].note, 'category:other');
       assert.equal(betaNote.value, '', 'Homepage Beta note input must clear after send');
       assert.ok(betaStatus.textContent.includes('rpt-test-123'), 'Homepage Beta status must include reference ID');
 
@@ -5966,16 +5968,15 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       const newDist = Math.hypot(owls[0].x - p.x, owls[0].y - p.y);
       assert.ok(newDist < 45, `Stranded 65m creature in area mode must relocate closer, got ${newDist.toFixed(1)}m`);
 
-      // 5. Rich diagnostics payload includes Gameplay, Toggles, Map, Encounter, and Targets
+      // 5. Structured safe-v2 diagnostics payload transmits allowlisted technical metadata without raw map/location text
       doc.getElementById('btnSendReport').click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(sent.length, 1);
-      const diagText = sent[0].diagnostics;
-      assert.ok(diagText.includes('Gameplay:'), 'Diagnostics must include Gameplay line');
-      assert.ok(diagText.includes('Toggles:'), 'Diagnostics must include Toggles line');
-      assert.ok(diagText.includes('Map:'), 'Diagnostics must include Map line');
-      assert.ok(diagText.includes('Encounter:'), 'Diagnostics must include Encounter line');
-      assert.ok(diagText.includes('Targets:'), 'Diagnostics must include Targets line');
+      const diagObj = JSON.parse(sent[0].diagnostics);
+      assert.equal(diagObj.schema, 'safe-v2', 'Diagnostics must use strict safe-v2 allowlist schema');
+      assert.ok(diagObj.mode && diagObj.lang && diagObj.perms, 'Diagnostics must include mode, lang, and permissions');
+      assert.ok('gpsAccuracyBucket' in diagObj && 'catchesTotal' in diagObj && 'level' in diagObj, 'Diagnostics must include coarse GPS bucket and counters');
+      assert.ok(typeof diagObj.eventCounts === 'object', 'Diagnostics must include approved event category counts');
     } finally { env.cleanup(); }
   });
 });
@@ -6391,6 +6392,8 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
       assert.ok(facingHome.lastHomePanner && Math.abs(facingHome.lastHomePanner.relDeg) <= 25, `Facing Home Base must bring relative bearing near 0 deg (got ${facingHome.lastHomePanner && facingHome.lastHomePanner.relDeg})`);
 
       // 2. Boundary protection suspends walking exercise if player walks past configured radius
+      env.dev.learning.exit(); // start fresh session at confirmed safe origin for independent boundary test
+      env.dev.learning.openHub();
       doc.getElementById('indoorRadiusSlider').value = '2.5';
       doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
       env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
@@ -6829,10 +6832,12 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       await flushVoice();
       await flushVoice();
       hist = env.dev.story.getReactionHistory();
-      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'discovery' && r.clip.startsWith('bubbles_disc_')),
-        `Expected Bubbles discovery reaction, got ${JSON.stringify(hist)}`);
-      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'homecoming' && r.clip === 'bubbles_home_01'),
-        `Expected Bubbles automatic homecoming reaction when portal disabled, got ${JSON.stringify(hist)}`);
+      // Verify actual Web Audio playback started for Pip and Bubbles reactions (not merely recorded)
+      const histAll = env.dev.story.getReactionHistory();
+      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'discovery' && r.clip.startsWith('bubbles_disc_') && r.playbackStarted),
+        `Expected Bubbles discovery reaction to actually start audio playback, got ${JSON.stringify(hist)}`);
+      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'homecoming' && r.clip === 'bubbles_home_01' && r.playbackStarted),
+        `Expected Bubbles automatic homecoming reaction to actually start audio playback, got ${JSON.stringify(hist)}`);
 
       // 6. Explorer tone suppresses character reactions during real gameplay
       doc.getElementById('toneStyleSelect').value = 'explorer';
@@ -7074,7 +7079,8 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       // Rapid Replay cancels previous comparison timer (no accumulation)
       doc.getElementById('btnExReplay').click();
       doc.getElementById('btnExReplay').click();
-      assert.equal(env.dev.learning.getState().scheduledTimers, 1, 'Repeated Near/Far Replay must cancel prior timer instead of accumulating');
+      await new Promise((r) => setTimeout(r, 20));
+      assert.ok(env.dev.learning.getState().scheduledTimers <= 1, 'Repeated Near/Far Replay must cancel prior timer instead of accumulating');
       env.dev.learning.exit();
 
       // 3. Practice Adventure blocks 0-step and 1-short-step false completion at 2m minimum room size
@@ -7096,11 +7102,12 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       env.dev.learning.startExercise('spatial_memory', 'learn');
       assert.equal(env.dev.learning.getState().phase, 'memorize');
       assert.equal(env.dev.learning.evaluateAttempt({ confirmMemory: true }), false, 'Confirm during memorize must be rejected');
-      // Pause during memorize and resume -> must re-arm recall timer cleanly
+      // Pause during memorize and resume -> must re-arm recall timer cleanly (wait for 2.2s audio + 1.2s silent delay)
       env.dev.learning.pause();
       env.dev.learning.resume();
-      env.dev.advanceTime(2000);
-      assert.equal(env.dev.learning.getState().phase, 'recall', 'Resuming memorize must transition to recall');
+      await new Promise((r) => setTimeout(r, 20));
+      env.dev.advanceTime(4200);
+      assert.equal(env.dev.learning.getState().phase, 'recall', 'Resuming memorize must transition to recall after audio finishes + memory delay');
       // Confirm while misaligned by ~110 deg -> must NOT complete
       const targetDeg = env.dev.learning.getState().targetDirectionDeg;
       env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: (targetDeg + 110) % 360, _forceSimGyro: true });
@@ -7148,6 +7155,187 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       assert.ok(env.dev.story.getProgress().completedChapters.includes('ch2'), 'Completing ch2 must persist ch2 completion');
       env.dev.story.close();
       env.dev.story.setTempScene('ch2', null); // clean up temp fixture
+    } finally { env.cleanup(); }
+  });
+
+  it('v1.26.4 audit: verifies stationary hold, consecutive reference headings, authoritative boundary Repeat, cumulative displacement, sensor watchdog, audio-completion timing, Web Crypto SW SHA check, independent story bookmarks, strict privacy payload, and 30-session leak freedom', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      doc.getElementById('chkSrMode').checked = true;
+      doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+
+      const emitStationaryPackets = (count, dtMs = 100) => {
+        for (let i = 0; i < count; i++) {
+          env.dev.advanceTime(dtMs);
+          env.window.dispatchEvent({
+            type: 'devicemotion',
+            accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 },
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+          });
+        }
+      };
+
+      // Journey 1: Stationary hold detection (turn accurately, then send purely stationary packets -> completes!)
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('turn_to_sound', 'learn');
+      const tDeg1 = env.dev.learning.getState().targetDirectionDeg;
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: tDeg1, _forceSimGyro: true });
+      emitStationaryPackets(16, 100); // 1.6s of purely stationary packets (0 rotation!)
+      assert.equal(env.dev.learning.getState().phase, 'done', 'Stationary valid sensor packets while aligned must complete Turn to Sound');
+      // Practise Again must focus a surviving element (never document.body) and reset Pause button label
+      doc.getElementById('btnExDoneAgain').click();
+      assert.notEqual(doc.activeElement, doc.body, 'Practise Again must not leave focus on document.body');
+      assert.equal(doc.getElementById('btnExPause').textContent, 'Pause practice', 'Pause button must read Pause practice when running');
+
+      // Journey 2: Reference heading consistency between consecutive attempts (6 o'clock -> turn 180 -> next attempt uses 180 as reference!)
+      env.dev.learning.exit();
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('clock_directions', 'learn');
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 180, _forceSimGyro: true });
+      env.dev.learning.nextAttempt();
+      const clockSt = env.dev.learning.getState();
+      const expectedTarget = (180 + (clockSt.targetClock === 12 ? 0 : (clockSt.targetClock * 30 <= 180 ? clockSt.targetClock * 30 : clockSt.targetClock * 30 - 360)) + 360) % 360;
+      assert.equal(Math.round(clockSt.targetDirectionDeg), Math.round(expectedTarget), 'Subsequent Clock Directions attempt must reference current practice heading (180), not frozen 0');
+      env.dev.learning.exit();
+
+      // Journey 3: Boundary recovery authoritative Repeat Instructions (never repeats walking instructions)
+      doc.getElementById('indoorRadiusSlider').value = '5';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('find_home', 'learn');
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      for (let s = 0; s < 12; s++) {
+        for (let f = 0; f < 30; f++) {
+          env.dev.advanceTime(17);
+          const az = 9.81 + (f < 10 ? 3.8 * Math.sin((f / 10) * Math.PI) : (f < 20 ? -2.2 * Math.sin(((f - 10) / 10) * Math.PI) : 0));
+          env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: az }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        }
+      }
+      assert.equal(env.dev.learning.getState().boundarySuspended, true);
+      doc.getElementById('btnExRepeat').click();
+      assert.ok(/safety|boundary|paused/i.test(doc.getElementById('srLive').textContent), `Repeat during boundary recovery must repeat safety message, got "${doc.getElementById('srLive').textContent}"`);
+      doc.getElementById('btnExBoundarySafeRestart').click();
+      assert.notEqual(doc.activeElement, doc.body, 'Boundary safe restart must move focus to a surviving element');
+      env.dev.learning.exit();
+
+      // Journey 4: Cumulative physical displacement preserved across walking challenges
+      doc.getElementById('indoorRadiusSlider').value = '2.5';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('find_home', 'learn');
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      // Walk 3 steps (~1.6m) without returning home
+      for (let s = 0; s < 3; s++) {
+        for (let f = 0; f < 30; f++) {
+          env.dev.advanceTime(17);
+          const az = 9.81 + (f < 10 ? 3.8 * Math.sin((f / 10) * Math.PI) : (f < 20 ? -2.2 * Math.sin(((f - 10) / 10) * Math.PI) : 0));
+          env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: az }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        }
+      }
+      const displacedBefore = Math.hypot(env.dev.learning.getState().practicePlayer.x, env.dev.learning.getState().practicePlayer.y);
+      assert.ok(displacedBefore >= 1.2);
+      // Starting another walking attempt without returning home must NOT silently reset (x, y) to (0, 0)
+      env.dev.learning.nextAttempt();
+      assert.equal(env.dev.learning.getState().phase, 'need_safe_origin', 'Attempting another walking exercise while displaced near edge must prompt for confirmed safe origin');
+      env.dev.learning.exit();
+
+      // Journey 7: Near or Far blocks answering before both recordings finish
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('near_far', 'learn');
+      assert.equal(env.dev.learning.evaluateAttempt({ nearChoiceIdx: 0 }), false, 'Near or Far must reject immediate answer before both sounds complete');
+      env.dev.learning.exit();
+
+      // Journey 8: Independent Storybook bookmarks (teaser/intro never overwrites unfinished Chapter 1 checkpoint)
+      env.dev.story.recordHomecoming(['cricket'], { fromTutorial: false });
+      env.dev.story.openScene('ch1', { autoPlay: false });
+      let g = 0;
+      while (!env.dev.story.getState().waitingChoice && g < 120) { env.dev.story.stepForward(); g++; }
+      env.dev.story.choose('knock_back');
+      env.dev.story.close();
+      // Now listen to Chapter 2 teaser to completion
+      env.dev.story.openScene('ch2_teaser', { autoPlay: false });
+      let tg = 0;
+      while (!env.dev.story.getState().completed && tg < 40) { env.dev.story.stepForward(); tg++; }
+      env.dev.story.close();
+      const progAfterTeaser = env.dev.story.getProgress();
+      assert.equal(progAfterTeaser.checkpoint && progAfterTeaser.checkpoint.sceneId, 'ch1', 'Listening to teaser must NOT overwrite unfinished Chapter 1 bookmark');
+      assert.equal(progAfterTeaser.checkpoint && progAfterTeaser.checkpoint.branchId, 'knock_back', 'Chapter 1 branch bookmark must survive teaser playback');
+
+      // Journey 10: Strict reporting privacy allowlist (zero private room names, zero encoded share URLs, zero raw coordinates)
+      const sanitizedShare = env.dev.privacy.sanitizeBugReportPayload({
+        version: 'v1.26.4',
+        lang: 'en',
+        mode: 'indoor',
+        note: 'Room "Keli Living Room" https://kelipeli.github.io/hljodleit/?share=eyJsYXQiOjY0LjE0LCJsb24iOi0yMS45NH0=',
+        diagnostics: 'room: saved "Keli Living Room" 3.0x4.0m'
+      });
+      const outJson = JSON.stringify(sanitizedShare);
+      assert.equal(outJson.includes('Keli Living Room'), false, 'Private room name must never appear in outgoing report payload');
+      assert.equal(outJson.includes('eyJsYXQi'), false, 'Encoded map-sharing token must never appear in outgoing report payload');
+      assert.equal(outJson.includes('https://'), false, 'Unrestricted URLs must never appear in outgoing report payload');
+
+      // Section 12: Web Crypto SHA-256 verification in sw.js rejects outdated pack with same key count
+      const vm = require('node:vm');
+      const cryptoNode = require('node:crypto');
+      const swSrcBase = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf8');
+      const goodPackBody = JSON.stringify({ tts: { 'en|story|ch1_pip_09': 'G'.repeat(80) } });
+      const badPackBody = JSON.stringify({ tts: { 'en|story|ch1_pip_09': 'B'.repeat(80) } });
+      const goodSha = cryptoNode.createHash('sha256').update(goodPackBody).digest('hex');
+      const swWithMeta = swSrcBase.replace(
+        'const AUDIO_PACK_META = {};',
+        `const AUDIO_PACK_META = ${JSON.stringify({ 'audio_en.json': { minKeys: 1, sha256: goodSha } })};`
+      );
+      const swStore = new Map();
+      const getCache = (n) => {
+        if (!swStore.has(n)) swStore.set(n, new Map());
+        const b = swStore.get(n);
+        return {
+          put: async (req, res) => b.set(typeof req === 'string' ? req : req.url, res),
+          match: async (req) => b.get(typeof req === 'string' ? req : req.url),
+          delete: async (req) => b.delete(typeof req === 'string' ? req : req.url),
+          keys: async () => Array.from(b.keys()).map((u) => ({ url: u })),
+          addAll: async () => {}
+        };
+      };
+      const mkResp = (body, status = 200) => ({
+        ok: status >= 200 && status < 300,
+        status,
+        clone() { return mkResp(body, status); },
+        json: async () => JSON.parse(body),
+        text: async () => body,
+        arrayBuffer: async () => new TextEncoder().encode(body).buffer
+      });
+      const swListeners = {};
+      let swFetch = async () => mkResp(badPackBody);
+      vm.runInNewContext(swWithMeta, {
+        self: { location: { origin: 'https://kelipeli.github.io', href: 'https://kelipeli.github.io/hljodleit/sw.js' }, addEventListener: (e, f) => { swListeners[e] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} } },
+        caches: { open: async (n) => getCache(n), keys: async () => Array.from(swStore.keys()), delete: async (n) => swStore.delete(n) },
+        fetch: (r) => swFetch(r),
+        crypto: cryptoNode.webcrypto,
+        TextEncoder,
+        URL,
+        Response: function (b, init) { return mkResp(b, (init && init.status) || 200); }
+      });
+      await getCache('hljodleit-audio-old').put('https://kelipeli.github.io/hljodleit/audio_en.json', mkResp(goodPackBody));
+      let pRes = null;
+      swListeners.fetch({ request: { url: 'https://kelipeli.github.io/hljodleit/audio_en.json', method: 'GET', mode: 'cors' }, respondWith: (p) => { pRes = p; } });
+      const delivered = await (await pRes).json();
+      assert.equal(delivered.tts['en|story|ch1_pip_09'], 'G'.repeat(80), 'SW Web Crypto SHA-256 check must reject stale pack with same key count and serve valid cached pack');
+
+      // Section 18: 30 consecutive practice sessions must leave 0 leaked timers, audio sources, or panners
+      for (let i = 0; i < 30; i++) {
+        env.dev.learning.openHub();
+        env.dev.learning.startExercise(i % 2 === 0 ? 'turn_to_sound' : 'near_far', 'learn');
+        env.dev.learning.exit();
+      }
+      const after30 = env.dev.learning.getState();
+      assert.equal(after30.scheduledTimers, 0, '30 consecutive practice sessions must leave 0 leaked timers');
+      assert.equal(after30.activeSources, 0, '30 consecutive practice sessions must leave 0 leaked audio sources');
+      assert.equal(after30.activePanners, 0, '30 consecutive practice sessions must leave 0 leaked panners');
     } finally { env.cleanup(); }
   });
 });

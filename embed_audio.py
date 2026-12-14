@@ -96,46 +96,42 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(web_html)
 
-    # Split audio into SFX (~170 KB) + 1 pack per language (~14 MB each) so mobile browsers only download/parse the active language.
-    # Reuse existing docs/audio_*.json files when audio_sha is unchanged to avoid rewriting 44 MB on code-only releases.
-    sfx_path = os.path.join(DOCS_DIR, "audio_sfx.json")
-    lang_paths = {lang: os.path.join(DOCS_DIR, f"audio_{lang}.json") for lang in ("is", "en", "da")}
-    packs_exist = os.path.exists(sfx_path) and all(os.path.exists(p) for p in lang_paths.values())
-    if prev_audio_sha == audio_sha and packs_exist:
-        split_summary = [f"reused unchanged audio packs ({audio_sha})"]
-    else:
-        with open(sfx_path, "w", encoding="utf-8") as f:
-            json.dump({"sfx": bundle_obj.get("sfx", {})}, f, ensure_ascii=False, separators=(",", ":"))
-        split_summary = [f"audio_sfx.json ({os.path.getsize(sfx_path) / 1024:.0f} KB)"]
-
-        tts_all = bundle_obj.get("tts", {})
-        for lang in ("is", "en", "da"):
-            prefix = f"{lang}|"
-            lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
-            lang_path = lang_paths[lang]
-            with open(lang_path, "w", encoding="utf-8") as f:
-                json.dump({"tts": lang_tts}, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-            split_summary.append(f"audio_{lang}.json ({os.path.getsize(lang_path) / 1048576:.1f} MB)")
-
-    # Build deterministic per-pack integrity metadata for Service Worker validation
-    pack_meta = {
-        "audio_sfx.json": {
-            "minKeys": len(bundle_obj.get("sfx", {})),
-            "sha": hashlib.sha256(
-                json.dumps({"sfx": bundle_obj.get("sfx", {})}, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            ).hexdigest()[:12],
-        }
+    # Build deterministic split packs and verify actual on-disk bytes before reusing any pack
+    pack_specs = {
+        "audio_sfx.json": {"sfx": bundle_obj.get("sfx", {})},
     }
     tts_all = bundle_obj.get("tts", {})
     for lang in ("is", "en", "da"):
         prefix = f"{lang}|"
-        lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
-        pack_meta[f"audio_{lang}.json"] = {
-            "minKeys": len(lang_tts),
-            "sha": hashlib.sha256(
-                json.dumps({"tts": lang_tts}, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            ).hexdigest()[:12],
+        pack_specs[f"audio_{lang}.json"] = {"tts": {k: v for k, v in tts_all.items() if k.startswith(prefix)}}
+
+    split_summary = []
+    pack_meta = {}
+    reused_count = 0
+    for pname, pobj in pack_specs.items():
+        ppath = os.path.join(DOCS_DIR, pname)
+        expected_bytes = json.dumps(pobj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        expected_sha256 = hashlib.sha256(expected_bytes).hexdigest()
+        needs_write = True
+        if os.path.exists(ppath):
+            with open(ppath, "rb") as ef:
+                if hashlib.sha256(ef.read()).hexdigest() == expected_sha256:
+                    needs_write = False
+                    reused_count += 1
+        if needs_write:
+            with open(ppath, "wb") as wf:
+                wf.write(expected_bytes)
+            sz = len(expected_bytes)
+            split_summary.append(f"{pname} ({sz / 1048576:.1f} MB)" if sz >= 512 * 1024 else f"{pname} ({sz // 1024} KB)")
+        inner_map = pobj.get("sfx") if "sfx" in pobj else pobj.get("tts", {})
+        pack_meta[pname] = {
+            "minKeys": len(inner_map),
+            "sha256": expected_sha256,
         }
+    if reused_count == len(pack_specs):
+        split_summary = [f"reused verified audio packs ({audio_sha})"]
+    elif reused_count > 0:
+        split_summary.append(f"reused {reused_count} verified pack(s)")
 
     legacy_bundle = os.path.join(DOCS_DIR, "audio_bundle.json")
     if os.path.exists(legacy_bundle):
@@ -157,7 +153,7 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
         with open("sw.js", "r", encoding="utf-8") as f:
             sw_src = f.read()
         sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
-        sw_src = re.sub(r"const AUDIO_CACHE_NAME = '[^']+';", f"const AUDIO_CACHE_NAME = 'hljodleit-audio-{audio_sha}';", sw_src, count=1)
+        sw_src = re.sub(r"const AUDIO_CACHE_NAME = '[^']+';", f"const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-{audio_sha}';", sw_src, count=1)
         sw_src = re.sub(
             r"const AUDIO_PACK_META = \{[^;]*\};",
             f"const AUDIO_PACK_META = {json.dumps(pack_meta, sort_keys=True, separators=(',', ':'))};",

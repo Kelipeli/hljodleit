@@ -1055,6 +1055,10 @@ function createGameEnv(options = {}) {
         ...creatures.map((c) => `name_${c}`)]) {
         tts[`${lang}|sys|${sk}`] = SYNTH_MP3_B64;
       }
+      for (const rk of ['pip_disc_01', 'pip_disc_02', 'pip_greet_01', 'pip_greet_02', 'pip_greet_03', 'pip_escort_01', 'pip_home_01',
+        'bubbles_disc_01', 'bubbles_disc_02', 'bubbles_greet_01', 'bubbles_greet_02', 'bubbles_escort_01', 'bubbles_home_01']) {
+        tts[`${lang}|story|${rk}`] = SYNTH_MP3_B64;
+      }
     }
     finalScript = scriptCode.replace(
       'const EMBEDDED_AUDIO = /*__EMBEDDED_AUDIO__*/ { sfx: {}, tts: {} };',

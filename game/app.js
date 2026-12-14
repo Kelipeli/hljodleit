@@ -1736,7 +1736,7 @@
     state.sessionConfigured = false;
     if (indoorRoomNameInput) indoorRoomNameInput.value = '';
     lastIndoorRoomsSig = '';
-    recordDiag('room', `saved "${roomName}" ${w2.toFixed(1)}x${w1.toFixed(1)}m`);
+    recordDiag('room', `saved ${w2.toFixed(1)}x${w1.toFixed(1)}m`);
     savePrefs();
     playRoomFinishChord();
     syncIndoorRoomUI();
@@ -8402,10 +8402,19 @@
       }
       return;
     }
-    if (typeof practiceState !== 'undefined' && practiceState && practiceState.active && practiceState.pausedFromHidden) {
-      practiceState.pausedFromHidden = false;
-      speakSystem(Llearn().practiceResumedFromHidden, true);
-      return;
+    if (typeof practiceState !== 'undefined' && practiceState && practiceState.active) {
+      // Never clear boundary recovery automatically on foreground return
+      if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
+        speakSystem(Llearn().practiceBoundaryPausedSafety, true);
+        if ($('btnExBoundarySafeRestart')) focusSafely($('btnExBoundarySafeRestart'));
+        return;
+      }
+      if (practiceState.pausedFromHidden && practiceState.paused) {
+        practiceState.pausedFromHidden = false;
+        speakSystem(Llearn().practiceResumedFromHidden, true);
+        if ($('btnExPause')) focusSafely($('btnExPause'));
+        return;
+      }
     }
     if (state.running || isOutdoorRecordingActive()) {
       ensureAudioRunning();
@@ -8547,8 +8556,10 @@
         const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
         state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
         if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
-        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused) {
-          updatePracticeSession({ headingDeg: state.player.heading });
+        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused && !practiceState.boundarySuspended) {
+          practiceState.lastSensorPacketAt = now;
+          practiceState.sensorStatus = 'active';
+          updatePracticeSession({ headingDeg: state.player.heading, sensorLive: true });
           return;
         }
         if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
@@ -8562,8 +8573,10 @@
       } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
         const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
         state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
-        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused) {
-          updatePracticeSession({ headingDeg: state.player.heading });
+        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused && !practiceState.boundarySuspended) {
+          practiceState.lastSensorPacketAt = now;
+          practiceState.sensorStatus = 'active';
+          updatePracticeSession({ headingDeg: state.player.heading, sensorLive: true });
           return;
         }
         if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
@@ -9159,8 +9172,74 @@
     });
   }
 
+  const ALLOWED_REPORT_CATEGORIES = new Set([
+    'sound', 'movement', 'direction', 'screen_reader', 'gps', 'story', 'offline', 'freeze', 'other'
+  ]);
+
+  function getGeneralPlatformCategory() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+    if (/Android/i.test(ua)) return 'Android';
+    if (/Mobile/i.test(ua)) return 'Mobile';
+    return 'Browser';
+  }
+
+  function inferReportCategory(rawCategory, typedNote) {
+    if (ALLOWED_REPORT_CATEGORIES.has(rawCategory)) return rawCategory;
+    const s = String(typedNote || '').toLowerCase();
+    if (/sound|audio|voice|hljóð|lyd/.test(s)) return 'sound';
+    if (/step|walk|motion|gyro|skref|ganga|skridt/.test(s)) return 'movement';
+    if (/dir|compass|north|stefn|retning/.test(s)) return 'direction';
+    if (/voiceover|talkback|screen\s*reader|skjáles/.test(s)) return 'screen_reader';
+    if (/gps|outdoor|úti|uden/.test(s)) return 'gps';
+    if (/story|chapter|saga|kapitel/.test(s)) return 'story';
+    if (/offline|cache|netteng/.test(s)) return 'offline';
+    if (/freeze|stuck|crash|fros/.test(s)) return 'freeze';
+    return 'other';
+  }
+
+  function buildTransmissibleDiagnostics() {
+    const gpsAcc = Number(state.gpsAccuracy);
+    const gpsBucket = !state.gpsHasFix || !Number.isFinite(gpsAcc)
+      ? 'none'
+      : (gpsAcc <= 10 ? '<=10m' : (gpsAcc <= 30 ? '11-30m' : '>30m'));
+    const eventCounts = {};
+    if (diag && typeof diag.getEvents === 'function') {
+      for (const ev of diag.getEvents()) {
+        const code = String((ev && ev.kind) || 'event').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'event';
+        eventCounts[code] = (eventCounts[code] || 0) + 1;
+      }
+    }
+    return JSON.stringify({
+      schema: 'safe-v2',
+      platform: getGeneralPlatformCategory(),
+      mode: state.mode,
+      lang: state.lang,
+      ageProfile: state.ageProfile,
+      toneStyle: state.toneStyle,
+      srMode: Boolean(chkSrMode && chkSrMode.checked),
+      speechOn: Boolean(chkSpeech && chkSpeech.checked),
+      portalOn: Boolean(isHomePortalActive()),
+      audioState: audioCtx ? audioCtx.state : 'idle',
+      perms: {
+        motion: state.permissions.motion || 'unknown',
+        orientation: state.permissions.orientation || 'unknown',
+        geo: state.permissions.geo || 'unknown'
+      },
+      gpsAccuracyBucket: gpsBucket,
+      indoorAreaType: isIndoorRoomActive() ? 'room' : 'radius',
+      catchesTotal: Number(state.catchesTotal) || 0,
+      level: Number(state.level) || 1,
+      eventCounts
+    });
+  }
+
   function scrubReportCoords(str) {
     return String(str || '')
+      // Encoded map-sharing links, URLs, and base64 JSON payloads (zero location-bearing links may leave the phone)
+      .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+      .replace(/\b(?:share|route|zone)=[A-Za-z0-9_~.%-]{8,}/gi, '[redacted-share]')
+      .replace(/\beyJ[A-Za-z0-9_=-]{8,}/g, '[redacted-token]')
       // geo: URI and URL-embedded coordinates (@64.14,-21.94, q=, ll=, center=, bbox=, mlat/mlon)
       .replace(/geo:\s*-?\d{1,2}[.,]\d+\s*[,;]\s*-?\d{1,3}[.,]\d+/gi, '[redacted-coords]')
       .replace(/(@|[?&](?:q|ll|sll|center|point|loc|bbox)=)-?\d{1,3}[.,]\d{2,}(?:\s*[,;+\s]\s*-?\d{1,3}[.,]\d{2,})+/gi, '$1[redacted-coords]')
@@ -9183,15 +9262,28 @@
 
   function sanitizeBugReportPayload(raw) {
     const src = (raw && typeof raw === 'object') ? raw : {};
+    const category = inferReportCategory(src.category, src.note);
+    // Strict allowlist: never transmit unrestricted free-text notes, raw URLs, raw user-agent, or private names.
+    let safeDiag = '';
+    if (typeof src.diagnostics === 'string' && src.diagnostics.startsWith('{"schema":"safe-v2"')) {
+      try {
+        const parsed = JSON.parse(src.diagnostics);
+        if (parsed && parsed.schema === 'safe-v2') safeDiag = JSON.stringify(parsed);
+      } catch (_) {}
+    }
+    if (!safeDiag) {
+      safeDiag = buildTransmissibleDiagnostics();
+    }
     return {
-      clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64),
-      version: String(src.version || 'dev').slice(0, 32),
+      clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
+      version: String(src.version || 'dev').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32),
       lang: ['is', 'en', 'da'].includes(src.lang) ? src.lang : state.lang,
       mode: ['indoor', 'gps', 'sim'].includes(src.mode) ? src.mode : state.mode,
       srMode: Boolean(src.srMode),
-      device: scrubReportCoords(String(src.device || '').slice(0, 180)),
-      note: scrubReportCoords(String(src.note || '').slice(0, 300)),
-      diagnostics: scrubReportCoords(String(src.diagnostics || '').slice(0, 8000))
+      category,
+      device: getGeneralPlatformCategory(),
+      note: `category:${category}`,
+      diagnostics: safeDiag
     };
   }
 
@@ -9257,6 +9349,15 @@
   async function submitBugReport(noteEl, statusEl) {
     if (bugReportSending) return;
     const typedNote = noteEl ? String(noteEl.value || '').trim().slice(0, 300) : '';
+    if (typedNote) {
+      // Retain unrestricted notes strictly locally; only structured category + allowlisted diagnostics are transmitted
+      try {
+        const prev = JSON.parse(safeStore.getItem('soundseekers_local_notes_v1') || '[]');
+        const list = Array.isArray(prev) ? prev.slice(-9) : [];
+        list.push({ at: nowEpoch(), note: typedNote });
+        safeStore.setItem('soundseekers_local_notes_v1', JSON.stringify(list));
+      } catch (_) {}
+    }
     let payload = null;
     if (!typedNote) {
       const queued = loadPendingBugReports();
@@ -9617,11 +9718,17 @@
     if (res.gyroUpdated) state.lastGyroValidAt = now;
 
     if (practiceActive) {
+      if (document.hidden || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'awaiting_permission') {
+        return;
+      }
+      practiceState.lastSensorPacketAt = now;
+      practiceState.sensorStatus = 'active';
       updatePracticeSession({
         headingDeg: (useGyroHeading && res.gyroUpdated) ? res.headingDeg : null,
         stepCount: res.step ? (res.stepCount || 1) : 0,
         strideM: res.strideM || state.strideM || 0.52,
-        jump: Boolean(res.jump)
+        jump: Boolean(res.jump),
+        sensorLive: true
       });
       return;
     }
@@ -12182,7 +12289,13 @@
     pausedFromHidden: false,
     loopCycles: 0,
     loopToken: 0,
+    attemptToken: 0,
+    holdTimerId: null,
+    sensorWatchdogTimerId: null,
+    lastSensorPacketAt: 0,
+    sensorStatus: 'idle',
     memoryReady: true,
+    nearFarReady: true,
     distractorOffsets: [],
     playedSoundLog: []
   };
@@ -12337,9 +12450,25 @@
     return tid;
   }
 
+  function clearPracticeHoldTimer() {
+    if (practiceState.holdTimerId !== null) {
+      clearSchedTimeout(practiceState.holdTimerId);
+      practiceState.holdTimerId = null;
+    }
+  }
+
+  function clearPracticeSensorWatchdog() {
+    if (practiceState.sensorWatchdogTimerId !== null) {
+      clearSchedTimeout(practiceState.sensorWatchdogTimerId);
+      practiceState.sensorWatchdogTimerId = null;
+    }
+  }
+
   function stopLearningAudioNodesOnly() {
     while (practiceState.activeAudioSources.length) {
       const s = practiceState.activeAudioSources.pop();
+      s._cancelled = true;
+      try { s.onended = null; } catch (_) {}
       try { s.stop(); } catch (_) {}
       try { s.disconnect(); } catch (_) {}
     }
@@ -12350,6 +12479,9 @@
   }
 
   function stopLearningSound() {
+    practiceState.attemptToken++;
+    clearPracticeHoldTimer();
+    clearPracticeSensorWatchdog();
     while (practiceState.scheduledTimers.length) {
       clearSchedTimeout(practiceState.scheduledTimers.pop());
     }
@@ -12363,17 +12495,19 @@
     } else if (!opts.preserveOtherSources) {
       stopLearningAudioNodesOnly();
     }
+    const myAttempt = practiceState.attemptToken;
     initAudio();
     await ensureAudioRunning();
-    if (practiceState.sessionId !== mySess || !practiceState.open) return false;
+    if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return false;
     await loadEmbeddedSfx();
-    if (practiceState.sessionId !== mySess || !practiceState.open) return false;
-    if (opts.requireActive && (!practiceState.active || practiceState.paused)) return false;
+    if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return false;
+    if (opts.requireActive && (!practiceState.active || practiceState.paused || practiceState.boundarySuspended)) return false;
     const distM = Number.isFinite(opts.distM) ? opts.distM : 2.2;
     const relDeg = Number.isFinite(opts.relDeg) ? opts.relDeg : 0;
     const buf = sfxBuffers[creatureId];
     if (!audioCtx || !sfxBus || !buf) {
       if (!opts.silentFallback) speakSystem(Llearn().audioMissingFallback, true);
+      if (typeof opts.onError === 'function') opts.onError('missing_buffer');
       return false;
     }
     const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
@@ -12394,20 +12528,46 @@
     }
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
+    src._cancelled = false;
     const normGain = audioCtx.createGain();
     normGain.gain.value = (sfxNormGains[creatureId] || 1.0) * 0.85;
     src.connect(normGain);
     normGain.connect(panner.input);
     practiceState.activeAudioSources.push(src);
     practiceState.activePanners.push(panner);
-    src.onended = () => {
+    let endHandled = false;
+    let fallbackEndTid = null;
+    const finishNatural = () => {
+      if (endHandled) return;
+      endHandled = true;
+      if (fallbackEndTid !== null) {
+        clearSchedTimeout(fallbackEndTid);
+        const ti = practiceState.scheduledTimers.indexOf(fallbackEndTid);
+        if (ti >= 0) practiceState.scheduledTimers.splice(ti, 1);
+        fallbackEndTid = null;
+      }
       const si = practiceState.activeAudioSources.indexOf(src);
       if (si >= 0) practiceState.activeAudioSources.splice(si, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
       try { panner.disconnect(); } catch (_) {}
+      if (src._cancelled || practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return;
+      if (typeof opts.onEnded === 'function') opts.onEnded();
     };
-    try { src.start(); } catch (_) {}
+    src.onended = finishNatural;
+    try {
+      src.start();
+    } catch (_) {
+      src._cancelled = true;
+      if (typeof opts.onError === 'function') opts.onError('start_failed');
+      return false;
+    }
+    if (typeof opts.onEnded === 'function') {
+      const durMs = Math.max(150, Math.round(((buf && Number.isFinite(buf.duration) && buf.duration > 0) ? buf.duration : 2.2) * 1000)) + 40;
+      fallbackEndTid = scheduleLearningTimer(() => {
+        if (!src._cancelled && practiceState.attemptToken === myAttempt) finishNatural();
+      }, durMs);
+    }
     return true;
   }
 
@@ -12761,6 +12921,99 @@
     return Math.hypot(px, py) >= Math.max(0.5, state.indoorRadiusM - margin);
   }
 
+  function getRemainingPracticeSpaceM(px = practiceState.practicePlayer.x, py = practiceState.practicePlayer.y) {
+    if (isIndoorRoomActive()) {
+      return Math.max(0, Math.min(state.indoorRoom.halfW - Math.abs(px), state.indoorRoom.halfL - Math.abs(py)));
+    }
+    return Math.max(0, state.indoorRadiusM - Math.hypot(px, py));
+  }
+
+  function schedulePracticeSensorWatchdog() {
+    clearPracticeSensorWatchdog();
+    const mySess = practiceState.sessionId;
+    const tickWatchdog = () => {
+      practiceState.sensorWatchdogTimerId = null;
+      if (practiceState.sessionId !== mySess || !practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done') return;
+      if (!isPracticeExerciseWalking(practiceState.exerciseId, practiceState.mvType)) return;
+      const now = nowPerf();
+      if (practiceState.lastSensorPacketAt > 0 && now - practiceState.lastSensorPacketAt > 8000) {
+        practiceState.sensorStatus = 'interrupted';
+        practiceState.paused = true;
+        practiceState.phase = 'sensor_interrupted';
+        stopLearningSound();
+        syncLearningLabels();
+        const LL = Llearn();
+        if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.practiceSensorsInterrupted);
+        const actionsEl = $('learningExActions');
+        if (actionsEl) {
+          actionsEl.innerHTML = '';
+          const btnRetry = document.createElement('button');
+          btnRetry.type = 'button';
+          btnRetry.id = 'btnExSensorRetry';
+          btnRetry.className = 'small primary';
+          btnRetry.textContent = LL.practiceSensorRetryBtn;
+          btnRetry.addEventListener('click', () => {
+            practiceState.lastSensorPacketAt = nowPerf();
+            practiceState.sensorStatus = 'waiting_data';
+            practiceState.paused = false;
+            practiceState.phase = 'active';
+            startPracticeAttempt();
+          });
+          const btnStat = document.createElement('button');
+          btnStat.type = 'button';
+          btnStat.id = 'btnExSensorStationary';
+          btnStat.className = 'small';
+          btnStat.textContent = LL.practiceSensorStationaryBtn;
+          btnStat.addEventListener('click', () => startPracticeSession('find_direction', practiceState.difficulty));
+          actionsEl.appendChild(btnRetry);
+          actionsEl.appendChild(btnStat);
+          focusSafely(btnRetry);
+        }
+        speakSystem(LL.practiceSensorsInterrupted, true);
+        return;
+      }
+      practiceState.sensorWatchdogTimerId = schedTimeout(tickWatchdog, 2000);
+    };
+    practiceState.sensorWatchdogTimerId = schedTimeout(tickWatchdog, 2000);
+  }
+
+  function showPracticeSafeOriginPrompt() {
+    const LL = Llearn();
+    stopLearningSound();
+    practiceState.paused = true;
+    practiceState.phase = 'need_safe_origin';
+    practiceState.currentInstruction = LL.practiceNeedSafeOrigin;
+    syncLearningLabels();
+    if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.practiceNeedSafeOrigin);
+    const actionsEl = $('learningExActions');
+    if (actionsEl) {
+      actionsEl.innerHTML = '';
+      const btnOrigin = document.createElement('button');
+      btnOrigin.type = 'button';
+      btnOrigin.id = 'btnExConfirmSafeOrigin';
+      btnOrigin.className = 'small primary';
+      btnOrigin.textContent = LL.practiceSafeRestartBtn;
+      btnOrigin.addEventListener('click', () => {
+        practiceState.practiceHome = { x: 0, y: 0 };
+        practiceState.practicePlayer.x = 0;
+        practiceState.practicePlayer.y = 0;
+        practiceState.boundaryWarned = false;
+        practiceState.boundarySuspended = false;
+        practiceState.paused = false;
+        startPracticeAttempt({ originConfirmed: true });
+      });
+      const btnTurn = document.createElement('button');
+      btnTurn.type = 'button';
+      btnTurn.className = 'small';
+      btnTurn.textContent = LL.skills.turn_to_sound.name;
+      btnTurn.addEventListener('click', () => startPracticeSession('turn_to_sound', practiceState.difficulty));
+      actionsEl.appendChild(btnOrigin);
+      actionsEl.appendChild(btnTurn);
+      focusSafely(btnOrigin);
+    }
+    speakSystem(LL.practiceNeedSafeOrigin, true);
+  }
+
   function startPracticeSession(exerciseId, difficulty = null) {
     if (state.running) setGameRunning(false, false);
     stopLearningSound();
@@ -12771,6 +13024,7 @@
     }
     const needsSensors = isSensorDependentExercise(ex);
     if (needsSensors && DEV_SIM_ENABLED && devSim.sensorsUnavailable) {
+      practiceState.sensorStatus = 'unsupported';
       speakSystem(Llearn().motionDeniedPractice, true);
       startPracticeSession('find_direction', practiceState.difficulty);
       return false;
@@ -12785,6 +13039,13 @@
       startPracticeSession('turn_to_sound', practiceState.difficulty);
       return false;
     }
+    const keepDisplacement = practiceState.open && practiceState.active;
+    const prevPx = keepDisplacement ? practiceState.practicePlayer.x : 0;
+    const prevPy = keepDisplacement ? practiceState.practicePlayer.y : 0;
+    const prevHeading = keepDisplacement && Number.isFinite(practiceState.practicePlayer.heading)
+      ? practiceState.practicePlayer.heading
+      : state.player.heading;
+
     practiceState.sessionId++;
     const mySess = practiceState.sessionId;
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
@@ -12800,11 +13061,11 @@
     practiceState.hintsUsed = 0;
     practiceState.alignedSinceMs = 0;
     practiceState.accumTurnDeg = 0;
-    practiceState.lastHeadingDeg = state.player.heading;
+    practiceState.lastHeadingDeg = prevHeading;
     practiceState.stepCount = 0;
-    practiceState.startingHeadingDeg = state.player.heading;
+    practiceState.startingHeadingDeg = prevHeading;
     practiceState.practiceHome = { x: 0, y: 0 };
-    practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
+    practiceState.practicePlayer = { x: prevPx, y: prevPy, heading: prevHeading };
     practiceState.adventureStage = 0;
     practiceState.adventureGreetDistM = 0;
     practiceState.adventureGreetSteps = 0;
@@ -12813,6 +13074,8 @@
     practiceState.loopCycles = 0;
     practiceState.loopToken = 0;
     practiceState.lastHomePanner = null;
+    practiceState.lastSensorPacketAt = 0;
+    practiceState.sensorStatus = needsSensors ? 'waiting_data' : 'idle';
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
     syncLearningLabels();
@@ -12829,15 +13092,33 @@
       const permPromise = requestMotionPermissions();
       if (permPromise && typeof permPromise.then === 'function') {
         if (needsAsyncPrompt && ex.requiresWalking) {
+          practiceState.sensorStatus = 'pending_permission';
           practiceState.phase = 'awaiting_permission';
           if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), Llearn().practiceSensorsPending);
+          scheduleLearningTimer(() => {
+            if (practiceState.sessionId === mySess && practiceState.active && practiceState.phase === 'awaiting_permission') {
+              practiceState.sensorStatus = 'denied';
+              speakSystem(Llearn().motionDeniedPractice, true);
+              startPracticeSession('find_direction', practiceState.difficulty);
+            }
+          }, 15000);
         }
         permPromise.then((perm) => {
-          if (practiceState.sessionId !== mySess || !practiceState.active) return;
+          if (practiceState.sessionId !== mySess || !practiceState.active || practiceState.exerciseId !== ex.id) return;
+          if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') return;
           const bad = !perm || perm.motion === 'denied' || perm.orientation === 'denied' || perm.motion === 'unsupported';
           if (bad) {
+            practiceState.sensorStatus = (perm && perm.motion === 'unsupported') ? 'unsupported' : 'denied';
             speakSystem(Llearn().motionDeniedPractice, true);
             startPracticeSession('find_direction', practiceState.difficulty);
+            return;
+          }
+          practiceState.sensorStatus = 'waiting_data';
+          if (document.hidden || practiceState.paused) {
+            // Never auto-start a hidden or manually paused exercise when a delayed permission resolves
+            practiceState.paused = true;
+            practiceState.pausedFromHidden = Boolean(document.hidden);
+            syncLearningLabels();
             return;
           }
           attachIndoorOrientationListeners();
@@ -12846,6 +13127,7 @@
           }
         }).catch(() => {
           if (practiceState.sessionId !== mySess || !practiceState.active) return;
+          practiceState.sensorStatus = 'denied';
           speakSystem(Llearn().motionDeniedPractice, true);
           startPracticeSession('find_direction', practiceState.difficulty);
         });
@@ -12858,7 +13140,7 @@
     return true;
   }
 
-  function startPracticeAttempt() {
+  function startPracticeAttempt(opts = {}) {
     stopLearningSound();
     const LL = Llearn();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
@@ -12867,19 +13149,40 @@
     if (actionsEl) actionsEl.innerHTML = '';
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
+
+    // Preserve cumulative physical displacement across consecutive walking attempts unless explicitly confirmed at safe origin
+    const curX = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.practicePlayer.x) ? practiceState.practicePlayer.x : 0);
+    const curY = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.practicePlayer.y) ? practiceState.practicePlayer.y : 0);
+    const refHeading = normalizeDeg(Number.isFinite(practiceState.practicePlayer.heading) ? practiceState.practicePlayer.heading : state.player.heading);
+
+    // Check remaining physical clearance before starting a walking exercise from a displaced position
+    const displacedM = Math.hypot(curX, curY);
+    if (!opts.originConfirmed && displacedM > 0.4 && (exId === 'walk_to_sound' || exId === 'practice_adventure' || exId === 'find_home')) {
+      const remSpace = getRemainingPracticeSpaceM(curX, curY);
+      if (remSpace < getPracticeBoundaryMarginM() + 0.9 || isPracticeNearBoundary(curX, curY) || isPracticeOutOfBounds(curX, curY)) {
+        practiceState.practicePlayer = { x: curX, y: curY, heading: refHeading };
+        showPracticeSafeOriginPrompt();
+        return;
+      }
+    }
+
     practiceState.phase = 'active';
     practiceState.paused = false;
+    practiceState.pausedFromHidden = false;
     practiceState.attempts++;
     practiceState.alignedSinceMs = 0;
     practiceState.accumTurnDeg = 0;
-    practiceState.lastHeadingDeg = state.player.heading;
+    practiceState.lastHeadingDeg = refHeading;
     practiceState.stepCount = 0;
-    practiceState.startingHeadingDeg = state.player.heading;
+    practiceState.startingHeadingDeg = refHeading;
+    practiceState.practicePlayer = { x: curX, y: curY, heading: refHeading };
     practiceState.boundaryWarned = false;
     practiceState.boundarySuspended = false;
     practiceState.loopCycles = 0;
     practiceState.memoryReady = true;
+    practiceState.nearFarReady = true;
     practiceState.lastHomePanner = null;
+    syncLearningLabels();
 
     if (exId === 'find_direction') {
       const dirMap = { left: -90, right: 90, ahead: 0, behind: 180, front_left: -45, front_right: 45 };
@@ -12887,7 +13190,7 @@
       const pool = cfg.dirPool;
       const chosen = pickPracticeChoice('find_direction', pool);
       practiceState.targetDirKey = chosen;
-      practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + dirMap[chosen]);
+      practiceState.targetDirectionDeg = normalizeDeg(refHeading + dirMap[chosen]);
       practiceState.currentInstruction = LL.skills.find_direction.desc;
       if (actionsEl) {
         pool.forEach((dk) => {
@@ -12903,20 +13206,21 @@
     } else if (exId === 'turn_to_sound') {
       const pool = practiceState.difficulty === 'learn' ? [-90, 90] : [-120, -75, 75, 120];
       const offset = pickPracticeChoice('turn_to_sound', pool);
-      practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + offset);
+      practiceState.targetDirectionDeg = normalizeDeg(refHeading + offset);
       practiceState.currentInstruction = LL.skills.turn_to_sound.desc;
       playPracticeLoopSound();
     } else if (exId === 'clock_directions') {
       const clock = pickPracticeChoice('clock_directions', cfg.clockPool);
       practiceState.targetClock = clock;
       const relDeg = clock === 12 ? 0 : (clock * 30 <= 180 ? clock * 30 : clock * 30 - 360);
-      practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + relDeg);
+      practiceState.targetDirectionDeg = normalizeDeg(refHeading + relDeg);
       practiceState.currentInstruction = `${t().oclock(clock)}. ${LL.skills.clock_directions.desc}`;
       playPracticeLoopSound();
     } else if (exId === 'near_far') {
       const closeFirst = pickPracticeChoice('near_far', [true, false]);
       const pair = practiceState.difficulty === 'challenge' ? [1.8, 4.8] : [1.4, 7.5];
       practiceState.nearFarDists = closeFirst ? [pair[0], pair[1]] : [pair[1], pair[0]];
+      practiceState.nearFarReady = false;
       practiceState.currentInstruction = LL.nearPrompt;
       if (actionsEl) {
         [LL.nearFirst, LL.nearSecond].forEach((lbl, idx) => {
@@ -12936,15 +13240,14 @@
       }
       playNearFarComparison();
     } else if (exId === 'walk_to_sound') {
-      const maxSpace = getPracticeAvailSpaceM();
-      const dist = Math.max(1.4, Math.min(2.2, maxSpace * 0.68));
+      const maxSpace = getRemainingPracticeSpaceM(curX, curY);
+      const dist = Math.max(1.2, Math.min(2.2, maxSpace * 0.68));
       practiceState.targetDistanceM = dist;
       const angleOff = pickPracticeChoice('walk_to_sound', [0, -30, 30]);
-      const targetHeading = normalizeDeg(state.player.heading + angleOff);
+      const targetHeading = normalizeDeg(refHeading + angleOff);
       practiceState.targetDirectionDeg = targetHeading;
       const rad = (targetHeading * Math.PI) / 180;
-      practiceState.practiceTargets = [{ id: 'cricket', x: Math.sin(rad) * dist, y: Math.cos(rad) * dist }];
-      practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
+      practiceState.practiceTargets = [{ id: 'cricket', x: curX + Math.sin(rad) * dist, y: curY + Math.cos(rad) * dist }];
       practiceState.currentInstruction = LL.skills.walk_to_sound.desc;
       if (actionsEl) {
         const btnGreet = document.createElement('button');
@@ -12955,10 +13258,10 @@
         actionsEl.appendChild(btnGreet);
       }
       playPracticeLoopSound();
+      schedulePracticeSensorWatchdog();
     } else if (exId === 'find_home') {
       practiceState.practiceHome = { x: 0, y: 0 };
-      practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
-      practiceState.phase = 'walk_out';
+      practiceState.phase = Math.hypot(curX, curY) >= 1.2 ? 'return_home' : 'walk_out';
       practiceState.currentInstruction = LL.skills.find_home.desc;
       if (actionsEl) {
         const btnConfirm = document.createElement('button');
@@ -12969,10 +13272,11 @@
         actionsEl.appendChild(btnConfirm);
       }
       playPracticeLoopSound();
+      schedulePracticeSensorWatchdog();
     } else if (exId === 'spatial_memory') {
       const pool = practiceState.difficulty === 'learn' ? [-75, 75] : [-110, -65, 65, 110];
       const offset = pickPracticeChoice('spatial_memory', pool);
-      practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + offset);
+      practiceState.targetDirectionDeg = normalizeDeg(refHeading + offset);
       practiceState.phase = 'memorize';
       practiceState.memoryReady = false;
       practiceState.currentInstruction = LL.skills.spatial_memory.desc;
@@ -12987,7 +13291,7 @@
       playSpatialMemoryCue(offset, cfg.memoryDelayMs || 1200);
     } else if (exId === 'selective_listening') {
       const targetOff = pickPracticeChoice('selective_listening', [-75, 75, -110, 110]);
-      practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + targetOff);
+      practiceState.targetDirectionDeg = normalizeDeg(refHeading + targetOff);
       const nDistractors = Math.max(1, cfg.distractors || 1);
       practiceState.distractorOffsets = nDistractors >= 2 ? [150, -135] : [180];
       practiceState.practiceTargets = [
@@ -13001,24 +13305,34 @@
         btnSolo.className = 'small';
         btnSolo.textContent = LL.exHearTargetOnly;
         btnSolo.addEventListener('click', () => {
-          if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
-          // Suspend mixed loop and cancel pending distractor timers so ONLY the target plays
+          if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done') return;
+          // Suspend mixed loop, cancel pending distractors, play complete target, then resume mixed loop after 400ms gap
           practiceState.loopToken++;
           const myToken = practiceState.loopToken;
           stopLearningSound();
           const obj = getCurrentPracticeObjective();
-          playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: obj.relDeg, keepTimers: true, requireActive: true });
-          scheduleLearningTimer(() => {
-            if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
-            if (practiceState.loopToken !== myToken) return;
-            playPracticeLoopSound();
-          }, 1600);
+          const resumeMixed = () => {
+            scheduleLearningTimer(() => {
+              if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done') return;
+              if (practiceState.loopToken !== myToken) return;
+              playPracticeLoopSound();
+            }, 400);
+          };
+          playCreatureSpatialPreview('cricket', {
+            distM: 2.2,
+            relDeg: obj.relDeg,
+            keepTimers: true,
+            requireActive: true,
+            onEnded: resumeMixed,
+            onError: resumeMixed
+          });
         });
         actionsEl.appendChild(btnSolo);
       }
       playPracticeLoopSound();
     } else if (exId === 'movement_practice') {
-      const canWalkSteps = getPracticeAvailSpaceM() >= (3 * (state.strideM || 0.52) + getPracticeBoundaryMarginM());
+      const remStepsSpace = getRemainingPracticeSpaceM(curX, curY);
+      const canWalkSteps = remStepsSpace >= (3 * (state.strideM || 0.52) + getPracticeBoundaryMarginM());
       const modes = [
         { id: 'steps', label: LL.mvStepsLabel, targetSteps: 3, targetDeg: 0, requiresWalking: true },
         { id: 'turn_left', label: LL.mvTurnLeftLabel, targetSteps: 0, targetDeg: -90, requiresWalking: false },
@@ -13029,28 +13343,36 @@
       const picked = pickPracticeChoice('movement_practice', autoPool);
       const modeObj = modes.find((m) => m.id === picked) || modes[1];
       const applyMvMode = (m, announceChange) => {
-        if (m.requiresWalking && getPracticeAvailSpaceM() < (m.targetSteps * (state.strideM || 0.52) + getPracticeBoundaryMarginM())) {
-          speakSystem(LL.spaceTooSmall, true);
+        if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
+          speakSystem(LL.practiceBoundaryPausedSafety, true);
+          return false;
+        }
+        const remNow = getRemainingPracticeSpaceM(practiceState.practicePlayer.x, practiceState.practicePlayer.y);
+        if (m.requiresWalking && remNow < (m.targetSteps * (state.strideM || 0.52) + getPracticeBoundaryMarginM())) {
+          if (Math.hypot(practiceState.practicePlayer.x, practiceState.practicePlayer.y) > 0.4) {
+            showPracticeSafeOriginPrompt();
+          } else {
+            speakSystem(LL.spaceTooSmall, true);
+          }
           return false;
         }
         if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
           indoorPdr.clearPendingMotion();
         }
+        // Preserve cumulative physical (x, y) while resetting challenge counters!
         practiceState.mvType = m.id;
         practiceState.mvLabel = m.label;
         practiceState.mvTargetDeg = m.targetDeg;
         practiceState.mvTargetSteps = m.targetSteps || 3;
         practiceState.accumTurnDeg = 0;
         practiceState.stepCount = 0;
-        practiceState.boundaryWarned = false;
-        practiceState.boundarySuspended = false;
         practiceState.paused = false;
         practiceState.phase = 'active';
-        practiceState.practiceHome = { x: 0, y: 0 };
-        practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
         practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
         practiceState.currentInstruction = `${m.label}. ${LL.skills.movement_practice.desc}`;
         if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
+        if (m.requiresWalking) schedulePracticeSensorWatchdog();
+        else clearPracticeSensorWatchdog();
         if (announceChange) speakSystem(practiceState.currentInstruction, true);
         return true;
       };
@@ -13066,18 +13388,17 @@
         });
       }
     } else if (exId === 'practice_adventure') {
-      const maxSpace = getPracticeAvailSpaceM();
+      const maxSpace = getRemainingPracticeSpaceM(curX, curY);
       const dist = Math.max(1.5, Math.min(2.1, maxSpace - getPracticeBoundaryMarginM() - 0.15));
       practiceState.adventureStage = 0;
       practiceState.adventureGreetDistM = 0;
       practiceState.adventureGreetSteps = 0;
       practiceState.practiceHome = { x: 0, y: 0 };
-      practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
       const angleOff = pickPracticeChoice('practice_adventure', [0, -25, 25]);
-      const targetHeading = normalizeDeg(state.player.heading + angleOff);
+      const targetHeading = normalizeDeg(refHeading + angleOff);
       const rad = (targetHeading * Math.PI) / 180;
       practiceState.targetDirectionDeg = targetHeading;
-      practiceState.practiceTargets = [{ id: 'cricket', x: Math.sin(rad) * dist, y: Math.cos(rad) * dist }];
+      practiceState.practiceTargets = [{ id: 'cricket', x: curX + Math.sin(rad) * dist, y: curY + Math.cos(rad) * dist }];
       practiceState.currentInstruction = LL.skills.practice_adventure.desc;
       if (actionsEl) {
         const btnGreet = document.createElement('button');
@@ -13088,9 +13409,13 @@
         actionsEl.appendChild(btnGreet);
       }
       playPracticeLoopSound();
+      schedulePracticeSensorWatchdog();
     }
 
-    if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
+    if ($('learningExInstruction')) {
+      setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
+      focusSafely($('learningExInstruction'));
+    }
     speakSystem(practiceState.currentInstruction, true);
   }
 
@@ -13098,24 +13423,70 @@
     stopLearningSound();
     practiceState.phase = 'memorize';
     practiceState.memoryReady = false;
-    playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg, keepTimers: true, requireActive: true });
-    scheduleLearningTimer(() => {
+    const mySess = practiceState.sessionId;
+    const myAttempt = practiceState.attemptToken;
+    const startSilentDelay = () => {
+      if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
       if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'spatial_memory') return;
-      practiceState.phase = 'recall';
-      practiceState.memoryReady = true;
-      speakSystem(Llearn().memRecallReady, true);
-    }, Math.max(800, delayMs));
+      scheduleLearningTimer(() => {
+        if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+        if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'spatial_memory') return;
+        practiceState.phase = 'recall';
+        practiceState.memoryReady = true;
+        speakSystem(Llearn().memRecallReady, true);
+      }, Math.max(400, delayMs));
+    };
+    playCreatureSpatialPreview('cricket', {
+      distM: 2.2,
+      relDeg,
+      keepTimers: true,
+      requireActive: true,
+      onEnded: startSilentDelay,
+      onError: () => {
+        // Missing/failed audio must never silently auto-complete or enter recall without a playable cue
+        practiceState.memoryReady = false;
+      }
+    });
   }
 
   function playNearFarComparison() {
     // Cancel any previous comparison timer so repeated Replay never accumulates delayed second sounds
     stopLearningSound();
+    practiceState.nearFarReady = false;
+    const mySess = practiceState.sessionId;
+    const myAttempt = practiceState.attemptToken;
     const [d1, d2] = practiceState.nearFarDists;
-    playCreatureSpatialPreview('cricket', { distM: d1, relDeg: 0, keepTimers: true, requireActive: true });
-    scheduleLearningTimer(() => {
+    const playSecond = () => {
+      if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
       if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'near_far') return;
-      playCreatureSpatialPreview('cricket', { distM: d2, relDeg: 0, keepTimers: true, requireActive: true });
-    }, 1400);
+      scheduleLearningTimer(() => {
+        if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+        if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'near_far') return;
+        playCreatureSpatialPreview('cricket', {
+          distM: d2,
+          relDeg: 0,
+          keepTimers: true,
+          requireActive: true,
+          onEnded: () => {
+            if (practiceState.sessionId === mySess && practiceState.attemptToken === myAttempt && practiceState.active && !practiceState.paused) {
+              practiceState.nearFarReady = true;
+            }
+          },
+          onError: () => {
+            // Allow answer if audio assets are missing in offline fallback environment
+            if (practiceState.sessionId === mySess && practiceState.attemptToken === myAttempt) practiceState.nearFarReady = true;
+          }
+        });
+      }, 350);
+    };
+    playCreatureSpatialPreview('cricket', {
+      distM: d1,
+      relDeg: 0,
+      keepTimers: true,
+      requireActive: true,
+      onEnded: playSecond,
+      onError: playSecond
+    });
   }
 
   function playPracticeLoopSound() {
@@ -13163,8 +13534,51 @@
     }
   }
 
-  function updatePracticeSession({ headingDeg = null, stepCount = 0, strideM = 0.52, jump = false } = {}) {
-    if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
+  function evaluatePracticeAlignmentHold(now) {
+    const exId = practiceState.exerciseId;
+    if (exId !== 'turn_to_sound' && exId !== 'clock_directions' && exId !== 'selective_listening') return false;
+    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || document.hidden) {
+      practiceState.alignedSinceMs = 0;
+      clearPracticeHoldTimer();
+      return false;
+    }
+    const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
+    const err = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg);
+    if (err.absDeg <= cfg.turnTolDeg) {
+      if (!practiceState.alignedSinceMs) {
+        practiceState.alignedSinceMs = now;
+        learningSounds.playAlignmentChime();
+        clearPracticeHoldTimer();
+        const mySess = practiceState.sessionId;
+        const myAttempt = practiceState.attemptToken;
+        practiceState.holdTimerId = schedTimeout(() => {
+          practiceState.holdTimerId = null;
+          if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+          if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || document.hidden) return;
+          const nowCheck = nowPerf();
+          // Require a functioning recent sensor stream (stationary valid packets or compass updates within 2.5s)
+          if (practiceState.lastSensorPacketAt <= 0 || nowCheck - practiceState.lastSensorPacketAt > 2500) return;
+          const curErr = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg);
+          if (curErr.absDeg <= cfg.turnTolDeg && practiceState.alignedSinceMs > 0 && nowCheck - practiceState.alignedSinceMs >= cfg.holdMs) {
+            completePracticeSession({ angleErrDeg: Math.round(curErr.absDeg) });
+          }
+        }, cfg.holdMs + 20);
+      } else if (now - practiceState.alignedSinceMs >= cfg.holdMs) {
+        if (practiceState.lastSensorPacketAt > 0 && now - practiceState.lastSensorPacketAt <= 2500) {
+          clearPracticeHoldTimer();
+          completePracticeSession({ angleErrDeg: Math.round(err.absDeg) });
+          return true;
+        }
+      }
+    } else {
+      practiceState.alignedSinceMs = 0;
+      clearPracticeHoldTimer();
+    }
+    return false;
+  }
+
+  function updatePracticeSession({ headingDeg = null, stepCount = 0, strideM = 0.52, jump = false, sensorLive = false } = {}) {
+    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || practiceState.phase === 'boundary_recovery') return;
     const now = nowPerf();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const exId = practiceState.exerciseId;
@@ -13178,20 +13592,7 @@
         practiceState.accumTurnDeg += delta;
       }
 
-      if (exId === 'turn_to_sound' || exId === 'clock_directions' || exId === 'selective_listening') {
-        const err = HljodleitRules.evaluateAngularErrorDeg(headingDeg, practiceState.targetDirectionDeg);
-        if (err.absDeg <= cfg.turnTolDeg) {
-          if (!practiceState.alignedSinceMs) {
-            practiceState.alignedSinceMs = now;
-            learningSounds.playAlignmentChime();
-          } else if (now - practiceState.alignedSinceMs >= cfg.holdMs) {
-            completePracticeSession({ angleErrDeg: Math.round(err.absDeg) });
-            return;
-          }
-        } else {
-          practiceState.alignedSinceMs = 0;
-        }
-      } else if (exId === 'movement_practice' && practiceState.mvTargetDeg !== 0) {
+      if (exId === 'movement_practice' && practiceState.mvTargetDeg !== 0) {
         const ev = HljodleitRules.evaluatePracticeTurn(practiceState.accumTurnDeg, practiceState.mvTargetDeg, cfg.turnTolDeg);
         if (ev.matched) {
           learningSounds.playMovementStepNote(2);
@@ -13199,6 +13600,11 @@
           return;
         }
       }
+    }
+
+    // Evaluate alignment hold independently of heading changes (so stationary valid packets complete the hold cleanly!)
+    if (sensorLive || (typeof headingDeg === 'number' && Number.isFinite(headingDeg))) {
+      if (evaluatePracticeAlignmentHold(now)) return;
     }
 
     if (stepCount > 0) {
@@ -13232,10 +13638,11 @@
             btnSafeRestart.textContent = LL.practiceSafeRestartBtn;
             btnSafeRestart.addEventListener('click', () => {
               practiceState.practiceHome = { x: 0, y: 0 };
-              practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
+              practiceState.practicePlayer.x = 0;
+              practiceState.practicePlayer.y = 0;
               practiceState.boundarySuspended = false;
               practiceState.boundaryWarned = false;
-              startPracticeAttempt();
+              startPracticeAttempt({ originConfirmed: true });
             });
             actionsEl.appendChild(btnSafeRestart);
             focusSafely(btnSafeRestart);
@@ -13311,6 +13718,10 @@
       return false;
     }
     if (practiceState.exerciseId === 'near_far' && typeof input.nearChoiceIdx === 'number') {
+      if (!practiceState.nearFarReady) {
+        speakSystem(LL.nearWaitBoth, true);
+        return false;
+      }
       const res = HljodleitRules.evaluateNearFarChoice(input.nearChoiceIdx, practiceState.nearFarDists[0], practiceState.nearFarDists[1]);
       if (res.correct) {
         completePracticeSession({ feedbackText: LL.nearCorrect });
@@ -13389,6 +13800,10 @@
 
   function repeatPracticeInstruction() {
     if (!practiceState.active) return;
+    if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
+      speakSystem(Llearn().practiceBoundaryPausedSafety, true);
+      return;
+    }
     if (practiceState.currentInstruction) speakSystem(practiceState.currentInstruction, true);
   }
 
@@ -13446,6 +13861,7 @@
     const info = LL.skills[practiceState.exerciseId] || { name: practiceState.exerciseId };
     const summary = `${LL.doneTitle} ${info.name}.`;
     const combinedSpoken = metrics.feedbackText ? `${metrics.feedbackText} ${summary}` : summary;
+    if ($('learningExActions')) $('learningExActions').innerHTML = '';
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.add('hidden');
     if ($('learningExDoneSummary')) setTextIfChanged($('learningExDoneSummary'), combinedSpoken);
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.remove('hidden');
@@ -13593,7 +14009,12 @@
   if ($('btnLearningSkillsBack')) $('btnLearningSkillsBack').addEventListener('click', () => openLearningMenu());
   if ($('btnExRepeat')) $('btnExRepeat').addEventListener('click', () => repeatPracticeInstruction());
   if ($('btnExReplay')) $('btnExReplay').addEventListener('click', () => {
-    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended) return;
+    if (!practiceState.active) return;
+    if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
+      speakSystem(Llearn().practiceBoundaryPausedSafety, true);
+      return;
+    }
+    if (practiceState.paused) return;
     const obj = getCurrentPracticeObjective();
     if (practiceState.exerciseId === 'near_far') {
       playNearFarComparison();
@@ -13900,7 +14321,7 @@
       if (!/_teaser$|_preview$/i.test(storyState.sceneId)) {
         storage.markStoryChapterCompleted(storyState.sceneId, storyState.selectedBranchId);
       }
-      storage.saveStoryCheckpoint(null, 0, null, null);
+      storage.saveStoryCheckpoint(null, 0, null, null, storyState.sceneId);
     }
     const curScene = (StoryBank && StoryBank.scenes) ? StoryBank.scenes[storyState.sceneId] : null;
     const nextPreviewId = (curScene && curScene.nextPreviewSceneId && StoryBank.scenes[curScene.nextPreviewSceneId])
@@ -14094,7 +14515,10 @@
     stopStoryAudio();
 
     const prog = storage.loadStoryProgress(state.ageProfile);
-    const cp = (opts.resumeFromCheckpoint && prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null;
+    const sceneCp = (prog.checkpoints && prog.checkpoints[sceneId])
+      ? prog.checkpoints[sceneId]
+      : ((prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null);
+    const cp = opts.resumeFromCheckpoint ? sceneCp : null;
     const restoredBranch = (cp && cp.branchId) ? cp.branchId : null;
 
     storyState.open = true;
@@ -14329,14 +14753,25 @@
     const chosen = candidates[Math.floor(rand() * candidates.length)] || pool[0];
     storyState.lastReactionKey = chosen;
     storyState.lastReactionAt = now;
-    if (DEV_SIM_ENABLED) {
-      devSim.reactionClipsPlayed.push({ creatureId, phase: normPhase, clip: chosen, at: now });
+    const clipEntry = DEV_SIM_ENABLED
+      ? { creatureId, phase: normPhase, clip: chosen, lang: state.lang, at: now, playbackStarted: false, playbackCompleted: false }
+      : null;
+    if (clipEntry) {
+      devSim.reactionClipsPlayed.push(clipEntry);
       if (devSim.reactionClipsPlayed.length > 50) devSim.reactionClipsPlayed.shift();
     }
-    voice.playClip('story', chosen, {
+    const playPromise = voice.playClip('story', chosen, {
       interrupt: false,
-      onEnded: typeof opts.onEnded === 'function' ? opts.onEnded : null
+      onEnded: () => {
+        if (clipEntry) clipEntry.playbackCompleted = true;
+        if (typeof opts.onEnded === 'function') opts.onEnded();
+      }
     });
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then((started) => {
+        if (clipEntry) clipEntry.playbackStarted = Boolean(started);
+      }).catch(() => {});
+    }
     return true;
   }
 

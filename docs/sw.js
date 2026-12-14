@@ -1,6 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.26.3';
-const AUDIO_CACHE_NAME = 'hljodleit-audio-49b3aaacd3';
-const AUDIO_PACK_META = {"audio_da.json":{"minKeys":505,"sha":"be64a13125c1"},"audio_en.json":{"minKeys":505,"sha":"302ac8277bb5"},"audio_is.json":{"minKeys":505,"sha":"3f004b8bb2ee"},"audio_sfx.json":{"minKeys":7,"sha":"887785ec05ce"}};
+const CACHE_NAME = 'hljodleit-pwa-v1.26.4';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-49b3aaacd3';
+const AUDIO_PACK_META = {"audio_da.json":{"minKeys":505,"sha256":"be64a13125c1eab7f4612ed80de2cb5cef3b5ca763b3d28f29ee7da6220e3eb2"},"audio_en.json":{"minKeys":505,"sha256":"302ac8277bb524b4518f9c4d7023bc260837de4346ad64611e64725aa0bcd8a4"},"audio_is.json":{"minKeys":505,"sha256":"3f004b8bb2eece4d3cc310723c3c7050836f8df0eb9c8d4cfd8d6621ec1ddcac"},"audio_sfx.json":{"minKeys":7,"sha256":"887785ec05ce4433408fb3f99bab63555e4df167e4895f63e3c5393b232a827a"}};
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'
@@ -25,16 +25,40 @@ function isValidJsonResponse(res) {
   return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
 }
 
+async function sha256HexBytes(buf) {
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return null;
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
 async function isValidAudioPackResponse(res, packUrl = '') {
   if (!isValidJsonResponse(res)) return false;
   try {
     if (typeof res.clone === 'function' && typeof res.json === 'function') {
-      const parsed = await res.clone().json();
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
       const u = String(packUrl || (res && res.url) || '');
       const packMatch = u.match(/(audio_(?:sfx|is|en|da)\.json)(?:\?|$)/);
       const packName = packMatch ? packMatch[1] : '';
       const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
+      // Cryptographic integrity check against final serialised production file bytes
+      if (meta && meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        let rawBuf = null;
+        const hashClone = res.clone();
+        if (typeof hashClone.arrayBuffer === 'function') {
+          rawBuf = await hashClone.arrayBuffer();
+        } else if (typeof hashClone.text === 'function' && typeof TextEncoder === 'function') {
+          rawBuf = new TextEncoder().encode(await hashClone.text());
+        }
+        if (!rawBuf) return false;
+        const actualSha = await sha256HexBytes(rawBuf);
+        if (!actualSha || actualSha !== meta.sha256) return false;
+      }
+      const parsed = await res.clone().json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
       const minValLen = (meta && meta.minKeys) ? 64 : 1;
       const allValuesValid = (mapObj, keys) => keys.every((k) => {
         const v = mapObj[k];

@@ -450,6 +450,7 @@
         completedChapters: [],
         lastCompletedChapter: null,
         checkpoint: null,
+        checkpoints: {},
         lastBranch: null,
         tutorialFirstRescueCounted: false
       };
@@ -489,6 +490,23 @@
           branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null,
           eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null
         };
+      }
+      if (raw.checkpoints && typeof raw.checkpoints === 'object' && !Array.isArray(raw.checkpoints)) {
+        Object.keys(raw.checkpoints).forEach(function (sid) {
+          var item = raw.checkpoints[sid];
+          if (item && typeof item === 'object' && typeof item.sceneId === 'string') {
+            def.checkpoints[String(sid).slice(0, 32)] = {
+              sceneId: String(item.sceneId).slice(0, 32),
+              eventIdx: Math.max(0, Math.floor(Number(item.eventIdx) || 0)),
+              branchId: typeof item.branchId === 'string' ? item.branchId.slice(0, 32) : null,
+              eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null
+            };
+          }
+        });
+      }
+      // Migrate legacy single checkpoint into independent per-scene checkpoints map
+      if (def.checkpoint && !def.checkpoints[def.checkpoint.sceneId]) {
+        def.checkpoints[def.checkpoint.sceneId] = def.checkpoint;
       }
       if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
       def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
@@ -601,23 +619,44 @@
         prog.introStatus = 'completed';
         prog.introHeard = true;
       }
+      if (chapterId && prog.checkpoints && prog.checkpoints[chapterId]) {
+        delete prog.checkpoints[chapterId];
+      }
       if (prog.checkpoint && prog.checkpoint.sceneId === chapterId) {
-        prog.checkpoint = null;
+        var nextMain = Object.keys(prog.checkpoints || {}).find(function (k) { return /^ch\d+$/.test(k); });
+        prog.checkpoint = nextMain ? prog.checkpoints[nextMain] : null;
       }
       saveStoryProgress(prog);
       return prog;
     }
 
-    function saveStoryCheckpoint(sceneId, eventIdx, branchId, eventId) {
+    function saveStoryCheckpoint(sceneId, eventIdx, branchId, eventId, clearSceneId) {
       var prog = loadStoryProgress();
-      prog.checkpoint = sceneId
-        ? {
-          sceneId: String(sceneId),
-          eventIdx: Math.max(0, Math.floor(eventIdx || 0)),
-          branchId: branchId ? String(branchId) : null,
-          eventId: eventId ? String(eventId) : null
+      if (!prog.checkpoints || typeof prog.checkpoints !== 'object') prog.checkpoints = {};
+      if (!sceneId) {
+        var targetClear = clearSceneId ? String(clearSceneId) : (prog.checkpoint ? prog.checkpoint.sceneId : null);
+        if (targetClear && prog.checkpoints[targetClear]) delete prog.checkpoints[targetClear];
+        if (!targetClear || (prog.checkpoint && prog.checkpoint.sceneId === targetClear)) {
+          var nextMain = Object.keys(prog.checkpoints).find(function (k) { return /^ch\d+$/.test(k); });
+          prog.checkpoint = nextMain ? prog.checkpoints[nextMain] : null;
         }
-        : null;
+        saveStoryProgress(prog);
+        return prog;
+      }
+      var sid = String(sceneId).slice(0, 32);
+      var entry = {
+        sceneId: sid,
+        eventIdx: Math.max(0, Math.floor(eventIdx || 0)),
+        branchId: branchId ? String(branchId) : null,
+        eventId: eventId ? String(eventId) : null
+      };
+      prog.checkpoints[sid] = entry;
+      // Preserve unfinished main chapter bookmark when playing intro or teasers!
+      var isMainChapter = /^ch\d+$/.test(sid);
+      var curIsMain = Boolean(prog.checkpoint && /^ch\d+$/.test(prog.checkpoint.sceneId));
+      if (isMainChapter || !curIsMain) {
+        prog.checkpoint = entry;
+      }
       saveStoryProgress(prog);
       return prog;
     }

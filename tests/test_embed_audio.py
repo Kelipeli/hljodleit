@@ -104,6 +104,12 @@ class TestEmbedAudioSafety(unittest.TestCase):
             _, stats_corrupt = bsa.build_generation_plan(mini_bank, corrupt_bundle, loaded_manifest, ['is', 'en', 'da'])
             self.assertEqual(stats_corrupt['corrupt_clips'], 1, 'Corrupt MP3 must be detected')
 
+            # Missing mp3_sha256 in manifest MUST NOT be classified as verified (closes Section 14 loophole)
+            no_sha_manifest = copy.deepcopy(loaded_manifest)
+            del no_sha_manifest['clips']['en|story|c1']['mp3_sha256']
+            _, stats_no_sha = bsa.build_generation_plan(mini_bank, mini_bundle, no_sha_manifest, ['is', 'en', 'da'])
+            self.assertEqual(stats_no_sha['uncertain_clips'], 1, 'Missing mp3_sha256 must be classified as uncertain, never verified')
+
             # Changing character voice invalidates only that speaker's clips (all 6 here)
             voice_mut = copy.deepcopy(mini_bank)
             voice_mut['characters']['pip']['voice'] = 'Fenrir'

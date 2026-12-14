@@ -25,16 +25,40 @@ function isValidJsonResponse(res) {
   return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
 }
 
+async function sha256HexBytes(buf) {
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return null;
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
 async function isValidAudioPackResponse(res, packUrl = '') {
   if (!isValidJsonResponse(res)) return false;
   try {
     if (typeof res.clone === 'function' && typeof res.json === 'function') {
-      const parsed = await res.clone().json();
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
       const u = String(packUrl || (res && res.url) || '');
       const packMatch = u.match(/(audio_(?:sfx|is|en|da)\.json)(?:\?|$)/);
       const packName = packMatch ? packMatch[1] : '';
       const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
+      // Cryptographic integrity check against final serialised production file bytes
+      if (meta && meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        let rawBuf = null;
+        const hashClone = res.clone();
+        if (typeof hashClone.arrayBuffer === 'function') {
+          rawBuf = await hashClone.arrayBuffer();
+        } else if (typeof hashClone.text === 'function' && typeof TextEncoder === 'function') {
+          rawBuf = new TextEncoder().encode(await hashClone.text());
+        }
+        if (!rawBuf) return false;
+        const actualSha = await sha256HexBytes(rawBuf);
+        if (!actualSha || actualSha !== meta.sha256) return false;
+      }
+      const parsed = await res.clone().json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
       const minValLen = (meta && meta.minKeys) ? 64 : 1;
       const allValuesValid = (mapObj, keys) => keys.every((k) => {
         const v = mapObj[k];

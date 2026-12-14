@@ -134,7 +134,9 @@ def inspect_story_clip(bundle_key, b64, expected_fp, prev_meta):
     if prev_fp != expected_fp:
         return "changed", mp3_sha
     stored_mp3_sha = prev_meta.get("mp3_sha256")
-    if stored_mp3_sha and stored_mp3_sha != mp3_sha:
+    if not stored_mp3_sha:
+        return "uncertain", mp3_sha
+    if stored_mp3_sha != mp3_sha:
         return "mismatched", mp3_sha
     val_status = prev_meta.get("validation_status")
     if val_status == "verified":
