@@ -376,6 +376,184 @@
       src.start(now, rng() * 0.2, 1.6);
     }
 
+    // Phase 1 Story Sound Effects (reusable procedural Web Audio, phone-speaker friendly, mono-safe)
+    function playWoodKnockAt(ctx, dest, at, vol) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, at);
+      osc.frequency.exponentialRampToValueAtTime(92, at + 0.065);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(vol, at + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      osc.connect(g).connect(dest);
+      osc.start(at);
+      osc.stop(at + 0.10);
+    }
+
+    // Signature recurring mystery rhythm: knock -> 400ms -> knock -> 150ms -> knock
+    function playStoryKnockMotif(quiet = false) {
+      const ctx = getCtx();
+      const dest = getVoiceBus() || getSfxBus();
+      if (!ctx || !dest) return 900;
+      const t0 = ctx.currentTime;
+      const v = quiet ? 0.14 : 0.30;
+      playWoodKnockAt(ctx, dest, t0, v);
+      playWoodKnockAt(ctx, dest, t0 + 0.40, v * 0.95);
+      playWoodKnockAt(ctx, dest, t0 + 0.55, v * 1.05);
+      return 850;
+    }
+
+    function playStorySfx(sfxName) {
+      const ctx = getCtx();
+      const dest = getVoiceBus() || getSfxBus();
+      if (!ctx || !dest) return 450;
+      const t0 = ctx.currentTime;
+
+      if (sfxName === 'knock_motif') return playStoryKnockMotif(false);
+      if (sfxName === 'knock_motif_quiet') return playStoryKnockMotif(true);
+      if (sfxName === 'knock_fancy') {
+        [0, 0.16, 0.32, 0.52, 0.66].forEach((dt, i) => playWoodKnockAt(ctx, dest, t0 + dt, i === 4 ? 0.30 : 0.24));
+        return 950;
+      }
+      if (sfxName === 'portal_melody') {
+        playFairytalePortalBeacon(dest);
+        return 1050;
+      }
+      if (sfxName === 'orchestra_tune') {
+        [392, 440, 523.25, 659.25].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.18, 0.25, 0.13));
+        // Early cricket chirp + soft frog croak
+        playKalimbaNote(ctx, dest, 1480, t0 + 0.55, 0.08, 0.09);
+        playKalimbaNote(ctx, dest, 1660, t0 + 0.65, 0.09, 0.09);
+        playWoodKnockAt(ctx, dest, t0 + 0.90, 0.18);
+        return 1350;
+      }
+      if (sfxName === 'magical_sneeze') {
+        // Gentle intake + comical magical sneeze burst
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 0.7);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(900, t0);
+        bp.frequency.exponentialRampToValueAtTime(2400, t0 + 0.22);
+        bp.frequency.exponentialRampToValueAtTime(600, t0 + 0.48);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.08, t0 + 0.18);
+        g.gain.linearRampToValueAtTime(0.24, t0 + 0.28);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 0.6);
+        return 800;
+      }
+      if (sfxName === 'wind_gust') {
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 1.1);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(320, t0);
+        bp.frequency.exponentialRampToValueAtTime(860, t0 + 0.45);
+        bp.frequency.exponentialRampToValueAtTime(260, t0 + 0.95);
+        bp.Q.value = 1.6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.14, t0 + 0.35);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 1.05);
+        return 1100;
+      }
+      if (sfxName === 'cricket_chirp_pair') {
+        playKalimbaNote(ctx, dest, 1568, t0, 0.09, 0.12);
+        playKalimbaNote(ctx, dest, 1760, t0 + 0.14, 0.11, 0.12);
+        return 450;
+      }
+      if (sfxName === 'door_creak') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(170, t0);
+        osc.frequency.linearRampToValueAtTime(245, t0 + 0.28);
+        osc.frequency.linearRampToValueAtTime(145, t0 + 0.55);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 520;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.09, t0 + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+        osc.connect(lp).connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.60);
+        return 700;
+      }
+      if (sfxName === 'kettle_whistle') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1320, t0);
+        osc.frequency.linearRampToValueAtTime(1620, t0 + 0.55);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.07, t0 + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.65);
+        osc.connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.68);
+        return 750;
+      }
+      if (sfxName === 'teapot_rattle') {
+        [0, 0.09, 0.18].forEach((dt) => playKalimbaNote(ctx, dest, 920 + dt * 400, t0 + dt, 0.06, 0.10));
+        return 400;
+      }
+      if (sfxName === 'door_cough') {
+        playWoodKnockAt(ctx, dest, t0, 0.20);
+        playWoodKnockAt(ctx, dest, t0 + 0.14, 0.15);
+        return 420;
+      }
+      if (sfxName === 'tiny_footsteps') {
+        [0, 0.10, 0.20, 0.30, 0.40].forEach((dt) => playKalimbaNote(ctx, dest, 760, t0 + dt, 0.04, 0.08));
+        return 550;
+      }
+      if (sfxName === 'keyhole_pop') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(280, t0);
+        osc.frequency.exponentialRampToValueAtTime(760, t0 + 0.07);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.22, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.10);
+        osc.connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.11);
+        return 350;
+      }
+      if (sfxName === 'portal_sniff') {
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 0.28);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1100, t0);
+        bp.frequency.linearRampToValueAtTime(1900, t0 + 0.22);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.11, t0 + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 0.26);
+        return 450;
+      }
+      if (sfxName === 'brook_offkey') {
+        // Babbling brook starts sweet then hits two comically off-key notes
+        [523.25, 659.25, 783.99, 739.99, 466.16].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.19, 0.22, 0.14));
+        return 1150;
+      }
+      if (sfxName === 'story_ending_theme') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.16, 0.42, 0.15));
+        return 1200;
+      }
+      return 350;
+    }
+
     return {
       playKalimbaNote,
       playAlignmentChime,
@@ -407,7 +585,9 @@
       playZoneLoopClosePing,
       playIndoorJumpFallbackChime,
       playNearExcitementChirp,
-      playAmbientBreezePulse
+      playAmbientBreezePulse,
+      playStoryKnockMotif,
+      playStorySfx
     };
   }
 

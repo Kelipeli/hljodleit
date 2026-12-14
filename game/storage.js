@@ -20,7 +20,8 @@
     OSM_CACHE: 'soundseekers_osm_cache_v1',
     USED_RIDDLES: 'soundseekers_used_riddles_v1',
     USED_MOVEMENT: 'soundseekers_used_movement_v1',
-    PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1'
+    PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1',
+    STORY_PROGRESS: 'soundseekers_story_progress_v1'
   };
 
   var PREFS_SCHEMA_VERSION = 3;
@@ -179,6 +180,10 @@
     }
 
     function recordDiscovery(creatureId) {
+      // Ensure fresh players have an explicit story progress record so a first discovery never triggers legacy migration
+      if (!safeGet(KEYS.STORY_PROGRESS, '')) {
+        saveStoryProgress(loadStoryProgress());
+      }
       var col = loadCollection();
       col.counts[creatureId] = (col.counts[creatureId] || 0) + 1;
       col.total = (col.total || 0) + 1;
@@ -399,6 +404,151 @@
       return safeSet(KEYS.PRACTICE_PROGRESS, {});
     }
 
+    var STORY_MILESTONES = [
+      { id: 'ch1', need: 1 },
+      { id: 'ch2', need: 3 },
+      { id: 'ch3', need: 5 },
+      { id: 'ch4', need: 8 },
+      { id: 'ch5', need: 12 }
+    ];
+
+    function defaultStoryProgress() {
+      return {
+        schemaVersion: 1,
+        introHeard: false,
+        totalHomecomings: 0,
+        homecomingsByCreature: {},
+        firstHomecomingCreature: null,
+        unlockedChapters: [],
+        completedChapters: [],
+        lastCompletedChapter: null,
+        checkpoint: null,
+        lastBranch: null,
+        tutorialFirstRescueCounted: false
+      };
+    }
+
+    function normalizeStoryProgress(raw) {
+      var def = defaultStoryProgress();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+      def.introHeard = Boolean(raw.introHeard);
+      def.totalHomecomings = Math.max(0, Math.floor(Number(raw.totalHomecomings) || 0));
+      if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
+        Object.keys(raw.homecomingsByCreature).forEach(function (k) {
+          var n = Math.max(0, Math.floor(Number(raw.homecomingsByCreature[k]) || 0));
+          if (n > 0) def.homecomingsByCreature[String(k).slice(0, 24)] = n;
+        });
+      }
+      if (typeof raw.firstHomecomingCreature === 'string' && raw.firstHomecomingCreature) {
+        def.firstHomecomingCreature = raw.firstHomecomingCreature.slice(0, 24);
+      }
+      if (Array.isArray(raw.unlockedChapters)) {
+        def.unlockedChapters = raw.unlockedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+      }
+      if (Array.isArray(raw.completedChapters)) {
+        def.completedChapters = raw.completedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+      }
+      if (typeof raw.lastCompletedChapter === 'string') def.lastCompletedChapter = raw.lastCompletedChapter;
+      if (raw.checkpoint && typeof raw.checkpoint === 'object' && typeof raw.checkpoint.sceneId === 'string') {
+        def.checkpoint = {
+          sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
+          eventIdx: Math.max(0, Math.floor(Number(raw.checkpoint.eventIdx) || 0)),
+          branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null
+        };
+      }
+      if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
+      def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
+      STORY_MILESTONES.forEach(function (m) {
+        if (def.totalHomecomings >= m.need && def.unlockedChapters.indexOf(m.id) === -1) {
+          def.unlockedChapters.push(m.id);
+        }
+      });
+      return def;
+    }
+
+    function loadStoryProgress() {
+      var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
+      if (rawStr) {
+        try {
+          return normalizeStoryProgress(JSON.parse(rawStr));
+        } catch (_) {
+          return defaultStoryProgress();
+        }
+      }
+      // One-time versioned migration from legacy Collection: preserve previously unlocked chapters
+      // without inventing creature-specific homecoming histories.
+      var legacyCol = loadCollection();
+      var legacyCount = legacyCol.portalDelivered || 0;
+      var migrated = defaultStoryProgress();
+      if (legacyCount > 0) {
+        migrated.totalHomecomings = legacyCount;
+        STORY_MILESTONES.forEach(function (m) {
+          if (legacyCount >= m.need) migrated.unlockedChapters.push(m.id);
+        });
+      }
+      return migrated;
+    }
+
+    function saveStoryProgress(prog) {
+      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog));
+    }
+
+    function recordStoryHomecoming(creatureIds, opts) {
+      var o = (opts && typeof opts === 'object') ? opts : {};
+      var ids = Array.isArray(creatureIds) ? creatureIds : (creatureIds ? [creatureIds] : []);
+      var prog = loadStoryProgress();
+      if (o.fromTutorial) {
+        // First guided tutorial rescue unlocks Chapter One; replaying tutorial never farms unlimited progress
+        if (prog.tutorialFirstRescueCounted) return prog;
+        prog.tutorialFirstRescueCounted = true;
+      }
+      var countToAdd = Math.max(1, ids.length);
+      prog.totalHomecomings += countToAdd;
+      ids.forEach(function (cid) {
+        if (!cid) return;
+        var key = String(cid).slice(0, 24);
+        prog.homecomingsByCreature[key] = (prog.homecomingsByCreature[key] || 0) + 1;
+        if (!prog.firstHomecomingCreature) prog.firstHomecomingCreature = key;
+      });
+      STORY_MILESTONES.forEach(function (m) {
+        if (prog.totalHomecomings >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
+          prog.unlockedChapters.push(m.id);
+        }
+      });
+      saveStoryProgress(prog);
+      return prog;
+    }
+
+    function markStoryIntroSeen() {
+      var prog = loadStoryProgress();
+      if (!prog.introHeard) {
+        prog.introHeard = true;
+        saveStoryProgress(prog);
+      }
+      return prog;
+    }
+
+    function markStoryChapterCompleted(chapterId, branchId) {
+      var prog = loadStoryProgress();
+      if (chapterId && prog.completedChapters.indexOf(chapterId) === -1) {
+        prog.completedChapters.push(chapterId);
+      }
+      if (chapterId) prog.lastCompletedChapter = chapterId;
+      if (branchId) prog.lastBranch = branchId;
+      if (prog.checkpoint && prog.checkpoint.sceneId === chapterId) {
+        prog.checkpoint = null;
+      }
+      saveStoryProgress(prog);
+      return prog;
+    }
+
+    function saveStoryCheckpoint(sceneId, eventIdx, branchId) {
+      var prog = loadStoryProgress();
+      prog.checkpoint = sceneId ? { sceneId: String(sceneId), eventIdx: Math.max(0, Math.floor(eventIdx || 0)), branchId: branchId || null } : null;
+      saveStoryProgress(prog);
+      return prog;
+    }
+
     return {
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
@@ -428,7 +578,13 @@
       deleteIndoorRoomRecord: deleteIndoorRoomRecord,
       loadPracticeProgress: loadPracticeProgress,
       recordPracticeResult: recordPracticeResult,
-      clearPracticeProgress: clearPracticeProgress
+      clearPracticeProgress: clearPracticeProgress,
+      loadStoryProgress: loadStoryProgress,
+      saveStoryProgress: saveStoryProgress,
+      recordStoryHomecoming: recordStoryHomecoming,
+      markStoryIntroSeen: markStoryIntroSeen,
+      markStoryChapterCompleted: markStoryChapterCompleted,
+      saveStoryCheckpoint: saveStoryCheckpoint
     };
   }
 

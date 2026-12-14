@@ -177,6 +177,7 @@ def main():
     parser = argparse.ArgumentParser(description="Build standalone Hljóðleit HTML with semantic versioning & Drive sync.")
     parser.add_argument("--bump", choices=["auto", "patch", "minor", "major", "none"], default="auto")
     parser.add_argument("--note", default="", help="Optional release note saved in version.json and versions.txt")
+    parser.add_argument("--local-only", action="store_true", help="Skip copying builds to Downloads or Google Drive")
     args = parser.parse_args()
 
     base_dir = os.path.dirname(os.path.abspath(TEMPLATE))
@@ -271,9 +272,10 @@ def main():
     size_kb = os.path.getsize(OUT_LOCAL) / 1024.0
     print(f"Wrote {OUT_LOCAL} ({size_kb:.1f} KB, sha256:{built_sha256[:12]})")
 
-    os.makedirs(os.path.dirname(OUT_DOWNLOADS), exist_ok=True)
-    shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
-    print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
+    if not args.local_only:
+        os.makedirs(os.path.dirname(OUT_DOWNLOADS), exist_ok=True)
+        shutil.copy2(OUT_LOCAL, OUT_DOWNLOADS)
+        print(f"Copied to {OUT_DOWNLOADS} ({os.path.getsize(OUT_DOWNLOADS) / 1024:.1f} KB)")
 
     build_docs_site(version_str, audio_sha, state.get("last_audio_sha", ""), web_html, bundle_obj, motion_lab_html=motion_lab_html)
 
@@ -303,7 +305,7 @@ def main():
         json.dump(state, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
-    if os.path.isdir(GDRIVE_ROOT):
+    if not args.local_only and os.path.isdir(GDRIVE_ROOT):
         os.makedirs(GDRIVE_PROJECT_DIR, exist_ok=True)
         gdrive_versioned = os.path.join(GDRIVE_PROJECT_DIR, versioned_name)
         gdrive_latest = os.path.join(GDRIVE_PROJECT_DIR, "soundseekers-poc-latest.html")

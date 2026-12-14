@@ -529,8 +529,10 @@
   const {
     playFootstepSound, playCompassTick, playHomeBrookPulse, playFallbackCreatureNote,
     playTestSweepTone, playLinearAutoTurnPing, playJumpNearChime,
-    playZoneLoopClosePing, playIndoorJumpFallbackChime, playAmbientBreezePulse
+    playZoneLoopClosePing, playIndoorJumpFallbackChime, playAmbientBreezePulse,
+    playStoryKnockMotif, playStorySfx
   } = sounds;
+  const StoryBank = (typeof window !== 'undefined' && window.HljodleitStory) ? window.HljodleitStory : null;
 
   const $ = (id) => document.getElementById(id);
   const t = () => I18N[state.lang];
@@ -1211,7 +1213,12 @@
   }
 
   function isBrowsingMenus() {
-    return Boolean(state.quickDrawerOpen || state.activeTab !== 'play' || (typeof practiceState !== 'undefined' && practiceState && practiceState.open));
+    return Boolean(
+      state.quickDrawerOpen ||
+      state.activeTab !== 'play' ||
+      (typeof practiceState !== 'undefined' && practiceState && practiceState.open) ||
+      (typeof storyState !== 'undefined' && storyState && storyState.open)
+    );
   }
 
   function syncQuickDrawerMode(drawerJustOpened = false) {
@@ -1263,17 +1270,20 @@
 
   function syncModalIsolation() {
     const drawerOpen = Boolean(state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden'));
+    const storyCardEl = $('storyPlayerCard');
+    const storyOpen = Boolean(!drawerOpen && storyCardEl && !storyCardEl.classList.contains('hidden'));
     const learningCardEl = $('learningHubCard');
-    const learningOpen = Boolean(!drawerOpen && learningCardEl && !learningCardEl.classList.contains('hidden'));
-    const startOpen = Boolean(!drawerOpen && !learningOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
-    const roomOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
-    const riddleOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
-    const movementOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
+    const learningOpen = Boolean(!drawerOpen && !storyOpen && learningCardEl && !learningCardEl.classList.contains('hidden'));
+    const startOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
+    const roomOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
+    const riddleOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
+    const movementOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
     // Keep the auto-closing mid-play level-up banner non-blocking while running so Hint/Pause/Say Hello/CVI stay usable
-    const victoryOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
-    const welcomeOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
+    const victoryOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
+    const welcomeOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
 
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
+    const tabPanels = [$('panelPlay'), $('panelCollection'), $('panelSettings')];
     const playCardSiblings = [
       betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
       portalBanner, indoorBoundaryBanner, learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
@@ -1283,6 +1293,9 @@
 
     if (drawerOpen) {
       shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+    } else if (storyOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
     } else if (learningOpen) {
       [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== learningCardEl) shouldIsolate.add(el); });
@@ -1303,6 +1316,7 @@
     }
 
     shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
+    tabPanels.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
     playCardSiblings.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
   }
 
@@ -2422,7 +2436,8 @@
       return;
     }
     const col = loadCollection();
-    const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0);
+    const storyProg = storage.loadStoryProgress();
+    const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0 || (storyProg.homecomingsByCreature && (storyProg.homecomingsByCreature[c.id] || 0) > 0));
     if (!unlocked.length) return;
     state.collectionChorusStarting = true;
     try {
@@ -2440,77 +2455,153 @@
       setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'true');
     }
     announceSR(L.chorusPlayingMsg);
+    if (typeof playAmbientBreezePulse === 'function' && sfxBus) {
+      playAmbientBreezePulse(sfxBus);
+    }
     if (typeof playFairytalePortalBeacon === 'function' && sfxBus) {
       playFairytalePortalBeacon(sfxBus);
     }
 
-    const cast = unlocked.slice(0, 4);
-    const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -22, 22, 65]));
-    cast.forEach((c, idx) => {
+    const cast = unlocked.slice(0, 5);
+    const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -25, 25, 65, 0]));
+    const scheduleCreatureCall = (c, angleDeg, delayMs, distM = 2.6) => {
       const tid = schedTimeout(() => {
         if (!state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
         const buf = sfxBuffers[c.id];
         if (!buf) return;
         const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
-        panner.update(2.4, angles[idx], 8, chkHeadShadow.checked, state.mode === 'indoor');
+        panner.update(distM, angleDeg, 8, chkHeadShadow.checked, state.mode === 'indoor');
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
         const g = audioCtx.createGain();
-        g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.75;
+        g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.72;
         src.connect(g);
         g.connect(panner.input);
         src.start();
         state.collectionChorusNodes.push({ src, panner });
-      }, 250 + idx * 650);
+      }, delayMs);
       state.collectionChorusTimers.push(tid);
-    });
+    };
+
+    // Wave 1 (0–8s): Gentle opening creature chorus
+    cast.forEach((c, idx) => scheduleCreatureCall(c, angles[idx % angles.length], 400 + idx * 900, 2.5));
+
+    // Granny Moss warm meadow greeting (~6.5s) in Fairytale tone
+    if (state.toneStyle !== 'explorer') {
+      state.collectionChorusTimers.push(schedTimeout(() => {
+        if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+        voice.playClip('story', 'meadow_granny_01', { ignoreSpeechToggle: true, interrupt: false });
+      }, 6200));
+    }
+
+    // Wave 2 (11–20s): Ambient breeze + returning friends' calls + Pip/Bubbles meadow remarks if returned
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.cricket > 0) {
+        voice.playClip('story', 'meadow_pip_01', { ignoreSpeechToggle: true, interrupt: false });
+      }
+    }, 11500));
+
+    cast.forEach((c, idx) => scheduleCreatureCall(c, -angles[idx % angles.length], 15000 + idx * 1100, 3.0));
+
+    // Occasional distant mysterious knock (~21s)
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playStoryKnockMotif === 'function') playStoryKnockMotif(true);
+    }, 21500));
+
+    // Bubbles meadow remark if returned (~24.5s)
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.frog > 0) {
+        voice.playClip('story', 'meadow_bubbles_01', { ignoreSpeechToggle: true, interrupt: false });
+      }
+    }, 24500));
+
+    // Gentle closing breeze & final creature call (~29s), finish cleanly at 33s
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+      if (cast[0]) scheduleCreatureCall(cast[0], 0, 500, 2.2);
+    }, 28500));
+
     const endTid = schedTimeout(() => {
       stopFairytaleChorus();
-    }, 4200);
+    }, 33000);
     state.collectionChorusTimers.push(endTid);
   }
 
   let lastCollectionSig = '';
   function renderCollection() {
     const L = t();
+    const sUi = L.storyUi || {};
     const col = loadCollection();
+    const storyProg = storage.loadStoryProgress();
     const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
-    const storyProgress = Math.max(col.total || 0, col.portalDelivered || 0);
+    const homecomingsTotal = storyProg.totalHomecomings || 0;
+    const unlockedSet = new Set(Array.isArray(storyProg.unlockedChapters) ? storyProg.unlockedChapters : []);
+    const completedSet = new Set(Array.isArray(storyProg.completedChapters) ? storyProg.completedChapters : []);
     setTextIfChanged(collectionStats, uniqueFound === 0 && L.msgEmptyCollection
       ? L.msgEmptyCollection
-      : L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, col.portalDelivered || 0));
+      : L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, Math.max(col.portalDelivered || 0, homecomingsTotal)));
     if (btnFairytaleChorus) {
-      btnFairytaleChorus.disabled = uniqueFound === 0;
+      btnFairytaleChorus.disabled = uniqueFound === 0 && homecomingsTotal === 0;
       const chorusIdleLbl = state.toneStyle === 'explorer' ? L.explorerChorusBtn : L.btnFairytaleChorus;
       setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
       setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', state.collectionChorusPlaying ? 'true' : 'false');
     }
-    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+    const btnHearIntro = $('btnHearStoryIntro');
+    if (btnHearIntro && sUi.hearIntro) setTextIfChanged(btnHearIntro, sUi.hearIntro);
+    const contWrap = $('btnContinueStoryWrap');
+    const contBtn = $('btnContinueStory');
+    const hasCheckpoint = Boolean(storyProg.checkpoint && storyProg.checkpoint.sceneId);
+    if (contWrap) contWrap.classList.toggle('hidden', !hasCheckpoint);
+    if (contBtn && sUi.continueStory) setTextIfChanged(contBtn, sUi.continueStory);
+    const teaserWrap = $('btnStoryTeaserWrap');
+    const teaserBtn = $('btnStoryTeaser');
+    const teaserUnlocked = completedSet.has('ch1');
+    if (teaserWrap) teaserWrap.classList.toggle('hidden', !teaserUnlocked);
+    if (teaserBtn && sUi.chapter2Preview) setTextIfChanged(teaserBtn, sUi.chapter2Preview);
+
+    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
     if (sig === lastCollectionSig) return;
     lastCollectionSig = sig;
 
     if (storybookGrid) {
       storybookGrid.innerHTML = '';
       STORYBOOK_CHAPTERS.forEach((ch) => {
-        const unlocked = storyProgress >= ch.need;
+        const isInteractiveCh1 = ch.id === 'ch1' && StoryBank && StoryBank.scenes && StoryBank.scenes.ch1;
+        const unlocked = ch.id === 'ch1'
+          ? (homecomingsTotal >= 1 || unlockedSet.has('ch1'))
+          : (homecomingsTotal >= ch.need || unlockedSet.has(ch.id) || (col.portalDelivered || 0) >= ch.need);
         const card = document.createElement('div');
         card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
         const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
+        const displayTitle = isInteractiveCh1 ? ((StoryBank.scenes.ch1.titles && StoryBank.scenes.ch1.titles[state.lang]) || ch.title[state.lang]) : ch.title[state.lang];
+        const displayDesc = unlocked
+          ? (isInteractiveCh1 ? (completedSet.has('ch1') ? (sUi.listenAgain || L.readChapterBtn) : ch.text[state.lang]) : ch.text[state.lang])
+          : L.chapterLocked(ch.need);
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>${ch.title[state.lang]}</strong>
+            <strong>${displayTitle}</strong>
             <span class="badge ${unlocked ? 'found' : ''}">${badgeHtml}</span>
           </div>
-          <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${unlocked ? ch.text[state.lang] : L.chapterLocked(ch.need)}</div>
+          <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${displayDesc}</div>
         `;
         if (unlocked) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'small';
-          setLabelWithIcon(btn, L.readChapterBtn);
-          btn.setAttribute('aria-label', `${stripTrailingIcon(L.readChapterBtn)}: ${ch.title[state.lang]}`);
+          const btnLbl = isInteractiveCh1 ? (sUi.play || L.readChapterBtn) : L.readChapterBtn;
+          setLabelWithIcon(btn, btnLbl);
+          btn.setAttribute('aria-label', `${stripTrailingIcon(btnLbl)}: ${displayTitle}`);
           btn.addEventListener('click', async () => {
             stopFairytaleChorus();
+            if (isInteractiveCh1) {
+              openStoryScene('ch1', { returnTab: 'collection' });
+              return;
+            }
             initAudio();
             await ensureAudioRunning();
             if (!state.collectionOpen) return;
@@ -6051,6 +6142,7 @@
 
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     if (state.tutorialStep > 0) {
+      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       const doneMsg = getTutorialDoneText();
@@ -6068,6 +6160,7 @@
       };
       playPortalVoice('delivered_1', doneMsg, doneMsg, finishTutNow, true);
       state.tutorialTimerId = schedTimeout(finishTutNow, 2600);
+      renderCollection();
       updateSummaryBox();
       renderUI(undefined, true);
       return true;
@@ -6075,6 +6168,7 @@
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
+    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
@@ -6115,7 +6209,11 @@
 
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, null, true);
+      const firstDeliveredId = carried[0] ? carried[0].id : null;
+      const afterPortalVoice = firstDeliveredId ? () => {
+        playCharacterReaction(firstDeliveredId, 'home');
+      } : null;
+      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, afterPortalVoice, true);
     }
 
     const activeLeft = state.targets.filter((tg) => !tg.found).length;
@@ -6127,6 +6225,7 @@
       spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
     }
 
+    renderCollection();
     updateSummaryBox();
     renderUI(undefined, true);
     updateMediaMetadata(true);
@@ -6188,6 +6287,7 @@
         renderUI(undefined, true);
         return;
       }
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true });
       playPiperClip(target.arch.id, 'win', getTutorialDoneText());
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
@@ -6196,6 +6296,7 @@
         state.tutorialPendingAction = null;
         endTutorial(true);
       }, 2600);
+      renderCollection();
       updateSummaryBox();
       renderUI();
       return;
@@ -6283,6 +6384,10 @@
       state.portalAnnouncedNear = false;
       state.portalBeaconHoldUntil = nowPerf() + 1800;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
+    } else {
+      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false });
+      renderCollection();
     }
 
     const newLevel = res.ageMode === 'under6' ? state.level : getLevelForScore(state.score);
@@ -7386,6 +7491,10 @@
       if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
     }
     if ((opts && opts.langChanged) || state.activeTab === 'collection') renderCollection();
+    if ($('btnWelcomeHearStory') && L.storyUi && L.storyUi.hearIntro) {
+      setTextIfChanged($('btnWelcomeHearStory'), L.storyUi.hearIntro);
+    }
+    if (typeof syncStoryPlayerLocale === 'function') syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
     renderUI(undefined, true);
     if (!isBrowsingMenus()) updateIndoorSensorStatus(true);
     if (state.running) updateMediaMetadata(true);
@@ -8192,6 +8301,10 @@
   }
 
   function recoverForegroundSession() {
+    if (document.hidden && typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing) {
+      pauseStoryPlayer();
+      return;
+    }
     if (!document.hidden && (state.running || isOutdoorRecordingActive())) {
       ensureAudioRunning();
       requestWakeLock();
@@ -11810,6 +11923,35 @@
         exit: () => exitPracticeSession(false),
         openWhatHeard: () => openWhatDidIHear(),
         recordSound: (id) => recordMeaningfulSound(id)
+      },
+      story: {
+        getState: () => ({
+          open: storyState.open,
+          sceneId: storyState.sceneId,
+          idx: storyState.idx,
+          totalEvents: storyState.events.length,
+          playing: storyState.playing,
+          paused: storyState.paused,
+          waitingChoice: storyState.waitingChoice,
+          selectedBranchId: storyState.selectedBranchId,
+          sessionId: storyState.sessionId,
+          activeTimers: storyState.timers.length,
+          transcriptOpen: storyState.transcriptOpen,
+          lastPlayedClipId: storyState.lastPlayedClipId,
+          lastReactionKey: storyState.lastReactionKey,
+          completed: storyState.completed
+        }),
+        openScene: (sceneId, opts) => openStoryScene(sceneId, opts),
+        pause: () => pauseStoryPlayer(),
+        resume: () => resumeStoryPlayer(),
+        stepBack: () => stepBackStoryPlayer(),
+        restart: () => restartStoryPlayer(),
+        stepForward: () => playStoryEventAt(storyState.idx + 1),
+        choose: (optionId) => selectStoryChoice(optionId),
+        close: (opts) => closeStoryPlayer(opts),
+        playReaction: (creatureId, phase) => playCharacterReaction(creatureId, phase),
+        getProgress: () => storage.loadStoryProgress(),
+        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, opts)
       }
     };
   }
@@ -12859,6 +13001,541 @@
     else openSoundLibrary();
   });
   if ($('btnWhatReturn')) $('btnWhatReturn').addEventListener('click', () => exitPracticeSession(true));
+
+  // =========================================================================
+  // 14. Interactive Fairytale Story Player & Character Reactions (Phase 1)
+  // =========================================================================
+  const storyState = {
+    open: false,
+    sceneId: null,
+    events: [],
+    idx: 0,
+    playing: false,
+    paused: false,
+    waitingChoice: false,
+    choiceEvent: null,
+    selectedBranchId: null,
+    completed: false,
+    sessionId: 0,
+    timers: [],
+    returnTab: 'play',
+    returnFocusEl: null,
+    transcriptOpen: false,
+    lastPlayedClipId: null,
+    lastReactionKey: null,
+    lastReactionAt: -10000
+  };
+
+  function getStoryUi() {
+    const L = t();
+    return (L && L.storyUi) ? L.storyUi : {};
+  }
+
+  function clearStoryTimers() {
+    while (storyState.timers.length) {
+      clearSchedTimeout(storyState.timers.pop());
+    }
+  }
+
+  function schedStoryTimer(fn, ms) {
+    const tid = schedTimeout(() => {
+      const i = storyState.timers.indexOf(tid);
+      if (i >= 0) storyState.timers.splice(i, 1);
+      fn();
+    }, ms);
+    storyState.timers.push(tid);
+    return tid;
+  }
+
+  function buildStorySequence(sceneId) {
+    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return [];
+    const scene = StoryBank.scenes[sceneId];
+    const prog = storage.loadStoryProgress();
+    const pipFirst = prog.firstHomecomingCreature === 'cricket';
+    const flat = [];
+    (scene.events || []).forEach((ev) => {
+      if (ev.type === 'branch_if_pip_first') {
+        const chosen = pipFirst ? (ev.pipEvents || []) : (ev.otherEvents || []);
+        chosen.forEach((sub) => flat.push({ ...sub }));
+      } else {
+        flat.push({ ...ev });
+      }
+    });
+    return flat;
+  }
+
+  function getStoryClipText(clip) {
+    if (!clip) return '';
+    return clip[state.lang] || clip.en || clip.is || '';
+  }
+
+  function renderStoryTranscript() {
+    const body = $('storyTranscriptBody');
+    if (!body || !StoryBank) return;
+    const sUi = getStoryUi();
+    const speakers = sUi.speakers || {};
+    body.innerHTML = '';
+    storyState.events.forEach((ev) => {
+      if ((ev.type === 'dialogue' || ev.type === 'line') && StoryBank.clips[ev.clip]) {
+        const clip = StoryBank.clips[ev.clip];
+        const p = document.createElement('p');
+        const spName = speakers[clip.speaker] || clip.speaker;
+        p.textContent = `${spName}: ${getStoryClipText(clip)}`;
+        body.appendChild(p);
+      }
+    });
+  }
+
+  function syncStoryPlayerLocale(langChanged = false) {
+    const sUi = getStoryUi();
+    if ($('btnStoryBack10') && sUi.back10) setTextIfChanged($('btnStoryBack10'), sUi.back10);
+    if ($('btnStoryRestart') && sUi.restart) setTextIfChanged($('btnStoryRestart'), sUi.restart);
+    if ($('btnStoryClose') && sUi.closeStory) setTextIfChanged($('btnStoryClose'), sUi.closeStory);
+    if ($('btnStoryTranscript')) {
+      setTextIfChanged($('btnStoryTranscript'), storyState.transcriptOpen ? (sUi.hideTranscript || 'Fela handrit') : (sUi.readTranscript || 'Lesa handrit'));
+      setAttrIfChanged($('btnStoryTranscript'), 'aria-expanded', storyState.transcriptOpen ? 'true' : 'false');
+    }
+    if ($('storyTranscriptHeading') && sUi.transcriptHeading) setTextIfChanged($('storyTranscriptHeading'), sUi.transcriptHeading);
+    if ($('btnStoryStartRescue') && sUi.startFirstRescue) setTextIfChanged($('btnStoryStartRescue'), sUi.startFirstRescue);
+    if ($('btnStoryNextPreview') && sUi.chapter2Preview) setTextIfChanged($('btnStoryNextPreview'), sUi.chapter2Preview);
+    if ($('btnStoryListenAgain') && sUi.listenAgain) setTextIfChanged($('btnStoryListenAgain'), sUi.listenAgain);
+    if ($('btnStoryReturnBook') && sUi.returnStorybook) setTextIfChanged($('btnStoryReturnBook'), sUi.returnStorybook);
+    if ($('btnStoryReturnPlay') && sUi.returnPlay) setTextIfChanged($('btnStoryReturnPlay'), sUi.returnPlay);
+    if ($('btnStoryPlayPause')) {
+      setTextIfChanged($('btnStoryPlayPause'), storyState.playing ? (sUi.pause || 'Gera hlé') : (storyState.paused ? (sUi.resume || 'Halda áfram') : (sUi.play || 'Spila')));
+    }
+    if (!storyState.open || !StoryBank || !storyState.sceneId) return;
+    const scene = StoryBank.scenes[storyState.sceneId];
+    if (scene && $('storyPlayerTitle')) {
+      const titles = scene.titles || scene.title || {};
+      setTextIfChanged($('storyPlayerTitle'), titles[state.lang] || titles.is || '');
+    }
+    if ($('storyPlayerStatus')) {
+      const statusText = storyState.waitingChoice
+        ? (sUi.waitingChoice || '')
+        : (storyState.completed ? (sUi.finished || '') : (storyState.paused ? (sUi.paused || '') : (sUi.playing || '')));
+      setTextIfChanged($('storyPlayerStatus'), statusText);
+    }
+    renderStoryTranscript();
+    const curEv = storyState.events[storyState.idx];
+    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && StoryBank.clips[curEv.clip]) {
+      const clip = StoryBank.clips[curEv.clip];
+      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
+      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), getStoryClipText(clip));
+    }
+    if (storyState.waitingChoice && storyState.choiceEvent) {
+      renderStoryChoiceUI(storyState.choiceEvent);
+    }
+    if (langChanged && storyState.playing && !storyState.waitingChoice && !storyState.completed) {
+      storyState.sessionId++;
+      clearStoryTimers();
+      stopAllVoice();
+      playStoryEventAt(storyState.idx);
+    }
+  }
+
+  function renderStoryChoiceUI(ev) {
+    const wrap = $('storyChoiceWrap');
+    const promptEl = $('storyChoicePrompt');
+    const btnsEl = $('storyChoiceButtons');
+    if (!wrap || !btnsEl || !ev) return;
+    const sUi = getStoryUi();
+    const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
+    if (promptEl) setTextIfChanged(promptEl, promptTxt);
+    btnsEl.innerHTML = '';
+    (ev.options || []).forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary';
+      btn.setAttribute('data-choice-id', opt.id);
+      const lbls = opt.labels || opt.label || {};
+      btn.textContent = lbls[state.lang] || lbls.en || lbls.is || opt.id;
+      btn.addEventListener('click', () => selectStoryChoice(opt.id));
+      btnsEl.appendChild(btn);
+    });
+    wrap.classList.remove('hidden');
+  }
+
+  function selectStoryChoice(optionId) {
+    if (!storyState.open || !storyState.waitingChoice || !storyState.choiceEvent) return false;
+    const ev = storyState.choiceEvent;
+    const opt = (ev.options || []).find((o) => o.id === optionId);
+    if (!opt) return false;
+    storyState.waitingChoice = false;
+    storyState.selectedBranchId = opt.id;
+    storyState.choiceEvent = null;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    // Insert the selected branch events right after the choice event so replay/back/transcript remain consistent
+    const branchEvents = (opt.events || []).map((b) => ({ ...b }));
+    storyState.events.splice(storyState.idx + 1, 0, ...branchEvents);
+    renderStoryTranscript();
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx + 1);
+    return true;
+  }
+
+  function finishStoryScene() {
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.completed = true;
+    clearStoryTimers();
+    if (storyState.sceneId) {
+      storage.markStoryChapterCompleted(storyState.sceneId);
+      storage.saveStoryCheckpoint(null, 0);
+    }
+    const finishWrap = $('storyFinishWrap');
+    if (finishWrap) finishWrap.classList.remove('hidden');
+    const rescueWrap = $('btnStoryStartRescueWrap');
+    if (rescueWrap) rescueWrap.classList.toggle('hidden', storyState.sceneId !== 'intro');
+    const nextWrap = $('btnStoryNextPreviewWrap');
+    if (nextWrap) nextWrap.classList.toggle('hidden', storyState.sceneId !== 'ch1');
+    syncStoryPlayerLocale(false);
+    renderCollection();
+    const sUi = getStoryUi();
+    announceSR(sUi.finished || 'Kafla lokið.');
+    const focusTarget = (storyState.sceneId === 'intro' && $('btnStoryStartRescue'))
+      ? $('btnStoryStartRescue')
+      : ((storyState.sceneId === 'ch1' && $('btnStoryNextPreview')) ? $('btnStoryNextPreview') : $('btnStoryReturnBook'));
+    if (focusTarget) focusSafely(focusTarget);
+  }
+
+  function playStoryEventAt(idx) {
+    if (!storyState.open) return;
+    if (idx < 0) idx = 0;
+    if (idx >= storyState.events.length) {
+      finishStoryScene();
+      return;
+    }
+    storyState.idx = idx;
+    storyState.sessionId++;
+    const mySid = storyState.sessionId;
+    clearStoryTimers();
+    const ev = storyState.events[idx];
+    if (storyState.sceneId) {
+      storage.saveStoryCheckpoint(storyState.sceneId, idx);
+    }
+    if (ev.type === 'end' || ev.type === 'complete') {
+      finishStoryScene();
+      return;
+    }
+    if (ev.type === 'choice') {
+      storyState.playing = false;
+      storyState.paused = false;
+      storyState.waitingChoice = true;
+      storyState.choiceEvent = ev;
+      renderStoryChoiceUI(ev);
+      syncStoryPlayerLocale(false);
+      const sUi = getStoryUi();
+      const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
+      announceSR(promptTxt);
+      if ($('storyChoicePrompt')) focusSafely($('storyChoicePrompt'));
+      return;
+    }
+    if (ev.type === 'pause') {
+      const waitMs = Math.max(80, Number(ev.ms) || 500);
+      schedStoryTimer(() => {
+        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+          playStoryEventAt(idx + 1);
+        }
+      }, waitMs);
+      return;
+    }
+    if (ev.type === 'sfx') {
+      if (typeof playStorySfx === 'function') playStorySfx(ev.sfx);
+      const waitMs = Math.max(120, Number(ev.durationMs) || 850);
+      schedStoryTimer(() => {
+        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+          playStoryEventAt(idx + 1);
+        }
+      }, waitMs);
+      return;
+    }
+    if (ev.type === 'dialogue' || ev.type === 'line') {
+      const clip = StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
+      if (!clip) {
+        playStoryEventAt(idx + 1);
+        return;
+      }
+      const sUi = getStoryUi();
+      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
+      const lineText = getStoryClipText(clip);
+      storyState.lastPlayedClipId = ev.clip;
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
+      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), lineText);
+      const advanceNext = () => {
+        if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+        const postPause = Number(ev.pauseAfterMs) || 180;
+        schedStoryTimer(() => {
+          if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+            playStoryEventAt(idx + 1);
+          }
+        }, postPause);
+      };
+      let usedFallback = false;
+      voice.playClip('story', ev.clip, {
+        ignoreSpeechToggle: true,
+        interrupt: true,
+        onFallback: () => {
+          usedFallback = true;
+          if ($('storyPlayerStatus') && sUi.missingAudio) {
+            setTextIfChanged($('storyPlayerStatus'), sUi.missingAudio);
+          }
+          // Never dump story narration into #srLive during SR-only mode; only speak via synth if SR mode is off
+          if (!(chkSrMode && chkSrMode.checked) && chkSpeech && chkSpeech.checked) {
+            speakSystem(lineText, true, null, true);
+          }
+        },
+        onEnded: () => {
+          if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+          if (usedFallback) {
+            const readMs = Math.min(3600, Math.max(900, lineText.length * 42));
+            schedStoryTimer(advanceNext, readMs);
+          } else {
+            advanceNext();
+          }
+        }
+      });
+    }
+  }
+
+  function openStoryScene(sceneId, opts = {}) {
+    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return false;
+    stopFairytaleChorus();
+    if (typeof exitPracticeSession === 'function' && practiceState && practiceState.open) {
+      exitPracticeSession(false);
+    }
+    if (state.running) setGameRunning(false, false);
+    clearStoryTimers();
+    stopAllVoice();
+
+    storyState.open = true;
+    storyState.sceneId = sceneId;
+    storyState.events = buildStorySequence(sceneId);
+    storyState.idx = 0;
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.selectedBranchId = null;
+    storyState.completed = false;
+    storyState.transcriptOpen = false;
+    storyState.returnTab = opts.returnTab || state.activeTab || 'play';
+    storyState.returnFocusEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
+      ? document.activeElement
+      : null;
+
+    if (sceneId === 'intro') {
+      storage.markStoryIntroSeen(true);
+    }
+    dismissWelcomeCard(false);
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.add('hidden');
+    if ($('storyPlayerCard')) $('storyPlayerCard').classList.remove('hidden');
+
+    initAudio();
+    ensureAudioRunning();
+
+    let startIdx = 0;
+    if (opts.resumeFromCheckpoint) {
+      const prog = storage.loadStoryProgress();
+      if (prog.checkpoint && prog.checkpoint.sceneId === sceneId && Number.isFinite(prog.checkpoint.eventIdx)) {
+        startIdx = Math.min(Math.max(0, prog.checkpoint.eventIdx), Math.max(0, storyState.events.length - 1));
+      }
+    }
+    storyState.idx = startIdx;
+    syncStoryPlayerLocale(false);
+    syncModalIsolation();
+    if ($('storyPlayerTitle')) focusSafely($('storyPlayerTitle'));
+
+    if (opts.autoPlay !== false) {
+      storyState.playing = true;
+      storyState.paused = false;
+      syncStoryPlayerLocale(false);
+      playStoryEventAt(startIdx);
+    }
+    return true;
+  }
+
+  function pauseStoryPlayer() {
+    if (!storyState.open || !storyState.playing) return false;
+    storyState.playing = false;
+    storyState.paused = true;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    syncStoryPlayerLocale(false);
+    return true;
+  }
+
+  function resumeStoryPlayer() {
+    if (!storyState.open || storyState.waitingChoice) return false;
+    if (storyState.completed) return restartStoryPlayer();
+    storyState.playing = true;
+    storyState.paused = false;
+    initAudio();
+    ensureAudioRunning();
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx);
+    return true;
+  }
+
+  function stepBackStoryPlayer() {
+    if (!storyState.open) return false;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.completed = false;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    // Step back ~2 line events (roughly 8-12 seconds of dialogue)
+    let targetIdx = Math.max(0, storyState.idx - 1);
+    let linesBack = 0;
+    while (targetIdx > 0 && linesBack < 2) {
+      if (storyState.events[targetIdx] && (storyState.events[targetIdx].type === 'dialogue' || storyState.events[targetIdx].type === 'line')) linesBack++;
+      if (linesBack < 2) targetIdx--;
+    }
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(targetIdx);
+    return true;
+  }
+
+  function restartStoryPlayer() {
+    if (!storyState.open || !storyState.sceneId) return false;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    storyState.events = buildStorySequence(storyState.sceneId);
+    storyState.idx = 0;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.selectedBranchId = null;
+    storyState.completed = false;
+    storyState.playing = true;
+    storyState.paused = false;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(0);
+    return true;
+  }
+
+  function closeStoryPlayer(opts = {}) {
+    if (!storyState.open) return false;
+    storyState.open = false;
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    if ($('storyPlayerCard')) $('storyPlayerCard').classList.add('hidden');
+    syncModalIsolation();
+    renderCollection();
+    const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
+    if (targetTab && targetTab !== state.activeTab) {
+      switchTab(targetTab, true);
+    } else if (storyState.returnFocusEl && (typeof document.contains !== 'function' || document.contains(storyState.returnFocusEl))) {
+      focusSafely(storyState.returnFocusEl);
+    } else {
+      restorePlayFocus();
+    }
+    return true;
+  }
+
+  const CHARACTER_REACTION_CLIPS = {
+    cricket: {
+      greet: ['pip_greet_01', 'pip_greet_02', 'pip_greet_03'],
+      escort: ['pip_escort_01'],
+      home: ['pip_home_01']
+    },
+    frog: {
+      greet: ['bubbles_greet_01', 'bubbles_greet_02'],
+      escort: ['bubbles_escort_01'],
+      home: ['bubbles_home_01']
+    }
+  };
+
+  function playCharacterReaction(creatureId, phase) {
+    if (state.toneStyle === 'explorer') return false;
+    if (storyState.open || state.activeRiddle || state.activeMovement) return false;
+    if (!(chkSpeech && chkSpeech.checked) || (chkSrMode && chkSrMode.checked)) return false;
+    const now = nowPerf();
+    if (now - storyState.lastReactionAt < 3500) return false;
+    const pool = CHARACTER_REACTION_CLIPS[creatureId] && CHARACTER_REACTION_CLIPS[creatureId][phase];
+    if (!pool || !pool.length) return false;
+    const candidates = pool.length > 1 ? pool.filter((k) => k !== storyState.lastReactionKey) : pool;
+    const chosen = candidates[Math.floor(rand() * candidates.length)] || pool[0];
+    storyState.lastReactionKey = chosen;
+    storyState.lastReactionAt = now;
+    voice.playClip('story', chosen, { interrupt: false });
+    return true;
+  }
+
+  // Story UI event bindings
+  if ($('btnWelcomeHearStory')) {
+    $('btnWelcomeHearStory').addEventListener('click', () => {
+      openStoryScene('intro', { returnTab: 'play' });
+    });
+  }
+  if ($('btnHearStoryIntro')) {
+    $('btnHearStoryIntro').addEventListener('click', () => {
+      openStoryScene('intro', { returnTab: 'collection' });
+    });
+  }
+  if ($('btnContinueStory')) {
+    $('btnContinueStory').addEventListener('click', () => {
+      const prog = storage.loadStoryProgress();
+      if (prog.checkpoint && prog.checkpoint.sceneId) {
+        openStoryScene(prog.checkpoint.sceneId, { returnTab: 'collection', resumeFromCheckpoint: true });
+      }
+    });
+  }
+  if ($('btnStoryTeaser')) {
+    $('btnStoryTeaser').addEventListener('click', () => {
+      openStoryScene('ch2_teaser', { returnTab: 'collection' });
+    });
+  }
+  if ($('btnStoryPlayPause')) {
+    $('btnStoryPlayPause').addEventListener('click', () => {
+      if (storyState.playing) pauseStoryPlayer();
+      else resumeStoryPlayer();
+    });
+  }
+  if ($('btnStoryBack10')) $('btnStoryBack10').addEventListener('click', () => stepBackStoryPlayer());
+  if ($('btnStoryRestart')) $('btnStoryRestart').addEventListener('click', () => restartStoryPlayer());
+  if ($('btnStoryTranscript')) {
+    $('btnStoryTranscript').addEventListener('click', () => {
+      storyState.transcriptOpen = !storyState.transcriptOpen;
+      if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.toggle('hidden', !storyState.transcriptOpen);
+      syncStoryPlayerLocale(false);
+    });
+  }
+  if ($('btnStoryClose')) $('btnStoryClose').addEventListener('click', () => closeStoryPlayer());
+  if ($('btnStoryStartRescue')) {
+    $('btnStoryStartRescue').addEventListener('click', () => {
+      // Close story player synchronously and launch startTutorial inside the same user tap for iOS motion permissions
+      closeStoryPlayer({ returnToTab: false });
+      startTutorial();
+    });
+  }
+  if ($('btnStoryNextPreview')) {
+    $('btnStoryNextPreview').addEventListener('click', () => {
+      openStoryScene('ch2_teaser', { returnTab: storyState.returnTab });
+    });
+  }
+  if ($('btnStoryListenAgain')) $('btnStoryListenAgain').addEventListener('click', () => restartStoryPlayer());
+  if ($('btnStoryReturnBook')) $('btnStoryReturnBook').addEventListener('click', () => closeStoryPlayer({ returnTab: 'collection' }));
+  if ($('btnStoryReturnPlay')) $('btnStoryReturnPlay').addEventListener('click', () => closeStoryPlayer({ returnTab: 'play' }));
 
   // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

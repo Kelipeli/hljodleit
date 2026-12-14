@@ -34,6 +34,27 @@ class TestEmbedAudioSafety(unittest.TestCase):
         self.assertIn("reqUrl.pathname.endsWith('/index.html')", sw)
         self.assertNotIn("e.request.mode === 'navigate' ? './index.html'", sw)
 
+    def test_story_manifest_caching_and_single_clip_invalidation(self):
+        scripts_dir = os.path.join(self.base_dir, 'scripts')
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import build_storybook_audio as bsa
+        import copy
+        bank = bsa.load_story_bank()
+        bundle = bsa.ensure_master_bundle()
+        manifest = bsa.load_manifest()
+        _, stats0 = bsa.build_generation_plan(bank, bundle, manifest, ['is', 'en', 'da'])
+        self.assertEqual(stats0['new_clips'], 0, 'Unchanged story bank should require 0 new clips')
+        self.assertEqual(stats0['changed_clips'], 0, 'Unchanged story bank should have 0 changed clips')
+        self.assertEqual(stats0['api_requests'], 0, 'Unchanged story bank should require 0 Gemini API calls')
+
+        # Edit a single line in English and confirm only that 1 clip is invalidated
+        mutated = copy.deepcopy(bank)
+        mutated['clips'][0]['en'] = mutated['clips'][0]['en'] + ' (edited)'
+        _, stats1 = bsa.build_generation_plan(mutated, bundle, manifest, ['is', 'en', 'da'])
+        self.assertEqual(stats1['changed_clips'], 1, 'Editing one line must invalidate only that 1 clip')
+        self.assertEqual(stats1['api_requests'], 1, 'Editing one line must require at most 1 API batch request')
+
 
 if __name__ == '__main__':
     unittest.main()

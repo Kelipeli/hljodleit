@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.25.0" />
+  <meta name="app-version" content="v1.26.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -656,6 +656,53 @@
     .dpad button { padding: 14px 6px; min-height: 48px; font-size: 0.9rem; }
 
     .hint-text { font-size: 0.82rem; color: var(--muted); margin: 0; text-align: center; }
+
+    /* Interactive Fairytale Story Player */
+    .story-player-card {
+      border-color: rgba(167, 139, 250, 0.72);
+      background: linear-gradient(180deg, rgba(49, 46, 129, 0.42), rgba(15, 23, 42, 0.96));
+    }
+    .story-speaker-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.22);
+      border: 1px solid rgba(196, 181, 253, 0.45);
+      color: #ede9fe;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .story-line-text {
+      margin: 8px 0 0;
+      font-size: 1.06rem;
+      line-height: 1.5;
+      color: #f8fafc;
+      min-height: 2.2em;
+    }
+    .story-choice-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(196, 181, 253, 0.45);
+    }
+    .story-choice-buttons {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .story-transcript {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid var(--panel-border);
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    .story-transcript p { margin: 0 0 8px; color: #e2e8f0; }
 
     /* Settings Modal Drawer */
     .modal-backdrop {
@@ -1790,6 +1837,40 @@
 
     <main id="mainContent">
 
+    <!-- Interactive Fairytale Story Player Dialog (works over Play or Collection without forced tab switches) -->
+    <section class="card story-player-card hidden" id="storyPlayerCard" role="dialog" aria-modal="true" aria-labelledby="storyPlayerTitle" style="margin-bottom: 14px;">
+      <div class="btn-row" style="justify-content: space-between; align-items: baseline;">
+        <h2 id="storyPlayerTitle" tabindex="-1" style="margin:0; color:#ede9fe;">Ævintýrabókin</h2>
+        <span id="storyPlayerStatus" class="hint-text" style="color:#c4b5fd;"></span>
+      </div>
+      <div style="margin-top:10px;">
+        <span id="storyPlayerSpeaker" class="story-speaker-badge"></span>
+        <p id="storyPlayerLine" class="story-line-text"></p>
+      </div>
+      <div id="storyChoiceWrap" class="story-choice-box hidden">
+        <h3 id="storyChoicePrompt" tabindex="-1" style="margin:0; font-size:1rem; color:#fde68a;">Hvað viltu gera?</h3>
+        <div id="storyChoiceButtons" class="story-choice-buttons"></div>
+      </div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button id="btnStoryPlayPause" class="small primary" type="button">Gera hlé</button>
+        <button id="btnStoryBack10" class="small" type="button">Til baka 10 sek.</button>
+        <button id="btnStoryRestart" class="small" type="button">Byrja aftur</button>
+        <button id="btnStoryTranscript" class="small" type="button" aria-expanded="false" aria-controls="storyTranscriptWrap">Lesa handrit</button>
+        <button id="btnStoryClose" class="small" type="button">Loka sögu</button>
+      </div>
+      <div id="storyTranscriptWrap" class="story-transcript hidden">
+        <h3 id="storyTranscriptHeading" style="margin:0 0 8px; font-size:0.95rem; color:#bae6fd;">Handrit</h3>
+        <div id="storyTranscriptBody"></div>
+      </div>
+      <div id="storyFinishWrap" class="btn-row hidden" style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(196,181,253,0.3);">
+        <span id="btnStoryStartRescueWrap" class="hidden"><button id="btnStoryStartRescue" class="small primary" type="button">Byrja fyrstu björgun</button></span>
+        <span id="btnStoryNextPreviewWrap" class="hidden"><button id="btnStoryNextPreview" class="small primary" type="button">Heyra forsmekk að 2. kafla</button></span>
+        <button id="btnStoryListenAgain" class="small" type="button">Hlusta aftur</button>
+        <button id="btnStoryReturnBook" class="small" type="button">Til baka í Ævintýrabókina</button>
+        <button id="btnStoryReturnPlay" class="small" type="button">Til baka í leik</button>
+      </div>
+    </section>
+
     <!-- =================================================================== -->
     <!-- TAB 1: PLAY (Super-Simple Default Screen + Optional Visual Extras)  -->
     <!-- =================================================================== -->
@@ -1823,6 +1904,7 @@
           </div>
           <div class="btn-row">
             <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
+            <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
             <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
             <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
           </div>
@@ -2229,7 +2311,10 @@
         <div class="summary-box" id="collectionStats" style="margin-bottom:10px;">Fundnar verur alls: 0</div>
         <div class="btn-row" style="margin-bottom:14px;">
           <button id="btnBackFromCollection" class="small" type="button">Til baka í leik</button>
-          <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland 🎵</button>
+          <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland <span aria-hidden="true">🎵</span></button>
+          <button id="btnHearStoryIntro" class="small" type="button">Heyra ævintýrið</button>
+          <span id="btnContinueStoryWrap" class="hidden"><button id="btnContinueStory" class="small" type="button">Halda áfram með söguna</button></span>
+          <span id="btnStoryTeaserWrap" class="hidden"><button id="btnStoryTeaser" class="small" type="button">Forsmekkur að 2. kafla</button></span>
         </div>
         <h3 id="storybookHeading" class="group-heading" style="margin-bottom:8px;">Ævintýrabókin</h3>
         <div class="storybook-grid" id="storybookGrid"></div>
@@ -2519,7 +2604,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.25.0</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.26.0</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
             </div>
@@ -4950,7 +5035,8 @@
       var onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
       var onFallback = typeof options.onFallback === 'function' ? options.onFallback : null;
       var interrupt = options.interrupt !== false;
-      if (!isSpeechAllowed()) {
+      var allowPlayback = Boolean(options.ignoreSpeechToggle) || isSpeechAllowed();
+      if (!allowPlayback) {
         if (onEnded) onEnded();
         return false;
       }
@@ -4963,12 +5049,12 @@
       var targetLang = getLang();
       voiceSafetyUntil = nowPerf() + 9000;
       await ensureAudioRunning();
-      if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
+      if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
 
       var clipId = targetLang + '|' + groupId + '|' + lineKey;
       if (!(bundle.tts && bundle.tts[clipId]) && !hasLangAudio(targetLang)) {
         await awaitBundleBriefly(targetLang);
-        if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
+        if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
       }
 
       var b64 = bundle.tts && bundle.tts[clipId];
@@ -6787,6 +6873,184 @@
       src.start(now, rng() * 0.2, 1.6);
     }
 
+    // Phase 1 Story Sound Effects (reusable procedural Web Audio, phone-speaker friendly, mono-safe)
+    function playWoodKnockAt(ctx, dest, at, vol) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, at);
+      osc.frequency.exponentialRampToValueAtTime(92, at + 0.065);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(vol, at + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      osc.connect(g).connect(dest);
+      osc.start(at);
+      osc.stop(at + 0.10);
+    }
+
+    // Signature recurring mystery rhythm: knock -> 400ms -> knock -> 150ms -> knock
+    function playStoryKnockMotif(quiet = false) {
+      const ctx = getCtx();
+      const dest = getVoiceBus() || getSfxBus();
+      if (!ctx || !dest) return 900;
+      const t0 = ctx.currentTime;
+      const v = quiet ? 0.14 : 0.30;
+      playWoodKnockAt(ctx, dest, t0, v);
+      playWoodKnockAt(ctx, dest, t0 + 0.40, v * 0.95);
+      playWoodKnockAt(ctx, dest, t0 + 0.55, v * 1.05);
+      return 850;
+    }
+
+    function playStorySfx(sfxName) {
+      const ctx = getCtx();
+      const dest = getVoiceBus() || getSfxBus();
+      if (!ctx || !dest) return 450;
+      const t0 = ctx.currentTime;
+
+      if (sfxName === 'knock_motif') return playStoryKnockMotif(false);
+      if (sfxName === 'knock_motif_quiet') return playStoryKnockMotif(true);
+      if (sfxName === 'knock_fancy') {
+        [0, 0.16, 0.32, 0.52, 0.66].forEach((dt, i) => playWoodKnockAt(ctx, dest, t0 + dt, i === 4 ? 0.30 : 0.24));
+        return 950;
+      }
+      if (sfxName === 'portal_melody') {
+        playFairytalePortalBeacon(dest);
+        return 1050;
+      }
+      if (sfxName === 'orchestra_tune') {
+        [392, 440, 523.25, 659.25].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.18, 0.25, 0.13));
+        // Early cricket chirp + soft frog croak
+        playKalimbaNote(ctx, dest, 1480, t0 + 0.55, 0.08, 0.09);
+        playKalimbaNote(ctx, dest, 1660, t0 + 0.65, 0.09, 0.09);
+        playWoodKnockAt(ctx, dest, t0 + 0.90, 0.18);
+        return 1350;
+      }
+      if (sfxName === 'magical_sneeze') {
+        // Gentle intake + comical magical sneeze burst
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 0.7);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(900, t0);
+        bp.frequency.exponentialRampToValueAtTime(2400, t0 + 0.22);
+        bp.frequency.exponentialRampToValueAtTime(600, t0 + 0.48);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.08, t0 + 0.18);
+        g.gain.linearRampToValueAtTime(0.24, t0 + 0.28);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 0.6);
+        return 800;
+      }
+      if (sfxName === 'wind_gust') {
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 1.1);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(320, t0);
+        bp.frequency.exponentialRampToValueAtTime(860, t0 + 0.45);
+        bp.frequency.exponentialRampToValueAtTime(260, t0 + 0.95);
+        bp.Q.value = 1.6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.14, t0 + 0.35);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 1.05);
+        return 1100;
+      }
+      if (sfxName === 'cricket_chirp_pair') {
+        playKalimbaNote(ctx, dest, 1568, t0, 0.09, 0.12);
+        playKalimbaNote(ctx, dest, 1760, t0 + 0.14, 0.11, 0.12);
+        return 450;
+      }
+      if (sfxName === 'door_creak') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(170, t0);
+        osc.frequency.linearRampToValueAtTime(245, t0 + 0.28);
+        osc.frequency.linearRampToValueAtTime(145, t0 + 0.55);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 520;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.09, t0 + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+        osc.connect(lp).connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.60);
+        return 700;
+      }
+      if (sfxName === 'kettle_whistle') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1320, t0);
+        osc.frequency.linearRampToValueAtTime(1620, t0 + 0.55);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.07, t0 + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.65);
+        osc.connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.68);
+        return 750;
+      }
+      if (sfxName === 'teapot_rattle') {
+        [0, 0.09, 0.18].forEach((dt) => playKalimbaNote(ctx, dest, 920 + dt * 400, t0 + dt, 0.06, 0.10));
+        return 400;
+      }
+      if (sfxName === 'door_cough') {
+        playWoodKnockAt(ctx, dest, t0, 0.20);
+        playWoodKnockAt(ctx, dest, t0 + 0.14, 0.15);
+        return 420;
+      }
+      if (sfxName === 'tiny_footsteps') {
+        [0, 0.10, 0.20, 0.30, 0.40].forEach((dt) => playKalimbaNote(ctx, dest, 760, t0 + dt, 0.04, 0.08));
+        return 550;
+      }
+      if (sfxName === 'keyhole_pop') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(280, t0);
+        osc.frequency.exponentialRampToValueAtTime(760, t0 + 0.07);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.22, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.10);
+        osc.connect(g).connect(dest);
+        osc.start(t0);
+        osc.stop(t0 + 0.11);
+        return 350;
+      }
+      if (sfxName === 'portal_sniff') {
+        const src = ctx.createBufferSource();
+        src.buffer = audio.createNoiseBuffer(ctx, 0.28);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1100, t0);
+        bp.frequency.linearRampToValueAtTime(1900, t0 + 0.22);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(0.11, t0 + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+        src.connect(bp).connect(g).connect(dest);
+        src.start(t0, 0, 0.26);
+        return 450;
+      }
+      if (sfxName === 'brook_offkey') {
+        // Babbling brook starts sweet then hits two comically off-key notes
+        [523.25, 659.25, 783.99, 739.99, 466.16].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.19, 0.22, 0.14));
+        return 1150;
+      }
+      if (sfxName === 'story_ending_theme') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playKalimbaNote(ctx, dest, f, t0 + i * 0.16, 0.42, 0.15));
+        return 1200;
+      }
+      return 350;
+    }
+
     return {
       playKalimbaNote,
       playAlignmentChime,
@@ -6818,7 +7082,9 @@
       playZoneLoopClosePing,
       playIndoorJumpFallbackChime,
       playNearExcitementChirp,
-      playAmbientBreezePulse
+      playAmbientBreezePulse,
+      playStoryKnockMotif,
+      playStorySfx
     };
   }
 
@@ -7230,6 +7496,31 @@
           ageSummaryShortAdult: 'Æfðu stefnu, fjarlægð og rýmisvitund.',
           learnToPlayBtn: 'Læra að spila',
           whatDidIHearBtn: 'Hvað var ég að heyra?',
+          storyUi: {
+            btnHearIntro: 'Heyra upphafssöguna',
+            btnContinueStory: 'Halda áfram með söguna',
+            btnCh2Teaser: 'Sýnishorn úr 2. kafla',
+            btnPlay: 'Spila sögu',
+            btnPause: 'Gera hlé',
+            btnResume: 'Halda áfram',
+            btnBack10: 'Til baka um eina línu',
+            btnRestart: 'Byrja upp á nýtt',
+            btnTranscript: 'Lesa texta sögunnar',
+            btnClose: 'Loka sögu',
+            btnStartRescue: 'Byrja leiðsögn og finna Píp',
+            btnNextPreview: 'Heyra sýnishorn næsta kafla',
+            btnListenAgain: 'Hlusta aftur',
+            btnReturnStorybook: 'Til baka í Ævintýrabókina',
+            btnReturnPlay: 'Til baka í leik',
+            statusPlaying: 'Sagan er í spilun.',
+            statusPaused: 'Hlé á sögunni.',
+            statusChoiceReady: 'Veldu hvað á að gera.',
+            statusDone: 'Kafla lokið!',
+            statusMissingClip: 'Upptaka vantar — birti texta.',
+            meadowTitle: 'Ævintýraengið',
+            ch1Title: '1. kafli — Hliðið sem bankaði til baka',
+            ch1TeaserDesc: 'Gagnvirk hljóðsaga með Pípi og Ömmu Mosa.'
+          },
           learning: {
             hubTitle: 'Læra að spila',
             hubSub: 'Veldu leiðsögn, lærðu hljóðin í leiknum eða æfðu staka rýmisfærni.',
@@ -8102,6 +8393,31 @@
           ageSummaryShortAdult: 'Practise direction, distance, and navigation.',
           learnToPlayBtn: 'Learn to Play',
           whatDidIHearBtn: 'What did I just hear?',
+          storyUi: {
+            btnHearIntro: 'Hear the introduction',
+            btnContinueStory: 'Continue the story',
+            btnCh2Teaser: 'Hear Chapter 2 preview',
+            btnPlay: 'Play story',
+            btnPause: 'Pause',
+            btnResume: 'Resume',
+            btnBack10: 'Go back one line',
+            btnRestart: 'Restart',
+            btnTranscript: 'Read transcript',
+            btnClose: 'Close story',
+            btnStartRescue: 'Start guided rescue to find Pip',
+            btnNextPreview: 'Hear the next adventure preview',
+            btnListenAgain: 'Listen again',
+            btnReturnStorybook: 'Return to Storybook',
+            btnReturnPlay: 'Return to Play',
+            statusPlaying: 'Story playing.',
+            statusPaused: 'Story paused.',
+            statusChoiceReady: 'Choose what to do next.',
+            statusDone: 'Chapter complete!',
+            statusMissingClip: 'Recording unavailable — showing text.',
+            meadowTitle: 'Fairytale Meadow',
+            ch1Title: 'Chapter 1 — The Door That Knocked Back',
+            ch1TeaserDesc: 'Interactive audio adventure with Pip and Granny Moss.'
+          },
           learning: {
             hubTitle: 'Learn to Play',
             hubSub: 'Choose the guided tutorial, explore the game sounds, or practise one spatial skill at a time.',
@@ -8974,6 +9290,31 @@
           ageSummaryShortAdult: 'Øv retning, afstand og orientering.',
           learnToPlayBtn: 'Lær at spille',
           whatDidIHearBtn: 'Hvad hørte jeg lige?',
+          storyUi: {
+            btnHearIntro: 'Hør introduktionen',
+            btnContinueStory: 'Fortsæt historien',
+            btnCh2Teaser: 'Hør forsmag på kapitel 2',
+            btnPlay: 'Afspil historie',
+            btnPause: 'Pause',
+            btnResume: 'Genoptag',
+            btnBack10: 'Gå en linje tilbage',
+            btnRestart: 'Start forfra',
+            btnTranscript: 'Læs tekstversion',
+            btnClose: 'Luk historie',
+            btnStartRescue: 'Start guidet redning for at finde Pip',
+            btnNextPreview: 'Hør forsmag på næste eventyr',
+            btnListenAgain: 'Lyt igen',
+            btnReturnStorybook: 'Tilbage til Eventyrbogen',
+            btnReturnPlay: 'Tilbage til Spil',
+            statusPlaying: 'Historien afspilles.',
+            statusPaused: 'Historien er på pause.',
+            statusChoiceReady: 'Vælg hvad vi skal gøre.',
+            statusDone: 'Kapitel gennemført!',
+            statusMissingClip: 'Optagelse mangler — viser tekst.',
+            meadowTitle: 'Eventyrengen',
+            ch1Title: 'Kapitel 1 — Døren der bankede tilbage',
+            ch1TeaserDesc: 'Interaktivt lydeventyr med Pip og Bedstemor Mos.'
+          },
           learning: {
             hubTitle: 'Lær at spille',
             hubSub: 'Vælg den guidede gennemgang, lær spillets lyde eller øv én rumlig færdighed ad gangen.',
@@ -10762,6 +11103,962 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
 
 </script>
+  <script>/* __INLINED__: game/story-content.js */
+// AUTO-GENERATED from scripts/story_content_bank.json by scripts/build_storybook_audio.py
+// Do not edit dialogue here directly — edit scripts/story_content_bank.json and run --export-js.
+(function (root) {
+  'use strict';
+  var api = {
+  "schemaVersion": 1,
+  "characters": {
+    "narrator": {
+      "id": "narrator",
+      "creatureId": null,
+      "voice": "Aoede",
+      "role": "narrator",
+      "names": {
+        "is": "Sögumaður",
+        "en": "Narrator",
+        "da": "Fortæller"
+      }
+    },
+    "pip": {
+      "id": "pip",
+      "creatureId": "cricket",
+      "voice": "Puck",
+      "role": "creature",
+      "names": {
+        "is": "Píp (Hláturskrikka)",
+        "en": "Pip the Giggle Cricket",
+        "da": "Pip (Grine-fårekylling)"
+      }
+    },
+    "bubbles": {
+      "id": "bubbles",
+      "creatureId": "frog",
+      "voice": "Fenrir",
+      "role": "creature",
+      "names": {
+        "is": "Bóla (Bólufroskur)",
+        "en": "Bubbles the Bubble Frog",
+        "da": "Boble (Boblefrø)"
+      }
+    },
+    "granny": {
+      "id": "granny",
+      "creatureId": null,
+      "voice": "Leda",
+      "role": "portal_keeper",
+      "names": {
+        "is": "Amma Mosi",
+        "en": "Granny Moss",
+        "da": "Bedstemor Mos"
+      }
+    }
+  },
+  "clips": {
+    "intro_nar_01": {
+      "id": "intro_nar_01",
+      "scene": "intro",
+      "speaker": "narrator",
+      "is": "Á hverju kvöldi í Ævintýralandi söfnuðust töfraverurnar saman til að spila uppáhaldstónlistina sína. Þangað til eitt kvöldið, að eitthvað mjög undarlegt gerðist.",
+      "en": "Every evening in Fairytale Land, the magical creatures gathered to play their favourite music. Until one evening, something very peculiar happened.",
+      "da": "Hver aften i Eventyrland samledes de magiske væsner for at spille deres yndlingsmusik. Lige indtil en aften, hvor noget meget mærkeligt skete."
+    },
+    "intro_granny_01": {
+      "id": "intro_granny_01",
+      "scene": "intro",
+      "speaker": "granny",
+      "is": "Allir tilbúnir? Einn, tveir, þrír og...",
+      "en": "Everybody ready? One, two, three and...",
+      "da": "Er alle klar? En, to, tre og..."
+    },
+    "intro_pip_01": {
+      "id": "intro_pip_01",
+      "scene": "intro",
+      "speaker": "pip",
+      "is": "Halló? Hallóóó? Ó, guði sé lof! Einhver heyrir í mér!",
+      "en": "Hello? Helloooo? Oh, thank goodness! Somebody can hear me!",
+      "da": "Hallo? Hallooo? Åh, gudskelov! Der er nogen, der kan høre mig!"
+    },
+    "intro_pip_02": {
+      "id": "intro_pip_02",
+      "scene": "intro",
+      "speaker": "pip",
+      "is": "Ég heiti Píp. Ég er hláturskrikka. Eitthvað hnerraði okkur beint út úr Ævintýralandi! Nú erum við týnd í þínum heimi og ratum ekki heim. Heldurðu að þú gætir hjálpað okkur?",
+      "en": "My name is Pip. I'm a Giggle Cricket. Something sneezed us right out of Fairytale Land! Now we're lost in your world, and we can't find the way home. Do you think you could help us?",
+      "da": "Jeg hedder Pip. Jeg er en grine-fårekylling. Noget nøs os lige ud af Eventyrland! Nu er vi faret vild i din verden, og vi kan ikke finde hjem. Tror du, du kunne hjælpe os?"
+    },
+    "intro_pip_03": {
+      "id": "intro_pip_03",
+      "scene": "intro",
+      "speaker": "pip",
+      "is": "Hlustaðu eftir tístinu mínu. Ég er einhvers staðar hér nálægt. Ég er frekar lítill. Og ég gæti verið ofan í sokk.",
+      "en": "Listen for my chirping. I'm somewhere nearby. I'm quite small. And I may be inside a sock.",
+      "da": "Lyt efter min sang. Jeg er et sted her i nærheden. Jeg er ret lille. Og jeg er muligvis nede i en sok."
+    },
+    "ch1_pip_01": {
+      "id": "ch1_pip_01",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Úff!",
+      "en": "Oof!",
+      "da": "Av!"
+    },
+    "ch1_granny_01": {
+      "id": "ch1_granny_01",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Píp? Ert þetta þú?",
+      "en": "Pip? Is that you?",
+      "da": "Pip? Er det dig?"
+    },
+    "ch1_pip_02": {
+      "id": "ch1_pip_02",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Amma!",
+      "en": "Granny!",
+      "da": "Bedstemor!"
+    },
+    "ch1_granny_02": {
+      "id": "ch1_granny_02",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Ó, kæri vinur! Hvar hefurðu eiginlega verið? Við höfum leitað alls staðar!",
+      "en": "Oh, my goodness! Where have you been? We've been looking absolutely everywhere!",
+      "da": "Åh, du godeste! Hvor har du dog været? Vi har ledt absolut overalt!"
+    },
+    "ch1_pip_03": {
+      "id": "ch1_pip_03",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Ofan í sokk.",
+      "en": "Inside a sock.",
+      "da": "Nede i en sok."
+    },
+    "ch1_granny_03": {
+      "id": "ch1_granny_03",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Sokk? Var eitthvað í honum?",
+      "en": "A sock? Was there anything in it?",
+      "da": "En sok? Var der noget i den?"
+    },
+    "ch1_pip_04": {
+      "id": "ch1_pip_04",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Mjög stórum sokk. Með fæti í. Ég vil helst ekki tala um það.",
+      "en": "A very large sock. With a foot in it. I'd rather not talk about it.",
+      "da": "En meget stor sok. Med en fod i. Jeg vil helst ikke tale om det."
+    },
+    "ch1_granny_04": {
+      "id": "ch1_granny_04",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Komdu þá inn, ég laga handa þér góðan bolla af fíflatei. Hvernig í ósköpunum rataðirðu heim?",
+      "en": "Come along, then. I'll make you a nice cup of dandelion tea. How on earth did you find your way back?",
+      "da": "Kom så med ind, så laver jeg en dejlig kop mælkebøttete til dig. Hvordan i alverden fandt du dog hjem?"
+    },
+    "ch1_pip_05": {
+      "id": "ch1_pip_05",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Sko, satt að segja gerði ég það ekki. Einhver fann mig! Ég tísti eins hátt og ég gat, og einhver heyrði í mér. Þau snéru sér við, hlustuðu alveg ofsalega vel og komu beint til mín. Svo hjálpuðu þau mér að finna töfrahliðið.",
+      "en": "Well, actually, I didn't. Somebody found me! I was chirping as loudly as I could, and somebody heard me. They turned around, listened really carefully, and came right over to me. Then they helped me find the magical doorway.",
+      "da": "Altså, faktisk gjorde jeg det ikke selv. Der var nogen, der fandt mig! Jeg sang så højt jeg kunne, og nogen hørte mig. De drejede sig om, lyttede rigtig grundigt og kom lige hen til mig. Så hjalp de mig med at finde den magiske dør."
+    },
+    "ch1_granny_05": {
+      "id": "ch1_granny_05",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Guð minn góður! Hljóðleitandi! Einhver sem getur ratað með því að hlusta. Við höfum ekki fengið svoleiðis gest hingað í mjög langan tíma.",
+      "en": "Good heavens! A SoundSeeker! Someone who can find their way by listening. We haven't had one of those around here for a very long time.",
+      "da": "Du milde himmel! En lydjæger! En som kan finde vej ved at lytte. Sådan en har vi ikke haft her omkring i meget lang tid."
+    },
+    "ch1_alt_granny_01": {
+      "id": "ch1_alt_granny_01",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Velkomin heim, kæri vinur! Píp, komdu fljótt! Fyrsti vinur okkar komst aftur um töfrahliðið. Einhver hljóðleitandi í hinum heiminum hlustaði og vísaði veginn heim!",
+      "en": "Welcome home, dear friend! Pip, come quickly! Our first lost friend just made it back through the magical doorway. A SoundSeeker in the other world listened carefully and guided them home!",
+      "da": "Velkommen hjem, kære ven! Pip, kom hurtigt! Vores første forsvundne ven kom lige tilbage gennem den magiske dør. En lydjæger i den anden verden lyttede grundigt og viste vej hjem!"
+    },
+    "ch1_alt_pip_01": {
+      "id": "ch1_alt_pip_01",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Vá! Alvöru hljóðleitandi! Ég vissi að einhver myndi heyra í vinum okkar!",
+      "en": "Whoa! A real SoundSeeker! I knew somebody would hear our friends!",
+      "da": "Wauw! En ægte lydjæger! Jeg vidste, at nogen ville høre vores venner!"
+    },
+    "ch1_pip_06": {
+      "id": "ch1_pip_06",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Heldurðu að þau heyri ennþá í okkur?",
+      "en": "Do you think they can still hear us?",
+      "da": "Tror du, de stadig kan høre os?"
+    },
+    "ch1_granny_06": {
+      "id": "ch1_granny_06",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Komumst að því. Hallóóó!",
+      "en": "Let's find out. Helloooo!",
+      "da": "Lad os finde ud af det. Hallooo!"
+    },
+    "ch1_pip_07": {
+      "id": "ch1_pip_07",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Amma, þú ert að kalla ofan í tekönnuna.",
+      "en": "Granny, you're shouting into the teapot.",
+      "da": "Bedstemor, du råber ned i tekanden."
+    },
+    "ch1_granny_07": {
+      "id": "ch1_granny_07",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Úps! Halló, kæri vinur. Ef þú heyrir í mér, þakka þér kærlega fyrir að hjálpa vini okkar heim. Ég er hrædd um að nokkrir vinir okkar séu enn týndir. Allur dalurinn er orðinn svo hljóður án þeirra. Venjulega á þessum tíma kvölds heyrum við varla okkar eigin hugsanir.",
+      "en": "Oh! Hello, dear. If you can hear me, thank you for helping our friend get home. I'm afraid quite a few of our friends are still missing. The whole valley has gone terribly quiet without them. Usually, by this time of evening, we can hardly hear ourselves think.",
+      "da": "Åh! Hallo, kære ven. Hvis du kan høre mig, tak fordi du hjalp vores ven hjem. Jeg er bange for, at en hel del af vores venner stadig mangler. Hele dalen er blevet så frygtelig stille uden dem. Normalt ved denne tid på aftenen kan vi knap høre vores egne tanker."
+    },
+    "ch1_pip_08": {
+      "id": "ch1_pip_08",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Ég gæti spilað smá lag! Bara pínulítið?",
+      "en": "I could play something! Just a little something?",
+      "da": "Jeg kunne spille lidt! Bare en lille smule?"
+    },
+    "ch1_granny_08": {
+      "id": "ch1_granny_08",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Kannski eftir teið, Píp.",
+      "en": "Perhaps after tea, Pip.",
+      "da": "Måske efter teen, Pip."
+    },
+    "ch1_pip_09": {
+      "id": "ch1_pip_09",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Allt í lagi þá. Heyrðu! Einhver er við hliðið!",
+      "en": "All right. Wait! Somebody's at the door!",
+      "da": "Okay da. Vent! Der er nogen ved døren!"
+    },
+    "ch1_granny_09": {
+      "id": "ch1_granny_09",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Hvað er nú þetta? Hér er enginn.",
+      "en": "How peculiar. There's nobody here.",
+      "da": "Hvor mærkeligt. Her er slet ingen."
+    },
+    "ch1_pip_10": {
+      "id": "ch1_pip_10",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Þarna! Heyrðirðu þetta?",
+      "en": "There! Did you hear it?",
+      "da": "Dér! Hørte du det?"
+    },
+    "ch1_granny_10": {
+      "id": "ch1_granny_10",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Ég heyrði það svo sannarlega. Hljóðleitandi, hvað finnst þér að við ættum að gera?",
+      "en": "I certainly did. SoundSeeker, what do you think we should do?",
+      "da": "Det gjorde jeg bestemt. Lydjæger, hvad synes du, vi skal gøre?"
+    },
+    "ch1_choice_knock_pip": {
+      "id": "ch1_choice_knock_pip",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Amma! Hliðið er betri tónlistarmaður en ég!",
+      "en": "Granny! The door is a better musician than I am!",
+      "da": "Bedstemor! Døren er en bedre musiker end mig!"
+    },
+    "ch1_choice_knock_granny": {
+      "id": "ch1_choice_knock_granny",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Jæja, það hefur nú líka haft mjög langan tíma til að æfa sig.",
+      "en": "Well, it has had a very long time to practise.",
+      "da": "Tja, den har jo også haft meget lang tid til at øve sig."
+    },
+    "ch1_choice_ask_granny_01": {
+      "id": "ch1_choice_ask_granny_01",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Halló? Hver er þar?",
+      "en": "Hello? Who's there?",
+      "da": "Hallo? Hvem er der?"
+    },
+    "ch1_choice_ask_pip": {
+      "id": "ch1_choice_ask_pip",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Var hliðið bara að hósta?",
+      "en": "Did that door just cough?",
+      "da": "Hostede den dør lige?"
+    },
+    "ch1_choice_ask_granny_02": {
+      "id": "ch1_choice_ask_granny_02",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Vertu ekki kjánalegur, Píp. Hlið hósta ekki... ó.",
+      "en": "Don't be silly, Pip. Doors don't cough... oh.",
+      "da": "Vær nu ikke fjollet, Pip. Døre hoster ikke... åh."
+    },
+    "ch1_choice_inv_pip_01": {
+      "id": "ch1_choice_inv_pip_01",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Stígið frá! Ég skal kanna málið!",
+      "en": "Stand back! I shall investigate!",
+      "da": "Træd tilbage! Jeg skal nok undersøge det!"
+    },
+    "ch1_choice_inv_pip_02": {
+      "id": "ch1_choice_inv_pip_02",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Amma? Fálmarinn minn er fastur í skráargatinu.",
+      "en": "Granny? My antenna is stuck in the keyhole.",
+      "da": "Bedstemor? Min følehorn sidder fast i nøglehullet."
+    },
+    "ch1_choice_inv_pip_03": {
+      "id": "ch1_choice_inv_pip_03",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Takk fyrir.",
+      "en": "Thank you.",
+      "da": "Tak skal du have."
+    },
+    "ch1_end_pip_01": {
+      "id": "ch1_end_pip_01",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Amma? Ég held að það sé enginn að banka á hliðið.",
+      "en": "Granny? I don't think somebody is knocking on the door.",
+      "da": "Bedstemor? Jeg tror ikke, at nogen banker på døren."
+    },
+    "ch1_end_granny_01": {
+      "id": "ch1_end_granny_01",
+      "scene": "ch1",
+      "speaker": "granny",
+      "is": "Hvað meinarðu eiginlega, vinur?",
+      "en": "Whatever do you mean, dear?",
+      "da": "Hvad mener du dog, min ven?"
+    },
+    "ch1_end_pip_02": {
+      "id": "ch1_end_pip_02",
+      "scene": "ch1",
+      "speaker": "pip",
+      "is": "Ég held... ég held að hliðið sjálft sé að banka.",
+      "en": "I think... I think the door itself is knocking.",
+      "da": "Jeg tror... jeg tror, det er selve døren, der banker."
+    },
+    "ch2t_bubbles_01": {
+      "id": "ch2t_bubbles_01",
+      "scene": "ch2_teaser",
+      "speaker": "bubbles",
+      "is": "Þetta var alveg stórkostlegt! Átti þetta annars að hljóma svona?",
+      "en": "That was absolutely beautiful! Was it supposed to sound like that?",
+      "da": "Det var helt vidunderligt! Skulle det egentlig lyde sådan?"
+    },
+    "ch2t_pip_01": {
+      "id": "ch2t_pip_01",
+      "scene": "ch2_teaser",
+      "speaker": "pip",
+      "is": "Hlustaðu. Það er eitthvað undir tónlistinni.",
+      "en": "Listen. There's something underneath the music.",
+      "da": "Lyt. Der er noget nedenunder musikken."
+    },
+    "ch2t_granny_01": {
+      "id": "ch2t_granny_01",
+      "scene": "ch2_teaser",
+      "speaker": "granny",
+      "is": "Ó, kæru vinir. Ég held að ævintýrið okkar sé rétt að byrja.",
+      "en": "Oh, dear. I think our adventure has only just begun.",
+      "da": "Åh, kære venner. Jeg tror kun lige, vores eventyr er begyndt."
+    },
+    "meadow_granny_01": {
+      "id": "meadow_granny_01",
+      "scene": "meadow",
+      "speaker": "granny",
+      "is": "Velkomin út á Ævintýraengið, hljóðleitandi. Hlustaðu hvernig tónlistin er farin að vakna aftur.",
+      "en": "Welcome to Fairytale Meadow, SoundSeeker. Listen to how the music is beginning to wake up again.",
+      "da": "Velkommen til Eventyrengen, lydjæger. Lyt til hvordan musikken begynder at vågne igen."
+    },
+    "meadow_pip_01": {
+      "id": "meadow_pip_01",
+      "scene": "meadow",
+      "speaker": "pip",
+      "is": "Hæ! Það er svo gaman að vera kominn heim! Hlustaðu á mig æfa lagið mitt!",
+      "en": "Hi! It's so wonderful to be back home! Listen to me practise my tune!",
+      "da": "Hej! Det er så dejligt at være hjemme igen! Hør mig øve min melodi!"
+    },
+    "meadow_bubbles_01": {
+      "id": "meadow_bubbles_01",
+      "scene": "meadow",
+      "speaker": "bubbles",
+      "is": "Allt er nákvæmlega á sínum stað! Að minnsta kosti hér við tjörnina.",
+      "en": "Everything is right where it belongs! At least here by the pond.",
+      "da": "Alt er præcis, hvor det hører til! I hvert fald her ved dammen."
+    },
+    "pip_disc_01": {
+      "id": "pip_disc_01",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Halló? Er einhver þarna úti?",
+      "en": "Hello? Is somebody out there?",
+      "da": "Hallo? Er der nogen derude?"
+    },
+    "pip_disc_02": {
+      "id": "pip_disc_02",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Ég er búinn að tísta heillengi! Gæti einhver hjálpað mér heim?",
+      "en": "I've been chirping for absolutely ages! Could somebody help me find my way home?",
+      "da": "Jeg har sunget i en evighed! Kunne nogen hjælpe mig med at finde hjem?"
+    },
+    "pip_greet_01": {
+      "id": "pip_greet_01",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Þú fannst mig!",
+      "en": "You found me!",
+      "da": "Du fandt mig!"
+    },
+    "pip_greet_02": {
+      "id": "pip_greet_02",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Ég vissi að einhver myndi heyra þessa mögnuðu tónlist mína!",
+      "en": "I knew somebody would hear my magnificent music!",
+      "da": "Jeg vidste, at nogen ville høre min fantastiske musik!"
+    },
+    "pip_greet_03": {
+      "id": "pip_greet_03",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Ó, þvílíkur léttir!",
+      "en": "Oh, what a relief!",
+      "da": "Åh, hvilken lettelse!"
+    },
+    "pip_escort_01": {
+      "id": "pip_escort_01",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Finnum töfrahliðið. Ég verð hjá þér.",
+      "en": "Let's find that magical doorway. I'll stay with you.",
+      "da": "Lad os finde den magiske dør. Jeg bliver hos dig."
+    },
+    "pip_home_01": {
+      "id": "pip_home_01",
+      "scene": "reactions",
+      "speaker": "pip",
+      "is": "Amma! Ég er kominn heim! Takk fyrir að hlusta á mig!",
+      "en": "Granny! I'm home! Thank you for listening to me!",
+      "da": "Bedstemor! Jeg er hjemme! Tak fordi du lyttede til mig!"
+    },
+    "bubbles_disc_01": {
+      "id": "bubbles_disc_01",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Afsakið! Veist þú hvar Ævintýraland er?",
+      "en": "Excuse me! Do you know where Fairytale Land is?",
+      "da": "Undskyld! Ved du hvor Eventyrland er?"
+    },
+    "bubbles_disc_02": {
+      "id": "bubbles_disc_02",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Ég veit nákvæmlega hvar ég er! Jæja... svona nokkurn veginn.",
+      "en": "I know exactly where I am! Well, approximately.",
+      "da": "Jeg ved præcis, hvor jeg er! Altså... sådan cirka."
+    },
+    "bubbles_greet_01": {
+      "id": "bubbles_greet_01",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Frábært! Loksins einhver sem veit hvert á að fara!",
+      "en": "Wonderful! Finally, somebody who knows where they're going!",
+      "da": "Vidunderligt! Endelig nogen der ved, hvor de skal hen!"
+    },
+    "bubbles_greet_02": {
+      "id": "bubbles_greet_02",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Ég er búinn að spyrja þennan stein til vegar í tuttugu mínútur.",
+      "en": "I've been asking that rock for directions for twenty minutes.",
+      "da": "Jeg har spurgt den sten der om vej i tyve minutter."
+    },
+    "bubbles_escort_01": {
+      "id": "bubbles_escort_01",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Ljómandi. Þú leiðir leiðina. Ég skal hafa yfirumsjón.",
+      "en": "Excellent. You lead the way. I shall supervise.",
+      "da": "Fremragende. Du går forrest. Jeg holder opsyn."
+    },
+    "bubbles_home_01": {
+      "id": "bubbles_home_01",
+      "scene": "reactions",
+      "speaker": "bubbles",
+      "is": "Ég er kominn aftur! Nákvæmlega samkvæmt áætlun! Allt í lagi... kannski þurfti ég smá hjálp.",
+      "en": "I'm back! Exactly as planned! All right. Perhaps I needed a little help.",
+      "da": "Jeg er tilbage! Præcis som planlagt! Okay... måske havde jeg brug for lidt hjælp."
+    }
+  },
+  "scenes": {
+    "intro": {
+      "id": "intro",
+      "titles": {
+        "is": "Stóra ævintýraruglið",
+        "en": "The Great Fairytale Mix-Up",
+        "da": "Den store eventyrforvikling"
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "orchestra_tune"
+        },
+        {
+          "type": "pause",
+          "ms": 400
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_nar_01"
+        },
+        {
+          "type": "pause",
+          "ms": 300
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_granny_01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "magical_sneeze"
+        },
+        {
+          "type": "pause",
+          "ms": 350
+        },
+        {
+          "type": "sfx",
+          "sfx": "wind_gust"
+        },
+        {
+          "type": "pause",
+          "ms": 450
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_pip_01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_pip_02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "cricket_chirp_pair"
+        },
+        {
+          "type": "pause",
+          "ms": 300
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_pip_03"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    },
+    "ch1": {
+      "id": "ch1",
+      "titles": {
+        "is": "1. kafli — Hliðið sem bankaði til baka",
+        "en": "Chapter 1 — The Door That Knocked Back",
+        "da": "Kapitel 1 — Døren der bankede tilbage"
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "portal_melody"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "branch_if_pip_first",
+          "pipEvents": [
+            {
+              "type": "dialogue",
+              "clip": "ch1_pip_01"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_granny_01"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_pip_02"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_granny_02"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_pip_03"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_granny_03"
+            },
+            {
+              "type": "pause",
+              "ms": 350
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_pip_04"
+            },
+            {
+              "type": "sfx",
+              "sfx": "kettle_whistle"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_granny_04"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_pip_05"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_granny_05"
+            }
+          ],
+          "otherEvents": [
+            {
+              "type": "dialogue",
+              "clip": "ch1_alt_granny_01"
+            },
+            {
+              "type": "dialogue",
+              "clip": "ch1_alt_pip_01"
+            }
+          ]
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_pip_06"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_granny_06"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_pip_07"
+        },
+        {
+          "type": "sfx",
+          "sfx": "teapot_rattle"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_granny_07"
+        },
+        {
+          "type": "sfx",
+          "sfx": "wind_gust"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_pip_08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_granny_08"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_pip_09"
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_melody"
+        },
+        {
+          "type": "pause",
+          "ms": 500
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_granny_09"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_pip_10"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_granny_10"
+        },
+        {
+          "type": "choice",
+          "id": "ch1_door_choice",
+          "prompt": {
+            "is": "Hljóðleitandi, hvað eigum við að gera?",
+            "en": "SoundSeeker, what do you think we should do?",
+            "da": "Lydjæger, hvad synes du, vi skal gøre?"
+          },
+          "options": [
+            {
+              "id": "knock_back",
+              "labels": {
+                "is": "Banka til baka",
+                "en": "Knock back",
+                "da": "Bank tilbage"
+              },
+              "events": [
+                {
+                  "type": "sfx",
+                  "sfx": "knock_motif"
+                },
+                {
+                  "type": "pause",
+                  "ms": 400
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "knock_motif"
+                },
+                {
+                  "type": "pause",
+                  "ms": 300
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "knock_fancy"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_knock_pip"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_knock_granny"
+                }
+              ]
+            },
+            {
+              "id": "ask_who",
+              "labels": {
+                "is": "Spyrja hver er þar",
+                "en": "Ask who is there",
+                "da": "Spørg hvem der er"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_ask_granny_01"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "door_cough"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_ask_pip"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_ask_granny_02"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "door_cough"
+                }
+              ]
+            },
+            {
+              "id": "let_pip",
+              "labels": {
+                "is": "Leyfa Pípi að kanna málið",
+                "en": "Let Pip investigate",
+                "da": "Lad Pip undersøge det"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_inv_pip_01"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tiny_footsteps"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "door_creak"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_inv_pip_02"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "keyhole_pop"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch1_choice_inv_pip_03"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_end_pip_01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_end_granny_01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch1_end_pip_02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_sniff"
+        },
+        {
+          "type": "sfx",
+          "sfx": "story_ending_theme"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    },
+    "ch2_teaser": {
+      "id": "ch2_teaser",
+      "titles": {
+        "is": "Sýnishorn — Lækurinn sem gleymdi laginu sínu",
+        "en": "Chapter 2 Preview — The Brook That Forgot Its Song",
+        "da": "Kapitel 2 forsmag — Bækken der glemte sin sang"
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "brook_offkey"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2t_bubbles_01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2t_pip_01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2t_granny_01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "story_ending_theme"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    }
+  },
+  "reactions": {
+    "cricket": {
+      "discovery": [
+        "pip_disc_01",
+        "pip_disc_02"
+      ],
+      "greeting": [
+        "pip_greet_01",
+        "pip_greet_02",
+        "pip_greet_03"
+      ],
+      "escort": [
+        "pip_escort_01"
+      ],
+      "homecoming": [
+        "pip_home_01"
+      ]
+    },
+    "frog": {
+      "discovery": [
+        "bubbles_disc_01",
+        "bubbles_disc_02"
+      ],
+      "greeting": [
+        "bubbles_greet_01",
+        "bubbles_greet_02"
+      ],
+      "escort": [
+        "bubbles_escort_01"
+      ],
+      "homecoming": [
+        "bubbles_home_01"
+      ]
+    }
+  }
+};
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.HljodleitStory = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));
+
+</script>
   <script>/* __INLINED__: game/raudavatn-paths.js */
 // =========================================================================
 // HljodleitOfflineMaps — Pre-recorded offline OpenStreetMap walking paths
@@ -11190,7 +12487,8 @@
     OSM_CACHE: 'soundseekers_osm_cache_v1',
     USED_RIDDLES: 'soundseekers_used_riddles_v1',
     USED_MOVEMENT: 'soundseekers_used_movement_v1',
-    PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1'
+    PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1',
+    STORY_PROGRESS: 'soundseekers_story_progress_v1'
   };
 
   var PREFS_SCHEMA_VERSION = 3;
@@ -11349,6 +12647,10 @@
     }
 
     function recordDiscovery(creatureId) {
+      // Ensure fresh players have an explicit story progress record so a first discovery never triggers legacy migration
+      if (!safeGet(KEYS.STORY_PROGRESS, '')) {
+        saveStoryProgress(loadStoryProgress());
+      }
       var col = loadCollection();
       col.counts[creatureId] = (col.counts[creatureId] || 0) + 1;
       col.total = (col.total || 0) + 1;
@@ -11569,6 +12871,151 @@
       return safeSet(KEYS.PRACTICE_PROGRESS, {});
     }
 
+    var STORY_MILESTONES = [
+      { id: 'ch1', need: 1 },
+      { id: 'ch2', need: 3 },
+      { id: 'ch3', need: 5 },
+      { id: 'ch4', need: 8 },
+      { id: 'ch5', need: 12 }
+    ];
+
+    function defaultStoryProgress() {
+      return {
+        schemaVersion: 1,
+        introHeard: false,
+        totalHomecomings: 0,
+        homecomingsByCreature: {},
+        firstHomecomingCreature: null,
+        unlockedChapters: [],
+        completedChapters: [],
+        lastCompletedChapter: null,
+        checkpoint: null,
+        lastBranch: null,
+        tutorialFirstRescueCounted: false
+      };
+    }
+
+    function normalizeStoryProgress(raw) {
+      var def = defaultStoryProgress();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+      def.introHeard = Boolean(raw.introHeard);
+      def.totalHomecomings = Math.max(0, Math.floor(Number(raw.totalHomecomings) || 0));
+      if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
+        Object.keys(raw.homecomingsByCreature).forEach(function (k) {
+          var n = Math.max(0, Math.floor(Number(raw.homecomingsByCreature[k]) || 0));
+          if (n > 0) def.homecomingsByCreature[String(k).slice(0, 24)] = n;
+        });
+      }
+      if (typeof raw.firstHomecomingCreature === 'string' && raw.firstHomecomingCreature) {
+        def.firstHomecomingCreature = raw.firstHomecomingCreature.slice(0, 24);
+      }
+      if (Array.isArray(raw.unlockedChapters)) {
+        def.unlockedChapters = raw.unlockedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+      }
+      if (Array.isArray(raw.completedChapters)) {
+        def.completedChapters = raw.completedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+      }
+      if (typeof raw.lastCompletedChapter === 'string') def.lastCompletedChapter = raw.lastCompletedChapter;
+      if (raw.checkpoint && typeof raw.checkpoint === 'object' && typeof raw.checkpoint.sceneId === 'string') {
+        def.checkpoint = {
+          sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
+          eventIdx: Math.max(0, Math.floor(Number(raw.checkpoint.eventIdx) || 0)),
+          branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null
+        };
+      }
+      if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
+      def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
+      STORY_MILESTONES.forEach(function (m) {
+        if (def.totalHomecomings >= m.need && def.unlockedChapters.indexOf(m.id) === -1) {
+          def.unlockedChapters.push(m.id);
+        }
+      });
+      return def;
+    }
+
+    function loadStoryProgress() {
+      var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
+      if (rawStr) {
+        try {
+          return normalizeStoryProgress(JSON.parse(rawStr));
+        } catch (_) {
+          return defaultStoryProgress();
+        }
+      }
+      // One-time versioned migration from legacy Collection: preserve previously unlocked chapters
+      // without inventing creature-specific homecoming histories.
+      var legacyCol = loadCollection();
+      var legacyCount = legacyCol.portalDelivered || 0;
+      var migrated = defaultStoryProgress();
+      if (legacyCount > 0) {
+        migrated.totalHomecomings = legacyCount;
+        STORY_MILESTONES.forEach(function (m) {
+          if (legacyCount >= m.need) migrated.unlockedChapters.push(m.id);
+        });
+      }
+      return migrated;
+    }
+
+    function saveStoryProgress(prog) {
+      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog));
+    }
+
+    function recordStoryHomecoming(creatureIds, opts) {
+      var o = (opts && typeof opts === 'object') ? opts : {};
+      var ids = Array.isArray(creatureIds) ? creatureIds : (creatureIds ? [creatureIds] : []);
+      var prog = loadStoryProgress();
+      if (o.fromTutorial) {
+        // First guided tutorial rescue unlocks Chapter One; replaying tutorial never farms unlimited progress
+        if (prog.tutorialFirstRescueCounted) return prog;
+        prog.tutorialFirstRescueCounted = true;
+      }
+      var countToAdd = Math.max(1, ids.length);
+      prog.totalHomecomings += countToAdd;
+      ids.forEach(function (cid) {
+        if (!cid) return;
+        var key = String(cid).slice(0, 24);
+        prog.homecomingsByCreature[key] = (prog.homecomingsByCreature[key] || 0) + 1;
+        if (!prog.firstHomecomingCreature) prog.firstHomecomingCreature = key;
+      });
+      STORY_MILESTONES.forEach(function (m) {
+        if (prog.totalHomecomings >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
+          prog.unlockedChapters.push(m.id);
+        }
+      });
+      saveStoryProgress(prog);
+      return prog;
+    }
+
+    function markStoryIntroSeen() {
+      var prog = loadStoryProgress();
+      if (!prog.introHeard) {
+        prog.introHeard = true;
+        saveStoryProgress(prog);
+      }
+      return prog;
+    }
+
+    function markStoryChapterCompleted(chapterId, branchId) {
+      var prog = loadStoryProgress();
+      if (chapterId && prog.completedChapters.indexOf(chapterId) === -1) {
+        prog.completedChapters.push(chapterId);
+      }
+      if (chapterId) prog.lastCompletedChapter = chapterId;
+      if (branchId) prog.lastBranch = branchId;
+      if (prog.checkpoint && prog.checkpoint.sceneId === chapterId) {
+        prog.checkpoint = null;
+      }
+      saveStoryProgress(prog);
+      return prog;
+    }
+
+    function saveStoryCheckpoint(sceneId, eventIdx, branchId) {
+      var prog = loadStoryProgress();
+      prog.checkpoint = sceneId ? { sceneId: String(sceneId), eventIdx: Math.max(0, Math.floor(eventIdx || 0)), branchId: branchId || null } : null;
+      saveStoryProgress(prog);
+      return prog;
+    }
+
     return {
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
@@ -11598,7 +13045,13 @@
       deleteIndoorRoomRecord: deleteIndoorRoomRecord,
       loadPracticeProgress: loadPracticeProgress,
       recordPracticeResult: recordPracticeResult,
-      clearPracticeProgress: clearPracticeProgress
+      clearPracticeProgress: clearPracticeProgress,
+      loadStoryProgress: loadStoryProgress,
+      saveStoryProgress: saveStoryProgress,
+      recordStoryHomecoming: recordStoryHomecoming,
+      markStoryIntroSeen: markStoryIntroSeen,
+      markStoryChapterCompleted: markStoryChapterCompleted,
+      saveStoryCheckpoint: saveStoryCheckpoint
     };
   }
 
@@ -12570,8 +14023,10 @@
   const {
     playFootstepSound, playCompassTick, playHomeBrookPulse, playFallbackCreatureNote,
     playTestSweepTone, playLinearAutoTurnPing, playJumpNearChime,
-    playZoneLoopClosePing, playIndoorJumpFallbackChime, playAmbientBreezePulse
+    playZoneLoopClosePing, playIndoorJumpFallbackChime, playAmbientBreezePulse,
+    playStoryKnockMotif, playStorySfx
   } = sounds;
+  const StoryBank = (typeof window !== 'undefined' && window.HljodleitStory) ? window.HljodleitStory : null;
 
   const $ = (id) => document.getElementById(id);
   const t = () => I18N[state.lang];
@@ -13252,7 +14707,12 @@
   }
 
   function isBrowsingMenus() {
-    return Boolean(state.quickDrawerOpen || state.activeTab !== 'play' || (typeof practiceState !== 'undefined' && practiceState && practiceState.open));
+    return Boolean(
+      state.quickDrawerOpen ||
+      state.activeTab !== 'play' ||
+      (typeof practiceState !== 'undefined' && practiceState && practiceState.open) ||
+      (typeof storyState !== 'undefined' && storyState && storyState.open)
+    );
   }
 
   function syncQuickDrawerMode(drawerJustOpened = false) {
@@ -13304,17 +14764,20 @@
 
   function syncModalIsolation() {
     const drawerOpen = Boolean(state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden'));
+    const storyCardEl = $('storyPlayerCard');
+    const storyOpen = Boolean(!drawerOpen && storyCardEl && !storyCardEl.classList.contains('hidden'));
     const learningCardEl = $('learningHubCard');
-    const learningOpen = Boolean(!drawerOpen && learningCardEl && !learningCardEl.classList.contains('hidden'));
-    const startOpen = Boolean(!drawerOpen && !learningOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
-    const roomOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
-    const riddleOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
-    const movementOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
+    const learningOpen = Boolean(!drawerOpen && !storyOpen && learningCardEl && !learningCardEl.classList.contains('hidden'));
+    const startOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
+    const roomOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
+    const riddleOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
+    const movementOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
     // Keep the auto-closing mid-play level-up banner non-blocking while running so Hint/Pause/Say Hello/CVI stay usable
-    const victoryOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
-    const welcomeOpen = Boolean(!drawerOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
+    const victoryOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
+    const welcomeOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
 
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
+    const tabPanels = [$('panelPlay'), $('panelCollection'), $('panelSettings')];
     const playCardSiblings = [
       betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
       portalBanner, indoorBoundaryBanner, learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
@@ -13324,6 +14787,9 @@
 
     if (drawerOpen) {
       shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+    } else if (storyOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
     } else if (learningOpen) {
       [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== learningCardEl) shouldIsolate.add(el); });
@@ -13344,6 +14810,7 @@
     }
 
     shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
+    tabPanels.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
     playCardSiblings.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
   }
 
@@ -14463,7 +15930,8 @@
       return;
     }
     const col = loadCollection();
-    const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0);
+    const storyProg = storage.loadStoryProgress();
+    const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0 || (storyProg.homecomingsByCreature && (storyProg.homecomingsByCreature[c.id] || 0) > 0));
     if (!unlocked.length) return;
     state.collectionChorusStarting = true;
     try {
@@ -14481,77 +15949,153 @@
       setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'true');
     }
     announceSR(L.chorusPlayingMsg);
+    if (typeof playAmbientBreezePulse === 'function' && sfxBus) {
+      playAmbientBreezePulse(sfxBus);
+    }
     if (typeof playFairytalePortalBeacon === 'function' && sfxBus) {
       playFairytalePortalBeacon(sfxBus);
     }
 
-    const cast = unlocked.slice(0, 4);
-    const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -22, 22, 65]));
-    cast.forEach((c, idx) => {
+    const cast = unlocked.slice(0, 5);
+    const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -25, 25, 65, 0]));
+    const scheduleCreatureCall = (c, angleDeg, delayMs, distM = 2.6) => {
       const tid = schedTimeout(() => {
         if (!state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
         const buf = sfxBuffers[c.id];
         if (!buf) return;
         const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
-        panner.update(2.4, angles[idx], 8, chkHeadShadow.checked, state.mode === 'indoor');
+        panner.update(distM, angleDeg, 8, chkHeadShadow.checked, state.mode === 'indoor');
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
         const g = audioCtx.createGain();
-        g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.75;
+        g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.72;
         src.connect(g);
         g.connect(panner.input);
         src.start();
         state.collectionChorusNodes.push({ src, panner });
-      }, 250 + idx * 650);
+      }, delayMs);
       state.collectionChorusTimers.push(tid);
-    });
+    };
+
+    // Wave 1 (0–8s): Gentle opening creature chorus
+    cast.forEach((c, idx) => scheduleCreatureCall(c, angles[idx % angles.length], 400 + idx * 900, 2.5));
+
+    // Granny Moss warm meadow greeting (~6.5s) in Fairytale tone
+    if (state.toneStyle !== 'explorer') {
+      state.collectionChorusTimers.push(schedTimeout(() => {
+        if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+        voice.playClip('story', 'meadow_granny_01', { ignoreSpeechToggle: true, interrupt: false });
+      }, 6200));
+    }
+
+    // Wave 2 (11–20s): Ambient breeze + returning friends' calls + Pip/Bubbles meadow remarks if returned
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.cricket > 0) {
+        voice.playClip('story', 'meadow_pip_01', { ignoreSpeechToggle: true, interrupt: false });
+      }
+    }, 11500));
+
+    cast.forEach((c, idx) => scheduleCreatureCall(c, -angles[idx % angles.length], 15000 + idx * 1100, 3.0));
+
+    // Occasional distant mysterious knock (~21s)
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playStoryKnockMotif === 'function') playStoryKnockMotif(true);
+    }, 21500));
+
+    // Bubbles meadow remark if returned (~24.5s)
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.frog > 0) {
+        voice.playClip('story', 'meadow_bubbles_01', { ignoreSpeechToggle: true, interrupt: false });
+      }
+    }, 24500));
+
+    // Gentle closing breeze & final creature call (~29s), finish cleanly at 33s
+    state.collectionChorusTimers.push(schedTimeout(() => {
+      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+      if (cast[0]) scheduleCreatureCall(cast[0], 0, 500, 2.2);
+    }, 28500));
+
     const endTid = schedTimeout(() => {
       stopFairytaleChorus();
-    }, 4200);
+    }, 33000);
     state.collectionChorusTimers.push(endTid);
   }
 
   let lastCollectionSig = '';
   function renderCollection() {
     const L = t();
+    const sUi = L.storyUi || {};
     const col = loadCollection();
+    const storyProg = storage.loadStoryProgress();
     const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
-    const storyProgress = Math.max(col.total || 0, col.portalDelivered || 0);
+    const homecomingsTotal = storyProg.totalHomecomings || 0;
+    const unlockedSet = new Set(Array.isArray(storyProg.unlockedChapters) ? storyProg.unlockedChapters : []);
+    const completedSet = new Set(Array.isArray(storyProg.completedChapters) ? storyProg.completedChapters : []);
     setTextIfChanged(collectionStats, uniqueFound === 0 && L.msgEmptyCollection
       ? L.msgEmptyCollection
-      : L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, col.portalDelivered || 0));
+      : L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, Math.max(col.portalDelivered || 0, homecomingsTotal)));
     if (btnFairytaleChorus) {
-      btnFairytaleChorus.disabled = uniqueFound === 0;
+      btnFairytaleChorus.disabled = uniqueFound === 0 && homecomingsTotal === 0;
       const chorusIdleLbl = state.toneStyle === 'explorer' ? L.explorerChorusBtn : L.btnFairytaleChorus;
       setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
       setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', state.collectionChorusPlaying ? 'true' : 'false');
     }
-    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+    const btnHearIntro = $('btnHearStoryIntro');
+    if (btnHearIntro && sUi.hearIntro) setTextIfChanged(btnHearIntro, sUi.hearIntro);
+    const contWrap = $('btnContinueStoryWrap');
+    const contBtn = $('btnContinueStory');
+    const hasCheckpoint = Boolean(storyProg.checkpoint && storyProg.checkpoint.sceneId);
+    if (contWrap) contWrap.classList.toggle('hidden', !hasCheckpoint);
+    if (contBtn && sUi.continueStory) setTextIfChanged(contBtn, sUi.continueStory);
+    const teaserWrap = $('btnStoryTeaserWrap');
+    const teaserBtn = $('btnStoryTeaser');
+    const teaserUnlocked = completedSet.has('ch1');
+    if (teaserWrap) teaserWrap.classList.toggle('hidden', !teaserUnlocked);
+    if (teaserBtn && sUi.chapter2Preview) setTextIfChanged(teaserBtn, sUi.chapter2Preview);
+
+    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
     if (sig === lastCollectionSig) return;
     lastCollectionSig = sig;
 
     if (storybookGrid) {
       storybookGrid.innerHTML = '';
       STORYBOOK_CHAPTERS.forEach((ch) => {
-        const unlocked = storyProgress >= ch.need;
+        const isInteractiveCh1 = ch.id === 'ch1' && StoryBank && StoryBank.scenes && StoryBank.scenes.ch1;
+        const unlocked = ch.id === 'ch1'
+          ? (homecomingsTotal >= 1 || unlockedSet.has('ch1'))
+          : (homecomingsTotal >= ch.need || unlockedSet.has(ch.id) || (col.portalDelivered || 0) >= ch.need);
         const card = document.createElement('div');
         card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
         const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
+        const displayTitle = isInteractiveCh1 ? ((StoryBank.scenes.ch1.titles && StoryBank.scenes.ch1.titles[state.lang]) || ch.title[state.lang]) : ch.title[state.lang];
+        const displayDesc = unlocked
+          ? (isInteractiveCh1 ? (completedSet.has('ch1') ? (sUi.listenAgain || L.readChapterBtn) : ch.text[state.lang]) : ch.text[state.lang])
+          : L.chapterLocked(ch.need);
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>${ch.title[state.lang]}</strong>
+            <strong>${displayTitle}</strong>
             <span class="badge ${unlocked ? 'found' : ''}">${badgeHtml}</span>
           </div>
-          <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${unlocked ? ch.text[state.lang] : L.chapterLocked(ch.need)}</div>
+          <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${displayDesc}</div>
         `;
         if (unlocked) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'small';
-          setLabelWithIcon(btn, L.readChapterBtn);
-          btn.setAttribute('aria-label', `${stripTrailingIcon(L.readChapterBtn)}: ${ch.title[state.lang]}`);
+          const btnLbl = isInteractiveCh1 ? (sUi.play || L.readChapterBtn) : L.readChapterBtn;
+          setLabelWithIcon(btn, btnLbl);
+          btn.setAttribute('aria-label', `${stripTrailingIcon(btnLbl)}: ${displayTitle}`);
           btn.addEventListener('click', async () => {
             stopFairytaleChorus();
+            if (isInteractiveCh1) {
+              openStoryScene('ch1', { returnTab: 'collection' });
+              return;
+            }
             initAudio();
             await ensureAudioRunning();
             if (!state.collectionOpen) return;
@@ -18092,6 +19636,7 @@
 
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     if (state.tutorialStep > 0) {
+      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       const doneMsg = getTutorialDoneText();
@@ -18109,6 +19654,7 @@
       };
       playPortalVoice('delivered_1', doneMsg, doneMsg, finishTutNow, true);
       state.tutorialTimerId = schedTimeout(finishTutNow, 2600);
+      renderCollection();
       updateSummaryBox();
       renderUI(undefined, true);
       return true;
@@ -18116,6 +19662,7 @@
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
+    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
@@ -18156,7 +19703,11 @@
 
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, null, true);
+      const firstDeliveredId = carried[0] ? carried[0].id : null;
+      const afterPortalVoice = firstDeliveredId ? () => {
+        playCharacterReaction(firstDeliveredId, 'home');
+      } : null;
+      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, afterPortalVoice, true);
     }
 
     const activeLeft = state.targets.filter((tg) => !tg.found).length;
@@ -18168,6 +19719,7 @@
       spawnParkTargets(false, { keepParkCenter: isHomePortalActive() });
     }
 
+    renderCollection();
     updateSummaryBox();
     renderUI(undefined, true);
     updateMediaMetadata(true);
@@ -18229,6 +19781,7 @@
         renderUI(undefined, true);
         return;
       }
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true });
       playPiperClip(target.arch.id, 'win', getTutorialDoneText());
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
@@ -18237,6 +19790,7 @@
         state.tutorialPendingAction = null;
         endTutorial(true);
       }, 2600);
+      renderCollection();
       updateSummaryBox();
       renderUI();
       return;
@@ -18324,6 +19878,10 @@
       state.portalAnnouncedNear = false;
       state.portalBeaconHoldUntil = nowPerf() + 1800;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
+    } else {
+      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false });
+      renderCollection();
     }
 
     const newLevel = res.ageMode === 'under6' ? state.level : getLevelForScore(state.score);
@@ -19427,6 +20985,10 @@
       if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
     }
     if ((opts && opts.langChanged) || state.activeTab === 'collection') renderCollection();
+    if ($('btnWelcomeHearStory') && L.storyUi && L.storyUi.hearIntro) {
+      setTextIfChanged($('btnWelcomeHearStory'), L.storyUi.hearIntro);
+    }
+    if (typeof syncStoryPlayerLocale === 'function') syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
     renderUI(undefined, true);
     if (!isBrowsingMenus()) updateIndoorSensorStatus(true);
     if (state.running) updateMediaMetadata(true);
@@ -20233,6 +21795,10 @@
   }
 
   function recoverForegroundSession() {
+    if (document.hidden && typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing) {
+      pauseStoryPlayer();
+      return;
+    }
     if (!document.hidden && (state.running || isOutdoorRecordingActive())) {
       ensureAudioRunning();
       requestWakeLock();
@@ -23851,6 +25417,35 @@
         exit: () => exitPracticeSession(false),
         openWhatHeard: () => openWhatDidIHear(),
         recordSound: (id) => recordMeaningfulSound(id)
+      },
+      story: {
+        getState: () => ({
+          open: storyState.open,
+          sceneId: storyState.sceneId,
+          idx: storyState.idx,
+          totalEvents: storyState.events.length,
+          playing: storyState.playing,
+          paused: storyState.paused,
+          waitingChoice: storyState.waitingChoice,
+          selectedBranchId: storyState.selectedBranchId,
+          sessionId: storyState.sessionId,
+          activeTimers: storyState.timers.length,
+          transcriptOpen: storyState.transcriptOpen,
+          lastPlayedClipId: storyState.lastPlayedClipId,
+          lastReactionKey: storyState.lastReactionKey,
+          completed: storyState.completed
+        }),
+        openScene: (sceneId, opts) => openStoryScene(sceneId, opts),
+        pause: () => pauseStoryPlayer(),
+        resume: () => resumeStoryPlayer(),
+        stepBack: () => stepBackStoryPlayer(),
+        restart: () => restartStoryPlayer(),
+        stepForward: () => playStoryEventAt(storyState.idx + 1),
+        choose: (optionId) => selectStoryChoice(optionId),
+        close: (opts) => closeStoryPlayer(opts),
+        playReaction: (creatureId, phase) => playCharacterReaction(creatureId, phase),
+        getProgress: () => storage.loadStoryProgress(),
+        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, opts)
       }
     };
   }
@@ -24900,6 +26495,541 @@
     else openSoundLibrary();
   });
   if ($('btnWhatReturn')) $('btnWhatReturn').addEventListener('click', () => exitPracticeSession(true));
+
+  // =========================================================================
+  // 14. Interactive Fairytale Story Player & Character Reactions (Phase 1)
+  // =========================================================================
+  const storyState = {
+    open: false,
+    sceneId: null,
+    events: [],
+    idx: 0,
+    playing: false,
+    paused: false,
+    waitingChoice: false,
+    choiceEvent: null,
+    selectedBranchId: null,
+    completed: false,
+    sessionId: 0,
+    timers: [],
+    returnTab: 'play',
+    returnFocusEl: null,
+    transcriptOpen: false,
+    lastPlayedClipId: null,
+    lastReactionKey: null,
+    lastReactionAt: -10000
+  };
+
+  function getStoryUi() {
+    const L = t();
+    return (L && L.storyUi) ? L.storyUi : {};
+  }
+
+  function clearStoryTimers() {
+    while (storyState.timers.length) {
+      clearSchedTimeout(storyState.timers.pop());
+    }
+  }
+
+  function schedStoryTimer(fn, ms) {
+    const tid = schedTimeout(() => {
+      const i = storyState.timers.indexOf(tid);
+      if (i >= 0) storyState.timers.splice(i, 1);
+      fn();
+    }, ms);
+    storyState.timers.push(tid);
+    return tid;
+  }
+
+  function buildStorySequence(sceneId) {
+    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return [];
+    const scene = StoryBank.scenes[sceneId];
+    const prog = storage.loadStoryProgress();
+    const pipFirst = prog.firstHomecomingCreature === 'cricket';
+    const flat = [];
+    (scene.events || []).forEach((ev) => {
+      if (ev.type === 'branch_if_pip_first') {
+        const chosen = pipFirst ? (ev.pipEvents || []) : (ev.otherEvents || []);
+        chosen.forEach((sub) => flat.push({ ...sub }));
+      } else {
+        flat.push({ ...ev });
+      }
+    });
+    return flat;
+  }
+
+  function getStoryClipText(clip) {
+    if (!clip) return '';
+    return clip[state.lang] || clip.en || clip.is || '';
+  }
+
+  function renderStoryTranscript() {
+    const body = $('storyTranscriptBody');
+    if (!body || !StoryBank) return;
+    const sUi = getStoryUi();
+    const speakers = sUi.speakers || {};
+    body.innerHTML = '';
+    storyState.events.forEach((ev) => {
+      if ((ev.type === 'dialogue' || ev.type === 'line') && StoryBank.clips[ev.clip]) {
+        const clip = StoryBank.clips[ev.clip];
+        const p = document.createElement('p');
+        const spName = speakers[clip.speaker] || clip.speaker;
+        p.textContent = `${spName}: ${getStoryClipText(clip)}`;
+        body.appendChild(p);
+      }
+    });
+  }
+
+  function syncStoryPlayerLocale(langChanged = false) {
+    const sUi = getStoryUi();
+    if ($('btnStoryBack10') && sUi.back10) setTextIfChanged($('btnStoryBack10'), sUi.back10);
+    if ($('btnStoryRestart') && sUi.restart) setTextIfChanged($('btnStoryRestart'), sUi.restart);
+    if ($('btnStoryClose') && sUi.closeStory) setTextIfChanged($('btnStoryClose'), sUi.closeStory);
+    if ($('btnStoryTranscript')) {
+      setTextIfChanged($('btnStoryTranscript'), storyState.transcriptOpen ? (sUi.hideTranscript || 'Fela handrit') : (sUi.readTranscript || 'Lesa handrit'));
+      setAttrIfChanged($('btnStoryTranscript'), 'aria-expanded', storyState.transcriptOpen ? 'true' : 'false');
+    }
+    if ($('storyTranscriptHeading') && sUi.transcriptHeading) setTextIfChanged($('storyTranscriptHeading'), sUi.transcriptHeading);
+    if ($('btnStoryStartRescue') && sUi.startFirstRescue) setTextIfChanged($('btnStoryStartRescue'), sUi.startFirstRescue);
+    if ($('btnStoryNextPreview') && sUi.chapter2Preview) setTextIfChanged($('btnStoryNextPreview'), sUi.chapter2Preview);
+    if ($('btnStoryListenAgain') && sUi.listenAgain) setTextIfChanged($('btnStoryListenAgain'), sUi.listenAgain);
+    if ($('btnStoryReturnBook') && sUi.returnStorybook) setTextIfChanged($('btnStoryReturnBook'), sUi.returnStorybook);
+    if ($('btnStoryReturnPlay') && sUi.returnPlay) setTextIfChanged($('btnStoryReturnPlay'), sUi.returnPlay);
+    if ($('btnStoryPlayPause')) {
+      setTextIfChanged($('btnStoryPlayPause'), storyState.playing ? (sUi.pause || 'Gera hlé') : (storyState.paused ? (sUi.resume || 'Halda áfram') : (sUi.play || 'Spila')));
+    }
+    if (!storyState.open || !StoryBank || !storyState.sceneId) return;
+    const scene = StoryBank.scenes[storyState.sceneId];
+    if (scene && $('storyPlayerTitle')) {
+      const titles = scene.titles || scene.title || {};
+      setTextIfChanged($('storyPlayerTitle'), titles[state.lang] || titles.is || '');
+    }
+    if ($('storyPlayerStatus')) {
+      const statusText = storyState.waitingChoice
+        ? (sUi.waitingChoice || '')
+        : (storyState.completed ? (sUi.finished || '') : (storyState.paused ? (sUi.paused || '') : (sUi.playing || '')));
+      setTextIfChanged($('storyPlayerStatus'), statusText);
+    }
+    renderStoryTranscript();
+    const curEv = storyState.events[storyState.idx];
+    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && StoryBank.clips[curEv.clip]) {
+      const clip = StoryBank.clips[curEv.clip];
+      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
+      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), getStoryClipText(clip));
+    }
+    if (storyState.waitingChoice && storyState.choiceEvent) {
+      renderStoryChoiceUI(storyState.choiceEvent);
+    }
+    if (langChanged && storyState.playing && !storyState.waitingChoice && !storyState.completed) {
+      storyState.sessionId++;
+      clearStoryTimers();
+      stopAllVoice();
+      playStoryEventAt(storyState.idx);
+    }
+  }
+
+  function renderStoryChoiceUI(ev) {
+    const wrap = $('storyChoiceWrap');
+    const promptEl = $('storyChoicePrompt');
+    const btnsEl = $('storyChoiceButtons');
+    if (!wrap || !btnsEl || !ev) return;
+    const sUi = getStoryUi();
+    const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
+    if (promptEl) setTextIfChanged(promptEl, promptTxt);
+    btnsEl.innerHTML = '';
+    (ev.options || []).forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'primary';
+      btn.setAttribute('data-choice-id', opt.id);
+      const lbls = opt.labels || opt.label || {};
+      btn.textContent = lbls[state.lang] || lbls.en || lbls.is || opt.id;
+      btn.addEventListener('click', () => selectStoryChoice(opt.id));
+      btnsEl.appendChild(btn);
+    });
+    wrap.classList.remove('hidden');
+  }
+
+  function selectStoryChoice(optionId) {
+    if (!storyState.open || !storyState.waitingChoice || !storyState.choiceEvent) return false;
+    const ev = storyState.choiceEvent;
+    const opt = (ev.options || []).find((o) => o.id === optionId);
+    if (!opt) return false;
+    storyState.waitingChoice = false;
+    storyState.selectedBranchId = opt.id;
+    storyState.choiceEvent = null;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    // Insert the selected branch events right after the choice event so replay/back/transcript remain consistent
+    const branchEvents = (opt.events || []).map((b) => ({ ...b }));
+    storyState.events.splice(storyState.idx + 1, 0, ...branchEvents);
+    renderStoryTranscript();
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx + 1);
+    return true;
+  }
+
+  function finishStoryScene() {
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.completed = true;
+    clearStoryTimers();
+    if (storyState.sceneId) {
+      storage.markStoryChapterCompleted(storyState.sceneId);
+      storage.saveStoryCheckpoint(null, 0);
+    }
+    const finishWrap = $('storyFinishWrap');
+    if (finishWrap) finishWrap.classList.remove('hidden');
+    const rescueWrap = $('btnStoryStartRescueWrap');
+    if (rescueWrap) rescueWrap.classList.toggle('hidden', storyState.sceneId !== 'intro');
+    const nextWrap = $('btnStoryNextPreviewWrap');
+    if (nextWrap) nextWrap.classList.toggle('hidden', storyState.sceneId !== 'ch1');
+    syncStoryPlayerLocale(false);
+    renderCollection();
+    const sUi = getStoryUi();
+    announceSR(sUi.finished || 'Kafla lokið.');
+    const focusTarget = (storyState.sceneId === 'intro' && $('btnStoryStartRescue'))
+      ? $('btnStoryStartRescue')
+      : ((storyState.sceneId === 'ch1' && $('btnStoryNextPreview')) ? $('btnStoryNextPreview') : $('btnStoryReturnBook'));
+    if (focusTarget) focusSafely(focusTarget);
+  }
+
+  function playStoryEventAt(idx) {
+    if (!storyState.open) return;
+    if (idx < 0) idx = 0;
+    if (idx >= storyState.events.length) {
+      finishStoryScene();
+      return;
+    }
+    storyState.idx = idx;
+    storyState.sessionId++;
+    const mySid = storyState.sessionId;
+    clearStoryTimers();
+    const ev = storyState.events[idx];
+    if (storyState.sceneId) {
+      storage.saveStoryCheckpoint(storyState.sceneId, idx);
+    }
+    if (ev.type === 'end' || ev.type === 'complete') {
+      finishStoryScene();
+      return;
+    }
+    if (ev.type === 'choice') {
+      storyState.playing = false;
+      storyState.paused = false;
+      storyState.waitingChoice = true;
+      storyState.choiceEvent = ev;
+      renderStoryChoiceUI(ev);
+      syncStoryPlayerLocale(false);
+      const sUi = getStoryUi();
+      const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
+      announceSR(promptTxt);
+      if ($('storyChoicePrompt')) focusSafely($('storyChoicePrompt'));
+      return;
+    }
+    if (ev.type === 'pause') {
+      const waitMs = Math.max(80, Number(ev.ms) || 500);
+      schedStoryTimer(() => {
+        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+          playStoryEventAt(idx + 1);
+        }
+      }, waitMs);
+      return;
+    }
+    if (ev.type === 'sfx') {
+      if (typeof playStorySfx === 'function') playStorySfx(ev.sfx);
+      const waitMs = Math.max(120, Number(ev.durationMs) || 850);
+      schedStoryTimer(() => {
+        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+          playStoryEventAt(idx + 1);
+        }
+      }, waitMs);
+      return;
+    }
+    if (ev.type === 'dialogue' || ev.type === 'line') {
+      const clip = StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
+      if (!clip) {
+        playStoryEventAt(idx + 1);
+        return;
+      }
+      const sUi = getStoryUi();
+      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
+      const lineText = getStoryClipText(clip);
+      storyState.lastPlayedClipId = ev.clip;
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
+      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), lineText);
+      const advanceNext = () => {
+        if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+        const postPause = Number(ev.pauseAfterMs) || 180;
+        schedStoryTimer(() => {
+          if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
+            playStoryEventAt(idx + 1);
+          }
+        }, postPause);
+      };
+      let usedFallback = false;
+      voice.playClip('story', ev.clip, {
+        ignoreSpeechToggle: true,
+        interrupt: true,
+        onFallback: () => {
+          usedFallback = true;
+          if ($('storyPlayerStatus') && sUi.missingAudio) {
+            setTextIfChanged($('storyPlayerStatus'), sUi.missingAudio);
+          }
+          // Never dump story narration into #srLive during SR-only mode; only speak via synth if SR mode is off
+          if (!(chkSrMode && chkSrMode.checked) && chkSpeech && chkSpeech.checked) {
+            speakSystem(lineText, true, null, true);
+          }
+        },
+        onEnded: () => {
+          if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+          if (usedFallback) {
+            const readMs = Math.min(3600, Math.max(900, lineText.length * 42));
+            schedStoryTimer(advanceNext, readMs);
+          } else {
+            advanceNext();
+          }
+        }
+      });
+    }
+  }
+
+  function openStoryScene(sceneId, opts = {}) {
+    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return false;
+    stopFairytaleChorus();
+    if (typeof exitPracticeSession === 'function' && practiceState && practiceState.open) {
+      exitPracticeSession(false);
+    }
+    if (state.running) setGameRunning(false, false);
+    clearStoryTimers();
+    stopAllVoice();
+
+    storyState.open = true;
+    storyState.sceneId = sceneId;
+    storyState.events = buildStorySequence(sceneId);
+    storyState.idx = 0;
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.selectedBranchId = null;
+    storyState.completed = false;
+    storyState.transcriptOpen = false;
+    storyState.returnTab = opts.returnTab || state.activeTab || 'play';
+    storyState.returnFocusEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
+      ? document.activeElement
+      : null;
+
+    if (sceneId === 'intro') {
+      storage.markStoryIntroSeen(true);
+    }
+    dismissWelcomeCard(false);
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.add('hidden');
+    if ($('storyPlayerCard')) $('storyPlayerCard').classList.remove('hidden');
+
+    initAudio();
+    ensureAudioRunning();
+
+    let startIdx = 0;
+    if (opts.resumeFromCheckpoint) {
+      const prog = storage.loadStoryProgress();
+      if (prog.checkpoint && prog.checkpoint.sceneId === sceneId && Number.isFinite(prog.checkpoint.eventIdx)) {
+        startIdx = Math.min(Math.max(0, prog.checkpoint.eventIdx), Math.max(0, storyState.events.length - 1));
+      }
+    }
+    storyState.idx = startIdx;
+    syncStoryPlayerLocale(false);
+    syncModalIsolation();
+    if ($('storyPlayerTitle')) focusSafely($('storyPlayerTitle'));
+
+    if (opts.autoPlay !== false) {
+      storyState.playing = true;
+      storyState.paused = false;
+      syncStoryPlayerLocale(false);
+      playStoryEventAt(startIdx);
+    }
+    return true;
+  }
+
+  function pauseStoryPlayer() {
+    if (!storyState.open || !storyState.playing) return false;
+    storyState.playing = false;
+    storyState.paused = true;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    syncStoryPlayerLocale(false);
+    return true;
+  }
+
+  function resumeStoryPlayer() {
+    if (!storyState.open || storyState.waitingChoice) return false;
+    if (storyState.completed) return restartStoryPlayer();
+    storyState.playing = true;
+    storyState.paused = false;
+    initAudio();
+    ensureAudioRunning();
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx);
+    return true;
+  }
+
+  function stepBackStoryPlayer() {
+    if (!storyState.open) return false;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.completed = false;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    // Step back ~2 line events (roughly 8-12 seconds of dialogue)
+    let targetIdx = Math.max(0, storyState.idx - 1);
+    let linesBack = 0;
+    while (targetIdx > 0 && linesBack < 2) {
+      if (storyState.events[targetIdx] && (storyState.events[targetIdx].type === 'dialogue' || storyState.events[targetIdx].type === 'line')) linesBack++;
+      if (linesBack < 2) targetIdx--;
+    }
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(targetIdx);
+    return true;
+  }
+
+  function restartStoryPlayer() {
+    if (!storyState.open || !storyState.sceneId) return false;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    storyState.events = buildStorySequence(storyState.sceneId);
+    storyState.idx = 0;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.selectedBranchId = null;
+    storyState.completed = false;
+    storyState.playing = true;
+    storyState.paused = false;
+    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(0);
+    return true;
+  }
+
+  function closeStoryPlayer(opts = {}) {
+    if (!storyState.open) return false;
+    storyState.open = false;
+    storyState.playing = false;
+    storyState.paused = false;
+    storyState.waitingChoice = false;
+    storyState.choiceEvent = null;
+    storyState.sessionId++;
+    clearStoryTimers();
+    stopAllVoice();
+    if ($('storyPlayerCard')) $('storyPlayerCard').classList.add('hidden');
+    syncModalIsolation();
+    renderCollection();
+    const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
+    if (targetTab && targetTab !== state.activeTab) {
+      switchTab(targetTab, true);
+    } else if (storyState.returnFocusEl && (typeof document.contains !== 'function' || document.contains(storyState.returnFocusEl))) {
+      focusSafely(storyState.returnFocusEl);
+    } else {
+      restorePlayFocus();
+    }
+    return true;
+  }
+
+  const CHARACTER_REACTION_CLIPS = {
+    cricket: {
+      greet: ['pip_greet_01', 'pip_greet_02', 'pip_greet_03'],
+      escort: ['pip_escort_01'],
+      home: ['pip_home_01']
+    },
+    frog: {
+      greet: ['bubbles_greet_01', 'bubbles_greet_02'],
+      escort: ['bubbles_escort_01'],
+      home: ['bubbles_home_01']
+    }
+  };
+
+  function playCharacterReaction(creatureId, phase) {
+    if (state.toneStyle === 'explorer') return false;
+    if (storyState.open || state.activeRiddle || state.activeMovement) return false;
+    if (!(chkSpeech && chkSpeech.checked) || (chkSrMode && chkSrMode.checked)) return false;
+    const now = nowPerf();
+    if (now - storyState.lastReactionAt < 3500) return false;
+    const pool = CHARACTER_REACTION_CLIPS[creatureId] && CHARACTER_REACTION_CLIPS[creatureId][phase];
+    if (!pool || !pool.length) return false;
+    const candidates = pool.length > 1 ? pool.filter((k) => k !== storyState.lastReactionKey) : pool;
+    const chosen = candidates[Math.floor(rand() * candidates.length)] || pool[0];
+    storyState.lastReactionKey = chosen;
+    storyState.lastReactionAt = now;
+    voice.playClip('story', chosen, { interrupt: false });
+    return true;
+  }
+
+  // Story UI event bindings
+  if ($('btnWelcomeHearStory')) {
+    $('btnWelcomeHearStory').addEventListener('click', () => {
+      openStoryScene('intro', { returnTab: 'play' });
+    });
+  }
+  if ($('btnHearStoryIntro')) {
+    $('btnHearStoryIntro').addEventListener('click', () => {
+      openStoryScene('intro', { returnTab: 'collection' });
+    });
+  }
+  if ($('btnContinueStory')) {
+    $('btnContinueStory').addEventListener('click', () => {
+      const prog = storage.loadStoryProgress();
+      if (prog.checkpoint && prog.checkpoint.sceneId) {
+        openStoryScene(prog.checkpoint.sceneId, { returnTab: 'collection', resumeFromCheckpoint: true });
+      }
+    });
+  }
+  if ($('btnStoryTeaser')) {
+    $('btnStoryTeaser').addEventListener('click', () => {
+      openStoryScene('ch2_teaser', { returnTab: 'collection' });
+    });
+  }
+  if ($('btnStoryPlayPause')) {
+    $('btnStoryPlayPause').addEventListener('click', () => {
+      if (storyState.playing) pauseStoryPlayer();
+      else resumeStoryPlayer();
+    });
+  }
+  if ($('btnStoryBack10')) $('btnStoryBack10').addEventListener('click', () => stepBackStoryPlayer());
+  if ($('btnStoryRestart')) $('btnStoryRestart').addEventListener('click', () => restartStoryPlayer());
+  if ($('btnStoryTranscript')) {
+    $('btnStoryTranscript').addEventListener('click', () => {
+      storyState.transcriptOpen = !storyState.transcriptOpen;
+      if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.toggle('hidden', !storyState.transcriptOpen);
+      syncStoryPlayerLocale(false);
+    });
+  }
+  if ($('btnStoryClose')) $('btnStoryClose').addEventListener('click', () => closeStoryPlayer());
+  if ($('btnStoryStartRescue')) {
+    $('btnStoryStartRescue').addEventListener('click', () => {
+      // Close story player synchronously and launch startTutorial inside the same user tap for iOS motion permissions
+      closeStoryPlayer({ returnToTab: false });
+      startTutorial();
+    });
+  }
+  if ($('btnStoryNextPreview')) {
+    $('btnStoryNextPreview').addEventListener('click', () => {
+      openStoryScene('ch2_teaser', { returnTab: storyState.returnTab });
+    });
+  }
+  if ($('btnStoryListenAgain')) $('btnStoryListenAgain').addEventListener('click', () => restartStoryPlayer());
+  if ($('btnStoryReturnBook')) $('btnStoryReturnBook').addEventListener('click', () => closeStoryPlayer({ returnTab: 'collection' }));
+  if ($('btnStoryReturnPlay')) $('btnStoryReturnPlay').addEventListener('click', () => closeStoryPlayer({ returnTab: 'play' }));
 
   // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

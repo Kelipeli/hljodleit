@@ -1,9 +1,9 @@
 {
   "major": 1,
-  "minor": 25,
+  "minor": 26,
   "patch": 0,
-  "last_content_hash": "97b4c5d90c82a1a28743fe120e4f90870f63b1cb1a406ab98d27699a2793aad0",
-  "last_built_sha256": "236cda48a800d8b25d20b0f8c192ceff8ac7b7b4e6b1562980d21aa41873f509",
+  "last_content_hash": "7059308eaba4ef33246faba5a28eaeb1984f940a02373a28af380d2acf191b83",
+  "last_built_sha256": "1cc0ea8846adcdab1040d2bf7f9669951564b4a794fc0c8629b52eccd89d7ba6",
   "history": [
     {
       "version": "v1.0.0",
@@ -756,11 +756,20 @@
       "version": "v1.25.0",
       "timestamp": "2026-12-13 10:00 UTC",
       "filename": "soundseekers-poc-v1.25.0.html",
-      "size_kb": 52013.1,
-      "sha256": "236cda48a800d8b25d20b0f8c192ceff8ac7b7b4e6b1562980d21aa41873f509",
+      "size_kb": 57603.4,
+      "sha256": "008270ec798bc01bd3e8e214896ca35ca8787249c17938ed2057bb01841e2e8a",
       "content_hash": "e9c1b7a8d8f467d567bd72e33e35bc2b341b7c6cc520bba4cba3ad4a52c04825",
       "note": "v1.25.0: Learn the Sounds, Practise a Skill (10 O&M exercises) & What Did I Just Hear?"
+    },
+    {
+      "version": "v1.26.0",
+      "timestamp": "2026-12-14 07:36 UTC",
+      "filename": "soundseekers-poc-v1.26.0.html",
+      "size_kb": 57603.4,
+      "sha256": "1cc0ea8846adcdab1040d2bf7f9669951564b4a794fc0c8629b52eccd89d7ba6",
+      "content_hash": "7059308eaba4ef33246faba5a28eaeb1984f940a02373a28af380d2acf191b83",
+      "note": "Phase 1 Interactive Fairytale Story, Character Voices, Branching Ch1 & Fairytale Meadow"
     }
   ],
-  "last_audio_sha": "1a7774167a"
+  "last_audio_sha": "4fddfd8e31"
 }

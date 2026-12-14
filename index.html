@@ -657,6 +657,53 @@
 
     .hint-text { font-size: 0.82rem; color: var(--muted); margin: 0; text-align: center; }
 
+    /* Interactive Fairytale Story Player */
+    .story-player-card {
+      border-color: rgba(167, 139, 250, 0.72);
+      background: linear-gradient(180deg, rgba(49, 46, 129, 0.42), rgba(15, 23, 42, 0.96));
+    }
+    .story-speaker-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.22);
+      border: 1px solid rgba(196, 181, 253, 0.45);
+      color: #ede9fe;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .story-line-text {
+      margin: 8px 0 0;
+      font-size: 1.06rem;
+      line-height: 1.5;
+      color: #f8fafc;
+      min-height: 2.2em;
+    }
+    .story-choice-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(196, 181, 253, 0.45);
+    }
+    .story-choice-buttons {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .story-transcript {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid var(--panel-border);
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+    .story-transcript p { margin: 0 0 8px; color: #e2e8f0; }
+
     /* Settings Modal Drawer */
     .modal-backdrop {
       position: fixed;
@@ -1790,6 +1837,40 @@
 
     <main id="mainContent">
 
+    <!-- Interactive Fairytale Story Player Dialog (works over Play or Collection without forced tab switches) -->
+    <section class="card story-player-card hidden" id="storyPlayerCard" role="dialog" aria-modal="true" aria-labelledby="storyPlayerTitle" style="margin-bottom: 14px;">
+      <div class="btn-row" style="justify-content: space-between; align-items: baseline;">
+        <h2 id="storyPlayerTitle" tabindex="-1" style="margin:0; color:#ede9fe;">Ævintýrabókin</h2>
+        <span id="storyPlayerStatus" class="hint-text" style="color:#c4b5fd;"></span>
+      </div>
+      <div style="margin-top:10px;">
+        <span id="storyPlayerSpeaker" class="story-speaker-badge"></span>
+        <p id="storyPlayerLine" class="story-line-text"></p>
+      </div>
+      <div id="storyChoiceWrap" class="story-choice-box hidden">
+        <h3 id="storyChoicePrompt" tabindex="-1" style="margin:0; font-size:1rem; color:#fde68a;">Hvað viltu gera?</h3>
+        <div id="storyChoiceButtons" class="story-choice-buttons"></div>
+      </div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button id="btnStoryPlayPause" class="small primary" type="button">Gera hlé</button>
+        <button id="btnStoryBack10" class="small" type="button">Til baka 10 sek.</button>
+        <button id="btnStoryRestart" class="small" type="button">Byrja aftur</button>
+        <button id="btnStoryTranscript" class="small" type="button" aria-expanded="false" aria-controls="storyTranscriptWrap">Lesa handrit</button>
+        <button id="btnStoryClose" class="small" type="button">Loka sögu</button>
+      </div>
+      <div id="storyTranscriptWrap" class="story-transcript hidden">
+        <h3 id="storyTranscriptHeading" style="margin:0 0 8px; font-size:0.95rem; color:#bae6fd;">Handrit</h3>
+        <div id="storyTranscriptBody"></div>
+      </div>
+      <div id="storyFinishWrap" class="btn-row hidden" style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(196,181,253,0.3);">
+        <span id="btnStoryStartRescueWrap" class="hidden"><button id="btnStoryStartRescue" class="small primary" type="button">Byrja fyrstu björgun</button></span>
+        <span id="btnStoryNextPreviewWrap" class="hidden"><button id="btnStoryNextPreview" class="small primary" type="button">Heyra forsmekk að 2. kafla</button></span>
+        <button id="btnStoryListenAgain" class="small" type="button">Hlusta aftur</button>
+        <button id="btnStoryReturnBook" class="small" type="button">Til baka í Ævintýrabókina</button>
+        <button id="btnStoryReturnPlay" class="small" type="button">Til baka í leik</button>
+      </div>
+    </section>
+
     <!-- =================================================================== -->
     <!-- TAB 1: PLAY (Super-Simple Default Screen + Optional Visual Extras)  -->
     <!-- =================================================================== -->
@@ -1823,6 +1904,7 @@
           </div>
           <div class="btn-row">
             <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
+            <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
             <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
             <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
           </div>
@@ -2229,7 +2311,10 @@
         <div class="summary-box" id="collectionStats" style="margin-bottom:10px;">Fundnar verur alls: 0</div>
         <div class="btn-row" style="margin-bottom:14px;">
           <button id="btnBackFromCollection" class="small" type="button">Til baka í leik</button>
-          <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland 🎵</button>
+          <button id="btnFairytaleChorus" class="small primary" type="button" aria-pressed="false" disabled>Heimsækja Ævintýraland <span aria-hidden="true">🎵</span></button>
+          <button id="btnHearStoryIntro" class="small" type="button">Heyra ævintýrið</button>
+          <span id="btnContinueStoryWrap" class="hidden"><button id="btnContinueStory" class="small" type="button">Halda áfram með söguna</button></span>
+          <span id="btnStoryTeaserWrap" class="hidden"><button id="btnStoryTeaser" class="small" type="button">Forsmekkur að 2. kafla</button></span>
         </div>
         <h3 id="storybookHeading" class="group-heading" style="margin-bottom:8px;">Ævintýrabókin</h3>
         <div class="storybook-grid" id="storybookGrid"></div>
@@ -2705,6 +2790,7 @@
   <script src="game/sounds.js"></script>
   <script src="game/i18n.js"></script>
   <script src="game/content.js"></script>
+  <script src="game/story-content.js"></script>
   <script src="game/raudavatn-paths.js"></script>
   <script src="game/oskjuhlid-paths.js"></script>
   <script src="game/rules.js"></script>

@@ -322,7 +322,8 @@
       var onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
       var onFallback = typeof options.onFallback === 'function' ? options.onFallback : null;
       var interrupt = options.interrupt !== false;
-      if (!isSpeechAllowed()) {
+      var allowPlayback = Boolean(options.ignoreSpeechToggle) || isSpeechAllowed();
+      if (!allowPlayback) {
         if (onEnded) onEnded();
         return false;
       }
@@ -335,12 +336,12 @@
       var targetLang = getLang();
       voiceSafetyUntil = nowPerf() + 9000;
       await ensureAudioRunning();
-      if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
+      if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
 
       var clipId = targetLang + '|' + groupId + '|' + lineKey;
       if (!(bundle.tts && bundle.tts[clipId]) && !hasLangAudio(targetLang)) {
         await awaitBundleBriefly(targetLang);
-        if (mySeq !== seqId || getLang() !== targetLang || !isSpeechAllowed()) return false;
+        if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
       }
 
       var b64 = bundle.tts && bundle.tts[clipId];

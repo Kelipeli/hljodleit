@@ -6329,3 +6329,155 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
     } finally { env.cleanup(); }
   });
 });
+
+// ============================================================================
+// SUITE 23: Phase 1 — Interactive Fairytale Story & Character Audio
+// ============================================================================
+describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio', () => {
+  it('validates story bank integrity, 100% is/en/da parity, all 171 story clips in audio_bundle.json, and preserves 1344 existing clips', () => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const bank = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts', 'story_content_bank.json'), 'utf8'));
+    const bundle = JSON.parse(fs.readFileSync(path.join(repoRoot, 'audio_cache', 'audio_bundle.json'), 'utf8'));
+    assert.ok(bank.characters && bank.clips && bank.scenes, 'Story bank must define characters, clips, and scenes');
+    const validSpeakers = new Set(Object.keys(bank.characters));
+    assert.deepEqual([...validSpeakers].sort(), ['bubbles', 'granny', 'narrator', 'pip']);
+
+    const clipList = Array.isArray(bank.clips) ? bank.clips : Object.values(bank.clips);
+    assert.equal(clipList.length, 57, 'Phase 1 bank must contain 57 trilingual story clips');
+    const seenIds = new Set();
+    for (const c of clipList) {
+      assert.ok(c.id && !seenIds.has(c.id), `Duplicate or missing clip id: ${c.id}`);
+      seenIds.add(c.id);
+      assert.ok(validSpeakers.has(c.speaker), `Invalid speaker ${c.speaker} on ${c.id}`);
+      for (const lang of ['is', 'en', 'da']) {
+        assert.ok(typeof c[lang] === 'string' && c[lang].trim().length > 0, `Missing ${lang} text for ${c.id}`);
+        const bundleKey = `${lang}|story|${c.id}`;
+        assert.ok(typeof bundle.tts[bundleKey] === 'string' && bundle.tts[bundleKey].length > 100, `Missing synthesized MP3 for ${bundleKey}`);
+      }
+    }
+    assert.equal(Object.keys(bundle.sfx).length, 7, 'All 7 SFX clips must remain intact');
+    assert.equal(Object.keys(bundle.tts).length, 1515, '1344 existing TTS + 171 Phase 1 story TTS = 1515 total keys');
+  });
+
+  it('separates discovery from homecoming, caps tutorial replays, migrates legacy collections, and unlocks Chapter 1 & Chapter 2 Teaser properly', () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // 1. Discovery alone (portal ON, not delivered) must NOT unlock Chapter 1
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: { cricket: 1 }, total: 1, portalDelivered: 0 }));
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.dev.actions.switchTab('collection');
+      assert.equal(doc.getElementById('storybookGrid').querySelectorAll('.unlocked').length, 0, 'Discovery without homecoming must not unlock Chapter 1');
+
+      // 2. Tutorial first rescue unlocks Chapter 1 once, and replaying tutorial does not farm homecomings
+      env.dev.story.recordHomecoming(['cricket'], { fromTutorial: true });
+      const p1 = env.dev.story.getProgress();
+      assert.equal(p1.totalHomecomings, 1);
+      assert.equal(p1.firstHomecomingCreature, 'cricket');
+      assert.ok(p1.unlockedChapters.includes('ch1'));
+      env.dev.story.recordHomecoming(['cricket'], { fromTutorial: true });
+      const p2 = env.dev.story.getProgress();
+      assert.equal(p2.totalHomecomings, 1, 'Replaying tutorial must not farm additional homecomings');
+
+      // 3. Normal multiple delivery counts all delivered creatures
+      env.dev.story.recordHomecoming(['frog', 'owl'], { fromTutorial: false });
+      const p3 = env.dev.story.getProgress();
+      assert.equal(p3.totalHomecomings, 3);
+      assert.equal(p3.homecomingsByCreature.frog, 1);
+      assert.equal(p3.homecomingsByCreature.owl, 1);
+
+      // 4. Legacy migration preserves unlocked chapters without inventing creature rescue histories
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: { owl: 4 }, total: 4, portalDelivered: 3 }));
+      const migrated = env.dev.story.getProgress();
+      assert.ok(migrated.unlockedChapters.includes('ch1') && migrated.unlockedChapters.includes('ch2'), 'Legacy collection must preserve unlocked chapters');
+      assert.equal(migrated.firstHomecomingCreature, null, 'Legacy migration must not invent a false first creature history');
+    } finally { env.cleanup(); }
+  });
+
+  it('plays intro without starting gameplay, supports Ch1 Pip-first & alternative openings, all 3 door choices, pause/resume/back/lang-switch, SR-only silence, and Fairytale Meadow cleanup', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+
+      // 1. Intro opens without starting gameplay or timers
+      assert.equal(env.dev.story.openScene('intro', { autoPlay: false }), true);
+      assert.equal(env.dev.getState().running, false, 'Opening intro must never start active gameplay');
+      assert.equal(env.dev.story.getProgress().introHeard, true, 'Opening intro must persist introHeard');
+      assert.equal(env.dev.story.close(), true);
+
+      // 2. Alternative opening when Frog returned first (never falsely claims Pip was rescued first)
+      env.dev.story.recordHomecoming(['frog'], { fromTutorial: false });
+      assert.equal(env.dev.story.openScene('ch1', { autoPlay: false }), true);
+      const altTranscript = doc.getElementById('storyTranscriptBody').textContent;
+      assert.ok(altTranscript.toLowerCase().includes('friend') || altTranscript.toLowerCase().includes('message') || altTranscript.toLowerCase().includes('portal'), 'Non-Pip first opening must use alternative opening');
+      assert.ok(!altTranscript.toLowerCase().includes('inside a sock'), 'Alternative opening must not falsely claim Pip was rescued first');
+      env.dev.story.close();
+
+      // 3. Pip-first opening + all 3 interactive door choices reach shared ending and unlock ch2_teaser
+      for (const choiceId of ['knock_back', 'ask_who', 'let_pip']) {
+        env.storage.removeItem('soundseekers_story_progress_v1');
+        env.dev.story.recordHomecoming(['cricket'], { fromTutorial: false });
+        assert.equal(env.dev.story.openScene('ch1', { autoPlay: false }), true);
+        const pipTranscript = doc.getElementById('storyTranscriptBody').textContent;
+        assert.ok(pipTranscript.toLowerCase().includes('sock'), 'Pip-first opening must use the sock opening');
+
+        // Pause, resume, stepBack, restart, and language switch all clean up without errors
+        env.dev.story.resume();
+        env.dev.story.pause();
+        assert.equal(env.dev.story.getState().paused, true);
+        assert.equal(env.dev.story.getState().activeTimers, 0, 'Pause must clear all pending story timers');
+        env.dev.story.stepBack();
+        env.dev.story.restart();
+
+        // Step through events until waitingChoice
+        const st = env.dev.story.getState();
+        assert.ok(st.totalEvents > 10);
+        let guard = 0;
+        while (!env.dev.story.getState().waitingChoice && guard < 120) {
+          env.dev.story.stepForward();
+          guard++;
+        }
+        assert.equal(env.dev.story.getState().waitingChoice, true, `Ch1 must pause at interactive door choice (${choiceId})`);
+        assert.equal(env.dev.story.getState().activeTimers, 0, 'Choice screen must wait indefinitely with zero countdown timers');
+        assert.equal(doc.getElementById('storyChoiceButtons').querySelectorAll('button').length, 3, 'Door choice must render 3 native buttons');
+
+        // Choose branch and step to completion
+        assert.equal(env.dev.story.choose(choiceId), true);
+        guard = 0;
+        while (!env.dev.story.getState().completed && guard < 120) {
+          env.dev.story.stepForward();
+          guard++;
+        }
+        assert.equal(env.dev.story.getState().completed, true, `Branch ${choiceId} must merge into shared ending and complete`);
+        assert.ok(env.dev.story.getProgress().completedChapters.includes('ch1'), 'Completing ch1 must persist completion');
+        assert.equal(doc.getElementById('btnStoryNextPreviewWrap').classList.contains('hidden'), false, 'Completing ch1 must offer Chapter 2 preview');
+        env.dev.story.close();
+      }
+
+      // 4. Screen Reader Only mode plays recorded story without dumping dialogue text into #srLive
+      doc.getElementById('chkSrMode').checked = true;
+      doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+      doc.getElementById('srLive').textContent = '';
+      env.dev.story.openScene('ch2_teaser', { autoPlay: true });
+      env.dev.story.stepForward();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.ok(!doc.getElementById('srLive').textContent.includes('brook'), 'SR-only mode must not double-speak story lines into #srLive');
+      assert.ok(env.dev.getState().ttsBufferCount <= 40, 'Story playback must respect the 40-clip ttsBuffers LRU cap');
+      env.dev.story.close();
+
+      // 5. Character reactions respect Explorer tone and SR mode
+      doc.getElementById('chkSrMode').checked = false;
+      doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+      assert.equal(env.dev.story.playReaction('cricket', 'greet'), true);
+      doc.getElementById('toneStyleSelect').value = 'explorer';
+      doc.getElementById('toneStyleSelect').dispatchEvent({ type: 'change', target: doc.getElementById('toneStyleSelect') });
+      assert.equal(env.dev.story.playReaction('frog', 'greet'), false, 'Explorer tone must suppress fairytale character reactions');
+    } finally { env.cleanup(); }
+  });
+});
