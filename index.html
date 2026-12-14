@@ -1845,15 +1845,24 @@
       </div>
       <div style="margin-top:10px;">
         <span id="storyPlayerSpeaker" class="story-speaker-badge"></span>
-        <p id="storyPlayerLine" class="story-line-text"></p>
+        <p id="storyPlayerLine" class="story-line-text" tabindex="-1"></p>
       </div>
       <div id="storyChoiceWrap" class="story-choice-box hidden">
         <h3 id="storyChoicePrompt" tabindex="-1" style="margin:0; font-size:1rem; color:#fde68a;">Hvað viltu gera?</h3>
         <div id="storyChoiceButtons" class="story-choice-buttons"></div>
       </div>
+      <div id="storyMissingWrap" class="story-choice-box hidden">
+        <p id="storyMissingText" style="margin:0 0 8px; color:#fde68a;">Upptaka ekki tiltæk.</p>
+        <div class="btn-row">
+          <button id="btnStoryRetry" class="small primary" type="button">Reyna upptöku aftur</button>
+          <button id="btnStoryReadLine" class="small" type="button">Lesa þessa línu</button>
+          <button id="btnStoryContinueLine" class="small" type="button">Halda áfram</button>
+          <button id="btnStoryMissingClose" class="small" type="button">Loka sögu</button>
+        </div>
+      </div>
       <div class="btn-row" style="margin-top:12px;">
         <button id="btnStoryPlayPause" class="small primary" type="button">Gera hlé</button>
-        <button id="btnStoryBack10" class="small" type="button">Til baka 10 sek.</button>
+        <button id="btnStoryBack10" class="small" type="button">Fyrri setning</button>
         <button id="btnStoryRestart" class="small" type="button">Byrja aftur</button>
         <button id="btnStoryTranscript" class="small" type="button" aria-expanded="false" aria-controls="storyTranscriptWrap">Lesa handrit</button>
         <button id="btnStoryClose" class="small" type="button">Loka sögu</button>

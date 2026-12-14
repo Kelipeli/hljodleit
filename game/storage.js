@@ -440,7 +440,9 @@
     function defaultStoryProgress() {
       return {
         schemaVersion: 1,
+        migrationVersion: 2,
         introHeard: false,
+        introStatus: 'unseen',
         totalHomecomings: 0,
         homecomingsByCreature: {},
         firstHomecomingCreature: null,
@@ -456,7 +458,13 @@
     function normalizeStoryProgress(raw, ageProfile) {
       var def = defaultStoryProgress();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+      def.migrationVersion = Math.max(1, Math.floor(Number(raw.migrationVersion) || 1));
       def.introHeard = Boolean(raw.introHeard);
+      if (raw.introStatus === 'in_progress' || raw.introStatus === 'skipped' || raw.introStatus === 'completed' || raw.introStatus === 'unseen') {
+        def.introStatus = raw.introStatus;
+      } else if (def.introHeard) {
+        def.introStatus = 'completed';
+      }
       def.totalHomecomings = Math.max(0, Math.floor(Number(raw.totalHomecomings) || 0));
       if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
         Object.keys(raw.homecomingsByCreature).forEach(function (k) {
@@ -478,7 +486,8 @@
         def.checkpoint = {
           sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
           eventIdx: Math.max(0, Math.floor(Number(raw.checkpoint.eventIdx) || 0)),
-          branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null
+          branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null,
+          eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null
         };
       }
       if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
@@ -491,31 +500,53 @@
       return def;
     }
 
+    function applyLegacyChapterMigration(prog) {
+      // Idempotent v2 migration: preserve historically unlocked chapters using max(total, portalDelivered)
+      // against the original [1, 3, 5, 8, 12] milestones while keeping totalHomecomings separate and
+      // never inventing creature-specific rescue histories.
+      var legacyCol = loadCollection();
+      var historicalCount = Math.max(legacyCol.total || 0, legacyCol.portalDelivered || 0);
+      var deliveredCount = legacyCol.portalDelivered || 0;
+      if (deliveredCount > prog.totalHomecomings) {
+        prog.totalHomecomings = deliveredCount;
+      }
+      if (historicalCount > 0) {
+        STORY_MILESTONES_BY_AGE.under6.forEach(function (m) {
+          if (historicalCount >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
+            prog.unlockedChapters.push(m.id);
+          }
+        });
+      }
+      prog.migrationVersion = 2;
+      return prog;
+    }
+
     function loadStoryProgress(ageProfile) {
       var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
       if (rawStr) {
         try {
-          return normalizeStoryProgress(JSON.parse(rawStr), ageProfile);
+          var parsed = normalizeStoryProgress(JSON.parse(rawStr), ageProfile);
+          if (parsed.migrationVersion < 2) {
+            applyLegacyChapterMigration(parsed);
+            saveStoryProgress(parsed, ageProfile);
+          }
+          return parsed;
         } catch (_) {
           return defaultStoryProgress();
         }
       }
-      // One-time versioned migration from legacy Collection: preserve previously unlocked chapters
-      // using the original legacy thresholds without inventing creature-specific homecoming histories.
-      var legacyCol = loadCollection();
-      var legacyCount = legacyCol.portalDelivered || 0;
       var migrated = defaultStoryProgress();
-      if (legacyCount > 0) {
-        migrated.totalHomecomings = legacyCount;
-        STORY_MILESTONES_BY_AGE.under6.forEach(function (m) {
-          if (legacyCount >= m.need) migrated.unlockedChapters.push(m.id);
-        });
+      var legacyCol = loadCollection();
+      if ((legacyCol.total || 0) > 0 || (legacyCol.portalDelivered || 0) > 0) {
+        applyLegacyChapterMigration(migrated);
       }
       return migrated;
     }
 
     function saveStoryProgress(prog, ageProfile) {
-      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog, ageProfile));
+      var norm = normalizeStoryProgress(prog, ageProfile);
+      norm.migrationVersion = 2;
+      return safeSet(KEYS.STORY_PROGRESS, norm);
     }
 
     function recordStoryHomecoming(creatureIds, opts) {
@@ -544,13 +575,19 @@
       return prog;
     }
 
-    function markStoryIntroSeen() {
+    function setStoryIntroStatus(status) {
       var prog = loadStoryProgress();
-      if (!prog.introHeard) {
-        prog.introHeard = true;
-        saveStoryProgress(prog);
-      }
+      var valid = (status === 'in_progress' || status === 'skipped' || status === 'completed' || status === 'unseen') ? status : 'completed';
+      // Never downgrade a completed intro back to in_progress or skipped
+      if (prog.introStatus === 'completed' && valid !== 'completed') return prog;
+      prog.introStatus = valid;
+      prog.introHeard = (valid === 'completed' || valid === 'skipped');
+      saveStoryProgress(prog);
       return prog;
+    }
+
+    function markStoryIntroSeen() {
+      return setStoryIntroStatus('completed');
     }
 
     function markStoryChapterCompleted(chapterId, branchId) {
@@ -560,6 +597,10 @@
       }
       if (chapterId) prog.lastCompletedChapter = chapterId;
       if (branchId) prog.lastBranch = branchId;
+      if (chapterId === 'intro') {
+        prog.introStatus = 'completed';
+        prog.introHeard = true;
+      }
       if (prog.checkpoint && prog.checkpoint.sceneId === chapterId) {
         prog.checkpoint = null;
       }
@@ -567,9 +608,16 @@
       return prog;
     }
 
-    function saveStoryCheckpoint(sceneId, eventIdx, branchId) {
+    function saveStoryCheckpoint(sceneId, eventIdx, branchId, eventId) {
       var prog = loadStoryProgress();
-      prog.checkpoint = sceneId ? { sceneId: String(sceneId), eventIdx: Math.max(0, Math.floor(eventIdx || 0)), branchId: branchId || null } : null;
+      prog.checkpoint = sceneId
+        ? {
+          sceneId: String(sceneId),
+          eventIdx: Math.max(0, Math.floor(eventIdx || 0)),
+          branchId: branchId ? String(branchId) : null,
+          eventId: eventId ? String(eventId) : null
+        }
+        : null;
       saveStoryProgress(prog);
       return prog;
     }
@@ -609,6 +657,7 @@
       saveStoryProgress: saveStoryProgress,
       recordStoryHomecoming: recordStoryHomecoming,
       markStoryIntroSeen: markStoryIntroSeen,
+      setStoryIntroStatus: setStoryIntroStatus,
       markStoryChapterCompleted: markStoryChapterCompleted,
       saveStoryCheckpoint: saveStoryCheckpoint
     };

@@ -288,9 +288,10 @@
     var tol = Math.max(8, Number(tolDeg) || 20);
     var err = Math.abs(acc - tgt);
     var sameSign = (tgt > 0 && acc > 0) || (tgt < 0 && acc < 0);
+    var overshot = Boolean(sameSign && Math.abs(acc) > Math.abs(tgt) + tol * 1.5);
     return {
-      matched: Boolean(sameSign && Math.abs(acc) >= Math.abs(tgt) - tol),
-      overshot: Boolean(sameSign && Math.abs(acc) > Math.abs(tgt) + tol * 1.5),
+      matched: Boolean(sameSign && !overshot && Math.abs(acc) >= Math.abs(tgt) - tol),
+      overshot: overshot,
       errorDeg: Math.round(err)
     };
   }

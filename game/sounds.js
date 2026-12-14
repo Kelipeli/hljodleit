@@ -391,10 +391,30 @@
       osc.stop(at + 0.10);
     }
 
+    let activeStorySfxBus = null;
+    function getStorySfxDest(ctx) {
+      const parent = getVoiceBus() || getSfxBus();
+      if (!ctx || !parent) return null;
+      if (!activeStorySfxBus) {
+        activeStorySfxBus = ctx.createGain();
+        activeStorySfxBus.gain.value = 1;
+        activeStorySfxBus.connect(parent);
+      }
+      return activeStorySfxBus;
+    }
+
+    function stopStorySfx() {
+      if (activeStorySfxBus) {
+        try { activeStorySfxBus.gain.value = 0; } catch (_) {}
+        try { activeStorySfxBus.disconnect(); } catch (_) {}
+        activeStorySfxBus = null;
+      }
+    }
+
     // Signature recurring mystery rhythm: knock -> 400ms -> knock -> 150ms -> knock
     function playStoryKnockMotif(quiet = false) {
       const ctx = getCtx();
-      const dest = getVoiceBus() || getSfxBus();
+      const dest = getStorySfxDest(ctx);
       if (!ctx || !dest) return 900;
       const t0 = ctx.currentTime;
       const v = quiet ? 0.14 : 0.30;
@@ -406,7 +426,7 @@
 
     function playStorySfx(sfxName) {
       const ctx = getCtx();
-      const dest = getVoiceBus() || getSfxBus();
+      const dest = getStorySfxDest(ctx);
       if (!ctx || !dest) return 450;
       const t0 = ctx.currentTime;
 
@@ -587,7 +607,8 @@
       playNearExcitementChirp,
       playAmbientBreezePulse,
       playStoryKnockMotif,
-      playStorySfx
+      playStorySfx,
+      stopStorySfx
     };
   }
 

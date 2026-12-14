@@ -65,16 +65,15 @@ def load_story_bank(bank_path=BANK_PATH):
         return json.load(f)
 
 
-def compute_clip_fingerprint(clip_id, text, lang, voice_name, style, model=TTS_MODELS[0]):
+def compute_source_text_fingerprint(clip_id, text, lang, voice_name, style):
+    """Fingerprint of authoritative dialogue + voice direction (independent of extraction/processing version)."""
     payload = json.dumps(
         {
             "id": clip_id,
-            "text": text.strip(),
             "lang": lang,
+            "text": text.strip(),
             "voice": voice_name,
             "style": style.strip(),
-            "model": model,
-            "proc": PROCESSING_VERSION,
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -82,15 +81,24 @@ def compute_clip_fingerprint(clip_id, text, lang, voice_name, style, model=TTS_M
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def compute_clip_fingerprint(clip_id, text, lang, voice_name, style, model=TTS_MODELS[0]):
+    # Backwards-compatible alias delegating to source-text fingerprint so extraction tweaks never force re-synthesis
+    return compute_source_text_fingerprint(clip_id, text, lang, voice_name, style)
+
+
+PORTABLE_MANIFEST_PATH = os.path.join(SCRIPT_DIR, "story_audio_manifest.json")
+
+
 def load_manifest(path=STORY_MANIFEST_PATH):
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                return data
-        except Exception:
-            pass
+    for cand in (path, PORTABLE_MANIFEST_PATH):
+        if cand and os.path.exists(cand):
+            try:
+                with open(cand, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict) and data.get("clips"):
+                    return data
+            except Exception:
+                pass
     return {"version": 1, "clips": {}}
 
 
@@ -188,71 +196,76 @@ def export_story_js(bank, out_path=STORY_JS_OUT):
     print(f"Exported {out_path} ({len(clips_by_id)} clips, {len(bank['scenes'])} scenes)")
 
 
-def slice_story_batch_to_mp3s(lang, master_wav, items):
-    """Slice a multi-clip master WAV into individual 44.1 kHz mono MP3s preserving internal dramatic pauses."""
+def slice_story_batch_to_mp3s(lang, master_wav, items, allow_needs_review=False):
+    """Extract validated story MP3s (44.1 kHz mono 48k).
+
+    Method A (1 clip): encodes directly from the single-clip WAV preserving internal pauses.
+    Method B (>1 clip): requires local speech alignment via recover_story_audio; never guesses cuts by silence/length alone.
+    """
     os.makedirs(STORY_SLICED_DIR, exist_ok=True)
-    n_segs = len(items)
-    total_dur = get_duration(master_wav)
-
-    if n_segs == 1:
-        pts = [0.0, total_dur]
-        cuts = [0, 1]
-    else:
-        expected_cuts = n_segs - 1
-        interior = []
-        # Prefer long inter-clip pauses (>=1.2s) first so internal dramatic pauses inside lines are NEVER cut
-        for noise_db, min_dur, edge in [(-34, 1.25, 0.25), (-34, 1.05, 0.25), (-34, 0.80, 0.22), (-32, 0.55, 0.20), (-30, 0.35, 0.18), (-28, 0.20, 0.15)]:
-            silences = detect_silences(master_wav, noise_db=noise_db, min_dur=min_dur)
-            interior = [s for s in silences if s[0] > edge and s[1] < total_dur - edge]
-            if len(interior) >= expected_cuts:
-                break
-        if len(interior) < expected_cuts:
-            raise RuntimeError(f"Only found {len(interior)} interior pauses in {master_wav} (need {expected_cuts})")
-        weights = [max(8, len(text)) for _, text in items]
-        total_w = sum(weights)
-        est_pause = sum(sorted([g[2] for g in interior], reverse=True)[:expected_cuts])
-        active_dur = max(2.0, total_dur - est_pause)
-        expected_durs = [active_dur * (w / total_w) for w in weights]
-        pts = [0.0] + [0.5 * (s[0] + s[1]) for s in interior] + [total_dur]
-        gap_durs = [0.0] + [s[2] for s in interior] + [0.0]
-        cuts = (
-            run_dp_cut_search(pts, gap_durs, expected_durs, enforce_bounds=True)
-            or run_dp_cut_search(pts, gap_durs, expected_durs, enforce_bounds=False)
-        )
-        if not cuts:
-            raise RuntimeError(f"DP cut alignment failed for {master_wav}")
-
     out_clips = {}
     durations = {}
-    for idx, (clip_id, _) in enumerate(items):
-        t0 = pts[cuts[idx]]
-        t1 = pts[cuts[idx + 1]]
+
+    if len(items) == 1:
+        clip_id, _ = items[0]
         mp3_path = os.path.join(STORY_SLICED_DIR, f"{lang}_story_{clip_id}.mp3")
-        # Trim ONLY leading and trailing silence — preserve internal dramatic pauses and comic timing!
-        af = (
-            "silenceremove=start_periods=1:start_threshold=-45dB:detection=peak,"
-            "areverse,silenceremove=start_periods=1:start_threshold=-45dB:detection=peak,areverse,"
-            "loudnorm=I=-16:TP=-1.5:LRA=11"
-        )
         subprocess.run(
             [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-ss", f"{t0:.3f}", "-to", f"{t1:.3f}", "-i", master_wav,
-                "-af", af,
+                "-i", master_wav,
+                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
                 "-ar", "44100", "-ac", "1", "-b:a", "48k", mp3_path,
             ],
             check=True,
         )
         dur = get_duration(mp3_path)
         if dur < 0.15:
-            raise RuntimeError(f"Sliced clip {lang}|story|{clip_id} is unexpectedly short ({dur:.2f}s)")
+            raise RuntimeError(f"Clip {lang}|story|{clip_id} is unexpectedly short ({dur:.2f}s)")
         with open(mp3_path, "rb") as f:
             out_clips[f"{lang}|story|{clip_id}"] = base64.b64encode(f.read()).decode("ascii")
         durations[f"{lang}|story|{clip_id}"] = round(dur, 2)
+        return out_clips, durations
+
+    # Method B: Validated batch recovery using local word-level speech alignment
+    import recover_story_audio as rsa
+    total_dur = get_duration(master_wav)
+    m_sha = rsa.sha256_file(master_wav)
+    m_key = os.path.splitext(os.path.basename(master_wav))[0]
+    transcripts = rsa.transcribe_masters({
+        m_key: {"lang": lang, "speaker": "batch", "filename": os.path.basename(master_wav), "path": master_wav, "sha256": m_sha, "duration_s": total_dur}
+    })
+    tr = transcripts[m_key]
+    expected = [{"clip_id": cid, "bundle_key": f"{lang}|story|{cid}", "expected_text": txt, "generation_order": i} for i, (cid, txt) in enumerate(items)]
+    aligned = rsa.align_clips_to_words(expected, tr["words"], tr["silences"], total_dur)
+    rsa.refine_boundaries(aligned, tr["silences"], total_dur)
+
+    accepted_statuses = {rsa.STATUS_VERIFIED}
+    if allow_needs_review:
+        accepted_statuses.add(rsa.STATUS_NEEDS_REVIEW)
+
+    rejected = []
+    for item in aligned:
+        cid = item["clip"]["clip_id"]
+        bkey = item["clip"]["bundle_key"]
+        if not item["found"] or item["start_s"] is None:
+            rejected.append((bkey, rsa.STATUS_MISSING))
+            continue
+        mp3_path = os.path.join(STORY_SLICED_DIR, f"{lang}_story_{cid}.mp3")
+        dur = rsa.extract_mp3(master_wav, item["start_s"], item["end_s"], mp3_path, normalize=True)
+        status, _ = rsa.classify_clip(item, lang, dur)
+        if status not in accepted_statuses:
+            rejected.append((bkey, status))
+            continue
+        with open(mp3_path, "rb") as f:
+            out_clips[bkey] = base64.b64encode(f.read()).decode("ascii")
+        durations[bkey] = round(dur, 2)
+
+    if rejected:
+        raise RuntimeError(f"Validated batch alignment rejected {len(rejected)} clip(s): {rejected}")
     return out_clips, durations
 
 
-def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, speaker_filter=None, audition=False):
+def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, speaker_filter=None, audition=False, mode="individual"):
     clips = bank["clips"]
     if scene_filter:
         clips = [c for c in clips if c["scene"] == scene_filter]
@@ -289,14 +302,17 @@ def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, spea
             ch = bank["characters"][sp_id]
             txt = c[lang].strip()
             bundle_key = f"{lang}|story|{c['id']}"
-            fp = compute_clip_fingerprint(c["id"], txt, lang, ch["voice"], ch["style"])
+            fp = compute_source_text_fingerprint(c["id"], txt, lang, ch["voice"], ch["style"])
             stats["total_clips"] += 1
             stats["total_chars"] += len(txt)
             stats["speakers"].add(sp_id)
 
             prev_meta = man_clips.get(bundle_key)
             has_audio = bundle_key in tts_map and len(tts_map[bundle_key]) > 100
-            if has_audio and prev_meta and prev_meta.get("sha256") == fp:
+            prev_fp = prev_meta.get("source_text_fp") or prev_meta.get("sha256") if prev_meta else None
+            val_status = prev_meta.get("validation_status", "verified") if prev_meta else None
+            is_validated = val_status in ("verified", "recovered_needs_review")
+            if has_audio and prev_meta and prev_fp == fp and is_validated:
                 stats["cached_clips"] += 1
                 continue
             if has_audio:
@@ -310,7 +326,11 @@ def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, spea
             voice_cfg = {"name": ch["voice"], "style": ch["style"]}
             raw_items = [(cid, txt) for cid, txt, _ in sp_entries]
             fp_map = {cid: fp for cid, _, fp in sp_entries}
-            batches = pack_batches(raw_items)
+            if mode == "validated-batch":
+                batches = pack_batches(raw_items)
+            else:
+                # Method A (default): 1 clip per API request so dialogue boundaries can never drift
+                batches = [([(cid, txt)], len(txt), max(40, len(txt) * 4)) for cid, txt in raw_items]
             for b_items, _, est_out in batches:
                 stats["api_requests"] += 1
                 stats["est_sec"] += est_out / 25.0
@@ -422,6 +442,7 @@ def main():
     parser.add_argument("--scene", default="", help="Optional scene filter (intro, ch1, ch2_teaser, meadow, reactions).")
     parser.add_argument("--speaker", default="", help="Optional speaker filter (narrator, pip, bubbles, granny).")
     parser.add_argument("--audition", action="store_true", help="Only synthesize 1 audition clip per speaker.")
+    parser.add_argument("--mode", choices=["individual", "validated-batch"], default="individual", help="Production mode: individual (Method A, default) or validated-batch (Method B).")
     args = parser.parse_args()
 
     bank = load_story_bank()
@@ -442,6 +463,7 @@ def main():
         scene_filter=args.scene or None,
         speaker_filter=args.speaker or None,
         audition=args.audition,
+        mode=args.mode,
     )
 
     print(

@@ -24,12 +24,25 @@ function isValidJsonResponse(res) {
   return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
 }
 
-async function isValidAudioPackResponse(res) {
+async function isValidAudioPackResponse(res, packUrl = '') {
   if (!isValidJsonResponse(res)) return false;
   try {
     if (typeof res.clone === 'function' && typeof res.json === 'function') {
       const parsed = await res.clone().json();
-      return Boolean(parsed && typeof parsed === 'object' && (parsed.sfx || parsed.tts));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      const u = String(packUrl || (res && res.url) || '');
+      const langMatch = u.match(/audio_(is|en|da)\.json(?:\?|$)/);
+      if (/audio_sfx\.json(?:\?|$)/.test(u)) {
+        return Boolean(parsed.sfx && typeof parsed.sfx === 'object' && Object.keys(parsed.sfx).length > 0);
+      }
+      if (langMatch) {
+        const prefix = langMatch[1] + '|';
+        const ttsKeys = (parsed.tts && typeof parsed.tts === 'object') ? Object.keys(parsed.tts) : [];
+        return ttsKeys.length > 0 && ttsKeys.some((k) => k.startsWith(prefix));
+      }
+      const hasSfx = Boolean(parsed.sfx && typeof parsed.sfx === 'object' && Object.keys(parsed.sfx).length > 0);
+      const hasTts = Boolean(parsed.tts && typeof parsed.tts === 'object' && Object.keys(parsed.tts).length > 0);
+      return hasSfx || hasTts;
     }
     return true;
   } catch (_) {
@@ -37,14 +50,24 @@ async function isValidAudioPackResponse(res) {
   }
 }
 
-async function cleanupOldAudioCaches() {
+// Per-pack cache replacement: only evict the specific pack URL from older audio caches once a valid
+// replacement is stored, and only delete an old audio cache when it no longer holds any needed packs.
+async function cleanupReplacedPackInOldCaches(packReqOrUrl) {
   try {
     const keys = await caches.keys();
-    await Promise.all(
-      keys
-        .filter((k) => k.startsWith('hljodleit-audio-') && k !== AUDIO_CACHE_NAME)
-        .map((k) => caches.delete(k))
-    );
+    const oldKeys = keys.filter((k) => k.startsWith('hljodleit-audio-') && k !== AUDIO_CACHE_NAME);
+    await Promise.all(oldKeys.map(async (k) => {
+      const oldCache = await caches.open(k);
+      if (packReqOrUrl && typeof oldCache.delete === 'function') {
+        await oldCache.delete(packReqOrUrl, { ignoreSearch: true }).catch(() => {});
+      }
+      if (typeof oldCache.keys === 'function') {
+        const remaining = await oldCache.keys();
+        if (!remaining || remaining.length === 0) {
+          await caches.delete(k);
+        }
+      }
+    }));
   } catch (_) {}
 }
 
@@ -64,24 +87,22 @@ async function matchFallbackOldAudioCache(req) {
 async function warmAudioUrls(urls) {
   if (!Array.isArray(urls) || !urls.length) return;
   const cache = await caches.open(AUDIO_CACHE_NAME);
-  let cachedAny = false;
   await Promise.allSettled(urls.map(async (rawUrl) => {
     if (typeof rawUrl !== 'string' || !/audio_(sfx|is|en|da)\.json$/.test(rawUrl)) return;
     const existing = await cache.match(rawUrl, { ignoreSearch: true });
-    if (existing && await isValidAudioPackResponse(existing)) {
-      cachedAny = true;
+    if (existing && await isValidAudioPackResponse(existing, rawUrl)) {
+      await cleanupReplacedPackInOldCaches(rawUrl);
       return;
     }
     if (existing && typeof cache.delete === 'function') {
       await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
     }
     const res = await fetch(rawUrl);
-    if (await isValidAudioPackResponse(res)) {
+    if (await isValidAudioPackResponse(res, rawUrl)) {
       await cache.put(rawUrl, res.clone());
-      cachedAny = true;
+      await cleanupReplacedPackInOldCaches(rawUrl);
     }
   }));
-  if (cachedAny) await cleanupOldAudioCaches();
 }
 
 self.addEventListener('install', (e) => {
@@ -137,16 +158,20 @@ self.addEventListener('fetch', (e) => {
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
         if (cached) {
-          if (await isValidAudioPackResponse(cached)) return cached;
+          if (await isValidAudioPackResponse(cached, reqUrl.pathname)) return cached;
           if (typeof cache.delete === 'function') await cache.delete(e.request, { ignoreSearch: true }).catch(() => {});
         }
         try {
           const res = await fetch(e.request);
-          if (await isValidAudioPackResponse(res)) {
-            const writePromise = cache.put(e.request, res.clone()).then(() => cleanupOldAudioCaches()).catch(() => {});
+          if (await isValidAudioPackResponse(res, reqUrl.pathname)) {
+            const writePromise = cache.put(e.request, res.clone()).then(() => cleanupReplacedPackInOldCaches(e.request)).catch(() => {});
             if (typeof e.waitUntil === 'function') e.waitUntil(writePromise);
             else await writePromise;
+            return res;
           }
+          // Reject corrupt/malformed network replacement by falling back to the last valid cached pack
+          const fallbackInvalid = await matchFallbackOldAudioCache(e.request);
+          if (fallbackInvalid) return fallbackInvalid;
           return res;
         } catch (_) {
           const fallbackOld = await matchFallbackOldAudioCache(e.request);

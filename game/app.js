@@ -88,7 +88,8 @@
     geoWatchError: null,
     geoWatchNextId: 9000,
     sensorsUnavailable: false,
-    lastSpokenText: ''
+    lastSpokenText: '',
+    reactionClipsPlayed: []
   };
   let devPrng = null;
   function setSeededRng(seed) {
@@ -530,7 +531,7 @@
     playFootstepSound, playCompassTick, playHomeBrookPulse, playFallbackCreatureNote,
     playTestSweepTone, playLinearAutoTurnPing, playJumpNearChime,
     playZoneLoopClosePing, playIndoorJumpFallbackChime, playAmbientBreezePulse,
-    playStoryKnockMotif, playStorySfx
+    playStoryKnockMotif, playStorySfx, stopStorySfx
   } = sounds;
   const StoryBank = (typeof window !== 'undefined' && window.HljodleitStory) ? window.HljodleitStory : null;
 
@@ -1103,11 +1104,21 @@
 
   function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
     if (fallbackText) addLog(fallbackText);
+    let fallbackOwnsEnd = false;
+    let endFired = false;
+    const fireEndOnce = () => {
+      if (endFired) return;
+      endFired = true;
+      if (typeof onEnded === 'function') onEnded();
+    };
     return voice.playClip(creatureId, lineKey, {
-      onEnded,
+      onEnded: () => { if (!fallbackOwnsEnd) fireEndOnce(); },
       interrupt,
       onFallback: (shouldInt) => {
-        if (fallbackText) speakSystem(fallbackText, shouldInt, null, true);
+        if (fallbackText) {
+          fallbackOwnsEnd = true;
+          speakSystem(fallbackText, shouldInt, null, true, fireEndOnce);
+        }
       }
     });
   }
@@ -2410,7 +2421,29 @@
   function recordDiscovery(creatureId) { storage.recordDiscovery(creatureId); }
   function recordPortalDelivery(count = 1) { storage.recordPortalDelivery(count); }
 
+  let meadowSessionId = 0;
+
+  function getMeadowCreatures(col, storyProg) {
+    const returned = (storyProg && storyProg.homecomingsByCreature) || {};
+    const returnedIds = Object.keys(returned).filter((id) => (returned[id] || 0) > 0);
+    const carriedOnlyIds = new Set(
+      (state.carriedCreatures || [])
+        .map((c) => c && c.id)
+        .filter((id) => id && !(returned[id] > 0))
+    );
+    if (returnedIds.length > 0) {
+      return CREATURES.filter((c) => (returned[c.id] || 0) > 0);
+    }
+    // Graceful fallback for legacy collections with confirmed homecomings but unknown creature-specific history
+    const hasLegacyHomecomings = (storyProg && (storyProg.totalHomecomings || 0) > 0) || (col && (col.portalDelivered || 0) > 0);
+    if (hasLegacyHomecomings && col && col.counts) {
+      return CREATURES.filter((c) => (col.counts[c.id] || 0) > 0 && !carriedOnlyIds.has(c.id));
+    }
+    return [];
+  }
+
   function stopFairytaleChorus() {
+    meadowSessionId++;
     if (Array.isArray(state.collectionChorusTimers)) {
       state.collectionChorusTimers.forEach((tid) => clearSchedTimeout(tid));
       state.collectionChorusTimers = [];
@@ -2421,6 +2454,10 @@
         try { if (n.panner) n.panner.disconnect(); } catch (_) {}
       });
       state.collectionChorusNodes = [];
+    }
+    if (state.collectionChorusPlaying || state.collectionChorusStarting) {
+      stopAllVoice();
+      if (typeof stopStorySfx === 'function') stopStorySfx();
     }
     state.collectionChorusStarting = false;
     state.collectionChorusPlaying = false;
@@ -2436,15 +2473,16 @@
       return;
     }
     const col = loadCollection();
-    const storyProg = storage.loadStoryProgress();
-    const unlocked = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0 || (storyProg.homecomingsByCreature && (storyProg.homecomingsByCreature[c.id] || 0) > 0));
+    const storyProg = storage.loadStoryProgress(state.ageProfile);
+    const unlocked = getMeadowCreatures(col, storyProg);
     if (!unlocked.length) return;
+    const myMeadowSid = ++meadowSessionId;
     state.collectionChorusStarting = true;
     try {
       initAudio();
       await ensureAudioRunning();
       await loadEmbeddedSfx();
-      if (!state.collectionChorusStarting || !state.collectionOpen || !audioCtx) return;
+      if (myMeadowSid !== meadowSessionId || !state.collectionChorusStarting || !state.collectionOpen || !audioCtx) return;
       state.collectionChorusPlaying = true;
     } finally {
       state.collectionChorusStarting = false;
@@ -2466,7 +2504,7 @@
     const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -25, 25, 65, 0]));
     const scheduleCreatureCall = (c, angleDeg, delayMs, distM = 2.6) => {
       const tid = schedTimeout(() => {
-        if (!state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
+        if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
         const buf = sfxBuffers[c.id];
         if (!buf) return;
         const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
@@ -2483,53 +2521,63 @@
       state.collectionChorusTimers.push(tid);
     };
 
-    // Wave 1 (0–8s): Gentle opening creature chorus
+    // Wave 1: Gentle opening creature chorus
     cast.forEach((c, idx) => scheduleCreatureCall(c, angles[idx % angles.length], 400 + idx * 900, 2.5));
 
-    // Granny Moss warm meadow greeting (~6.5s) in Fairytale tone
+    // Sequential non-overlapping Meadow dialogue using actual onEnded completion callbacks
+    const meadowLines = [];
     if (state.toneStyle !== 'explorer') {
-      state.collectionChorusTimers.push(schedTimeout(() => {
-        if (!state.collectionChorusPlaying || !state.collectionOpen) return;
-        voice.playClip('story', 'meadow_granny_01', { ignoreSpeechToggle: true, interrupt: false });
-      }, 6200));
+      meadowLines.push('meadow_granny_01');
+      if (storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.cricket > 0) {
+        meadowLines.push('meadow_pip_01');
+      }
+      if (storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.frog > 0) {
+        meadowLines.push('meadow_bubbles_01');
+      }
     }
 
-    // Wave 2 (11–20s): Ambient breeze + returning friends' calls + Pip/Bubbles meadow remarks if returned
-    state.collectionChorusTimers.push(schedTimeout(() => {
-      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
-      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
-      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.cricket > 0) {
-        voice.playClip('story', 'meadow_pip_01', { ignoreSpeechToggle: true, interrupt: false });
+    const playMeadowQueue = (qIdx) => {
+      if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
+      if (qIdx >= meadowLines.length) {
+        // Closing breeze, quiet mysterious knock, and final call before clean stop
+        state.collectionChorusTimers.push(schedTimeout(() => {
+          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
+          if (typeof playStoryKnockMotif === 'function') playStoryKnockMotif(true);
+        }, 900));
+        state.collectionChorusTimers.push(schedTimeout(() => {
+          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
+          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+          if (cast[0]) scheduleCreatureCall(cast[0], 0, 300, 2.2);
+        }, 2100));
+        state.collectionChorusTimers.push(schedTimeout(() => {
+          if (myMeadowSid === meadowSessionId) stopFairytaleChorus();
+        }, 4200));
+        return;
       }
-    }, 11500));
+      const clipId = meadowLines[qIdx];
+      voice.playClip('story', clipId, {
+        ignoreSpeechToggle: true,
+        interrupt: false,
+        onEnded: () => {
+          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
+          // Ambient breeze + returning creature call between speakers
+          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+          const nextCreature = cast[qIdx % cast.length];
+          if (nextCreature) scheduleCreatureCall(nextCreature, -angles[qIdx % angles.length], 250, 2.8);
+          state.collectionChorusTimers.push(schedTimeout(() => {
+            playMeadowQueue(qIdx + 1);
+          }, 1400));
+        }
+      });
+    };
 
-    cast.forEach((c, idx) => scheduleCreatureCall(c, -angles[idx % angles.length], 15000 + idx * 1100, 3.0));
-
-    // Occasional distant mysterious knock (~21s)
-    state.collectionChorusTimers.push(schedTimeout(() => {
-      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
-      if (typeof playStoryKnockMotif === 'function') playStoryKnockMotif(true);
-    }, 21500));
-
-    // Bubbles meadow remark if returned (~24.5s)
-    state.collectionChorusTimers.push(schedTimeout(() => {
-      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
-      if (state.toneStyle !== 'explorer' && storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.frog > 0) {
-        voice.playClip('story', 'meadow_bubbles_01', { ignoreSpeechToggle: true, interrupt: false });
-      }
-    }, 24500));
-
-    // Gentle closing breeze & final creature call (~29s), finish cleanly at 33s
-    state.collectionChorusTimers.push(schedTimeout(() => {
-      if (!state.collectionChorusPlaying || !state.collectionOpen) return;
-      if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
-      if (cast[0]) scheduleCreatureCall(cast[0], 0, 500, 2.2);
-    }, 28500));
-
-    const endTid = schedTimeout(() => {
-      stopFairytaleChorus();
-    }, 33000);
-    state.collectionChorusTimers.push(endTid);
+    if (meadowLines.length > 0) {
+      state.collectionChorusTimers.push(schedTimeout(() => playMeadowQueue(0), 2200));
+    } else {
+      state.collectionChorusTimers.push(schedTimeout(() => {
+        if (myMeadowSid === meadowSessionId) stopFairytaleChorus();
+      }, 6500));
+    }
   }
 
   let lastCollectionSig = '';
@@ -2548,26 +2596,31 @@
     setTextIfChanged(collectionStats, uniqueFound === 0 && L.msgEmptyCollection
       ? L.msgEmptyCollection
       : L.collectionStats(uniqueFound, CREATURES.length, col.total || 0, Math.max(col.portalDelivered || 0, homecomingsTotal)));
+    const meadowCreatures = getMeadowCreatures(col, storyProg);
     if (btnFairytaleChorus) {
-      btnFairytaleChorus.disabled = uniqueFound === 0 && homecomingsTotal === 0;
+      btnFairytaleChorus.disabled = meadowCreatures.length === 0;
       const chorusIdleLbl = state.toneStyle === 'explorer' ? L.explorerChorusBtn : L.btnFairytaleChorus;
       setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
       setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', state.collectionChorusPlaying ? 'true' : 'false');
     }
     const btnHearIntro = $('btnHearStoryIntro');
-    if (btnHearIntro && sUi.hearIntro) setTextIfChanged(btnHearIntro, sUi.hearIntro);
+    if (btnHearIntro && sUi.btnHearIntro) setTextIfChanged(btnHearIntro, sUi.btnHearIntro);
     const contWrap = $('btnContinueStoryWrap');
     const contBtn = $('btnContinueStory');
     const hasCheckpoint = Boolean(storyProg.checkpoint && storyProg.checkpoint.sceneId);
     if (contWrap) contWrap.classList.toggle('hidden', !hasCheckpoint);
-    if (contBtn && sUi.continueStory) setTextIfChanged(contBtn, sUi.continueStory);
+    if (contBtn) {
+      const isIntroCp = hasCheckpoint && storyProg.checkpoint.sceneId === 'intro';
+      const contLabel = isIntroCp ? sUi.btnContinueIntro : sUi.btnContinueStory;
+      if (contLabel) setTextIfChanged(contBtn, contLabel);
+    }
     const teaserWrap = $('btnStoryTeaserWrap');
     const teaserBtn = $('btnStoryTeaser');
     const teaserUnlocked = completedSet.has('ch1');
     if (teaserWrap) teaserWrap.classList.toggle('hidden', !teaserUnlocked);
-    if (teaserBtn && sUi.chapter2Preview) setTextIfChanged(teaserBtn, sUi.chapter2Preview);
+    if (teaserBtn && sUi.btnCh2Teaser) setTextIfChanged(teaserBtn, sUi.btnCh2Teaser);
 
-    const sig = `${state.lang}|${state.ageProfile}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+    const sig = `${state.lang}|${state.ageProfile}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${meadowCreatures.length}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
     if (sig === lastCollectionSig) return;
     lastCollectionSig = sig;
 
@@ -2584,7 +2637,7 @@
         const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
         const displayTitle = isInteractiveCh1 ? ((StoryBank.scenes.ch1.titles && StoryBank.scenes.ch1.titles[state.lang]) || ch.title[state.lang]) : ch.title[state.lang];
         const displayDesc = unlocked
-          ? (isInteractiveCh1 ? (completedSet.has('ch1') ? (sUi.listenAgain || L.readChapterBtn) : ch.text[state.lang]) : ch.text[state.lang])
+          ? (isInteractiveCh1 ? (completedSet.has('ch1') ? sUi.btnListenAgain : sUi.ch1TeaserDesc) : ch.text[state.lang])
           : L.chapterLocked(needCount);
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -2597,7 +2650,8 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'small';
-          const btnLbl = isInteractiveCh1 ? (sUi.play || L.readChapterBtn) : L.readChapterBtn;
+          btn.setAttribute('data-chapter-id', ch.id);
+          const btnLbl = isInteractiveCh1 ? sUi.btnPlay : L.readChapterBtn;
           setLabelWithIcon(btn, btnLbl);
           btn.setAttribute('aria-label', `${stripTrailingIcon(btnLbl)}: ${displayTitle}`);
           btn.addEventListener('click', async () => {
@@ -6145,6 +6199,7 @@
     if (hadPortalFocus) restorePlayFocus();
 
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
+    const firstDeliveredId = carried[0] ? carried[0].id : null;
     if (state.tutorialStep > 0) {
       storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true, ageProfile: state.ageProfile });
       playFairytalePortalOpenFanfare();
@@ -6160,6 +6215,7 @@
         if (state.tutorialStep > 0) {
           state.tutorialPendingAction = null;
           endTutorial(true, { silentDone: true });
+          if (firstDeliveredId) playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
         }
       };
       playPortalVoice('delivered_1', doneMsg, doneMsg, finishTutNow, true);
@@ -6191,7 +6247,10 @@
       if (gotCrown) playLevelUpFanfare();
       else playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', starMsg, starMsg, null, true);
+      const afterUnder6Portal = firstDeliveredId ? () => {
+        playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
+      } : null;
+      playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', starMsg, starMsg, afterUnder6Portal, true);
     } else {
       const bonus = count * 50;
       state.score += bonus;
@@ -6206,16 +6265,18 @@
 
       const newLevel = getLevelForScore(state.score);
       if (newLevel > state.level) {
-        const playLvlVoice = triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus), waitForExternalChain: true });
+        const afterLvlHome = firstDeliveredId ? () => {
+          playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
+        } : null;
+        const playLvlVoice = triggerLevelUp(newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus), waitForExternalChain: true, afterLevelVoice: afterLvlHome });
         playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, playLvlVoice, false);
         return true;
       }
 
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      const firstDeliveredId = carried[0] ? carried[0].id : null;
       const afterPortalVoice = firstDeliveredId ? () => {
-        playCharacterReaction(firstDeliveredId, 'home');
+        playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
       } : null;
       playPortalVoice(count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, afterPortalVoice, true);
     }
@@ -6414,8 +6475,16 @@
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
           const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
           const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
-          playPortalVoice(pKey, pMsg, eMsg, speakWalkGoalDone, false);
-        } : speakWalkGoalDone
+          const afterEscortLvl = () => {
+            const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
+            if (!played && speakWalkGoalDone) speakWalkGoalDone();
+          };
+          playPortalVoice(pKey, pMsg, eMsg, afterEscortLvl, false);
+        } : () => {
+          const reactPhase = isHomePortalActive() ? 'greeting' : 'homecoming';
+          const played = playCharacterReaction(target.arch.id, reactPhase, { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
+          if (!played && speakWalkGoalDone) speakWalkGoalDone();
+        }
       });
       playPiperClip(target.arch.id, winKey, catchToastText, playLvlVoice, true);
       if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
@@ -6449,19 +6518,28 @@
     const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
       speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
     } : null;
+    const portalEnabled = isHomePortalActive();
     const afterWin = portalBagFull ? () => {
       if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
       const carriedCount = state.carriedCreatures.length;
       const curHomeDist = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+      const afterEscortVoice = () => {
+        const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
+        if (!played && speakWalkGoalDone) speakWalkGoalDone();
+      };
       if (curHomeDist <= portalRadiusM() * 0.85) {
-        playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, speakWalkGoalDone, false);
+        playPortalVoice('near', L.msgPortalNear, L.explorerMsgNear, afterEscortVoice, false);
         return;
       }
       const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
       const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
       const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
-      playPortalVoice(pKey, pMsg, eMsg, speakWalkGoalDone, false);
-    } : speakWalkGoalDone;
+      playPortalVoice(pKey, pMsg, eMsg, afterEscortVoice, false);
+    } : () => {
+      const reactPhase = portalEnabled ? 'greeting' : 'homecoming';
+      const played = playCharacterReaction(target.arch.id, reactPhase, { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
+      if (!played && speakWalkGoalDone) speakWalkGoalDone();
+    };
     if (walkGoalCompletedNow > 0) {
       state.hudFlashText = L.walkGoalDoneToast(walkGoalCompletedNow);
       state.hudFlashType = 'flash';
@@ -7058,6 +7136,13 @@
       }
     }
 
+    // Named character first-discovery reaction (low priority: never interrupts active speech, riddles, or movement)
+    if (state.running && !isBrowsingMenus() && state.tutorialStep === 0 && nearest && nearest.dist <= 3.5 && !nearest.target._discReacted && !isPortalDeliveryPending() && !state.activeRiddle && !state.activeMovement) {
+      if (playCharacterReaction(nearest.target.arch.id, 'discovery')) {
+        nearest.target._discReacted = true;
+      }
+    }
+
     const alignDest = getActiveNavigationDestination();
     if (state.running && audioReady && !state.activeRiddle && !state.activeMovement && chkFocusSparkle.checked && alignDest && alignDest.dist > alignDest.captureR) {
       const absRel = Math.abs(relativeAngleDeg(alignDest.dx, alignDest.dy, state.player.heading));
@@ -7495,8 +7580,8 @@
       if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
     }
     if ((opts && opts.langChanged) || state.activeTab === 'collection') renderCollection();
-    if ($('btnWelcomeHearStory') && L.storyUi && L.storyUi.hearIntro) {
-      setTextIfChanged($('btnWelcomeHearStory'), L.storyUi.hearIntro);
+    if ($('btnWelcomeHearStory') && L.storyUi && L.storyUi.btnHearIntro) {
+      setTextIfChanged($('btnWelcomeHearStory'), L.storyUi.btnHearIntro);
     }
     if (typeof syncStoryPlayerLocale === 'function') syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
     renderUI(undefined, true);
@@ -9063,10 +9148,34 @@
 
   function scrubReportCoords(str) {
     return String(str || '')
-      .replace(/(^|[^0-9])-?\d{1,2}[.,]\d{3,}\s*[,;/\s]\s*-?\d{1,3}[.,]\d{3,}(?=$|[^0-9])/g, '$1[redacted-coords]')
-      .replace(/\b(lat|lon|lng|latitude|longitude)\s*[:=]\s*-?\d{1,3}[.,]\d+/gi, '$1:[redacted]')
+      // URL-embedded coordinates (@64.14,-21.94, q=64.14,-21.94, ll=64.14,-21.94, center=...)
+      .replace(/(@|[?&](?:q|ll|sll|center|point|loc)=)-?\d{1,2}[.,]\d{2,}\s*[,;+\s]\s*-?\d{1,3}[.,]\d{2,}/gi, '$1[redacted-coords]')
+      // Compass-letter decimal degrees (e.g. "64.1466° N, 21.9426° W", "64.1466N 21.9426W", "N 64.1466, W 21.9426")
+      .replace(/\b[NS]\s*\d{1,2}[.,]\d{2,}\s*°?\s*[,;/\s]+\s*[EW]\s*\d{1,3}[.,]\d{2,}\s*°?/gi, '[redacted-coords]')
+      .replace(/\b\d{1,2}[.,]\d{2,}\s*°?\s*[NS]\s*[,;/\s]+\s*\d{1,3}[.,]\d{2,}\s*°?\s*[EW]\b/gi, '[redacted-coords]')
+      .replace(/\b\d{1,3}[.,]\d{2,}\s*°?\s*[NSEW]\b/gi, '[redacted-coords]')
+      // Degrees, minutes, seconds (DMS)
       .replace(/\b\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*\d{1,2}(?:[.,]\d+)?\s*["″]?\s*[NSEW]\b/gi, '[redacted-coords]')
+      // Plain decimal / decimal-comma / semicolon coordinate pairs
+      .replace(/(^|[^0-9])-?\d{1,2}[.,]\d{3,}\s*[,;/\s]\s*-?\d{1,3}[.,]\d{3,}(?=$|[^0-9])/g, '$1[redacted-coords]')
+      // Labelled coordinates
+      .replace(/\b(lat|lon|lng|latitude|longitude)\s*[:=]\s*-?\d{1,3}[.,]\d+/gi, '$1:[redacted]')
+      // Private room/zone/route names
       .replace(/\b(room|zone|route)\s*[:=]\s*"[^"]*"/gi, '$1:[redacted]');
+  }
+
+  function sanitizeBugReportPayload(raw) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    return {
+      clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).slice(0, 64),
+      version: String(src.version || 'dev').slice(0, 32),
+      lang: ['is', 'en', 'da'].includes(src.lang) ? src.lang : state.lang,
+      mode: ['indoor', 'gps', 'sim'].includes(src.mode) ? src.mode : state.mode,
+      srMode: Boolean(src.srMode),
+      device: scrubReportCoords(String(src.device || '').slice(0, 180)),
+      note: scrubReportCoords(String(src.note || '').slice(0, 300)),
+      diagnostics: scrubReportCoords(String(src.diagnostics || '').slice(0, 8000))
+    };
   }
 
   function loadPendingBugReports() {
@@ -9153,10 +9262,8 @@
     } else if (!payload.clientId) {
       payload.clientId = `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`;
     }
-    // Always re-scrub before queuing or sending (covers any legacy queued reports)
-    payload.device = scrubReportCoords(payload.device || '');
-    payload.note = scrubReportCoords(payload.note || '');
-    payload.diagnostics = scrubReportCoords(payload.diagnostics || '');
+    // Always enforce explicit field allowlist and re-scrub before queuing or sending (covers legacy queued reports)
+    payload = sanitizeBugReportPayload(payload);
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       const stored = enqueuePendingBugReport(payload);
@@ -9215,12 +9322,9 @@
     if (!queue.length) return;
     bugReportSending = true;
     try {
-      for (const item of queue) {
-        if (!item || typeof item !== 'object') continue;
-        if (!item.clientId) item.clientId = `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`;
-        item.device = scrubReportCoords(item.device || '');
-        item.note = scrubReportCoords(item.note || '');
-        item.diagnostics = scrubReportCoords(item.diagnostics || '');
+      for (const rawItem of queue) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const item = sanitizeBugReportPayload(rawItem);
         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
         try {
@@ -9472,9 +9576,10 @@
     motionEventCount++;
     const roomRec = isIndoorRoomRecording();
     const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
-    if (!state.running && !roomRec && !strideCalActive) return;
+    const practiceActive = Boolean(typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused);
+    if (!state.running && !roomRec && !strideCalActive && !practiceActive) return;
     const now = nowPerf();
-    const prevHeading = state.player.heading;
+    const prevHeading = practiceActive ? practiceState.practicePlayer.heading : state.player.heading;
     indoorPdr.headingDeg = prevHeading;
 
     const useGyroHeading = state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading);
@@ -9487,12 +9592,22 @@
       sensMode: state.indoorStepSens || 'medium',
       baseStrideM: state.strideM || 0.52,
       adaptiveStride: state.adaptiveStride !== false,
-      shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement && !state.activeRiddle && state.running,
-      allowGyroHeading: useGyroHeading || !!state.activeMovement
+      shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement && !state.activeRiddle && state.running && !practiceActive,
+      allowGyroHeading: useGyroHeading || !!state.activeMovement || practiceActive
     });
 
     state.lastMotionEventAt = now;
     if (res.gyroUpdated) state.lastGyroValidAt = now;
+
+    if (practiceActive) {
+      updatePracticeSession({
+        headingDeg: (useGyroHeading && res.gyroUpdated) ? res.headingDeg : null,
+        stepCount: res.step ? (res.stepCount || 1) : 0,
+        strideM: res.strideM || state.strideM || 0.52,
+        jump: Boolean(res.jump)
+      });
+      return;
+    }
 
     if (state.mode === 'gps' && state.running) {
       state.outdoorMotionSeenAt = now;
@@ -11915,13 +12030,26 @@
           activeSources: practiceState.activeAudioSources.length,
           scheduledTimers: practiceState.scheduledTimers.length,
           soundHistory: soundHistory.map((h) => h.lessonId),
-          lastPreviewPanner: practiceState.lastPreviewPanner
+          lastPreviewPanner: practiceState.lastPreviewPanner,
+          lastHomePanner: practiceState.lastHomePanner,
+          boundaryWarned: practiceState.boundaryWarned,
+          boundarySuspended: practiceState.boundarySuspended,
+          loopCycles: practiceState.loopCycles,
+          targetDirKey: practiceState.targetDirKey,
+          targetClock: practiceState.targetClock,
+          nearFarDists: practiceState.nearFarDists.slice(),
+          adventureStage: practiceState.adventureStage,
+          mvType: practiceState.mvType,
+          mvTargetDeg: practiceState.mvTargetDeg
         }),
         openHub: () => openLearningMenu(),
         openSounds: () => openSoundLibrary(),
         playLesson: (id) => playLearningSound(id),
         playCreaturePreview: (id, opts) => playCreatureSpatialPreview(id, opts),
         startExercise: (id, diff) => startPracticeSession(id, diff),
+        nextAttempt: () => startPracticeAttempt(),
+        evaluateAttempt: (input) => evaluatePracticeAttempt(input),
+        triggerLoopTick: () => playPracticeLoopSound(),
         pause: () => pausePracticeSession(),
         resume: () => resumePracticeSession(),
         exit: () => exitPracticeSession(false),
@@ -11933,10 +12061,12 @@
           open: storyState.open,
           sceneId: storyState.sceneId,
           idx: storyState.idx,
+          eventId: storyState.events[storyState.idx] ? storyState.events[storyState.idx].eventId : null,
           totalEvents: storyState.events.length,
           playing: storyState.playing,
           paused: storyState.paused,
           waitingChoice: storyState.waitingChoice,
+          missingAudio: storyState.missingAudio,
           selectedBranchId: storyState.selectedBranchId,
           sessionId: storyState.sessionId,
           activeTimers: storyState.timers.length,
@@ -11945,6 +12075,7 @@
           lastReactionKey: storyState.lastReactionKey,
           completed: storyState.completed
         }),
+        buildSequence: (sceneId, firstCreature, branchId) => buildStorySequence(sceneId, firstCreature, branchId),
         openScene: (sceneId, opts) => openStoryScene(sceneId, opts),
         pause: () => pauseStoryPlayer(),
         resume: () => resumeStoryPlayer(),
@@ -11952,11 +12083,21 @@
         restart: () => restartStoryPlayer(),
         stepForward: () => playStoryEventAt(storyState.idx + 1),
         choose: (optionId) => selectStoryChoice(optionId),
+        retryMissing: () => retryMissingStoryClip(),
+        readMissingLine: () => readMissingStoryLine(),
+        continueMissing: () => continueMissingStoryLine(),
         close: (opts) => closeStoryPlayer(opts),
-        playReaction: (creatureId, phase) => playCharacterReaction(creatureId, phase),
+        playReaction: (creatureId, phase, opts) => playCharacterReaction(creatureId, phase, opts),
+        getReactionHistory: () => devSim.reactionClipsPlayed.slice(),
+        clearReactionHistory: () => { devSim.reactionClipsPlayed.length = 0; },
+        getMeadowCreatures: () => getMeadowCreatures(loadCollection(), storage.loadStoryProgress(state.ageProfile)).map((c) => c.id),
         getProgress: () => storage.loadStoryProgress(state.ageProfile),
         getMilestones: (ageProfile) => storage.getStoryMilestones(ageProfile || state.ageProfile),
         recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, Object.assign({ ageProfile: state.ageProfile }, opts || {}))
+      },
+      privacy: {
+        scrubReportCoords: (text) => scrubReportCoords(text),
+        sanitizeBugReportPayload: (payload) => sanitizeBugReportPayload(payload)
       }
     };
   }
@@ -12004,7 +12145,14 @@
     mvTargetSteps: 3,
     adventureStage: 0,
     returnFocusEl: null,
-    lastPreviewPanner: null
+    lastPreviewPanner: null,
+    lastHomePanner: null,
+    lastChoiceByEx: {},
+    boundaryWarned: false,
+    boundarySuspended: false,
+    loopCycles: 0,
+    memoryReady: true,
+    distractorOffsets: []
   };
 
   function Llearn() {
@@ -12023,10 +12171,7 @@
     return tid;
   }
 
-  function stopLearningSound() {
-    while (practiceState.scheduledTimers.length) {
-      clearSchedTimeout(practiceState.scheduledTimers.pop());
-    }
+  function stopLearningAudioNodesOnly() {
     while (practiceState.activeAudioSources.length) {
       const s = practiceState.activeAudioSources.pop();
       try { s.stop(); } catch (_) {}
@@ -12038,12 +12183,26 @@
     }
   }
 
+  function stopLearningSound() {
+    while (practiceState.scheduledTimers.length) {
+      clearSchedTimeout(practiceState.scheduledTimers.pop());
+    }
+    stopLearningAudioNodesOnly();
+  }
+
   async function playCreatureSpatialPreview(creatureId, opts = {}) {
-    stopLearningSound();
+    const mySess = practiceState.sessionId;
+    if (!opts.keepTimers) {
+      stopLearningSound();
+    } else if (!opts.preserveOtherSources) {
+      stopLearningAudioNodesOnly();
+    }
     initAudio();
     await ensureAudioRunning();
+    if (practiceState.sessionId !== mySess || !practiceState.open) return false;
     await loadEmbeddedSfx();
-    const mySess = practiceState.sessionId;
+    if (practiceState.sessionId !== mySess || !practiceState.open) return false;
+    if (opts.requireActive && (!practiceState.active || practiceState.paused)) return false;
     const distM = Number.isFinite(opts.distM) ? opts.distM : 2.2;
     const relDeg = Number.isFinite(opts.relDeg) ? opts.relDeg : 0;
     const buf = sfxBuffers[creatureId];
@@ -12051,7 +12210,6 @@
       if (!opts.silentFallback) speakSystem(Llearn().audioMissingFallback, true);
       return false;
     }
-    if (practiceState.sessionId !== mySess) return false;
     const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
     panner.update(distM, relDeg, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
     practiceState.lastPreviewPanner = {
@@ -12080,6 +12238,34 @@
       try { panner.disconnect(); } catch (_) {}
     };
     try { src.start(); } catch (_) {}
+    return true;
+  }
+
+  async function playPracticeHomeSpatialBeacon(isPortal = false) {
+    const mySess = practiceState.sessionId;
+    initAudio();
+    await ensureAudioRunning();
+    if (practiceState.sessionId !== mySess || !practiceState.open || !practiceState.active || practiceState.paused) return false;
+    if (!audioCtx || !sfxBus) return false;
+    const dx = practiceState.practiceHome.x - practiceState.practicePlayer.x;
+    const dy = practiceState.practiceHome.y - practiceState.practicePlayer.y;
+    const dist = Math.hypot(dx, dy);
+    const rel = dist > 0.05 ? relativeAngleDeg(dx, dy, practiceState.practicePlayer.heading) : 0;
+    const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+    panner.update(Math.max(0.5, dist), rel, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
+    practiceState.activePanners.push(panner);
+    practiceState.lastHomePanner = {
+      isPortal: Boolean(isPortal),
+      distM: Math.round(dist * 100) / 100,
+      relDeg: Math.round(rel * 10) / 10,
+      leftGain: panner.leftGain.gain.value,
+      rightGain: panner.rightGain.gain.value
+    };
+    if (isPortal) learningSounds.playFairytalePortalBeacon(panner.input);
+    else learningSounds.playCallHomeBeacon(panner.input);
+    if (dist > 0.85 && Math.abs(rel) <= 22) {
+      learningSounds.playAlignmentChime();
+    }
     return true;
   }
 
@@ -12367,6 +12553,44 @@
     showLearningView('learningViewSkills', LL.skillsTitle, LL.skillsSub);
   }
 
+  function isSensorDependentExercise(ex) {
+    if (!ex) return false;
+    return Boolean(ex.requiresWalking || ['turn_to_sound', 'clock_directions', 'spatial_memory', 'selective_listening', 'movement_practice'].includes(ex.id));
+  }
+
+  function pickPracticeChoice(key, pool) {
+    if (!Array.isArray(pool) || !pool.length) return null;
+    if (pool.length === 1) return pool[0];
+    const prev = practiceState.lastChoiceByEx[key];
+    const filtered = pool.filter((item) => item !== prev);
+    const list = filtered.length ? filtered : pool;
+    const chosen = list[Math.floor(rand() * list.length)] || list[0];
+    practiceState.lastChoiceByEx[key] = chosen;
+    return chosen;
+  }
+
+  function getPracticeAvailSpaceM() {
+    return isIndoorRoomActive()
+      ? Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL)
+      : state.indoorRadiusM;
+  }
+
+  function isPracticeOutOfBounds(px, py) {
+    if (isIndoorRoomActive()) {
+      return Math.abs(px) >= state.indoorRoom.halfW || Math.abs(py) >= state.indoorRoom.halfL;
+    }
+    return Math.hypot(px, py) >= state.indoorRadiusM;
+  }
+
+  function isPracticeNearBoundary(px, py) {
+    const margin = 0.35;
+    if (isIndoorRoomActive()) {
+      return Math.abs(px) >= Math.max(0.5, state.indoorRoom.halfW - margin) ||
+        Math.abs(py) >= Math.max(0.5, state.indoorRoom.halfL - margin);
+    }
+    return Math.hypot(px, py) >= Math.max(0.5, state.indoorRadiusM - margin);
+  }
+
   function startPracticeSession(exerciseId, difficulty = null) {
     if (state.running) setGameRunning(false, false);
     stopLearningSound();
@@ -12375,16 +12599,40 @@
     if (difficulty && ['learn', 'practise', 'challenge'].includes(difficulty)) {
       practiceState.difficulty = difficulty;
     }
-    // Check available space before starting walking exercises
-    const availSpaceM = isIndoorRoomActive()
-      ? Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL)
-      : state.indoorRadiusM;
+    const needsSensors = isSensorDependentExercise(ex);
+    if (needsSensors && DEV_SIM_ENABLED && devSim.sensorsUnavailable) {
+      speakSystem(t().msgMotionDenied || Llearn().spaceTooSmall, true);
+      startPracticeSession('find_direction', practiceState.difficulty);
+      return false;
+    }
+    // Check available space (capture radius + stopping buffer) before starting walking exercises
+    const availSpaceM = getPracticeAvailSpaceM();
     if (ex.requiresWalking && availSpaceM < captureRadius() + 0.8) {
       speakSystem(Llearn().spaceTooSmall, true);
       startPracticeSession('turn_to_sound', practiceState.difficulty);
       return false;
     }
     practiceState.sessionId++;
+    const mySess = practiceState.sessionId;
+    if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
+      indoorPdr.clearPendingMotion();
+    }
+    // Request iOS motion/orientation permissions directly inside the user click gesture for sensor exercises
+    if (needsSensors) {
+      const permPromise = requestMotionPermissions();
+      if (permPromise && typeof permPromise.then === 'function') {
+        permPromise.then((perm) => {
+          if (practiceState.sessionId !== mySess || !practiceState.active) return;
+          const denied = perm && (perm.motion === 'denied' || perm.orientation === 'denied');
+          if (denied) {
+            speakSystem(t().msgMotionDenied || Llearn().spaceTooSmall, true);
+            startPracticeSession('find_direction', practiceState.difficulty);
+          } else {
+            attachIndoorOrientationListeners();
+          }
+        });
+      }
+    }
     practiceState.active = true;
     practiceState.paused = false;
     practiceState.exerciseId = ex.id;
@@ -12400,6 +12648,10 @@
     practiceState.practiceHome = { x: 0, y: 0 };
     practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
     practiceState.adventureStage = 0;
+    practiceState.boundaryWarned = false;
+    practiceState.boundarySuspended = false;
+    practiceState.loopCycles = 0;
+    practiceState.lastHomePanner = null;
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
     syncLearningLabels();
@@ -12417,18 +12669,27 @@
     const exId = practiceState.exerciseId;
     const actionsEl = $('learningExActions');
     if (actionsEl) actionsEl.innerHTML = '';
+    if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
+    if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
+    practiceState.phase = 'active';
+    practiceState.paused = false;
     practiceState.attempts++;
     practiceState.alignedSinceMs = 0;
     practiceState.accumTurnDeg = 0;
     practiceState.lastHeadingDeg = state.player.heading;
     practiceState.stepCount = 0;
     practiceState.startingHeadingDeg = state.player.heading;
+    practiceState.boundaryWarned = false;
+    practiceState.boundarySuspended = false;
+    practiceState.loopCycles = 0;
+    practiceState.memoryReady = true;
+    practiceState.lastHomePanner = null;
 
     if (exId === 'find_direction') {
       const dirMap = { left: -90, right: 90, ahead: 0, behind: 180, front_left: -45, front_right: 45 };
       const labelMap = { left: LL.dirLeft, right: LL.dirRight, ahead: LL.dirAhead, behind: LL.dirBehind, front_left: LL.dirFrontLeft, front_right: LL.dirFrontRight };
       const pool = cfg.dirPool;
-      const chosen = pool[practiceState.attempts % pool.length];
+      const chosen = pickPracticeChoice('find_direction', pool);
       practiceState.targetDirKey = chosen;
       practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + dirMap[chosen]);
       practiceState.currentInstruction = LL.skills.find_direction.desc;
@@ -12442,22 +12703,24 @@
           actionsEl.appendChild(btn);
         });
       }
-      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: dirMap[chosen] });
+      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: dirMap[chosen], keepTimers: true, requireActive: true });
     } else if (exId === 'turn_to_sound') {
-      const offset = (practiceState.attempts % 2 === 1) ? 90 : -90;
+      const pool = practiceState.difficulty === 'learn' ? [-90, 90] : [-120, -75, 75, 120];
+      const offset = pickPracticeChoice('turn_to_sound', pool);
       practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + offset);
       practiceState.currentInstruction = LL.skills.turn_to_sound.desc;
       playPracticeLoopSound();
     } else if (exId === 'clock_directions') {
-      const clock = cfg.clockPool[practiceState.attempts % cfg.clockPool.length];
+      const clock = pickPracticeChoice('clock_directions', cfg.clockPool);
       practiceState.targetClock = clock;
       const relDeg = clock === 12 ? 0 : (clock * 30 <= 180 ? clock * 30 : clock * 30 - 360);
       practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + relDeg);
       practiceState.currentInstruction = `${t().oclock(clock)}. ${LL.skills.clock_directions.desc}`;
       playPracticeLoopSound();
     } else if (exId === 'near_far') {
-      const closeFirst = (practiceState.attempts % 2 === 1);
-      practiceState.nearFarDists = closeFirst ? [1.4, 7.5] : [7.5, 1.4];
+      const closeFirst = pickPracticeChoice('near_far', [true, false]);
+      const pair = practiceState.difficulty === 'challenge' ? [1.8, 4.8] : [1.4, 7.5];
+      practiceState.nearFarDists = closeFirst ? [pair[0], pair[1]] : [pair[1], pair[0]];
       practiceState.currentInstruction = LL.nearPrompt;
       if (actionsEl) {
         [LL.nearFirst, LL.nearSecond].forEach((lbl, idx) => {
@@ -12477,11 +12740,13 @@
       }
       playNearFarComparison();
     } else if (exId === 'walk_to_sound') {
-      const maxSpace = isIndoorRoomActive() ? Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL) : state.indoorRadiusM;
-      const dist = Math.max(1.4, Math.min(2.2, maxSpace * 0.72));
+      const maxSpace = getPracticeAvailSpaceM();
+      const dist = Math.max(1.4, Math.min(2.2, maxSpace * 0.68));
       practiceState.targetDistanceM = dist;
-      practiceState.targetDirectionDeg = state.player.heading;
-      const rad = (state.player.heading * Math.PI) / 180;
+      const angleOff = pickPracticeChoice('walk_to_sound', [0, -30, 30]);
+      const targetHeading = normalizeDeg(state.player.heading + angleOff);
+      practiceState.targetDirectionDeg = targetHeading;
+      const rad = (targetHeading * Math.PI) / 180;
       practiceState.practiceTargets = [{ id: 'cricket', x: Math.sin(rad) * dist, y: Math.cos(rad) * dist }];
       practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
       practiceState.currentInstruction = LL.skills.walk_to_sound.desc;
@@ -12507,11 +12772,13 @@
         btnConfirm.addEventListener('click', () => evaluatePracticeAttempt({ confirmHome: true }));
         actionsEl.appendChild(btnConfirm);
       }
-      playLearningSound('home_guidance');
+      playPracticeLoopSound();
     } else if (exId === 'spatial_memory') {
-      const offset = (practiceState.attempts % 2 === 1) ? 75 : -75;
+      const pool = practiceState.difficulty === 'learn' ? [-75, 75] : [-110, -65, 65, 110];
+      const offset = pickPracticeChoice('spatial_memory', pool);
       practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + offset);
       practiceState.phase = 'memorize';
+      practiceState.memoryReady = false;
       practiceState.currentInstruction = LL.skills.spatial_memory.desc;
       if (actionsEl) {
         const btnConfirm = document.createElement('button');
@@ -12521,10 +12788,17 @@
         btnConfirm.addEventListener('click', () => evaluatePracticeAttempt({ confirmMemory: true }));
         actionsEl.appendChild(btnConfirm);
       }
-      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: offset });
+      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: offset, keepTimers: true, requireActive: true });
+      scheduleLearningTimer(() => {
+        if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'spatial_memory') return;
+        practiceState.phase = 'recall';
+        practiceState.memoryReady = true;
+      }, cfg.memoryDelayMs || 1200);
     } else if (exId === 'selective_listening') {
-      const targetOff = (practiceState.attempts % 2 === 1) ? -75 : 75;
+      const targetOff = pickPracticeChoice('selective_listening', [-75, 75, -110, 110]);
       practiceState.targetDirectionDeg = normalizeDeg(state.player.heading + targetOff);
+      const nDistractors = Math.max(1, cfg.distractors || 1);
+      practiceState.distractorOffsets = nDistractors >= 2 ? [150, -135] : [180];
       practiceState.practiceTargets = [
         { id: 'cricket', relDeg: targetOff, isTarget: true },
         { id: 'frog', relDeg: -targetOff, isTarget: false }
@@ -12536,8 +12810,8 @@
         btnSolo.className = 'small';
         btnSolo.textContent = LL.exHearTargetOnly;
         btnSolo.addEventListener('click', () => {
-          const rel = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
-          playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: rel });
+          const rel = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg).signedDeg;
+          playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: rel, keepTimers: true, requireActive: true });
         });
         actionsEl.appendChild(btnSolo);
       }
@@ -12549,10 +12823,12 @@
         { id: 'turn_right', label: LL.dirRight + ' (90°)', targetSteps: 0, targetDeg: 90 },
         { id: 'turn_180', label: '180°', targetSteps: 0, targetDeg: 180 }
       ];
-      practiceState.mvType = 'turn_left';
-      practiceState.mvTargetDeg = -90;
-      practiceState.mvTargetSteps = 3;
-      practiceState.currentInstruction = LL.skills.movement_practice.desc;
+      const picked = pickPracticeChoice('movement_practice', ['turn_left', 'turn_right', 'steps']);
+      const modeObj = modes.find((m) => m.id === picked) || modes[1];
+      practiceState.mvType = modeObj.id;
+      practiceState.mvTargetDeg = modeObj.targetDeg;
+      practiceState.mvTargetSteps = modeObj.targetSteps || 3;
+      practiceState.currentInstruction = `${modeObj.label}. ${LL.skills.movement_practice.desc}`;
       if (actionsEl) {
         modes.forEach((m) => {
           const btn = document.createElement('button');
@@ -12565,7 +12841,7 @@
             practiceState.mvTargetSteps = m.targetSteps;
             practiceState.accumTurnDeg = 0;
             practiceState.stepCount = 0;
-            practiceState.lastHeadingDeg = state.player.heading;
+            practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
             practiceState.currentInstruction = `${m.label}. ${LL.skills.movement_practice.desc}`;
             if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
             speakSystem(practiceState.currentInstruction, true);
@@ -12574,12 +12850,16 @@
         });
       }
     } else if (exId === 'practice_adventure') {
+      const maxSpace = getPracticeAvailSpaceM();
+      const dist = Math.max(1.4, Math.min(1.9, maxSpace * 0.65));
       practiceState.adventureStage = 0;
       practiceState.practiceHome = { x: 0, y: 0 };
       practiceState.practicePlayer = { x: 0, y: 0, heading: state.player.heading };
-      const rad = (state.player.heading * Math.PI) / 180;
-      practiceState.targetDirectionDeg = state.player.heading;
-      practiceState.practiceTargets = [{ id: 'cricket', x: Math.sin(rad) * 1.8, y: Math.cos(rad) * 1.8 }];
+      const angleOff = pickPracticeChoice('practice_adventure', [0, -25, 25]);
+      const targetHeading = normalizeDeg(state.player.heading + angleOff);
+      const rad = (targetHeading * Math.PI) / 180;
+      practiceState.targetDirectionDeg = targetHeading;
+      practiceState.practiceTargets = [{ id: 'cricket', x: Math.sin(rad) * dist, y: Math.cos(rad) * dist }];
       practiceState.currentInstruction = LL.skills.practice_adventure.desc;
       if (actionsEl) {
         const btnGreet = document.createElement('button');
@@ -12598,38 +12878,61 @@
 
   function playNearFarComparison() {
     const [d1, d2] = practiceState.nearFarDists;
-    playCreatureSpatialPreview('cricket', { distM: d1, relDeg: 0 });
+    playCreatureSpatialPreview('cricket', { distM: d1, relDeg: 0, keepTimers: true, requireActive: true });
     scheduleLearningTimer(() => {
-      playCreatureSpatialPreview('cricket', { distM: d2, relDeg: 0 });
+      if (!practiceState.active || practiceState.paused) return;
+      playCreatureSpatialPreview('cricket', { distM: d2, relDeg: 0, keepTimers: true, requireActive: true });
     }, 1400);
   }
 
   function playPracticeLoopSound() {
-    if (!practiceState.active || practiceState.paused) return;
+    if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
+    practiceState.loopCycles = (practiceState.loopCycles || 0) + 1;
     const exId = practiceState.exerciseId;
+    const curHeading = practiceState.practicePlayer.heading;
     if (exId === 'turn_to_sound' || exId === 'clock_directions') {
-      const rel = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
-      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: rel, silentFallback: true });
+      const rel = HljodleitRules.evaluateAngularErrorDeg(curHeading, practiceState.targetDirectionDeg).signedDeg;
+      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: rel, silentFallback: true, keepTimers: true, requireActive: true });
       scheduleLearningTimer(() => playPracticeLoopSound(), 1800);
     } else if (exId === 'selective_listening') {
-      const relTarget = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
-      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: relTarget, silentFallback: true });
-      scheduleLearningTimer(() => {
-        if (!practiceState.active || practiceState.paused) return;
-        const distRel = ((relTarget + 180 + 180) % 360) - 180;
-        playCreatureSpatialPreview('frog', { distM: 2.4, relDeg: distRel, silentFallback: true });
-      }, 450);
+      const relTarget = HljodleitRules.evaluateAngularErrorDeg(curHeading, practiceState.targetDirectionDeg).signedDeg;
+      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: relTarget, silentFallback: true, keepTimers: true, preserveOtherSources: true, requireActive: true });
+      const distOffs = practiceState.distractorOffsets && practiceState.distractorOffsets.length ? practiceState.distractorOffsets : [180];
+      const distCreatures = ['frog', 'owl'];
+      distOffs.forEach((off, di) => {
+        scheduleLearningTimer(() => {
+          if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
+          const distRel = ((relTarget + off + 180) % 360) - 180;
+          playCreatureSpatialPreview(distCreatures[di % distCreatures.length], { distM: 2.5, relDeg: distRel, silentFallback: true, keepTimers: true, preserveOtherSources: true, requireActive: true });
+        }, 450 + di * 450);
+      });
       scheduleLearningTimer(() => playPracticeLoopSound(), 2100);
+    } else if (exId === 'find_home') {
+      if (practiceState.phase === 'return_home') {
+        playPracticeHomeSpatialBeacon(false);
+      } else if (audioCtx && sfxBus) {
+        // While walking out, softly anchor Home Base behind the player with the brook pulse
+        const dx = practiceState.practiceHome.x - practiceState.practicePlayer.x;
+        const dy = practiceState.practiceHome.y - practiceState.practicePlayer.y;
+        const d = Math.hypot(dx, dy);
+        const rel = d > 0.05 ? relativeAngleDeg(dx, dy, curHeading) : 180;
+        const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+        panner.update(Math.max(0.5, d), rel, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
+        practiceState.activePanners.push(panner);
+        practiceState.lastHomePanner = { isPortal: false, distM: Math.round(d * 100) / 100, relDeg: Math.round(rel * 10) / 10, leftGain: panner.leftGain.gain.value, rightGain: panner.rightGain.gain.value };
+        learningSounds.playHomeBrookPulse(panner.input);
+      }
+      scheduleLearningTimer(() => playPracticeLoopSound(), 1800);
     } else if (exId === 'walk_to_sound' || exId === 'practice_adventure') {
       const tg = practiceState.practiceTargets[0];
       if (exId === 'practice_adventure' && practiceState.adventureStage >= 2) {
-        playLearningSound('portal_beacon');
+        playPracticeHomeSpatialBeacon(true);
       } else if (tg) {
         const dx = tg.x - practiceState.practicePlayer.x;
         const dy = tg.y - practiceState.practicePlayer.y;
         const d = Math.hypot(dx, dy);
-        const rel = relativeAngleDeg(dx, dy, state.player.heading);
-        playCreatureSpatialPreview('cricket', { distM: Math.max(0.5, d), relDeg: rel, silentFallback: true });
+        const rel = relativeAngleDeg(dx, dy, curHeading);
+        playCreatureSpatialPreview('cricket', { distM: Math.max(0.5, d), relDeg: rel, silentFallback: true, keepTimers: true, requireActive: true });
       }
       scheduleLearningTimer(() => playPracticeLoopSound(), 1700);
     }
@@ -12657,7 +12960,7 @@
             practiceState.alignedSinceMs = now;
             learningSounds.playAlignmentChime();
           } else if (now - practiceState.alignedSinceMs >= cfg.holdMs) {
-            completePracticeSession({ angleErrDeg: err.absDeg });
+            completePracticeSession({ angleErrDeg: Math.round(err.absDeg) });
             return;
           }
         } else {
@@ -12680,6 +12983,26 @@
       practiceState.practicePlayer.x += Math.sin(rad) * distMoved;
       practiceState.practicePlayer.y += Math.cos(rad) * distMoved;
 
+      // Safe practice boundary monitoring on every walking step
+      const exMeta = PRACTICE_EXERCISES.find((e) => e.id === exId);
+      if (exMeta && exMeta.requiresWalking) {
+        if (isPracticeOutOfBounds(practiceState.practicePlayer.x, practiceState.practicePlayer.y)) {
+          learningSounds.playBoundaryRustle();
+          practiceState.boundaryWarned = true;
+          practiceState.boundarySuspended = true;
+          practiceState.paused = true;
+          stopLearningSound();
+          syncLearningLabels();
+          speakSystem(t().msgBoundaryIndoor || Llearn().spaceTooSmall, true);
+          return;
+        }
+        if (isPracticeNearBoundary(practiceState.practicePlayer.x, practiceState.practicePlayer.y) && !practiceState.boundaryWarned) {
+          learningSounds.playBoundaryRustle();
+          practiceState.boundaryWarned = true;
+          speakSystem(t().msgBoundaryIndoor || Llearn().spaceTooSmall, true);
+        }
+      }
+
       if (exId === 'movement_practice' && practiceState.mvType === 'steps') {
         learningSounds.playMovementStepNote(Math.min(5, practiceState.stepCount));
         if (practiceState.stepCount >= practiceState.mvTargetSteps) {
@@ -12700,7 +13023,7 @@
         const dHome = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
         if (practiceState.phase === 'walk_out' && dHome >= 1.2) {
           practiceState.phase = 'return_home';
-          playLearningSound('home_guidance');
+          playPracticeHomeSpatialBeacon(false);
         } else if (practiceState.phase === 'return_home' && dHome <= 0.85) {
           learningSounds.playHomeCheckInChime();
           completePracticeSession({ steps: practiceState.stepCount });
@@ -12713,7 +13036,7 @@
           if (d <= captureRadius()) {
             practiceState.adventureStage = 2;
             learningSounds.playCelebrationFanfare();
-            playLearningSound('portal_beacon');
+            playPracticeHomeSpatialBeacon(true);
           }
         } else if (practiceState.adventureStage >= 2) {
           const dHome = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
@@ -12732,7 +13055,7 @@
   }
 
   function evaluatePracticeAttempt(input = {}) {
-    if (!practiceState.active || practiceState.paused) return false;
+    if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return false;
     const LL = Llearn();
     if (practiceState.exerciseId === 'find_direction' && input.selectedDir) {
       if (input.selectedDir === practiceState.targetDirKey) {
@@ -12741,15 +13064,14 @@
         return true;
       }
       practiceState.hintsUsed++;
-      const rel = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
-      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: rel });
+      const rel = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg).signedDeg;
+      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: rel, keepTimers: true, requireActive: true });
       return false;
     }
     if (practiceState.exerciseId === 'near_far' && typeof input.nearChoiceIdx === 'number') {
       const res = HljodleitRules.evaluateNearFarChoice(input.nearChoiceIdx, practiceState.nearFarDists[0], practiceState.nearFarDists[1]);
       if (res.correct) {
-        speakSystem(LL.nearCorrect, true);
-        completePracticeSession({});
+        completePracticeSession({ feedbackText: LL.nearCorrect });
         return true;
       }
       practiceState.hintsUsed++;
@@ -12758,16 +13080,60 @@
       return false;
     }
     if (practiceState.exerciseId === 'spatial_memory' && input.confirmMemory) {
-      const err = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg);
+      const err = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg);
       const side = err.signedDeg < 0 ? LL.sideLeft : LL.sideRight;
-      const msg = err.absDeg <= 25 ? LL.memFeedbackClose(Math.round(err.absDeg)) : LL.memFeedbackSide(Math.round(err.absDeg), side);
-      speakSystem(msg, true);
-      completePracticeSession({ angleErrDeg: Math.round(err.absDeg) });
+      const feedbackMsg = err.absDeg <= 25 ? LL.memFeedbackClose(Math.round(err.absDeg)) : LL.memFeedbackSide(Math.round(err.absDeg), side);
+      completePracticeSession({ angleErrDeg: Math.round(err.absDeg), feedbackText: feedbackMsg });
       return true;
     }
-    if ((practiceState.exerciseId === 'walk_to_sound' && input.confirmArrival) ||
-        (practiceState.exerciseId === 'find_home' && input.confirmHome) ||
-        (practiceState.exerciseId === 'practice_adventure' && input.confirmAdventure)) {
+    if (practiceState.exerciseId === 'walk_to_sound' && input.confirmArrival) {
+      const tg = practiceState.practiceTargets[0];
+      const d = tg ? Math.hypot(tg.x - practiceState.practicePlayer.x, tg.y - practiceState.practicePlayer.y) : 99;
+      if (practiceState.stepCount <= 0 || d > captureRadius() + 0.35) {
+        if (tg) {
+          const rel = relativeAngleDeg(tg.x - practiceState.practicePlayer.x, tg.y - practiceState.practicePlayer.y, practiceState.practicePlayer.heading);
+          speakSystem(`${directionPhrase(rel)}, ${distancePhrase(d)}.`, true);
+        }
+        return false;
+      }
+      learningSounds.playNearExcitementChirp();
+      completePracticeSession({ steps: practiceState.stepCount });
+      return true;
+    }
+    if (practiceState.exerciseId === 'find_home' && input.confirmHome) {
+      const dHome = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
+      if (practiceState.phase !== 'return_home' || practiceState.stepCount <= 0 || dHome > 1.1) {
+        const rel = dHome > 0.05 ? relativeAngleDeg(practiceState.practiceHome.x - practiceState.practicePlayer.x, practiceState.practiceHome.y - practiceState.practicePlayer.y, practiceState.practicePlayer.heading) : 0;
+        speakSystem(practiceState.phase === 'walk_out' ? practiceState.currentInstruction : `${directionPhrase(rel)}, ${distancePhrase(dHome)}.`, true);
+        return false;
+      }
+      learningSounds.playHomeCheckInChime();
+      completePracticeSession({ steps: practiceState.stepCount });
+      return true;
+    }
+    if (practiceState.exerciseId === 'practice_adventure' && input.confirmAdventure) {
+      const tg = practiceState.practiceTargets[0];
+      if (practiceState.adventureStage < 2) {
+        const d = tg ? Math.hypot(tg.x - practiceState.practicePlayer.x, tg.y - practiceState.practicePlayer.y) : 99;
+        if (practiceState.stepCount <= 0 || d > captureRadius() + 0.35) {
+          if (tg) {
+            const rel = relativeAngleDeg(tg.x - practiceState.practicePlayer.x, tg.y - practiceState.practicePlayer.y, practiceState.practicePlayer.heading);
+            speakSystem(`${directionPhrase(rel)}, ${distancePhrase(d)}.`, true);
+          }
+          return false;
+        }
+        practiceState.adventureStage = 2;
+        learningSounds.playCelebrationFanfare();
+        playPracticeHomeSpatialBeacon(true);
+        return false;
+      }
+      const dHome = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
+      if (dHome > 1.1) {
+        const rel = relativeAngleDeg(practiceState.practiceHome.x - practiceState.practicePlayer.x, practiceState.practiceHome.y - practiceState.practicePlayer.y, practiceState.practicePlayer.heading);
+        speakSystem(`${directionPhrase(rel)}, ${distancePhrase(dHome)}.`, true);
+        return false;
+      }
+      learningSounds.playFairytalePortalOpenFanfare();
       completePracticeSession({ steps: practiceState.stepCount });
       return true;
     }
@@ -12789,13 +13155,15 @@
   function resumePracticeSession() {
     if (!practiceState.active || !practiceState.paused) return;
     practiceState.paused = false;
-    practiceState.lastHeadingDeg = state.player.heading;
+    practiceState.boundarySuspended = false;
+    practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
     syncLearningLabels();
     repeatPracticeInstruction();
     playPracticeLoopSound();
   }
 
   function completePracticeSession(metrics = {}) {
+    if (practiceState.phase === 'done') return;
     stopLearningSound();
     practiceState.phase = 'done';
     practiceState.completedAttempts++;
@@ -12809,10 +13177,11 @@
     const LL = Llearn();
     const info = LL.skills[practiceState.exerciseId] || { name: practiceState.exerciseId };
     const summary = `${LL.doneTitle} ${info.name}.`;
+    const combinedSpoken = metrics.feedbackText ? `${metrics.feedbackText} ${summary}` : summary;
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.add('hidden');
-    if ($('learningExDoneSummary')) setTextIfChanged($('learningExDoneSummary'), summary);
+    if ($('learningExDoneSummary')) setTextIfChanged($('learningExDoneSummary'), combinedSpoken);
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.remove('hidden');
-    speakSystem(summary, true);
+    speakSystem(combinedSpoken, true);
     if ($('btnExDoneAgain')) focusSafely($('btnExDoneAgain'));
   }
 
@@ -12823,6 +13192,9 @@
     practiceState.paused = false;
     practiceState.open = false;
     practiceState.phase = 'idle';
+    if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
+      indoorPdr.clearPendingMotion();
+    }
     const card = $('learningHubCard');
     if (card) card.classList.add('hidden');
     syncModalIsolation();
@@ -12954,15 +13326,16 @@
   if ($('btnExRepeat')) $('btnExRepeat').addEventListener('click', () => repeatPracticeInstruction());
   if ($('btnExReplay')) $('btnExReplay').addEventListener('click', () => {
     if (practiceState.exerciseId === 'near_far') playNearFarComparison();
-    else if (practiceState.exerciseId === 'find_home') playLearningSound('home_guidance');
+    else if (practiceState.exerciseId === 'find_home') playPracticeHomeSpatialBeacon(false);
+    else if (practiceState.exerciseId === 'practice_adventure' && practiceState.adventureStage >= 2) playPracticeHomeSpatialBeacon(true);
     else {
-      const rel = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
-      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: rel });
+      const rel = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg).signedDeg;
+      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: rel, keepTimers: true, requireActive: true });
     }
   });
   if ($('btnExHint')) $('btnExHint').addEventListener('click', () => {
     practiceState.hintsUsed++;
-    const rel = HljodleitRules.evaluateAngularErrorDeg(state.player.heading, practiceState.targetDirectionDeg).signedDeg;
+    const rel = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg).signedDeg;
     speakSystem(directionPhrase(rel), true);
   });
   if ($('btnExPause')) $('btnExPause').addEventListener('click', () => {
@@ -12970,7 +13343,7 @@
     else pausePracticeSession();
   });
   if ($('btnExFinish')) $('btnExFinish').addEventListener('click', () => openSkillsMenu());
-  if ($('btnExDoneAgain')) $('btnExDoneAgain').addEventListener('click', () => startPracticeSession(practiceState.exerciseId, practiceState.difficulty));
+  if ($('btnExDoneAgain')) $('btnExDoneAgain').addEventListener('click', () => startPracticeAttempt());
   if ($('btnExDoneNext')) $('btnExDoneNext').addEventListener('click', () => {
     const nextId = HljodleitRules.pickNextRecommendedSkill(storage.loadPracticeProgress(), PRACTICE_EXERCISES);
     startPracticeSession(nextId || 'turn_to_sound', practiceState.difficulty);
@@ -13013,11 +13386,13 @@
   const storyState = {
     open: false,
     sceneId: null,
+    firstHomecomingCreature: null,
     events: [],
     idx: 0,
     playing: false,
     paused: false,
     waitingChoice: false,
+    missingAudio: false,
     choiceEvent: null,
     selectedBranchId: null,
     completed: false,
@@ -13025,7 +13400,11 @@
     timers: [],
     returnTab: 'play',
     returnFocusEl: null,
+    returnFocusId: null,
+    returnFocusChapterId: null,
     transcriptOpen: false,
+    lastTranscriptSig: '',
+    lastChoiceSig: '',
     lastPlayedClipId: null,
     lastReactionKey: null,
     lastReactionAt: -10000
@@ -13036,10 +13415,22 @@
     return (L && L.storyUi) ? L.storyUi : {};
   }
 
+  function getStorySpeakerName(speakerId) {
+    const ch = StoryBank && StoryBank.characters && StoryBank.characters[speakerId];
+    if (ch && ch.names && ch.names[state.lang]) return ch.names[state.lang];
+    return speakerId || '';
+  }
+
   function clearStoryTimers() {
     while (storyState.timers.length) {
       clearSchedTimeout(storyState.timers.pop());
     }
+  }
+
+  function stopStoryAudio() {
+    clearStoryTimers();
+    stopAllVoice();
+    if (typeof stopStorySfx === 'function') stopStorySfx();
   }
 
   function schedStoryTimer(fn, ms) {
@@ -13052,18 +13443,34 @@
     return tid;
   }
 
-  function buildStorySequence(sceneId) {
+  // Canonical sequence builder: always reconstructs cleanly from the unchanged StoryBank
+  function buildStorySequence(sceneId, firstHomecomingCreature, selectedBranchId) {
     if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return [];
     const scene = StoryBank.scenes[sceneId];
-    const prog = storage.loadStoryProgress();
-    const pipFirst = prog.firstHomecomingCreature === 'cricket';
+    const pipFirst = firstHomecomingCreature === 'cricket';
     const flat = [];
+    let seq = 0;
+    const pushEv = (ev, prefix) => {
+      const tag = ev.clip || ev.sfx || ev.id || ev.type;
+      flat.push({ ...ev, eventId: `${prefix}_${seq++}_${tag}` });
+    };
     (scene.events || []).forEach((ev) => {
       if (ev.type === 'branch_if_pip_first') {
         const chosen = pipFirst ? (ev.pipEvents || []) : (ev.otherEvents || []);
-        chosen.forEach((sub) => flat.push({ ...sub }));
+        const pfx = pipFirst ? 'open_pip' : 'open_other';
+        chosen.forEach((sub) => pushEv(sub, pfx));
+      } else if (ev.type === 'choice') {
+        pushEv(ev, 'choice');
+        if (selectedBranchId) {
+          const opt = (ev.options || []).find((o) => o.id === selectedBranchId);
+          if (opt && Array.isArray(opt.events)) {
+            opt.events.forEach((sub, bi) => {
+              flat.push({ ...sub, _branchId: opt.id, eventId: `branch_${opt.id}_${bi}_${sub.clip || sub.sfx || sub.type}` });
+            });
+          }
+        }
       } else {
-        flat.push({ ...ev });
+        pushEv(ev, 'main');
       }
     });
     return flat;
@@ -13071,95 +13478,104 @@
 
   function getStoryClipText(clip) {
     if (!clip) return '';
-    return clip[state.lang] || clip.en || clip.is || '';
+    return clip[state.lang] || '';
   }
 
-  function renderStoryTranscript() {
+  function renderStoryTranscript(force = false) {
     const body = $('storyTranscriptBody');
     if (!body || !StoryBank) return;
-    const sUi = getStoryUi();
-    const speakers = sUi.speakers || {};
+    const sig = `${state.lang}|${storyState.sceneId}|${storyState.firstHomecomingCreature || ''}|${storyState.selectedBranchId || ''}|${storyState.events.length}`;
+    if (!force && sig === storyState.lastTranscriptSig) return;
+    storyState.lastTranscriptSig = sig;
     body.innerHTML = '';
     storyState.events.forEach((ev) => {
       if ((ev.type === 'dialogue' || ev.type === 'line') && StoryBank.clips[ev.clip]) {
         const clip = StoryBank.clips[ev.clip];
         const p = document.createElement('p');
-        const spName = speakers[clip.speaker] || clip.speaker;
-        p.textContent = `${spName}: ${getStoryClipText(clip)}`;
+        p.textContent = `${getStorySpeakerName(clip.speaker)}: ${getStoryClipText(clip)}`;
         body.appendChild(p);
       }
     });
   }
 
-  function syncStoryPlayerLocale(langChanged = false) {
-    const sUi = getStoryUi();
-    if ($('btnStoryBack10') && sUi.back10) setTextIfChanged($('btnStoryBack10'), sUi.back10);
-    if ($('btnStoryRestart') && sUi.restart) setTextIfChanged($('btnStoryRestart'), sUi.restart);
-    if ($('btnStoryClose') && sUi.closeStory) setTextIfChanged($('btnStoryClose'), sUi.closeStory);
-    if ($('btnStoryTranscript')) {
-      setTextIfChanged($('btnStoryTranscript'), storyState.transcriptOpen ? (sUi.hideTranscript || 'Fela handrit') : (sUi.readTranscript || 'Lesa handrit'));
-      setAttrIfChanged($('btnStoryTranscript'), 'aria-expanded', storyState.transcriptOpen ? 'true' : 'false');
-    }
-    if ($('storyTranscriptHeading') && sUi.transcriptHeading) setTextIfChanged($('storyTranscriptHeading'), sUi.transcriptHeading);
-    if ($('btnStoryStartRescue') && sUi.startFirstRescue) setTextIfChanged($('btnStoryStartRescue'), sUi.startFirstRescue);
-    if ($('btnStoryNextPreview') && sUi.chapter2Preview) setTextIfChanged($('btnStoryNextPreview'), sUi.chapter2Preview);
-    if ($('btnStoryListenAgain') && sUi.listenAgain) setTextIfChanged($('btnStoryListenAgain'), sUi.listenAgain);
-    if ($('btnStoryReturnBook') && sUi.returnStorybook) setTextIfChanged($('btnStoryReturnBook'), sUi.returnStorybook);
-    if ($('btnStoryReturnPlay') && sUi.returnPlay) setTextIfChanged($('btnStoryReturnPlay'), sUi.returnPlay);
-    if ($('btnStoryPlayPause')) {
-      setTextIfChanged($('btnStoryPlayPause'), storyState.playing ? (sUi.pause || 'Gera hlé') : (storyState.paused ? (sUi.resume || 'Halda áfram') : (sUi.play || 'Spila')));
-    }
-    if (!storyState.open || !StoryBank || !storyState.sceneId) return;
-    const scene = StoryBank.scenes[storyState.sceneId];
-    if (scene && $('storyPlayerTitle')) {
-      const titles = scene.titles || scene.title || {};
-      setTextIfChanged($('storyPlayerTitle'), titles[state.lang] || titles.is || '');
-    }
-    if ($('storyPlayerStatus')) {
-      const statusText = storyState.waitingChoice
-        ? (sUi.waitingChoice || '')
-        : (storyState.completed ? (sUi.finished || '') : (storyState.paused ? (sUi.paused || '') : (sUi.playing || '')));
-      setTextIfChanged($('storyPlayerStatus'), statusText);
-    }
-    renderStoryTranscript();
-    const curEv = storyState.events[storyState.idx];
-    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && StoryBank.clips[curEv.clip]) {
-      const clip = StoryBank.clips[curEv.clip];
-      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
-      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
-      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), getStoryClipText(clip));
-    }
-    if (storyState.waitingChoice && storyState.choiceEvent) {
-      renderStoryChoiceUI(storyState.choiceEvent);
-    }
-    if (langChanged && storyState.playing && !storyState.waitingChoice && !storyState.completed) {
-      storyState.sessionId++;
-      clearStoryTimers();
-      stopAllVoice();
-      playStoryEventAt(storyState.idx);
-    }
-  }
-
-  function renderStoryChoiceUI(ev) {
+  function renderStoryChoiceUI(ev, force = false) {
     const wrap = $('storyChoiceWrap');
     const promptEl = $('storyChoicePrompt');
     const btnsEl = $('storyChoiceButtons');
     if (!wrap || !btnsEl || !ev) return;
     const sUi = getStoryUi();
-    const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
+    const promptTxt = (ev.prompt && ev.prompt[state.lang]) || sUi.choicePrompt;
     if (promptEl) setTextIfChanged(promptEl, promptTxt);
-    btnsEl.innerHTML = '';
-    (ev.options || []).forEach((opt) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'primary';
-      btn.setAttribute('data-choice-id', opt.id);
-      const lbls = opt.labels || opt.label || {};
-      btn.textContent = lbls[state.lang] || lbls.en || lbls.is || opt.id;
-      btn.addEventListener('click', () => selectStoryChoice(opt.id));
-      btnsEl.appendChild(btn);
-    });
+    const sig = `${state.lang}|${ev.id || ev.eventId || ''}|${(ev.options || []).map((o) => o.id).join(',')}`;
+    if (force || sig !== storyState.lastChoiceSig) {
+      storyState.lastChoiceSig = sig;
+      btnsEl.innerHTML = '';
+      (ev.options || []).forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'primary';
+        btn.setAttribute('data-choice-id', opt.id);
+        const lbls = opt.labels || opt.label || {};
+        btn.textContent = lbls[state.lang] || opt.id;
+        btn.addEventListener('click', () => selectStoryChoice(opt.id));
+        btnsEl.appendChild(btn);
+      });
+    }
     wrap.classList.remove('hidden');
+  }
+
+  function syncStoryPlayerLocale(langChanged = false) {
+    const sUi = getStoryUi();
+    if ($('btnStoryBack10')) setTextIfChanged($('btnStoryBack10'), sUi.btnPrevDialogue);
+    if ($('btnStoryRestart')) setTextIfChanged($('btnStoryRestart'), sUi.btnRestart);
+    if ($('btnStoryClose')) setTextIfChanged($('btnStoryClose'), sUi.btnClose);
+    if ($('btnStoryTranscript')) {
+      setTextIfChanged($('btnStoryTranscript'), storyState.transcriptOpen ? sUi.btnHideTranscript : sUi.btnTranscript);
+      setAttrIfChanged($('btnStoryTranscript'), 'aria-expanded', storyState.transcriptOpen ? 'true' : 'false');
+    }
+    if ($('storyTranscriptHeading')) setTextIfChanged($('storyTranscriptHeading'), sUi.transcriptHeading);
+    if ($('btnStoryStartRescue')) setTextIfChanged($('btnStoryStartRescue'), sUi.btnStartRescue);
+    if ($('btnStoryNextPreview')) setTextIfChanged($('btnStoryNextPreview'), sUi.btnNextPreview);
+    if ($('btnStoryListenAgain')) setTextIfChanged($('btnStoryListenAgain'), sUi.btnListenAgain);
+    if ($('btnStoryReturnBook')) setTextIfChanged($('btnStoryReturnBook'), sUi.btnReturnStorybook);
+    if ($('btnStoryReturnPlay')) setTextIfChanged($('btnStoryReturnPlay'), sUi.btnReturnPlay);
+    if ($('storyMissingText')) setTextIfChanged($('storyMissingText'), sUi.statusMissingClip);
+    if ($('btnStoryRetry')) setTextIfChanged($('btnStoryRetry'), sUi.btnRetryRecording);
+    if ($('btnStoryReadLine')) setTextIfChanged($('btnStoryReadLine'), sUi.btnReadLine);
+    if ($('btnStoryContinueLine')) setTextIfChanged($('btnStoryContinueLine'), sUi.btnContinueLine);
+    if ($('btnStoryMissingClose')) setTextIfChanged($('btnStoryMissingClose'), sUi.btnClose);
+    if ($('btnStoryPlayPause')) {
+      setTextIfChanged($('btnStoryPlayPause'), storyState.playing ? sUi.btnPause : (storyState.paused ? sUi.btnResume : sUi.btnPlay));
+    }
+    if (!storyState.open || !StoryBank || !storyState.sceneId) return;
+    const scene = StoryBank.scenes[storyState.sceneId];
+    if (scene && $('storyPlayerTitle')) {
+      const titles = scene.titles || scene.title || {};
+      setTextIfChanged($('storyPlayerTitle'), titles[state.lang] || '');
+    }
+    if ($('storyPlayerStatus')) {
+      const statusText = storyState.missingAudio
+        ? sUi.statusMissingClip
+        : (storyState.waitingChoice
+          ? sUi.statusChoiceReady
+          : (storyState.completed ? sUi.statusDone : (storyState.paused ? sUi.statusPaused : sUi.statusPlaying)));
+      setTextIfChanged($('storyPlayerStatus'), statusText);
+    }
+    renderStoryTranscript(langChanged);
+    const curEv = storyState.events[storyState.idx];
+    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && StoryBank.clips[curEv.clip]) {
+      const clip = StoryBank.clips[curEv.clip];
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), getStorySpeakerName(clip.speaker));
+      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), getStoryClipText(clip));
+    }
+    if (storyState.waitingChoice && storyState.choiceEvent) {
+      renderStoryChoiceUI(storyState.choiceEvent, langChanged);
+    }
+    if (langChanged && storyState.playing && !storyState.waitingChoice && !storyState.missingAudio && !storyState.completed) {
+      storyState.sessionId++;
+      stopStoryAudio();
+      playStoryEventAt(storyState.idx);
+    }
   }
 
   function selectStoryChoice(optionId) {
@@ -13167,18 +13583,25 @@
     const ev = storyState.choiceEvent;
     const opt = (ev.options || []).find((o) => o.id === optionId);
     if (!opt) return false;
+    const choiceEventId = ev.eventId;
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.selectedBranchId = opt.id;
     storyState.choiceEvent = null;
+    // Move focus to a stable surviving element BEFORE hiding the choice controls so focus never drops to document.body
+    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
+    else if ($('btnStoryPlayPause')) focusSafely($('btnStoryPlayPause'));
     if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
-    // Insert the selected branch events right after the choice event so replay/back/transcript remain consistent
-    const branchEvents = (opt.events || []).map((b) => ({ ...b }));
-    storyState.events.splice(storyState.idx + 1, 0, ...branchEvents);
-    renderStoryTranscript();
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
+    // Reconstruct canonical sequence cleanly from unchanged StoryBank so branch is inserted exactly once
+    storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, opt.id);
+    const choiceIdx = storyState.events.findIndex((e) => e.eventId === choiceEventId);
+    const nextIdx = choiceIdx >= 0 ? choiceIdx + 1 : storyState.idx + 1;
     storyState.playing = true;
     storyState.paused = false;
+    renderStoryTranscript(true);
     syncStoryPlayerLocale(false);
-    playStoryEventAt(storyState.idx + 1);
+    playStoryEventAt(nextIdx);
     return true;
   }
 
@@ -13186,11 +13609,13 @@
     storyState.playing = false;
     storyState.paused = false;
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.completed = true;
     clearStoryTimers();
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     if (storyState.sceneId) {
-      storage.markStoryChapterCompleted(storyState.sceneId);
-      storage.saveStoryCheckpoint(null, 0);
+      storage.markStoryChapterCompleted(storyState.sceneId, storyState.selectedBranchId);
+      storage.saveStoryCheckpoint(null, 0, null, null);
     }
     const finishWrap = $('storyFinishWrap');
     if (finishWrap) finishWrap.classList.remove('hidden');
@@ -13201,11 +13626,66 @@
     syncStoryPlayerLocale(false);
     renderCollection();
     const sUi = getStoryUi();
-    announceSR(sUi.finished || 'Kafla lokið.');
+    announceSR(sUi.statusDone);
     const focusTarget = (storyState.sceneId === 'intro' && $('btnStoryStartRescue'))
       ? $('btnStoryStartRescue')
       : ((storyState.sceneId === 'ch1' && $('btnStoryNextPreview')) ? $('btnStoryNextPreview') : $('btnStoryReturnBook'));
     if (focusTarget) focusSafely(focusTarget);
+  }
+
+  function showMissingStoryAudio() {
+    storyState.playing = false;
+    storyState.paused = true;
+    storyState.missingAudio = true;
+    clearStoryTimers();
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.remove('hidden');
+    syncStoryPlayerLocale(false);
+    if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
+  }
+
+  function retryMissingStoryClip() {
+    if (!storyState.open || !storyState.missingAudio) return false;
+    storyState.missingAudio = false;
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx);
+    return true;
+  }
+
+  function readMissingStoryLine() {
+    if (!storyState.open || !storyState.missingAudio) return false;
+    const ev = storyState.events[storyState.idx];
+    const clip = ev && StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
+    if (!clip) return continueMissingStoryLine();
+    const lineText = getStoryClipText(clip);
+    const mySid = ++storyState.sessionId;
+    if (chkSrMode && chkSrMode.checked) {
+      announceSR(`${getStorySpeakerName(clip.speaker)}: ${lineText}`);
+      return true;
+    }
+    if (chkSpeech && chkSpeech.checked) {
+      speakSystem(lineText, true, null, true, () => {
+        if (storyState.open && storyState.sessionId === mySid && storyState.missingAudio) {
+          continueMissingStoryLine();
+        }
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function continueMissingStoryLine() {
+    if (!storyState.open) return false;
+    storyState.missingAudio = false;
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
+    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
+    storyState.playing = true;
+    storyState.paused = false;
+    syncStoryPlayerLocale(false);
+    playStoryEventAt(storyState.idx + 1);
+    return true;
   }
 
   function playStoryEventAt(idx) {
@@ -13216,12 +13696,14 @@
       return;
     }
     storyState.idx = idx;
+    storyState.missingAudio = false;
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     storyState.sessionId++;
     const mySid = storyState.sessionId;
-    clearStoryTimers();
+    stopStoryAudio();
     const ev = storyState.events[idx];
     if (storyState.sceneId) {
-      storage.saveStoryCheckpoint(storyState.sceneId, idx);
+      storage.saveStoryCheckpoint(storyState.sceneId, idx, storyState.selectedBranchId, ev.eventId || null);
     }
     if (ev.type === 'end' || ev.type === 'complete') {
       finishStoryScene();
@@ -13232,11 +13714,9 @@
       storyState.paused = false;
       storyState.waitingChoice = true;
       storyState.choiceEvent = ev;
-      renderStoryChoiceUI(ev);
+      renderStoryChoiceUI(ev, false);
       syncStoryPlayerLocale(false);
-      const sUi = getStoryUi();
-      const promptTxt = (ev.prompt && (ev.prompt[state.lang] || ev.prompt.en || ev.prompt.is)) || sUi.choicePrompt || 'Hvað viltu gera?';
-      announceSR(promptTxt);
+      // Focus the question heading directly (no duplicate live-region announcement)
       if ($('storyChoicePrompt')) focusSafely($('storyChoicePrompt'));
       return;
     }
@@ -13250,8 +13730,8 @@
       return;
     }
     if (ev.type === 'sfx') {
-      if (typeof playStorySfx === 'function') playStorySfx(ev.sfx);
-      const waitMs = Math.max(120, Number(ev.durationMs) || 850);
+      const sfxDur = (typeof playStorySfx === 'function') ? playStorySfx(ev.sfx) : 450;
+      const waitMs = Math.max(120, Number(ev.durationMs) || sfxDur || 850);
       schedStoryTimer(() => {
         if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
           playStoryEventAt(idx + 1);
@@ -13265,11 +13745,9 @@
         playStoryEventAt(idx + 1);
         return;
       }
-      const sUi = getStoryUi();
-      const spName = (sUi.speakers && sUi.speakers[clip.speaker]) || clip.speaker;
       const lineText = getStoryClipText(clip);
       storyState.lastPlayedClipId = ev.clip;
-      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), spName);
+      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), getStorySpeakerName(clip.speaker));
       if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), lineText);
       const advanceNext = () => {
         if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
@@ -13280,31 +13758,39 @@
           }
         }, postPause);
       };
-      let usedFallback = false;
+      let clipMissing = false;
       voice.playClip('story', ev.clip, {
         ignoreSpeechToggle: true,
         interrupt: true,
         onFallback: () => {
-          usedFallback = true;
-          if ($('storyPlayerStatus') && sUi.missingAudio) {
-            setTextIfChanged($('storyPlayerStatus'), sUi.missingAudio);
-          }
-          // Never dump story narration into #srLive during SR-only mode; only speak via synth if SR mode is off
-          if (!(chkSrMode && chkSrMode.checked) && chkSpeech && chkSpeech.checked) {
-            speakSystem(lineText, true, null, true);
+          clipMissing = true;
+          if (storyState.open && storyState.sessionId === mySid) {
+            showMissingStoryAudio();
           }
         },
         onEnded: () => {
-          if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
-          if (usedFallback) {
-            const readMs = Math.min(3600, Math.max(900, lineText.length * 42));
-            schedStoryTimer(advanceNext, readMs);
-          } else {
-            advanceNext();
-          }
+          if (clipMissing || !storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+          advanceNext();
         }
       });
     }
+  }
+
+  function resolveStoryCheckpointPosition(events, cp) {
+    if (!cp || !events.length) return 0;
+    if (cp.eventId) {
+      const found = events.findIndex((e) => e.eventId === cp.eventId);
+      if (found >= 0) return found;
+    }
+    if (Number.isFinite(cp.eventIdx) && cp.eventIdx >= 0 && cp.eventIdx < events.length) {
+      const candidate = events[cp.eventIdx];
+      if (candidate && candidate.type !== 'end' && candidate.type !== 'complete') {
+        return cp.eventIdx;
+      }
+    }
+    // Safe fallback for broken v1.26.0 checkpoints (out-of-bounds index): return to choice event if present, else 0; never silently complete
+    const choiceIdx = events.findIndex((e) => e.type === 'choice');
+    return choiceIdx >= 0 ? choiceIdx : 0;
   }
 
   function openStoryScene(sceneId, opts = {}) {
@@ -13314,30 +13800,42 @@
       exitPracticeSession(false);
     }
     if (state.running) setGameRunning(false, false);
-    clearStoryTimers();
-    stopAllVoice();
+    storyState.sessionId++;
+    stopStoryAudio();
+
+    const prog = storage.loadStoryProgress(state.ageProfile);
+    const cp = (opts.resumeFromCheckpoint && prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null;
+    const restoredBranch = (cp && cp.branchId) ? cp.branchId : null;
 
     storyState.open = true;
     storyState.sceneId = sceneId;
-    storyState.events = buildStorySequence(sceneId);
+    storyState.firstHomecomingCreature = prog.firstHomecomingCreature || null;
+    storyState.selectedBranchId = restoredBranch;
+    storyState.events = buildStorySequence(sceneId, storyState.firstHomecomingCreature, restoredBranch);
     storyState.idx = 0;
     storyState.playing = false;
     storyState.paused = false;
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.choiceEvent = null;
-    storyState.selectedBranchId = null;
     storyState.completed = false;
     storyState.transcriptOpen = false;
+    storyState.lastTranscriptSig = '';
+    storyState.lastChoiceSig = '';
     storyState.returnTab = opts.returnTab || state.activeTab || 'play';
-    storyState.returnFocusEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
+    const activeEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
       ? document.activeElement
       : null;
+    storyState.returnFocusEl = activeEl;
+    storyState.returnFocusId = (activeEl && activeEl.id) ? activeEl.id : null;
+    storyState.returnFocusChapterId = (activeEl && typeof activeEl.getAttribute === 'function') ? activeEl.getAttribute('data-chapter-id') : null;
 
-    if (sceneId === 'intro') {
-      storage.markStoryIntroSeen(true);
+    if (sceneId === 'intro' && prog.introStatus !== 'completed') {
+      storage.setStoryIntroStatus('in_progress');
     }
     dismissWelcomeCard(false);
     if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
     if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.add('hidden');
     if ($('storyPlayerCard')) $('storyPlayerCard').classList.remove('hidden');
@@ -13345,13 +13843,7 @@
     initAudio();
     ensureAudioRunning();
 
-    let startIdx = 0;
-    if (opts.resumeFromCheckpoint) {
-      const prog = storage.loadStoryProgress();
-      if (prog.checkpoint && prog.checkpoint.sceneId === sceneId && Number.isFinite(prog.checkpoint.eventIdx)) {
-        startIdx = Math.min(Math.max(0, prog.checkpoint.eventIdx), Math.max(0, storyState.events.length - 1));
-      }
-    }
+    const startIdx = cp ? resolveStoryCheckpointPosition(storyState.events, cp) : 0;
     storyState.idx = startIdx;
     syncStoryPlayerLocale(false);
     syncModalIsolation();
@@ -13371,14 +13863,14 @@
     storyState.playing = false;
     storyState.paused = true;
     storyState.sessionId++;
-    clearStoryTimers();
-    stopAllVoice();
+    stopStoryAudio();
     syncStoryPlayerLocale(false);
     return true;
   }
 
   function resumeStoryPlayer() {
     if (!storyState.open || storyState.waitingChoice) return false;
+    if (storyState.missingAudio) return retryMissingStoryClip();
     if (storyState.completed) return restartStoryPlayer();
     storyState.playing = true;
     storyState.paused = false;
@@ -13392,20 +13884,34 @@
   function stepBackStoryPlayer() {
     if (!storyState.open) return false;
     storyState.sessionId++;
-    clearStoryTimers();
-    stopAllVoice();
+    stopStoryAudio();
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.choiceEvent = null;
     storyState.completed = false;
     if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
-    // Step back ~2 line events (roughly 8-12 seconds of dialogue)
+
+    // Step back 1 dialogue line (or land cleanly on the decision if stepping back across a choice)
+    const choiceIdx = storyState.events.findIndex((e) => e.type === 'choice');
     let targetIdx = Math.max(0, storyState.idx - 1);
-    let linesBack = 0;
-    while (targetIdx > 0 && linesBack < 2) {
-      if (storyState.events[targetIdx] && (storyState.events[targetIdx].type === 'dialogue' || storyState.events[targetIdx].type === 'line')) linesBack++;
-      if (linesBack < 2) targetIdx--;
+    while (targetIdx > 0) {
+      const ev = storyState.events[targetIdx];
+      if (ev && (ev.type === 'dialogue' || ev.type === 'line' || ev.type === 'choice')) break;
+      targetIdx--;
     }
+
+    // If rewinding to or before a decision, clear previous branch selection and reconstruct canonical sequence
+    if (storyState.selectedBranchId && choiceIdx >= 0 && targetIdx <= choiceIdx) {
+      const targetEvId = storyState.events[targetIdx] ? storyState.events[targetIdx].eventId : null;
+      storyState.selectedBranchId = null;
+      storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, null);
+      const mapped = targetEvId ? storyState.events.findIndex((e) => e.eventId === targetEvId) : targetIdx;
+      targetIdx = mapped >= 0 ? mapped : Math.min(targetIdx, Math.max(0, storyState.events.length - 1));
+      renderStoryTranscript(true);
+    }
+
     storyState.playing = true;
     storyState.paused = false;
     syncStoryPlayerLocale(false);
@@ -13416,73 +13922,131 @@
   function restartStoryPlayer() {
     if (!storyState.open || !storyState.sceneId) return false;
     storyState.sessionId++;
-    clearStoryTimers();
-    stopAllVoice();
-    storyState.events = buildStorySequence(storyState.sceneId);
+    stopStoryAudio();
+    storyState.selectedBranchId = null;
+    storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, null);
     storyState.idx = 0;
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.choiceEvent = null;
-    storyState.selectedBranchId = null;
     storyState.completed = false;
     storyState.playing = true;
     storyState.paused = false;
     if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
+    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+    renderStoryTranscript(true);
     syncStoryPlayerLocale(false);
     playStoryEventAt(0);
     return true;
   }
 
+  function isElementVisibleForFocus(el) {
+    if (!el || el.disabled) return false;
+    if (typeof document.contains === 'function' && !document.contains(el)) return false;
+    let cur = el;
+    while (cur && cur !== document.body) {
+      if (cur.classList && cur.classList.contains('hidden')) return false;
+      if (cur.hidden) return false;
+      cur = cur.parentNode;
+    }
+    return true;
+  }
+
   function closeStoryPlayer(opts = {}) {
     if (!storyState.open) return false;
+    const wasIntro = storyState.sceneId === 'intro';
+    const wasCompleted = storyState.completed;
+    const closedIdx = storyState.idx;
     storyState.open = false;
     storyState.playing = false;
     storyState.paused = false;
     storyState.waitingChoice = false;
+    storyState.missingAudio = false;
     storyState.choiceEvent = null;
     storyState.sessionId++;
-    clearStoryTimers();
-    stopAllVoice();
+    stopStoryAudio();
+
+    if (wasIntro && !wasCompleted) {
+      if (opts.skipped || closedIdx === 0) {
+        storage.setStoryIntroStatus('skipped');
+        storage.saveStoryCheckpoint(null, 0, null, null);
+      } else {
+        storage.setStoryIntroStatus('in_progress');
+      }
+    }
+
     if ($('storyPlayerCard')) $('storyPlayerCard').classList.add('hidden');
     syncModalIsolation();
     renderCollection();
     const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
     if (targetTab && targetTab !== state.activeTab) {
       switchTab(targetTab, true);
-    } else if (storyState.returnFocusEl && (typeof document.contains !== 'function' || document.contains(storyState.returnFocusEl))) {
-      focusSafely(storyState.returnFocusEl);
+      return true;
+    }
+
+    // Restore focus to surviving originating control, recreated Storybook control, or safe visible tab fallback
+    let focusTarget = null;
+    if (isElementVisibleForFocus(storyState.returnFocusEl)) {
+      focusTarget = storyState.returnFocusEl;
+    } else if (storyState.returnFocusChapterId && storybookGrid && typeof storybookGrid.querySelector === 'function') {
+      const recreated = storybookGrid.querySelector(`button[data-chapter-id="${storyState.returnFocusChapterId}"]`);
+      if (isElementVisibleForFocus(recreated)) focusTarget = recreated;
+    } else if (storyState.returnFocusId && isElementVisibleForFocus($(storyState.returnFocusId))) {
+      focusTarget = $(storyState.returnFocusId);
+    }
+
+    if (focusTarget) {
+      focusSafely(focusTarget);
+    } else if (state.activeTab === 'collection') {
+      focusSafely($('btnHearStoryIntro') || $('btnBackFromCollection') || tabCollection);
     } else {
       restorePlayFocus();
     }
     return true;
   }
 
-  const CHARACTER_REACTION_CLIPS = {
-    cricket: {
-      greet: ['pip_greet_01', 'pip_greet_02', 'pip_greet_03'],
-      escort: ['pip_escort_01'],
-      home: ['pip_home_01']
-    },
-    frog: {
-      greet: ['bubbles_greet_01', 'bubbles_greet_02'],
-      escort: ['bubbles_escort_01'],
-      home: ['bubbles_home_01']
-    }
+  const REACTION_PHASE_MAP = {
+    disc: 'discovery',
+    discovery: 'discovery',
+    greet: 'greeting',
+    greeting: 'greeting',
+    escort: 'escort',
+    home: 'homecoming',
+    homecoming: 'homecoming'
   };
 
-  function playCharacterReaction(creatureId, phase) {
+  function playCharacterReaction(creatureId, phase, opts = {}) {
     if (state.toneStyle === 'explorer') return false;
     if (storyState.open || state.activeRiddle || state.activeMovement) return false;
     if (!(chkSpeech && chkSpeech.checked) || (chkSrMode && chkSrMode.checked)) return false;
+    // Lower priority than active O&M/safety/navigation speech unless explicitly chained after it
+    if (!opts.chainedAfterVoice && voice.isSpeaking()) return false;
+    const normPhase = REACTION_PHASE_MAP[phase] || phase;
+    // Story consistency: do not introduce already-rescued Pip or Bubbles as newly lost
+    if (normPhase === 'discovery') {
+      const prog = storage.loadStoryProgress(state.ageProfile);
+      if (prog && prog.homecomingsByCreature && (prog.homecomingsByCreature[creatureId] || 0) > 0) {
+        return false;
+      }
+    }
     const now = nowPerf();
-    if (now - storyState.lastReactionAt < 3500) return false;
-    const pool = CHARACTER_REACTION_CLIPS[creatureId] && CHARACTER_REACTION_CLIPS[creatureId][phase];
-    if (!pool || !pool.length) return false;
+    if (!opts.chainedAfterVoice && now - storyState.lastReactionAt < 3500) return false;
+    const reactionsByCreature = (StoryBank && StoryBank.reactions) ? StoryBank.reactions[creatureId] : null;
+    const pool = reactionsByCreature && reactionsByCreature[normPhase];
+    if (!Array.isArray(pool) || !pool.length) return false;
     const candidates = pool.length > 1 ? pool.filter((k) => k !== storyState.lastReactionKey) : pool;
     const chosen = candidates[Math.floor(rand() * candidates.length)] || pool[0];
     storyState.lastReactionKey = chosen;
     storyState.lastReactionAt = now;
-    voice.playClip('story', chosen, { interrupt: false });
+    if (DEV_SIM_ENABLED) {
+      devSim.reactionClipsPlayed.push({ creatureId, phase: normPhase, clip: chosen, at: now });
+      if (devSim.reactionClipsPlayed.length > 50) devSim.reactionClipsPlayed.shift();
+    }
+    voice.playClip('story', chosen, {
+      interrupt: false,
+      onEnded: typeof opts.onEnded === 'function' ? opts.onEnded : null
+    });
     return true;
   }
 
@@ -13526,6 +14090,10 @@
     });
   }
   if ($('btnStoryClose')) $('btnStoryClose').addEventListener('click', () => closeStoryPlayer());
+  if ($('btnStoryRetry')) $('btnStoryRetry').addEventListener('click', () => retryMissingStoryClip());
+  if ($('btnStoryReadLine')) $('btnStoryReadLine').addEventListener('click', () => readMissingStoryLine());
+  if ($('btnStoryContinueLine')) $('btnStoryContinueLine').addEventListener('click', () => continueMissingStoryLine());
+  if ($('btnStoryMissingClose')) $('btnStoryMissingClose').addEventListener('click', () => closeStoryPlayer());
   if ($('btnStoryStartRescue')) {
     $('btnStoryStartRescue').addEventListener('click', () => {
       // Close story player synchronously and launch startTutorial inside the same user tap for iOS motion permissions

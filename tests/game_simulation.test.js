@@ -6328,6 +6328,129 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
       env.dev.learning.exit();
     } finally { env.cleanup(); }
   });
+
+  it('repairs Practise a Skill safety: real devicemotion steps register & stay isolated from gameplay, blocks zero-step false completion, spatializes Home Base, enforces boundaries, varies answers, and keeps selective listening loops alive', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      doc.getElementById('indoorRadiusSlider').value = '5';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+
+      // Realistic 60 Hz walking step generator through real devicemotion events (never bypassing handleDeviceMotionEvent)
+      const emitRealSteps = (count) => {
+        for (let s = 0; s < count; s++) {
+          for (let f = 0; f < 30; f++) {
+            env.dev.advanceTime(17);
+            const az = 9.81 + (f < 10 ? 3.8 * Math.sin((f / 10) * Math.PI) : (f < 20 ? -2.2 * Math.sin(((f - 10) / 10) * Math.PI) : 0));
+            env.window.dispatchEvent({
+              type: 'devicemotion',
+              accelerationIncludingGravity: { x: 0, y: 0, z: az },
+              rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+            });
+          }
+        }
+      };
+
+      // 1. Six simulated steps register during find_home practice AND do NOT move ordinary gameplay player
+      env.dev.learning.openHub();
+      assert.equal(env.dev.learning.startExercise('find_home', 'learn'), true);
+      // Establish initial compass reference at 0 deg (north)
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      // Zero-step confirmation cannot complete find_home
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmHome: true }), false, 'Zero-step confirmation must not complete find_home');
+      assert.equal(env.dev.learning.getState().phase, 'walk_out');
+
+      emitRealSteps(6);
+      const after6 = env.dev.learning.getState();
+      assert.ok(after6.stepCount >= 4, `Real devicemotion steps must register during practice (got ${after6.stepCount})`);
+      assert.ok(Math.hypot(after6.practicePlayer.x, after6.practicePlayer.y) >= 1.2, 'Practice player must advance physically from real steps');
+      assert.equal(after6.phase, 'return_home', 'Walking >=1.2m away from Home Base must activate return_home phase');
+      assert.equal(env.dev.getState().player.x, 0, 'Practice steps must never change ordinary gameplay X');
+      assert.equal(env.dev.getState().player.y, 0, 'Practice steps must never change ordinary gameplay Y');
+
+      // Spatial Home Base bearing: player walked north (heading 0) away from (0,0), so Home Base is ~180 deg behind!
+      await new Promise((r) => setTimeout(r, 15));
+      const after6Spatial = env.dev.learning.getState();
+      assert.ok(after6Spatial.lastHomePanner && Math.abs(after6Spatial.lastHomePanner.relDeg) >= 150, `Home Base must sound behind player when walking away (got ${after6Spatial.lastHomePanner && after6Spatial.lastHomePanner.relDeg})`);
+
+      // Pause prevents additional progress
+      const stepsBeforePause = after6.stepCount;
+      env.dev.learning.pause();
+      emitRealSteps(3);
+      assert.equal(env.dev.learning.getState().stepCount, stepsBeforePause, 'Paused practice must ignore further steps');
+
+      // Turn south (heading 180) and resume -> Home Base is now straight ahead (~0 deg)
+      env.dev.learning.resume();
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 180, _forceSimGyro: true });
+      env.dev.learning.triggerLoopTick();
+      await new Promise((r) => setTimeout(r, 15));
+      const facingHome = env.dev.learning.getState();
+      assert.ok(facingHome.lastHomePanner && Math.abs(facingHome.lastHomePanner.relDeg) <= 25, `Facing Home Base must bring relative bearing near 0 deg (got ${facingHome.lastHomePanner && facingHome.lastHomePanner.relDeg})`);
+
+      // 2. Boundary protection suspends walking exercise if player walks past configured radius
+      doc.getElementById('indoorRadiusSlider').value = '2.5';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      env.dev.learning.startExercise('walk_to_sound', 'learn');
+      // Zero-step confirmation cannot complete walk_to_sound
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmArrival: true }), false, 'Zero-step confirmation must not complete walk_to_sound');
+      // Walk 8 steps past 2.5m radius (away from target if needed or through boundary)
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 180, _forceSimGyro: true });
+      emitRealSteps(7);
+      const bSt = env.dev.learning.getState();
+      assert.equal(bSt.boundaryWarned, true, 'Walking near/past practice radius must trigger boundary warning');
+      assert.equal(bSt.boundarySuspended, true, 'Exceeding practice radius must suspend walking exercise');
+
+      // 3. Repeated confirmation after completion records strictly 1 result, and Practise Again produces varied answers
+      env.dev.learning.startExercise('find_direction', 'practise');
+      const seenDirs = new Set();
+      for (let i = 0; i < 8; i++) {
+        seenDirs.add(env.dev.learning.getState().targetDirKey);
+        env.dev.learning.nextAttempt();
+      }
+      assert.ok(seenDirs.size >= 2, 'Repeated attempts must vary answers across the pool');
+      const curDir = env.dev.learning.getState().targetDirKey;
+      assert.equal(env.dev.learning.evaluateAttempt({ selectedDir: curDir }), true);
+      assert.equal(env.dev.learning.evaluateAttempt({ selectedDir: curDir }), false, 'Repeated confirmation after completion must be rejected');
+      assert.equal(env.dev.learning.getState().completedAttempts, 1, 'Repeated confirmation must record exactly one result');
+
+      // 4. Selective listening continues beyond 3 audio cycles, Replay preserves loop timers, and Exit cancels all timers
+      env.dev.learning.startExercise('selective_listening', 'challenge');
+      await new Promise((r) => setTimeout(r, 15));
+      for (let c = 0; c < 3; c++) {
+        env.dev.learning.triggerLoopTick();
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.ok(env.dev.learning.getState().loopCycles >= 4, 'Selective listening must continue beyond 3 complete cycles');
+      assert.ok(env.dev.learning.getState().scheduledTimers > 0, 'Selective listening must retain active loop timers');
+      doc.getElementById('btnExReplay').click();
+      await new Promise((r) => setTimeout(r, 10));
+      assert.ok(env.dev.learning.getState().scheduledTimers > 0, 'Replay must not destroy the exercise loop');
+      env.dev.learning.exit();
+      assert.equal(env.dev.learning.getState().scheduledTimers, 0, 'Exiting an exercise must cancel all delayed audio timers');
+
+      // 5. Sensor unavailability & permission denial redirect sensor exercises gracefully to find_direction
+      env.dev.sensors.setUnavailable(true);
+      assert.equal(env.dev.learning.startExercise('walk_to_sound', 'learn'), false);
+      assert.equal(env.dev.learning.getState().exerciseId, 'find_direction', 'Unavailable sensors must redirect to listening exercise');
+      env.dev.sensors.setUnavailable(false);
+      env.dev.permissions.set({ motion: 'denied' });
+      env.dev.learning.startExercise('walk_to_sound', 'learn');
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(env.dev.learning.getState().exerciseId, 'find_direction', 'Denied motion permission must redirect to listening exercise');
+      env.dev.permissions.set({ motion: 'granted' });
+      env.dev.learning.exit();
+
+      // 6. Movement practice turn overshoot rejection (170 deg overshoot for 90 deg turn must NOT match)
+      const HljodleitRules = require(path.join(path.resolve(__dirname, '..'), 'game', 'rules.js'));
+      const overshoot = HljodleitRules.evaluatePracticeTurn(170, 90, 20);
+      assert.equal(overshoot.overshot, true);
+      assert.equal(overshoot.matched, false, 'Large turn overshoot must not be accepted as an accurate turn');
+    } finally { env.cleanup(); }
+  });
 });
 
 // ============================================================================
@@ -6337,7 +6460,7 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
   it('validates story bank integrity, 100% is/en/da parity, all 171 story clips in audio_bundle.json, and preserves 1344 existing clips', () => {
     const repoRoot = path.resolve(__dirname, '..');
     const bank = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts', 'story_content_bank.json'), 'utf8'));
-    const bundle = JSON.parse(fs.readFileSync(path.join(repoRoot, 'audio_cache', 'audio_bundle.json'), 'utf8'));
+    const bundle = loadAudioBundle();
     assert.ok(bank.characters && bank.clips && bank.scenes, 'Story bank must define characters, clips, and scenes');
     const validSpeakers = new Set(Object.keys(bank.characters));
     assert.deepEqual([...validSpeakers].sort(), ['bubbles', 'granny', 'narrator', 'pip']);
@@ -6366,11 +6489,17 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       doc.getElementById('langSelect').value = 'en';
       doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
 
-      // 1. Discovery alone (portal ON, not delivered) must NOT unlock Chapter 1
-      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: { cricket: 1 }, total: 1, portalDelivered: 0 }));
+      // 1. Discovery alone on a fresh installation (portal ON, not delivered) must NOT unlock Chapter 1 or Fairytale Meadow
       env.storage.removeItem('soundseekers_story_progress_v1');
+      env.storage.removeItem('soundseekers_collection_v1');
+      env.dev.actions.start();
+      // Simulate fresh discovery without portal delivery via storage.recordDiscovery path
+      env.storage.setItem('soundseekers_story_progress_v1', JSON.stringify({ schemaVersion: 1, migrationVersion: 2, totalHomecomings: 0, homecomingsByCreature: {}, unlockedChapters: [] }));
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: { cricket: 1 }, total: 1, portalDelivered: 0 }));
+      env.dev.actions.pause();
       env.dev.actions.switchTab('collection');
-      assert.equal(doc.getElementById('storybookGrid').querySelectorAll('.unlocked').length, 0, 'Discovery without homecoming must not unlock Chapter 1');
+      assert.equal(doc.getElementById('storybookGrid').querySelectorAll('.unlocked').length, 0, 'Discovery without homecoming on fresh install must not unlock Chapter 1');
+      assert.equal(doc.getElementById('btnFairytaleChorus').disabled, true, 'Discovery without homecoming on fresh install must keep Fairytale Meadow locked');
 
       // 2. Tutorial first rescue unlocks Chapter 1 once, and replaying tutorial does not farm homecomings
       env.dev.story.recordHomecoming(['cricket'], { fromTutorial: true });
@@ -6425,11 +6554,12 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       doc.getElementById('langSelect').value = 'en';
       doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
 
-      // 1. Intro opens without starting gameplay or timers
+      // 1. Intro opens without starting gameplay or timers and sets introStatus to in_progress (not completed)
       assert.equal(env.dev.story.openScene('intro', { autoPlay: false }), true);
       assert.equal(env.dev.getState().running, false, 'Opening intro must never start active gameplay');
-      assert.equal(env.dev.story.getProgress().introHeard, true, 'Opening intro must persist introHeard');
-      assert.equal(env.dev.story.close(), true);
+      assert.equal(env.dev.story.getProgress().introStatus, 'in_progress', 'Opening intro must set introStatus to in_progress, not completed');
+      assert.equal(env.dev.story.close({ skipped: true }), true);
+      assert.equal(env.dev.story.getProgress().introStatus, 'skipped', 'Skipping intro must record skipped status');
 
       // 2. Alternative opening when Frog returned first (never falsely claims Pip was rescued first)
       env.dev.story.recordHomecoming(['frog'], { fromTutorial: false });
@@ -6499,5 +6629,362 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       doc.getElementById('toneStyleSelect').dispatchEvent({ type: 'change', target: doc.getElementById('toneStyleSelect') });
       assert.equal(env.dev.story.playReaction('frog', 'greet'), false, 'Explorer tone must suppress fairytale character reactions');
     } finally { env.cleanup(); }
+  });
+
+  it('enforces complete storyUi translation contract (is/en/da), canonical rewind across choices, checkpoint recovery, focus management, missing-audio UI, and legacy 5-discovery migration', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+
+      // 1. Legacy migration: 5 discoveries + 0 portal deliveries retains 3 historically unlocked chapters (ch1, ch2, ch3)
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: { cricket: 2, frog: 2, owl: 1 }, total: 5, portalDelivered: 0 }));
+      const legacy5 = env.dev.story.getProgress();
+      assert.equal(legacy5.unlockedChapters.length, 3, '5 legacy discoveries with 0 deliveries must retain 3 unlocked chapters');
+      assert.ok(legacy5.unlockedChapters.includes('ch1') && legacy5.unlockedChapters.includes('ch2') && legacy5.unlockedChapters.includes('ch3'));
+      assert.equal(legacy5.totalHomecomings, 0, 'Legacy migration must keep confirmed homecomings separate from discoveries');
+      assert.equal(legacy5.firstHomecomingCreature, null, 'Legacy migration must not invent creature rescue history');
+
+      // 2. Complete translation contract in English and Danish (zero Icelandic control leaks)
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.dev.story.recordHomecoming(['cricket'], { fromTutorial: false });
+      for (const [lang, expected] of [
+        ['en', { back: 'Previous dialogue', pause: 'Pause', close: 'Close story', transcript: 'Read transcript', retry: 'Retry recording' }],
+        ['da', { back: 'Forrige replik', pause: 'Pause', close: 'Luk historie', transcript: 'Læs tekstversion', retry: 'Prøv optagelse igen' }],
+        ['is', { back: 'Fyrri setning', pause: 'Gera hlé', close: 'Loka sögu', transcript: 'Lesa handrit', retry: 'Reyna upptöku aftur' }]
+      ]) {
+        doc.getElementById('langSelect').value = lang;
+        doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+        env.dev.story.openScene('ch1', { autoPlay: true });
+        assert.equal(doc.getElementById('btnStoryBack10').textContent, expected.back, `${lang} rewind button must be localized`);
+        assert.equal(doc.getElementById('btnStoryPlayPause').textContent, expected.pause, `${lang} pause button must be localized`);
+        assert.equal(doc.getElementById('btnStoryClose').textContent, expected.close, `${lang} close button must be localized`);
+        assert.equal(doc.getElementById('btnStoryTranscript').textContent, expected.transcript, `${lang} transcript button must be localized`);
+        assert.equal(doc.getElementById('btnStoryRetry').textContent, expected.retry, `${lang} retry button must be localized`);
+        env.dev.story.close();
+      }
+
+      // 3. Canonical branching: rewind across choice and select a different branch without duplicating events
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.dev.story.openScene('ch1', { autoPlay: false });
+      const baseLen = env.dev.story.getState().totalEvents;
+      let guard = 0;
+      while (!env.dev.story.getState().waitingChoice && guard < 120) { env.dev.story.stepForward(); guard++; }
+      assert.equal(env.dev.story.getState().waitingChoice, true);
+      assert.equal(doc.activeElement, doc.getElementById('storyChoicePrompt'), 'Choice start must focus question heading');
+
+      // Select knock_back, check focus moved off hidden choice wrap onto surviving element
+      assert.equal(env.dev.story.choose('knock_back'), true);
+      assert.notEqual(doc.activeElement, doc.body, 'Selecting choice must never leave focus on document.body');
+      const knockLen = env.dev.story.getState().totalEvents;
+      assert.ok(knockLen > baseLen);
+
+      // Rewind across choice: must clear selectedBranchId and shrink back to baseLen
+      let backGuard = 0;
+      while (!env.dev.story.getState().waitingChoice && backGuard < 15) { env.dev.story.stepBack(); backGuard++; }
+      assert.equal(env.dev.story.getState().selectedBranchId, null, 'Rewinding across choice must clear previous branch');
+      assert.equal(env.dev.story.getState().totalEvents, baseLen, 'Rewinding across choice must reconstruct base sequence without leftover branch');
+
+      // Select ask_who: previous knock_back branch must not remain in sequence
+      assert.equal(env.dev.story.choose('ask_who'), true);
+      assert.equal(env.dev.story.getState().selectedBranchId, 'ask_who');
+      assert.ok(!doc.getElementById('storyTranscriptBody').textContent.includes('better musician'), 'Previous branch must not remain after switching choice');
+
+      // 4. Checkpoint persists branchId & eventId, and broken v1.26.0 out-of-bounds checkpoint falls back safely to choice (never silently completes)
+      const cp = env.dev.story.getProgress().checkpoint;
+      assert.equal(cp.sceneId, 'ch1');
+      assert.equal(cp.branchId, 'ask_who');
+      assert.ok(cp.eventId, 'Checkpoint must persist stable eventId');
+      env.dev.story.close();
+
+      // Inject broken v1.26.0 checkpoint with out-of-bounds eventIdx and no branchId
+      const brokenProg = env.dev.story.getProgress();
+      brokenProg.checkpoint = { sceneId: 'ch1', eventIdx: 999, branchId: null };
+      env.storage.setItem('soundseekers_story_progress_v1', JSON.stringify(brokenProg));
+      env.dev.story.openScene('ch1', { autoPlay: false, resumeFromCheckpoint: true });
+      assert.equal(env.dev.story.getState().completed, false, 'Out-of-bounds v1.26.0 checkpoint must never silently complete chapter');
+      env.dev.story.close();
+
+      // 5. Missing-audio recovery UI: missing clip pauses with Retry/Read/Continue/Close instead of silently advancing
+      // (Default createGameEnv has empty EMBEDDED_AUDIO.tts, so ch2_teaser dialogue naturally exercises missing-audio recovery)
+      env.dev.story.openScene('ch2_teaser', { autoPlay: true });
+      let missGuard = 0;
+      while (!env.dev.story.getState().missingAudio && missGuard < 10) {
+        env.dev.story.stepForward();
+        await new Promise((r) => setTimeout(r, 15));
+        missGuard++;
+      }
+      assert.equal(env.dev.story.getState().missingAudio, true, 'Missing recording must show recovery UI instead of silently advancing');
+      assert.equal(doc.getElementById('storyMissingWrap').classList.contains('hidden'), false);
+      assert.equal(env.dev.story.continueMissing(), true, 'Continue button must advance past missing clip cleanly');
+      env.dev.story.close();
+
+      // 6. Fairytale Meadow excludes escorted-only creatures and includes verified returned creatures
+      assert.deepEqual(Array.from(env.dev.story.getMeadowCreatures()), ['cricket'], 'Meadow must only include verified returned creatures');
+    } finally { env.cleanup(); }
+  });
+
+  it('triggers Pip and Bubbles reactions through real gameplay events (discovery, escort, portal homecoming, portal-disabled homecoming) with story consistency and Explorer suppression', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.storage.removeItem('soundseekers_collection_v1');
+      doc.getElementById('chkSpeech').checked = true;
+      doc.getElementById('chkSrMode').checked = false;
+      doc.getElementById('chkHomePortal').checked = true;
+      doc.getElementById('chkHomePortal').dispatchEvent({ type: 'change', target: doc.getElementById('chkHomePortal') });
+      env.dev.actions.start();
+      env.dev.story.clearReactionHistory();
+
+      const flushVoice = async () => {
+        for (let pass = 0; pass < 6; pass++) {
+          await new Promise((r) => setTimeout(r, 20));
+          env.speechSynthesis.finishLatest();
+          for (const ctx of env.audioContexts) {
+            for (const src of ctx.activeBufferSources.slice()) {
+              if (src._isVoice && typeof src.finishPlayback === 'function') src.finishPlayback();
+            }
+          }
+        }
+      };
+
+      // 1. Real discovery: place Pip (cricket) within 3.5m of player (no direct playReaction call)
+      await flushVoice();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      env.dev.advanceTime(10000);
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      let hist = env.dev.story.getReactionHistory();
+      assert.ok(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'discovery' && r.clip.startsWith('pip_disc_')),
+        `Expected Pip discovery reaction via tick(), got ${JSON.stringify(hist)}`);
+
+      // 2. Real escort: walk up to Pip and press Say Hello -> fills portal bag -> chains pip_escort_01
+      const pipTarget = env.dev.getState().targets[0];
+      env.dev.setPlayer({ x: pipTarget.x, y: pipTarget.y - 0.2, heading: 0 });
+      await flushVoice();
+      env.dev.actions.interact();
+      await flushVoice();
+      await flushVoice();
+      hist = env.dev.story.getReactionHistory();
+      assert.ok(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'escort' && r.clip === 'pip_escort_01'),
+        `Expected Pip escort reaction after Say Hello, got ${JSON.stringify(hist)}`);
+
+      // 3. Real portal homecoming: return to Home Base (0,0) and deliver -> chains pip_home_01
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      env.dev.actions.interact();
+      await flushVoice();
+      await flushVoice();
+      hist = env.dev.story.getReactionHistory();
+      assert.ok(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'homecoming' && r.clip === 'pip_home_01'),
+        `Expected Pip homecoming reaction after portal delivery, got ${JSON.stringify(hist)}`);
+
+      // 4. Story consistency: already-rescued Pip must NOT trigger discovery ("newly lost") again
+      env.dev.story.clearReactionHistory();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      hist = env.dev.story.getReactionHistory();
+      assert.equal(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'discovery'), false,
+        'Already-rescued Pip must not replay newly-lost discovery reaction');
+
+      // 5. Bubbles (frog) with Portal DISABLED: discovery via tick() + automatic homecoming via interact()
+      doc.getElementById('chkHomePortal').checked = false;
+      doc.getElementById('chkHomePortal').dispatchEvent({ type: 'change', target: doc.getElementById('chkHomePortal') });
+      env.dev.story.clearReactionHistory();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: 2.5, bearingRelDeg: 0 });
+      await flushVoice();
+      env.dev.advanceTime(10000);
+      const frogTarget = env.dev.getState().targets[0];
+      env.dev.setPlayer({ x: frogTarget.x, y: frogTarget.y - 0.2, heading: 0 });
+      await flushVoice();
+      env.dev.actions.interact();
+      let mvGuard = 0;
+      while (!doc.getElementById('movementCard').classList.contains('hidden') && mvGuard < 20) {
+        doc.getElementById('btnMovementStep').click();
+        mvGuard++;
+      }
+      if (mvGuard > 0) env.dev.advanceTime(3000);
+      const activeRiddle = env.dev.getState().activeRiddle;
+      if (activeRiddle) {
+        env.dev.actions.answerRiddle(activeRiddle.correct);
+      }
+      await flushVoice();
+      env.dev.advanceTime(7000);
+      await flushVoice();
+      hist = env.dev.story.getReactionHistory();
+      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'discovery' && r.clip.startsWith('bubbles_disc_')),
+        `Expected Bubbles discovery reaction, got ${JSON.stringify(hist)}`);
+      assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'homecoming' && r.clip === 'bubbles_home_01'),
+        `Expected Bubbles automatic homecoming reaction when portal disabled, got ${JSON.stringify(hist)}`);
+
+      // 6. Explorer tone suppresses character reactions during real gameplay
+      doc.getElementById('toneStyleSelect').value = 'explorer';
+      doc.getElementById('toneStyleSelect').dispatchEvent({ type: 'change', target: doc.getElementById('toneStyleSelect') });
+      env.dev.story.clearReactionHistory();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      env.dev.advanceTime(4000);
+      env.dev.spawnEncounter({ creatureId: 'frog', distM: 2.5, bearingRelDeg: 0 });
+      const frogExp = env.dev.getState().targets[0];
+      env.dev.setPlayer({ x: frogExp.x, y: frogExp.y - 0.2, heading: 0 });
+      env.dev.actions.interact();
+      if (env.dev.getState().activeRiddle) env.dev.actions.answerRiddle(env.dev.getState().activeRiddle.correct);
+      await flushVoice();
+      assert.equal(env.dev.story.getReactionHistory().length, 0, 'Explorer tone must suppress all fairytale character reactions');
+    } finally { env.cleanup(); }
+  });
+
+  it('enforces zero-GPS privacy allowlist and scrubs compass-letter, URL, DMS, comma, and labelled coordinates on both client and Cloudflare Worker', () => {
+    const env = createGameEnv();
+    try {
+      const samples = [
+        'Stuck at 64.1466° N, 21.9426° W near park',
+        'Loc N 64.1466, W 21.9426',
+        'https://maps.google.com/?q=64.1466,-21.9426',
+        'https://www.google.com/maps/@64.1466,-21.9426,15z',
+        '64°08\'47.8"N 21°56\'33.4"W',
+        '64,1466; -21,9426',
+        'lat: 64.1466, lon: -21.9426'
+      ];
+      for (const s of samples) {
+        const scrubbed = env.dev.privacy.scrubReportCoords(s);
+        assert.ok(!/64[.,]1466|21[.,]9426|64°08/.test(scrubbed), `Client scrubReportCoords leaked coordinates from "${s}" -> "${scrubbed}"`);
+      }
+      const sanitized = env.dev.privacy.sanitizeBugReportPayload({
+        version: 'v1.26.1',
+        lang: 'en',
+        mode: 'outdoor',
+        note: 'Bug at 64.1466° N, 21.9426° W',
+        lat: 64.1466,
+        lon: -21.9426,
+        coords: [64.1466, -21.9426],
+        extraSecret: 'must-be-dropped'
+      });
+      assert.equal('lat' in sanitized, false, 'Raw lat field must be stripped by allowlist');
+      assert.equal('lon' in sanitized, false, 'Raw lon field must be stripped by allowlist');
+      assert.equal('coords' in sanitized, false, 'Raw coords field must be stripped by allowlist');
+      assert.equal('extraSecret' in sanitized, false, 'Unknown fields must be stripped by allowlist');
+      assert.ok(!/64\.1466|21\.9426/.test(sanitized.note), 'Note inside allowlisted payload must be scrubbed');
+
+      // Verify Cloudflare Worker scrubCoordinates matches the same guarantees
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '..', 'cloudflare', 'bug-report-worker.js'), 'utf8');
+      const fnMatch = workerSrc.match(/function scrubCoordinates\(text\)\s*\{[\s\S]*?\n\}/);
+      assert.ok(fnMatch, 'Worker must define scrubCoordinates');
+      const workerScrub = new Function(`${fnMatch[0]}; return scrubCoordinates;`)();
+      for (const s of samples) {
+        const wScrubbed = workerScrub(s);
+        assert.ok(!/64[.,]1466|21[.,]9426|64°08/.test(wScrubbed), `Worker scrubCoordinates leaked coordinates from "${s}" -> "${wScrubbed}"`);
+      }
+    } finally { env.cleanup(); }
+  });
+
+  it('replaces sw.js offline audio packs per-pack without deleting valid older language packs and rejects corrupt JSON replacements', async () => {
+    const vm = require('node:vm');
+    const swSrc = fs.readFileSync(path.resolve(__dirname, '..', 'sw.js'), 'utf8');
+    const store = new Map();
+    const getOrCreateCache = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const bucket = store.get(name);
+      return {
+        put: async (req, res) => { bucket.set(typeof req === 'string' ? req : req.url, res); },
+        match: async (req) => {
+          const key = typeof req === 'string' ? req : req.url;
+          if (bucket.has(key)) return bucket.get(key);
+          for (const [k, v] of bucket.entries()) {
+            if (k.endsWith(key.replace(/^\./, '')) || key.endsWith(k.replace(/^\./, ''))) return v;
+          }
+          return undefined;
+        },
+        delete: async (req) => {
+          const key = typeof req === 'string' ? req : req.url;
+          if (bucket.delete(key)) return true;
+          for (const k of Array.from(bucket.keys())) {
+            if (k.endsWith(key.replace(/^\./, '')) || key.endsWith(k.replace(/^\./, ''))) { bucket.delete(k); return true; }
+          }
+          return false;
+        },
+        keys: async () => Array.from(bucket.keys()).map((u) => ({ url: u })),
+        addAll: async () => {}
+      };
+    };
+    const makeResp = (body, status = 200) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      clone() { return makeResp(body, status); },
+      json: async () => JSON.parse(body),
+      text: async () => body
+    });
+    const listeners = {};
+    let fetchImpl = async () => makeResp('{}', 500);
+    const swCtx = {
+      self: {
+        location: { origin: 'https://kelipeli.github.io', href: 'https://kelipeli.github.io/hljodleit/sw.js' },
+        addEventListener: (ev, fn) => { listeners[ev] = fn; },
+        skipWaiting: async () => {},
+        clients: { claim: async () => {} }
+      },
+      caches: {
+        open: async (n) => getOrCreateCache(n),
+        keys: async () => Array.from(store.keys()),
+        delete: async (n) => store.delete(n),
+        match: async (req) => {
+          for (const name of store.keys()) {
+            const hit = await getOrCreateCache(name).match(req);
+            if (hit) return hit;
+          }
+          return undefined;
+        }
+      },
+      fetch: (req) => fetchImpl(req),
+      URL,
+      Response: function (b, init) { return makeResp(b, (init && init.status) || 200); }
+    };
+    vm.runInNewContext(swSrc, swCtx);
+
+    // Seed an older audio cache with valid sfx + valid Icelandic language pack
+    const oldCacheName = 'hljodleit-audio-v0';
+    const oldCache = getOrCreateCache(oldCacheName);
+    await oldCache.put('https://kelipeli.github.io/hljodleit/audio_sfx.json', makeResp(JSON.stringify({ sfx: { cricket: 'AAA' } })));
+    await oldCache.put('https://kelipeli.github.io/hljodleit/audio_is.json', makeResp(JSON.stringify({ tts: { 'is|sys|start': 'BBB' } })));
+
+    const dispatchFetch = async (url) => {
+      let respPromise = null;
+      listeners.fetch({
+        request: { url, method: 'GET', mode: 'cors' },
+        respondWith: (p) => { respPromise = p; }
+      });
+      return respPromise;
+    };
+
+    // 1. Fetching new audio_sfx.json must NOT delete audio_is.json from the older audio cache
+    fetchImpl = async () => makeResp(JSON.stringify({ sfx: { cricket: 'NEW_SFX' } }));
+    const sfxRes = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_sfx.json');
+    assert.equal((await sfxRes.json()).sfx.cricket, 'NEW_SFX');
+    assert.ok(store.has(oldCacheName), 'Older audio cache must remain while audio_is.json is still needed');
+    const keptIs = await oldCache.match('https://kelipeli.github.io/hljodleit/audio_is.json');
+    assert.ok(keptIs, 'Updating audio_sfx.json must NEVER delete the older valid audio_is.json pack');
+
+    // 2. Corrupt/wrong-language network replacement for audio_is.json must be rejected and fall back to valid cached audio_is.json
+    fetchImpl = async () => makeResp(JSON.stringify({ tts: { 'en|sys|start': 'WRONG_LANG' } }));
+    const fallbackIs = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_is.json');
+    assert.equal((await fallbackIs.json()).tts['is|sys|start'], 'BBB', 'Corrupt/wrong-language replacement must fall back to valid cached pack');
+
+    // 3. Valid replacement for audio_is.json replaces old entry and cleans up empty older cache
+    fetchImpl = async () => makeResp(JSON.stringify({ tts: { 'is|sys|start': 'NEW_IS' } }));
+    const newIs = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_is.json');
+    assert.equal((await newIs.json()).tts['is|sys|start'], 'NEW_IS');
+    assert.equal(store.has(oldCacheName), false, 'Older audio cache should be deleted once all of its packs are replaced');
   });
 });

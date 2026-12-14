@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 26,
-  "patch": 1,
-  "last_content_hash": "63d28f986458fd588462ab70b953c0d2d0271f79dd354ef483747b8484df6491",
-  "last_built_sha256": "e561400e488771fe0d2328a92566fbd43f0157e8ed03d26a9dd15938ac62dd93",
+  "patch": 2,
+  "last_content_hash": "35630af540ef94f2a892e450322d496e4a2d66a877414ab35cfd44ea6ae2b342",
+  "last_built_sha256": "fc26967476e32b81494c8dd3f7636cf4d207af0d49ce50ec93883c4c648851c8",
   "history": [
     {
       "version": "v1.0.0",
@@ -774,11 +774,20 @@
       "version": "v1.26.1",
       "timestamp": "2026-12-14 10:08 UTC",
       "filename": "soundseekers-poc-v1.26.1.html",
-      "size_kb": 57604.9,
-      "sha256": "e561400e488771fe0d2328a92566fbd43f0157e8ed03d26a9dd15938ac62dd93",
+      "size_kb": 57940.4,
+      "sha256": "c9103a75eee3ae1d46f8ecbc9ed5bf6a0a26073192b5d0e0d9a8b496d22ae6a5",
       "content_hash": "63d28f986458fd588462ab70b953c0d2d0271f79dd354ef483747b8484df6491",
       "note": "Scale Storybook chapter unlock thresholds by age profile (Ch1 stays 1 rescue)"
+    },
+    {
+      "version": "v1.26.2",
+      "timestamp": "2026-12-14 11:43 UTC",
+      "filename": "soundseekers-poc-v1.26.2.html",
+      "size_kb": 57940.4,
+      "sha256": "fc26967476e32b81494c8dd3f7636cf4d207af0d49ce50ec93883c4c648851c8",
+      "content_hash": "35630af540ef94f2a892e450322d496e4a2d66a877414ab35cfd44ea6ae2b342",
+      "note": ""
     }
   ],
-  "last_audio_sha": "4fddfd8e31"
+  "last_audio_sha": "954ff7b460"
 }
