@@ -114,8 +114,28 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
             lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
             lang_path = lang_paths[lang]
             with open(lang_path, "w", encoding="utf-8") as f:
-                json.dump({"tts": lang_tts}, f, ensure_ascii=False, separators=(",", ":"))
+                json.dump({"tts": lang_tts}, f, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
             split_summary.append(f"audio_{lang}.json ({os.path.getsize(lang_path) / 1048576:.1f} MB)")
+
+    # Build deterministic per-pack integrity metadata for Service Worker validation
+    pack_meta = {
+        "audio_sfx.json": {
+            "minKeys": len(bundle_obj.get("sfx", {})),
+            "sha": hashlib.sha256(
+                json.dumps({"sfx": bundle_obj.get("sfx", {})}, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()[:12],
+        }
+    }
+    tts_all = bundle_obj.get("tts", {})
+    for lang in ("is", "en", "da"):
+        prefix = f"{lang}|"
+        lang_tts = {k: v for k, v in tts_all.items() if k.startswith(prefix)}
+        pack_meta[f"audio_{lang}.json"] = {
+            "minKeys": len(lang_tts),
+            "sha": hashlib.sha256(
+                json.dumps({"tts": lang_tts}, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()[:12],
+        }
 
     legacy_bundle = os.path.join(DOCS_DIR, "audio_bundle.json")
     if os.path.exists(legacy_bundle):
@@ -138,6 +158,12 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
             sw_src = f.read()
         sw_src = re.sub(r"const CACHE_NAME = '[^']+';", f"const CACHE_NAME = 'hljodleit-pwa-{version_str}';", sw_src, count=1)
         sw_src = re.sub(r"const AUDIO_CACHE_NAME = '[^']+';", f"const AUDIO_CACHE_NAME = 'hljodleit-audio-{audio_sha}';", sw_src, count=1)
+        sw_src = re.sub(
+            r"const AUDIO_PACK_META = \{[^;]*\};",
+            f"const AUDIO_PACK_META = {json.dumps(pack_meta, sort_keys=True, separators=(',', ':'))};",
+            sw_src,
+            count=1,
+        )
         with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
             f.write(sw_src)
 
@@ -214,7 +240,13 @@ def main():
         bundle_obj = reconstructed
         bundle_str = json.dumps(bundle_obj, ensure_ascii=False, separators=(",", ":"))
 
-    audio_sha = hashlib.sha256(bundle_str.encode("utf-8")).hexdigest()[:10]
+    canonical_audio_str = json.dumps(
+        {"sfx": bundle_obj.get("sfx", {}), "tts": bundle_obj.get("tts", {})},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    audio_sha = hashlib.sha256(canonical_audio_str.encode("utf-8")).hexdigest()[:10]
     extra_pwa = []
     for pwa_file in ("sw.js", "manifest.json"):
         if os.path.exists(pwa_file):

@@ -1,5 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.26.2';
-const AUDIO_CACHE_NAME = 'hljodleit-audio-954ff7b460';
+const CACHE_NAME = 'hljodleit-pwa-v1.26.3';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-49b3aaacd3';
+const AUDIO_PACK_META = {"audio_da.json":{"minKeys":505,"sha":"be64a13125c1"},"audio_en.json":{"minKeys":505,"sha":"302ac8277bb5"},"audio_is.json":{"minKeys":505,"sha":"3f004b8bb2ee"},"audio_sfx.json":{"minKeys":7,"sha":"887785ec05ce"}};
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'
@@ -31,17 +32,35 @@ async function isValidAudioPackResponse(res, packUrl = '') {
       const parsed = await res.clone().json();
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
       const u = String(packUrl || (res && res.url) || '');
-      const langMatch = u.match(/audio_(is|en|da)\.json(?:\?|$)/);
-      if (/audio_sfx\.json(?:\?|$)/.test(u)) {
-        return Boolean(parsed.sfx && typeof parsed.sfx === 'object' && Object.keys(parsed.sfx).length > 0);
+      const packMatch = u.match(/(audio_(?:sfx|is|en|da)\.json)(?:\?|$)/);
+      const packName = packMatch ? packMatch[1] : '';
+      const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
+      const minValLen = (meta && meta.minKeys) ? 64 : 1;
+      const allValuesValid = (mapObj, keys) => keys.every((k) => {
+        const v = mapObj[k];
+        return typeof v === 'string' && v.trim().length >= minValLen;
+      });
+      if (packName === 'audio_sfx.json') {
+        const sfxMap = parsed.sfx;
+        if (!sfxMap || typeof sfxMap !== 'object' || Array.isArray(sfxMap)) return false;
+        const keys = Object.keys(sfxMap);
+        if (keys.length === 0) return false;
+        if (meta && meta.minKeys && keys.length < meta.minKeys) return false;
+        return allValuesValid(sfxMap, keys);
       }
+      const langMatch = packName.match(/^audio_(is|en|da)\.json$/);
       if (langMatch) {
         const prefix = langMatch[1] + '|';
-        const ttsKeys = (parsed.tts && typeof parsed.tts === 'object') ? Object.keys(parsed.tts) : [];
-        return ttsKeys.length > 0 && ttsKeys.some((k) => k.startsWith(prefix));
+        const ttsMap = parsed.tts;
+        if (!ttsMap || typeof ttsMap !== 'object' || Array.isArray(ttsMap)) return false;
+        const keys = Object.keys(ttsMap);
+        if (keys.length === 0) return false;
+        if (meta && meta.minKeys && keys.length < meta.minKeys) return false;
+        if (!keys.every((k) => k.startsWith(prefix))) return false;
+        return allValuesValid(ttsMap, keys);
       }
-      const hasSfx = Boolean(parsed.sfx && typeof parsed.sfx === 'object' && Object.keys(parsed.sfx).length > 0);
-      const hasTts = Boolean(parsed.tts && typeof parsed.tts === 'object' && Object.keys(parsed.tts).length > 0);
+      const hasSfx = Boolean(parsed.sfx && typeof parsed.sfx === 'object' && Object.keys(parsed.sfx).length > 0 && allValuesValid(parsed.sfx, Object.keys(parsed.sfx)));
+      const hasTts = Boolean(parsed.tts && typeof parsed.tts === 'object' && Object.keys(parsed.tts).length > 0 && allValuesValid(parsed.tts, Object.keys(parsed.tts)));
       return hasSfx || hasTts;
     }
     return true;
@@ -99,8 +118,12 @@ async function warmAudioUrls(urls) {
     }
     const res = await fetch(rawUrl);
     if (await isValidAudioPackResponse(res, rawUrl)) {
-      await cache.put(rawUrl, res.clone());
-      await cleanupReplacedPackInOldCaches(rawUrl);
+      try {
+        await cache.put(rawUrl, res.clone());
+        await cleanupReplacedPackInOldCaches(rawUrl);
+      } catch (_) {
+        // Storage quota failure: retain any working older pack untouched
+      }
     }
   }));
 }
@@ -157,10 +180,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) {
-          if (await isValidAudioPackResponse(cached, reqUrl.pathname)) return cached;
-          if (typeof cache.delete === 'function') await cache.delete(e.request, { ignoreSearch: true }).catch(() => {});
-        }
+        if (cached) return cached;
         try {
           const res = await fetch(e.request);
           if (await isValidAudioPackResponse(res, reqUrl.pathname)) {

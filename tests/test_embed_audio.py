@@ -54,14 +54,21 @@ class TestEmbedAudioSafety(unittest.TestCase):
             }
             mini_bundle = {'sfx': {}, 'tts': {}}
             mini_manifest = {'version': 1, 'clips': {}}
+            import base64, hashlib
+            dummy_mp3_1 = b'ID3\x03\x00\x00\x00\x00\x00\x00' + (b'\x11' * 96)
+            dummy_mp3_2 = b'ID3\x03\x00\x00\x00\x00\x00\x00' + (b'\x22' * 96)
+            b64_1 = base64.b64encode(dummy_mp3_1).decode('ascii')
+            b64_2 = base64.b64encode(dummy_mp3_2).decode('ascii')
             for lang in ('is', 'en', 'da'):
-                for c in mini_bank['clips']:
+                for idx_c, c in enumerate(mini_bank['clips']):
                     k = f'{lang}|story|{c["id"]}'
-                    mini_bundle['tts'][k] = 'A' * 140
+                    raw_bytes = dummy_mp3_1 if idx_c == 0 else dummy_mp3_2
+                    mini_bundle['tts'][k] = b64_1 if idx_c == 0 else b64_2
                     fp = bsa.compute_source_text_fingerprint(c['id'], c[lang], lang, 'Puck', 'cheerful')
                     mini_manifest['clips'][k] = {
                         'source_text_fp': fp,
                         'sha256': fp,
+                        'mp3_sha256': hashlib.sha256(raw_bytes).hexdigest(),
                         'validation_status': 'verified',
                     }
             # Write fixture manifest to temp file to verify portable JSON round-trip
@@ -82,6 +89,33 @@ class TestEmbedAudioSafety(unittest.TestCase):
             _, stats1 = bsa.build_generation_plan(mutated, mini_bundle, loaded_manifest, ['is', 'en', 'da'])
             self.assertEqual(stats1['changed_clips'], 1, 'Editing one line must invalidate only that 1 clip')
             self.assertEqual(stats1['api_requests'], 1)
+
+            # Swapping two recordings without changing dialogue MUST be detected as mismatched
+            swapped_bundle = copy.deepcopy(mini_bundle)
+            swapped_bundle['tts']['en|story|c1'], swapped_bundle['tts']['en|story|c2'] = (
+                swapped_bundle['tts']['en|story|c2'], swapped_bundle['tts']['en|story|c1']
+            )
+            _, stats_swap = bsa.build_generation_plan(mini_bank, swapped_bundle, loaded_manifest, ['is', 'en', 'da'])
+            self.assertEqual(stats_swap['mismatched_clips'], 2, 'Swapped recordings must be detected via mp3_sha256')
+
+            # Corrupt MP3 bytes MUST be detected
+            corrupt_bundle = copy.deepcopy(mini_bundle)
+            corrupt_bundle['tts']['en|story|c1'] = base64.b64encode(b'NOT_AN_MP3' * 12).decode('ascii')
+            _, stats_corrupt = bsa.build_generation_plan(mini_bank, corrupt_bundle, loaded_manifest, ['is', 'en', 'da'])
+            self.assertEqual(stats_corrupt['corrupt_clips'], 1, 'Corrupt MP3 must be detected')
+
+            # Changing character voice invalidates only that speaker's clips (all 6 here)
+            voice_mut = copy.deepcopy(mini_bank)
+            voice_mut['characters']['pip']['voice'] = 'Fenrir'
+            _, stats_voice = bsa.build_generation_plan(voice_mut, mini_bundle, loaded_manifest, ['is', 'en', 'da'])
+            self.assertEqual(stats_voice['changed_clips'], 6)
+
+            # Deterministic audio_sha regardless of key insertion order
+            b_order_1 = {'sfx': {'a': '1', 'b': '2'}, 'tts': {'is|1': 'x', 'en|1': 'y'}}
+            b_order_2 = {'tts': {'en|1': 'y', 'is|1': 'x'}, 'sfx': {'b': '2', 'a': '1'}}
+            s1 = hashlib.sha256(json.dumps(b_order_1, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()[:10]
+            s2 = hashlib.sha256(json.dumps(b_order_2, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()[:10]
+            self.assertEqual(s1, s2, 'Canonical audio cache hash must be order-independent')
 
         # 2. Portable release manifest check (works on clean checkouts without audio_cache/)
         bank = bsa.load_story_bank()

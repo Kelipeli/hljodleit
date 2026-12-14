@@ -102,12 +102,46 @@ def load_manifest(path=STORY_MANIFEST_PATH):
     return {"version": 1, "clips": {}}
 
 
-def save_manifest(manifest, path=STORY_MANIFEST_PATH):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+def save_manifest(manifest, path=STORY_MANIFEST_PATH, sync_portable=True):
+    for target in ([path, PORTABLE_MANIFEST_PATH] if sync_portable and path != PORTABLE_MANIFEST_PATH else [path]):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, target)
+
+
+def is_valid_mp3_bytes(raw):
+    if not raw or len(raw) < 64:
+        return False
+    return raw.startswith(b"ID3") or (raw[0] == 0xFF and (raw[1] & 0xE0) == 0xE0)
+
+
+def inspect_story_clip(bundle_key, b64, expected_fp, prev_meta):
+    """Classify a story clip by verifying actual decoded MP3 bytes and stored SHA-256 fingerprint."""
+    if not b64 or not isinstance(b64, str) or len(b64) < 64:
+        return "missing", None
+    try:
+        raw = base64.b64decode(b64, validate=True)
+    except Exception:
+        return "corrupt", None
+    if not is_valid_mp3_bytes(raw):
+        return "corrupt", None
+    mp3_sha = hashlib.sha256(raw).hexdigest()
+    if not prev_meta or not isinstance(prev_meta, dict):
+        return "uncertain", mp3_sha
+    prev_fp = prev_meta.get("source_text_fp") or prev_meta.get("sha256")
+    if prev_fp != expected_fp:
+        return "changed", mp3_sha
+    stored_mp3_sha = prev_meta.get("mp3_sha256")
+    if stored_mp3_sha and stored_mp3_sha != mp3_sha:
+        return "mismatched", mp3_sha
+    val_status = prev_meta.get("validation_status")
+    if val_status == "verified":
+        return "verified", mp3_sha
+    if val_status == "recovered_needs_review":
+        return "needs_review", mp3_sha
+    return "uncertain", mp3_sha
 
 
 def ensure_master_bundle(bundle_path=BUNDLE_PATH):
@@ -287,12 +321,18 @@ def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, spea
     stats = {
         "total_clips": 0,
         "cached_clips": 0,
+        "verified_clips": 0,
+        "review_clips": 0,
         "new_clips": 0,
         "changed_clips": 0,
+        "corrupt_clips": 0,
+        "mismatched_clips": 0,
+        "uncertain_clips": 0,
         "total_chars": 0,
         "est_sec": 0.0,
         "api_requests": 0,
         "speakers": set(),
+        "issues": [],
     }
 
     for lang in langs:
@@ -308,17 +348,31 @@ def build_generation_plan(bank, bundle, manifest, langs, scene_filter=None, spea
             stats["speakers"].add(sp_id)
 
             prev_meta = man_clips.get(bundle_key)
-            has_audio = bundle_key in tts_map and len(tts_map[bundle_key]) > 100
-            prev_fp = prev_meta.get("source_text_fp") or prev_meta.get("sha256") if prev_meta else None
-            val_status = prev_meta.get("validation_status", "verified") if prev_meta else None
-            is_validated = val_status in ("verified", "recovered_needs_review")
-            if has_audio and prev_meta and prev_fp == fp and is_validated:
+            status, _ = inspect_story_clip(bundle_key, tts_map.get(bundle_key), fp, prev_meta)
+            if status == "verified":
+                stats["verified_clips"] += 1
                 stats["cached_clips"] += 1
                 continue
-            if has_audio:
+            if status == "needs_review":
+                # Do not automatically regenerate recordings solely because they await human listening review
+                stats["review_clips"] += 1
+                stats["cached_clips"] += 1
+                stats["issues"].append((bundle_key, "needs_review"))
+                continue
+            if status == "missing":
+                stats["new_clips"] += 1
+            elif status == "corrupt":
+                stats["corrupt_clips"] += 1
+                stats["changed_clips"] += 1
+            elif status == "mismatched":
+                stats["mismatched_clips"] += 1
+                stats["changed_clips"] += 1
+            elif status == "uncertain":
+                stats["uncertain_clips"] += 1
                 stats["changed_clips"] += 1
             else:
-                stats["new_clips"] += 1
+                stats["changed_clips"] += 1
+            stats["issues"].append((bundle_key, status))
             by_speaker.setdefault(sp_id, []).append((c["id"], txt, fp))
 
         for sp_id, sp_entries in by_speaker.items():
@@ -434,7 +488,8 @@ render();
 
 def main():
     parser = argparse.ArgumentParser(description="Build Interactive Fairytale Story audio via Gemini TTS batch splitting.")
-    parser.add_argument("--dry-run", action="store_true", help="Print generation plan without calling Gemini API.")
+    parser.add_argument("--dry-run", action="store_true", help="Print generation plan without calling Gemini API or modifying tracked files.")
+    parser.add_argument("--validate", action="store_true", help="Validate all story MP3 bytes and manifest hashes; exit non-zero on unresolved clips.")
     parser.add_argument("--synthesize", action="store_true", help="Synthesize missing/changed clips and merge into audio_bundle.json.")
     parser.add_argument("--export-js", action="store_true", help="Export game/story-content.js from story_content_bank.json.")
     parser.add_argument("--preview", action="store_true", help="Generate local story-preview.html listening preview.")
@@ -446,7 +501,7 @@ def main():
     args = parser.parse_args()
 
     bank = load_story_bank()
-    if args.export_js or args.synthesize or args.dry_run:
+    if args.export_js or args.synthesize:
         export_story_js(bank)
 
     langs = [l.strip() for l in args.langs.split(",") if l.strip() in LANGS]
@@ -469,11 +524,25 @@ def main():
     print(
         f"Story Audio Plan ({','.join(langs)}): "
         f"{stats['total_clips']} clips | {len(stats['speakers'])} speakers ({','.join(stats['speakers'])}) | "
-        f"{stats['total_chars']} chars | cached={stats['cached_clips']} | "
-        f"new={stats['new_clips']} | changed={stats['changed_clips']} | "
+        f"{stats['total_chars']} chars | verified={stats['verified_clips']} | needs_review={stats['review_clips']} | "
+        f"cached={stats['cached_clips']} | new={stats['new_clips']} | changed={stats['changed_clips']} | "
+        f"corrupt={stats['corrupt_clips']} | mismatched={stats['mismatched_clips']} | uncertain={stats['uncertain_clips']} | "
         f"est_requests={stats['api_requests']} | est_duration={stats['est_sec']:.1f}s"
     )
     print(f"Existing master bundle keys: {before_sfx_count} SFX, {before_tts_count} TTS")
+
+    if args.validate:
+        blocking = [(k, st) for k, st in stats["issues"] if st != "needs_review"]
+        reviews = [k for k, st in stats["issues"] if st == "needs_review"]
+        if reviews:
+            print(f"Awaiting human listening review ({len(reviews)}): {', '.join(reviews)}")
+        if blocking:
+            print(f"VALIDATION FAILED — unresolved clips ({len(blocking)}):")
+            for k, st in blocking:
+                print(f"  - {k}: {st}")
+            sys.exit(1)
+        print(f"VALIDATION PASSED: {stats['verified_clips']} verified, {len(reviews)} awaiting human listening review, 0 unresolved.")
+        return
 
     if args.synthesize and not args.dry_run:
         os.makedirs(STORY_MASTERS_DIR, exist_ok=True)
@@ -489,11 +558,20 @@ def main():
             sliced_clips, sliced_durs = slice_story_batch_to_mp3s(lang, wav, b_items)
             for bkey, b64 in sliced_clips.items():
                 cid = bkey.split("|story|", 1)[1]
+                raw_mp3 = base64.b64decode(b64)
                 bundle.setdefault("tts", {})[bkey] = b64
                 manifest.setdefault("clips", {})[bkey] = {
-                    "sha256": fp_map[cid],
+                    "clip_id": cid,
+                    "lang": lang,
+                    "speaker": sp_id,
                     "voice": voice_cfg["name"],
+                    "source_text_fp": fp_map[cid],
+                    "sha256": fp_map[cid],
+                    "mp3_sha256": hashlib.sha256(raw_mp3).hexdigest(),
                     "durationSec": sliced_durs[bkey],
+                    "processing_version": PROCESSING_VERSION,
+                    "validation_status": "verified",
+                    "source_wav": os.path.basename(master_wav),
                 }
                 total_dur_generated += sliced_durs[bkey]
             # Atomic write after every batch for safe resumption
@@ -501,7 +579,7 @@ def main():
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(bundle, f, ensure_ascii=False, separators=(",", ":"))
             os.replace(tmp, BUNDLE_PATH)
-            save_manifest(manifest)
+            save_manifest(manifest, sync_portable=True)
             print(f"  Merged +{len(sliced_clips)} clips for {lang}/{sp_id} (total TTS: {len(bundle['tts'])})", flush=True)
 
         after_tts_count = len(bundle.get("tts", {}))

@@ -39,16 +39,19 @@ function corsHeaders(origin) {
   return h;
 }
 
-// Strip any raw latitude/longitude coordinate pairs (dots, commas, semicolons, compass letters, DMS, URLs) for child/tester privacy
+// Strip any raw latitude/longitude coordinate pairs (DD, DDM, DMS, commas, semicolons, international/IS/DA compass letters, URLs) for child/tester privacy
 function scrubCoordinates(text) {
   return String(text || '')
-    .replace(/(@|[?&](?:q|ll|sll|center|point|loc)=)-?\d{1,2}[.,]\d{2,}\s*[,;+\s]\s*-?\d{1,3}[.,]\d{2,}/gi, '$1[redacted-coords]')
-    .replace(/\b[NS]\s*\d{1,2}[.,]\d{2,}\s*°?\s*[,;/\s]+\s*[EW]\s*\d{1,3}[.,]\d{2,}\s*°?/gi, '[redacted-coords]')
-    .replace(/\b\d{1,2}[.,]\d{2,}\s*°?\s*[NS]\s*[,;/\s]+\s*\d{1,3}[.,]\d{2,}\s*°?\s*[EW]\b/gi, '[redacted-coords]')
-    .replace(/\b\d{1,3}[.,]\d{2,}\s*°?\s*[NSEW]\b/gi, '[redacted-coords]')
-    .replace(/\b\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*\d{1,2}(?:[.,]\d+)?\s*["″]?\s*[NSEW]\b/gi, '[redacted-coords]')
+    .replace(/geo:\s*-?\d{1,2}[.,]\d+\s*[,;]\s*-?\d{1,3}[.,]\d+/gi, '[redacted-coords]')
+    .replace(/(@|[?&](?:q|ll|sll|center|point|loc|bbox)=)-?\d{1,3}[.,]\d{2,}(?:\s*[,;+\s]\s*-?\d{1,3}[.,]\d{2,})+/gi, '$1[redacted-coords]')
+    .replace(/([?&](?:mlat|mlon|lat|lon|lng)=)-?\d{1,3}[.,]\d+/gi, '$1[redacted]')
+    .replace(/(?:\b[NSEWAVØ]\s*)?\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*\d{1,2}(?:[.,]\d+)?\s*["″]?\s*[NSEWAVØ]?\b/gi, '[redacted-coords]')
+    .replace(/(?:\b[NSEWAVØ]\s*)?\d{1,3}\s*°\s*\d{1,2}[.,]\d+\s*['′]?\s*[NSEWAVØ]?\b/gi, '[redacted-coords]')
+    .replace(/\b[NS]\s*\d{1,2}[.,]\d{2,}\s*°?\s*[,;/\s]+\s*[EWAVØ]\s*\d{1,3}[.,]\d{2,}\s*°?/gi, '[redacted-coords]')
+    .replace(/\b\d{1,2}[.,]\d{2,}\s*°?\s*[NS]\s*[,;/\s]+\s*\d{1,3}[.,]\d{2,}\s*°?\s*[EWAVØ]\b/gi, '[redacted-coords]')
+    .replace(/\b\d{1,3}[.,]\d{2,}\s*°?\s*[NSEWAVØ]\b/gi, '[redacted-coords]')
     .replace(/(^|[^0-9])-?\d{1,2}[.,]\d{3,}\s*[,;/\s]\s*-?\d{1,3}[.,]\d{3,}(?=$|[^0-9])/g, '$1[redacted-coords]')
-    .replace(/\b(lat|lon|lng|latitude|longitude)\s*[:=]\s*-?\d{1,3}[.,]\d+/gi, '$1:[redacted]')
+    .replace(/\b(lat|lon|lng|latitude|longitude|breidd|lengd|bbox)\s*[:=]\s*-?\d{1,3}[.,]\d+(?:\s*,\s*-?\d{1,3}[.,]\d+)*/gi, '$1:[redacted]')
     .replace(/\b(room|zone|route)\s*[:=]\s*"[^"]*"/gi, '$1:[redacted]');
 }
 

@@ -1,6 +1,5 @@
 {
-  "schema_version": 2,
-  "processing_version": "asr-align-v1",
+  "schemaVersion": 2,
   "clips": {
     "da|story|ch2t_bubbles_01": {
       "clip_id": "ch2t_bubbles_01",
@@ -14,7 +13,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "6dc51ba487242f2d24b51612e2764181e9083c95d4271f34abea0566f13debda",
       "validation_status": "verified",
-      "duration_s": 4.86
+      "duration_s": 4.86,
+      "sha256": "7711632237dc07a12b11c356dd5af1bbfb3027d19b4dea65be0ec4ba3bd82bbc",
+      "speaker": "bubbles"
     },
     "da|story|meadow_bubbles_01": {
       "clip_id": "meadow_bubbles_01",
@@ -28,7 +29,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ac7981623b541c9fe891b2757c960e0ed089a2e1557839d924702cfcc2d21865",
       "validation_status": "verified",
-      "duration_s": 4.72
+      "duration_s": 4.72,
+      "sha256": "9b50aec357f3417526143198d8c405515e613bc13ddf848f369e3f8070dd5862",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_disc_01": {
       "clip_id": "bubbles_disc_01",
@@ -42,7 +45,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3bb09af854b1237e939bae32413f8284f368c0b455905a498a3993479c5c26ce",
       "validation_status": "verified",
-      "duration_s": 2.86
+      "duration_s": 2.86,
+      "sha256": "72e80cffa4d2eefb527e2890cff4732dc334bf5bd2f0a2b321260c267e148b3c",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_disc_02": {
       "clip_id": "bubbles_disc_02",
@@ -56,7 +61,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cae08f3a899b7a17532ed8d9a3faf27b55336ffebb38d85e7e9969a81948bd21",
       "validation_status": "verified",
-      "duration_s": 3.92
+      "duration_s": 3.92,
+      "sha256": "7f5ccb351face53dbf251961861dcdc6321d25b9693954898897efaf5fd44a3b",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_greet_01": {
       "clip_id": "bubbles_greet_01",
@@ -70,7 +77,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "59da8419be673e5595c287f08c6742567a13a1b4414f8d43e22a76eafedf56fc",
       "validation_status": "verified",
-      "duration_s": 3.56
+      "duration_s": 3.56,
+      "sha256": "3d73996c8eda911b86bf8e8222e0b5f58e60acdfe355fdd7120f95240a4f6bab",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_greet_02": {
       "clip_id": "bubbles_greet_02",
@@ -84,7 +93,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "40140f94851300f0294330b41675b414d4b95c079b7db32d70d23276bff0da98",
       "validation_status": "verified",
-      "duration_s": 3.72
+      "duration_s": 3.72,
+      "sha256": "ce36345c0dea1b29c116b9348966d50c1516d929145e96f6ca472b34839ff261",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_escort_01": {
       "clip_id": "bubbles_escort_01",
@@ -98,7 +109,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "bf723bf105f667b288bdca3af23ebdaf84db084383bafad90dac27c5f69556e5",
       "validation_status": "verified",
-      "duration_s": 4.0
+      "duration_s": 4.0,
+      "sha256": "7f6beb639908cc2b092046073083c72b228df0db9063965729fc606b21da8a6b",
+      "speaker": "bubbles"
     },
     "da|story|bubbles_home_01": {
       "clip_id": "bubbles_home_01",
@@ -112,7 +125,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "6e7d7eb7f1d1c8dd36468dee07d1bb092ef4d8e27bef19973cc372235db579ab",
       "validation_status": "verified",
-      "duration_s": 5.97
+      "duration_s": 5.97,
+      "sha256": "92260adf44b5c86b4f7c440617e5cbbf05c0db8c323994fa4747c20896f0848f",
+      "speaker": "bubbles"
     },
     "da|story|intro_granny_01": {
       "clip_id": "intro_granny_01",
@@ -123,10 +138,14 @@
       "master_sha256": "6b6186770cbbd6ebb57a81bd74e5c76316d8b0840b291c504664b002966afc87",
       "start_s": 0.02,
       "end_s": 5.04,
-      "processing_version": "asr-align-v1",
-      "mp3_sha256": null,
-      "validation_status": "uncertain_boundary",
-      "duration_s": 1.808
+      "processing_version": "story-v1-keep-internal-pauses",
+      "mp3_sha256": "a5d8dfe9f3a7c406b139766f39e5c8cfbd5166ab6deb876c2ae45b5cd2bb5504",
+      "validation_status": "verified",
+      "duration_s": 1.808,
+      "durationSec": 4.88,
+      "source_wav": "da_granny_f37213f3241e_master.wav",
+      "speaker": "granny",
+      "sha256": "070d8d6c7b20589fb43d623fa90b6f7dbb4e5e6540fc655356aa31b7be65a5ab"
     },
     "da|story|ch1_granny_01": {
       "clip_id": "ch1_granny_01",
@@ -137,10 +156,14 @@
       "master_sha256": "6b6186770cbbd6ebb57a81bd74e5c76316d8b0840b291c504664b002966afc87",
       "start_s": 5.04,
       "end_s": 6.88,
-      "processing_version": "asr-align-v1",
-      "mp3_sha256": null,
-      "validation_status": "uncertain_boundary",
-      "duration_s": 0.482
+      "processing_version": "story-v1-keep-internal-pauses",
+      "mp3_sha256": "dd0db044cba3f9adbcec7b94aba7a6a5683f86c881b35407c1fce5bfe62eb6ae",
+      "validation_status": "verified",
+      "duration_s": 0.482,
+      "durationSec": 2.0,
+      "source_wav": "da_granny_f37213f3241e_master.wav",
+      "speaker": "granny",
+      "sha256": "407a7b08caae7b83da9cde89e50f228dcd8e2239f3e665f60eb243a516c8b95b"
     },
     "da|story|ch1_granny_02": {
       "clip_id": "ch1_granny_02",
@@ -154,7 +177,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "370becf75b7215c056b401499c6ae43790e60780be838a44f8350005c7bb732e",
       "validation_status": "verified",
-      "duration_s": 5.08
+      "duration_s": 5.08,
+      "sha256": "ca8d0868abe0f034c0c5125d78ced361b2c7ab475fb2df9b5120767bd861c01d",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_03": {
       "clip_id": "ch1_granny_03",
@@ -168,7 +193,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3ea4f21de7c8b14bc136796f6d74f5520073578af8ed175a6a901e277d985d1f",
       "validation_status": "verified",
-      "duration_s": 3.276
+      "duration_s": 3.276,
+      "sha256": "0aba13e37ef66b1867dd9a2f4d000fae1577d5a73ee423f0d36953f49bdbff04",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_04": {
       "clip_id": "ch1_granny_04",
@@ -182,7 +209,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "837a69d63d3cc9dd28066ccb960079bca2bc1bedb3cf71797104f20b48b00664",
       "validation_status": "verified",
-      "duration_s": 6.116
+      "duration_s": 6.116,
+      "sha256": "070f00bc7933c7ccf1bb603b06c3cbd2cc03366f26a1a61e13fccc0d3c8cf410",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_05": {
       "clip_id": "ch1_granny_05",
@@ -196,7 +225,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a313d18477f5615dad341367aec300d6ff5b68f546c2f313f56a4022bfebeaba",
       "validation_status": "verified",
-      "duration_s": 8.614
+      "duration_s": 8.614,
+      "sha256": "5713f3c53b14de94cd0d7a737a6546dcae9a47121901b84402bcaf422f83941d",
+      "speaker": "granny"
     },
     "da|story|ch1_alt_granny_01": {
       "clip_id": "ch1_alt_granny_01",
@@ -210,7 +241,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e40b927db68a6632cec8faae38ad47a144c7c0034fefd4f74318eb7b5b85c5a5",
       "validation_status": "verified",
-      "duration_s": 10.8
+      "duration_s": 10.8,
+      "sha256": "89f69697caf3614b24e3458dfb425eace176a890a78f126aedda2f81059b127c",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_06": {
       "clip_id": "ch1_granny_06",
@@ -224,7 +257,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "fc4f928dabd8205be5c31e3e5391b2ab2a766b3372998f8d15993b6a2012eaa0",
       "validation_status": "verified",
-      "duration_s": 2.74
+      "duration_s": 2.74,
+      "sha256": "c7af65e52a9e312257df224a5f73b3ae969acab9f299ab778cfee0b3141f3f65",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_07": {
       "clip_id": "ch1_granny_07",
@@ -238,7 +273,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ca90a1accffc22e83d015c94e6c93a4cd192f715a0cdafbd39e1318ec50fba69",
       "validation_status": "verified",
-      "duration_s": 14.68
+      "duration_s": 14.68,
+      "sha256": "6037ef2cc87d23c45c9cbbbd40b34571de4dafc2b51af02c8f852bfb8ce8cd77",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_08": {
       "clip_id": "ch1_granny_08",
@@ -252,7 +289,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1223186f8242860eb9ae363a75b0f8dd8a6a105d515d37eb373441754ccb22bd",
       "validation_status": "verified",
-      "duration_s": 2.265
+      "duration_s": 2.265,
+      "sha256": "3cfe333e381fea3b761073ae3a2af7f3f63a43699edc6becbeba6bf6acec9182",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_09": {
       "clip_id": "ch1_granny_09",
@@ -266,7 +305,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "30baff7803e33210c4adeefac0fc2ff5464cb4144be75fe73b504b6a9f34677e",
       "validation_status": "verified",
-      "duration_s": 2.595
+      "duration_s": 2.595,
+      "sha256": "351815f147f54893ae18a33a19d2b30e2cea9dbf4b3f7f27bacafe16811e2a03",
+      "speaker": "granny"
     },
     "da|story|ch1_granny_10": {
       "clip_id": "ch1_granny_10",
@@ -280,7 +321,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0e70f535f31299313d916f929238ec121e15f30d3c2f3fc8d6da2eca0d0b1b0e",
       "validation_status": "verified",
-      "duration_s": 4.19
+      "duration_s": 4.19,
+      "sha256": "c962bc3db11751f49dda8360a170f68d9080d8a107177d2fc3c177b774d40cdd",
+      "speaker": "granny"
     },
     "da|story|ch1_choice_knock_granny": {
       "clip_id": "ch1_choice_knock_granny",
@@ -294,7 +337,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "44873e7e58074cd92045708a6ed68e7f4e8898ebfc2fa953953bc6fc838486a1",
       "validation_status": "verified",
-      "duration_s": 2.434
+      "duration_s": 2.434,
+      "sha256": "9441d738367a8ee34d8d6d6eeeb30838396ca2e6aba5e9ba9ee8e55aaa7232a4",
+      "speaker": "granny"
     },
     "da|story|ch1_choice_ask_granny_01": {
       "clip_id": "ch1_choice_ask_granny_01",
@@ -308,7 +353,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a9056e4ce046082f5426c60392f776f275d8e6ae61ede41331e35eccecc7de9f",
       "validation_status": "verified",
-      "duration_s": 1.757
+      "duration_s": 1.757,
+      "sha256": "d211dd08742e572afcdcd397dee20bf2aeaa886c1a2c1ba3891d529a274adeb6",
+      "speaker": "granny"
     },
     "da|story|ch1_choice_ask_granny_02": {
       "clip_id": "ch1_choice_ask_granny_02",
@@ -322,7 +369,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f8ee828f7eef9c16ef5646e9a2711314db388c139717d8b60d1e38be7f8014a4",
       "validation_status": "verified",
-      "duration_s": 4.0
+      "duration_s": 4.0,
+      "sha256": "cd6056e94ec4f846692de81a1d92628ad77524c69c629f02cb8f35d9d8fa989c",
+      "speaker": "granny"
     },
     "da|story|ch1_end_granny_01": {
       "clip_id": "ch1_end_granny_01",
@@ -336,7 +385,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cb07a2a93ef55404312dc562e81be7ecd55aa3a54da4821e80d314de52a9cb63",
       "validation_status": "verified",
-      "duration_s": 1.834
+      "duration_s": 1.834,
+      "sha256": "a13536ef6818d12dc6402000e9233bd2b4deb22db6f8965501a32f2a906de46e",
+      "speaker": "granny"
     },
     "da|story|ch2t_granny_01": {
       "clip_id": "ch2t_granny_01",
@@ -350,7 +401,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "304a63a3fdfb45fbae0b268bfcdae891287f050e8f8c3e136daa28fc676c5723",
       "validation_status": "verified",
-      "duration_s": 3.62
+      "duration_s": 3.62,
+      "sha256": "9357da794b64b44dc413d936307f8fbcb49c8926615b0b0227f53fd621c880b6",
+      "speaker": "granny"
     },
     "da|story|meadow_granny_01": {
       "clip_id": "meadow_granny_01",
@@ -364,7 +417,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "237e2c0c74f63abcd84ee0fa2177fefd161bfc4e09f3d8855ba6185982621d74",
       "validation_status": "verified",
-      "duration_s": 4.83
+      "duration_s": 4.83,
+      "sha256": "b4120ec21ec744129dd5208aeab12a1d19c89a04367956069999091f619d8ab1",
+      "speaker": "granny"
     },
     "da|story|intro_nar_01": {
       "clip_id": "intro_nar_01",
@@ -378,7 +433,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "4e8b02a89d98b9f3ba91224dbe2db0c0fc8581ebf9bb6a76f02b29d3ae7f447d",
       "validation_status": "verified",
-      "duration_s": 11.64
+      "duration_s": 11.64,
+      "sha256": "3ccedf4df07ac6a17e6f2e93e2ea3d46b208e1ec4d97104cbbca87d315ae5eeb",
+      "speaker": "narrator"
     },
     "da|story|intro_pip_01": {
       "clip_id": "intro_pip_01",
@@ -392,7 +449,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "05c64c7277f0f9a02ea7e523c957538480b99fb0fe330c92664907396256e97f",
       "validation_status": "verified",
-      "duration_s": 4.36
+      "duration_s": 4.36,
+      "sha256": "932df194d23346203e6f048207a38aab7f04e117671894cb602f21e39b90a4bc",
+      "speaker": "pip"
     },
     "da|story|intro_pip_02": {
       "clip_id": "intro_pip_02",
@@ -406,7 +465,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1aba827e5dc6e3e548d082b1479c4b72a61acbb716e9956e2837fccc64454725",
       "validation_status": "verified",
-      "duration_s": 9.76
+      "duration_s": 9.76,
+      "sha256": "d47f9c8c5c6cb83b942990220a9b92b02d78130a2784867bc3ee04942a78ae8a",
+      "speaker": "pip"
     },
     "da|story|intro_pip_03": {
       "clip_id": "intro_pip_03",
@@ -420,7 +481,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "9b58204e75a153fe8432875b7e8528039926eb7cc9426d5fa4bd24b7258106d4",
       "validation_status": "verified",
-      "duration_s": 6.54
+      "duration_s": 6.54,
+      "sha256": "8cab53e8c739383568bff1f302b5d0d06b3eeac149068256702f73ed92e46c26",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_01": {
       "clip_id": "ch1_pip_01",
@@ -434,7 +497,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ef641ea2ec7fbbd61d16a2045baff801ca2014727616af95905935440c260539",
       "validation_status": "verified",
-      "duration_s": 0.66
+      "duration_s": 0.66,
+      "sha256": "ba8cf82fa2ce8e14939658ab3f4912c0121c728e84f313e213621ca51eae3f55",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_02": {
       "clip_id": "ch1_pip_02",
@@ -448,7 +513,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e98973680bc0979d9b3686b9298a7e6196e4c11fe8cf023362b29e50e06cc12e",
       "validation_status": "verified",
-      "duration_s": 0.739
+      "duration_s": 0.739,
+      "sha256": "540d0741b466901d7ee2d2ce9ae8cd4e9d0ea0746351365a94a4339b49610fe4",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_03": {
       "clip_id": "ch1_pip_03",
@@ -462,7 +529,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "5bb280a2e81a683266be409012fac5ecf2e13699e666c8a9511c439b5f8c151b",
       "validation_status": "verified",
-      "duration_s": 1.219
+      "duration_s": 1.219,
+      "sha256": "702645a56e34d7dd1b16b45c1ec0b80b1837f14efdad636211e2cbb92e9253f1",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_04": {
       "clip_id": "ch1_pip_04",
@@ -476,7 +545,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "7baf0bdbf018348f56d1fdb92201a50a765b7bd8f67c0088f60d7f029b1f8bb3",
       "validation_status": "verified",
-      "duration_s": 4.052
+      "duration_s": 4.052,
+      "sha256": "15986ac507e2ed5277db461483b3466a443d5bd01752d1f3388f7089cb903641",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_05": {
       "clip_id": "ch1_pip_05",
@@ -490,7 +561,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b321215f939b5a0e30e48ca74145c851567a0083fd9fb1105cfe9b7ca9f7498c",
       "validation_status": "verified",
-      "duration_s": 12.995
+      "duration_s": 12.995,
+      "sha256": "c9200f2af8b8139a89e66797823c23f007210a8a7153377d59a18bdc9dc12fb8",
+      "speaker": "pip"
     },
     "da|story|ch1_alt_pip_01": {
       "clip_id": "ch1_alt_pip_01",
@@ -504,7 +577,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "bdc16e5d9b4d3cf8635580fb2fcb0e9e25d9e7a09b0abc493b26e72a3149dd6f",
       "validation_status": "verified",
-      "duration_s": 4.14
+      "duration_s": 4.14,
+      "sha256": "91e3cd6643a6c950b9c1afe80a83cbac452459e0ba22cb0a6afec6e0fb6a2963",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_06": {
       "clip_id": "ch1_pip_06",
@@ -518,7 +593,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3fe5f59b95a3c052e913bc059cc7710e802df43c6327c9d62490390dd3124b76",
       "validation_status": "verified",
-      "duration_s": 1.78
+      "duration_s": 1.78,
+      "sha256": "dfc6fee2dc890264c71142da6d7419deb6f15fbe56a7941139518e0dfc29a062",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_07": {
       "clip_id": "ch1_pip_07",
@@ -532,7 +609,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "c548530860cd01a92613cf98d353e48bbfe19f5925a14eda4aa521fa17d83e70",
       "validation_status": "verified",
-      "duration_s": 1.95
+      "duration_s": 1.95,
+      "sha256": "22909f456d6dd6a76f904f818b6819c2026d8fb1a10066d9bc470d61b1348fc7",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_08": {
       "clip_id": "ch1_pip_08",
@@ -546,7 +625,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "dcd512db2b22b384f3d284efdc40e9bc6321b22243e2b32d254de4d016ba1abc",
       "validation_status": "verified",
-      "duration_s": 2.07
+      "duration_s": 2.07,
+      "sha256": "6891a09cf7d741c58f66a42f81b4b8b9351695f7e206b0dc3120008d76ddc041",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_09": {
       "clip_id": "ch1_pip_09",
@@ -560,7 +641,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d1e1f403d1790a19ea95017244a433877c1bf7a4005e82ccc9a7aec871e20209",
       "validation_status": "verified",
-      "duration_s": 2.2
+      "duration_s": 2.2,
+      "sha256": "755c5cd53ef551065c5437923c2971d49a4c902559f13eac79614709d5ce6566",
+      "speaker": "pip"
     },
     "da|story|ch1_pip_10": {
       "clip_id": "ch1_pip_10",
@@ -574,7 +657,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b0883ad8b39787f79c4c050c91e7aeba011d14eb5334452f7a111d5da1432cb5",
       "validation_status": "verified",
-      "duration_s": 1.39
+      "duration_s": 1.39,
+      "sha256": "3473a9f053fee70d855eb602a42892ec7dbd4b712be6e2ce2b0bc2bff38098c6",
+      "speaker": "pip"
     },
     "da|story|ch1_choice_knock_pip": {
       "clip_id": "ch1_choice_knock_pip",
@@ -588,7 +673,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3dc10d4cfc38b16099d4290f315861a56884dd2c0e5d8b7135eaebccc63aa9e0",
       "validation_status": "verified",
-      "duration_s": 2.936
+      "duration_s": 2.936,
+      "sha256": "bc6814548b8a7b9718f055121a6c1b8bae437a25aae9c40f174f6e6bfe521877",
+      "speaker": "pip"
     },
     "da|story|ch1_choice_ask_pip": {
       "clip_id": "ch1_choice_ask_pip",
@@ -602,7 +689,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "16ea1daf19d5cc06e12348e77c6d456f2503ee4c4660ae6ef04f88a5df62fc70",
       "validation_status": "verified",
-      "duration_s": 1.34
+      "duration_s": 1.34,
+      "sha256": "56161cae529a47398007618b6b8261d33350f64bacdabb494f8c83df6be9989a",
+      "speaker": "pip"
     },
     "da|story|ch1_choice_inv_pip_01": {
       "clip_id": "ch1_choice_inv_pip_01",
@@ -616,7 +705,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a25db539639292f020218a9348f0cdf1651913a7bcfae2954fcf72fd311efb94",
       "validation_status": "verified",
-      "duration_s": 2.12
+      "duration_s": 2.12,
+      "sha256": "2252b68561212c37add489953da6d0add6975cda55a0f733fa191c6172686ecd",
+      "speaker": "pip"
     },
     "da|story|ch1_choice_inv_pip_02": {
       "clip_id": "ch1_choice_inv_pip_02",
@@ -630,7 +721,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "5554dcb67242f4e093268a4b8403ec24542051b63cdb5e88ac8e4cbf3293ccb7",
       "validation_status": "verified",
-      "duration_s": 3.11
+      "duration_s": 3.11,
+      "sha256": "f595b1463e81277baa452f903ec9962b12ed336f0042938a2e6d8b7444ac448b",
+      "speaker": "pip"
     },
     "da|story|ch1_choice_inv_pip_03": {
       "clip_id": "ch1_choice_inv_pip_03",
@@ -644,7 +737,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "aa6fb744ecf39d664553053d49506b2ef57c07c26f4cfc3dfd778b422befbef3",
       "validation_status": "verified",
-      "duration_s": 0.82
+      "duration_s": 0.82,
+      "sha256": "36f23f2cf690f3e0c768a7a39a7c922c372139eb2205a7ac31651727eb19939c",
+      "speaker": "pip"
     },
     "da|story|ch1_end_pip_01": {
       "clip_id": "ch1_end_pip_01",
@@ -658,7 +753,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "52c138c2dfa505a0afc365d4acd70f1b0f353961432febdb3d693cc7505a8290",
       "validation_status": "verified",
-      "duration_s": 2.894
+      "duration_s": 2.894,
+      "sha256": "95403b1ed9797b3133245a0c01364e227f1fc7df6f50eb78a215c97aeedc09c9",
+      "speaker": "pip"
     },
     "da|story|ch1_end_pip_02": {
       "clip_id": "ch1_end_pip_02",
@@ -672,7 +769,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "bc508e8be4186e10655ab51a0a47d1242ea74268287c086e1ea7bb59ea1a1a37",
       "validation_status": "verified",
-      "duration_s": 2.78
+      "duration_s": 2.78,
+      "sha256": "43481a6629f72ad85127d260cabc107728ee304b20b0e9640b2906fe6d514f85",
+      "speaker": "pip"
     },
     "da|story|ch2t_pip_01": {
       "clip_id": "ch2t_pip_01",
@@ -686,7 +785,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e6a62b20f9d0ebcd9a7c7a7190b589c5e173c3bb6f69ee09276740dead6d194e",
       "validation_status": "verified",
-      "duration_s": 2.616
+      "duration_s": 2.616,
+      "sha256": "d82690ee04d8aea8ccc7d2a7bfb65726ea6e606d8a42e64e863e0079408b5127",
+      "speaker": "pip"
     },
     "da|story|meadow_pip_01": {
       "clip_id": "meadow_pip_01",
@@ -700,7 +801,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "efc0e6716e5b27c9c09b96f31f6520475eef0469ae71adad563339693d9451a5",
       "validation_status": "verified",
-      "duration_s": 4.74
+      "duration_s": 4.74,
+      "sha256": "df286a6d3079ceba14a73115d134ed7629192a0af607a9c6554d7dd58d0a25e7",
+      "speaker": "pip"
     },
     "da|story|pip_disc_01": {
       "clip_id": "pip_disc_01",
@@ -714,7 +817,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a3a4a2da2dba92f72a64995377e0c97776e9ca383ff4e47838c0d4f59e925084",
       "validation_status": "verified",
-      "duration_s": 2.251
+      "duration_s": 2.251,
+      "sha256": "4b2ea4535e9fcbd983a11310e129ea0754d4bba6e6c5ef4f2bfb5bba1016073b",
+      "speaker": "pip"
     },
     "da|story|pip_disc_02": {
       "clip_id": "pip_disc_02",
@@ -728,7 +833,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "95b2ab48f08e95a70f4244fcf1ce11f0987c392bd0dbf881dcf98d2306a61aca",
       "validation_status": "verified",
-      "duration_s": 4.082
+      "duration_s": 4.082,
+      "sha256": "7925e6782c04deb28c03ba4d01df2fe0d335fc93cf56221b83e840cf2d796260",
+      "speaker": "pip"
     },
     "da|story|pip_greet_01": {
       "clip_id": "pip_greet_01",
@@ -742,7 +849,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0973f04860ec723755f67b9b8e347f45cf3937f2456f8b20e7798beb2fccd41a",
       "validation_status": "verified",
-      "duration_s": 1.418
+      "duration_s": 1.418,
+      "sha256": "cbc3b6f1e0a3d7ac3e4d8060a79e8bf6fdec945a42f50448cae1d27c2ae45fe8",
+      "speaker": "pip"
     },
     "da|story|pip_greet_02": {
       "clip_id": "pip_greet_02",
@@ -756,7 +865,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d435e04ff0eeeb0ee1915165d771ba4b40bc60e5656ee0025ea32615b9b52143",
       "validation_status": "verified",
-      "duration_s": 2.928
+      "duration_s": 2.928,
+      "sha256": "15f3ba46123fb76873617043926ad6b2a66a1639d5e99bf33008d020b97f313c",
+      "speaker": "pip"
     },
     "da|story|pip_greet_03": {
       "clip_id": "pip_greet_03",
@@ -770,7 +881,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d51ee947636bc4b13e196e894d4e5ed224a3ac945df57a8170f2ceb4b3349275",
       "validation_status": "verified",
-      "duration_s": 1.376
+      "duration_s": 1.376,
+      "sha256": "77b94b1c12fcbd299ea74839abec6ccd066ab1f092383125060fafbb87bcfe94",
+      "speaker": "pip"
     },
     "da|story|pip_escort_01": {
       "clip_id": "pip_escort_01",
@@ -784,7 +897,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0891bfe400dc92fbd8a7a4844fb9b35c49910b908613349d5b27d9d456cdb180",
       "validation_status": "verified",
-      "duration_s": 2.413
+      "duration_s": 2.413,
+      "sha256": "109efab698ad6ef314e406b7d707e0af106cafe2ee4f2b8d3e826e852a084fcb",
+      "speaker": "pip"
     },
     "da|story|pip_home_01": {
       "clip_id": "pip_home_01",
@@ -798,7 +913,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "32fd6360480d3bd331b7828c8aea3ed81e47dfc22ac62dab2cf862c2aedcb90f",
       "validation_status": "verified",
-      "duration_s": 2.76
+      "duration_s": 2.76,
+      "sha256": "c59bdece4acd7bf0d27718bf2041f66fe46cb344061f35d2ec8ce5c21d402187",
+      "speaker": "pip"
     },
     "en|story|ch2t_bubbles_01": {
       "clip_id": "ch2t_bubbles_01",
@@ -812,7 +929,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "400c221ecd0bda70caa0a6d6326a33e7c20f706ae3fcece07661575873655eee",
       "validation_status": "verified",
-      "duration_s": 5.261
+      "duration_s": 5.261,
+      "sha256": "1ef0a49c9c8d2b04841ff9a1228d3bf2e4f528923c9290838b66f39c2cf2c059",
+      "speaker": "bubbles"
     },
     "en|story|meadow_bubbles_01": {
       "clip_id": "meadow_bubbles_01",
@@ -826,7 +945,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "26b7a4748bec8778b23cff75de41f264e8b345d7a1b689e463e5adc7bed47431",
       "validation_status": "verified",
-      "duration_s": 5.58
+      "duration_s": 5.58,
+      "sha256": "b97909cbbc556c6438eaa8d873ca55858849c281f6207d7d0591dd8b761e91dc",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_disc_01": {
       "clip_id": "bubbles_disc_01",
@@ -840,7 +961,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0dffd63786ad33336f8419fa4a3aec09f26d9361b3a7e474ed2832e2dcb1009e",
       "validation_status": "verified",
-      "duration_s": 4.0
+      "duration_s": 4.0,
+      "sha256": "514f63df4dfdb9fd3c9ef8b7424314fed44c54bd00a0af02ae24ad0dc17360bf",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_disc_02": {
       "clip_id": "bubbles_disc_02",
@@ -854,7 +977,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e6b55165662990a0cd237f1d4edb40a1775bcdadbe5491512a95e4e560e3efca",
       "validation_status": "verified",
-      "duration_s": 5.06
+      "duration_s": 5.06,
+      "sha256": "7d756fae82f85f5dd9d9bcae8c69f64c4255de26690dbccf35fe074c99de0a77",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_greet_01": {
       "clip_id": "bubbles_greet_01",
@@ -868,7 +993,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "207a3ecd59d357809e2ad83cdd5f6fce10e337ba0400d45de9b6500069aa24a6",
       "validation_status": "verified",
-      "duration_s": 4.02
+      "duration_s": 4.02,
+      "sha256": "d7c1918874422e2e1e09f36805707e8910e53f8837efcea61b4c212a9cf9821c",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_greet_02": {
       "clip_id": "bubbles_greet_02",
@@ -882,7 +1009,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1901ac174427fa45466f495d89961fae244e12d65ed7ea4786412d6d55d94573",
       "validation_status": "verified",
-      "duration_s": 3.789
+      "duration_s": 3.789,
+      "sha256": "68bc8c538c159363cc091f46fce7ac36701a5e083631497b4b9e4e94865bacd1",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_escort_01": {
       "clip_id": "bubbles_escort_01",
@@ -896,7 +1025,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f49d9304533ad86415af614b5212a990df960241302d535f5ff61820459b0ca6",
       "validation_status": "verified",
-      "duration_s": 4.29
+      "duration_s": 4.29,
+      "sha256": "f44e6b9f41b2f7d690bd8500ef1049ae005c8fb97961c2d2b8b62528b8c320b2",
+      "speaker": "bubbles"
     },
     "en|story|bubbles_home_01": {
       "clip_id": "bubbles_home_01",
@@ -910,7 +1041,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "43d0ec03d44fd15cb48fc0489872bf89383a275a82d84c15f2098bc24111d8e1",
       "validation_status": "verified",
-      "duration_s": 5.85
+      "duration_s": 5.85,
+      "sha256": "5da8eda093c6ea7cdbe05e23f203401a704d918d0f94bd4f0d3beacf4a8b2e5b",
+      "speaker": "bubbles"
     },
     "en|story|intro_granny_01": {
       "clip_id": "intro_granny_01",
@@ -924,7 +1057,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "de8419a25fe023c2add36c6d6607bf0133d8b47522b367264aff5b42306ed837",
       "validation_status": "verified",
-      "duration_s": 5.336
+      "duration_s": 5.336,
+      "sha256": "8bfb7a10a96e188c286dcfa410e120426d35d76668f17598f45c51bc50d755fe",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_01": {
       "clip_id": "ch1_granny_01",
@@ -938,7 +1073,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "8dd2d96536cbdd49599bd23d36aefdf5170c22739b23de79dc217b1ac6000ffe",
       "validation_status": "verified",
-      "duration_s": 2.36
+      "duration_s": 2.36,
+      "sha256": "79756040d22147f83b778093b954df150a84beeeddb880afaa69b54744b1b8d0",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_02": {
       "clip_id": "ch1_granny_02",
@@ -952,7 +1089,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "24a4a9dbe224488a0cb729457a5e1bc36776ebd74a8f0f702c6381546047a006",
       "validation_status": "verified",
-      "duration_s": 6.3
+      "duration_s": 6.3,
+      "sha256": "44897e9c676812365116ce4249cd59f4cbce783644a3eb7a98d4bfcf36bc2b4f",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_03": {
       "clip_id": "ch1_granny_03",
@@ -966,7 +1105,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0fc785515bae3383692f95bceb5fea768f7ea7e5a263f7dbca0c78a6386ab793",
       "validation_status": "verified",
-      "duration_s": 2.66
+      "duration_s": 2.66,
+      "sha256": "e6f5d40ab1631ece29060692038c3a52e9c3f4143ee17b01479d994f365e8891",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_04": {
       "clip_id": "ch1_granny_04",
@@ -980,7 +1121,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "5a597a3591d068896e4b4236d674537af5f65209559d63cb2d783227f3952796",
       "validation_status": "verified",
-      "duration_s": 7.54
+      "duration_s": 7.54,
+      "sha256": "e9c564e60b927455371bc67a9608abe39399a2ba193b649eae02536904a19b3a",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_05": {
       "clip_id": "ch1_granny_05",
@@ -994,7 +1137,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "4a4e77e46d09b0e84dc9867ae0fefac2dbcb173dd37a15e6da9b51ff635c7f59",
       "validation_status": "verified",
-      "duration_s": 10.7
+      "duration_s": 10.7,
+      "sha256": "a0ee80a820e5c45a25026f59fa4d552715897b5909c7ecd344357bf69531e4d2",
+      "speaker": "granny"
     },
     "en|story|ch1_alt_granny_01": {
       "clip_id": "ch1_alt_granny_01",
@@ -1008,7 +1153,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "46e0b6070da003cbfa3789b6a33a6afa4de751c023dfa7326a97dd797c81e8b1",
       "validation_status": "verified",
-      "duration_s": 11.84
+      "duration_s": 11.84,
+      "sha256": "51282d58e8d16d441bc14aaa9ebdcd717b95d5d085882e76f9688083cf6a4f43",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_06": {
       "clip_id": "ch1_granny_06",
@@ -1022,7 +1169,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cadb44d9ffc2a1a9737391a78e65eea8e72cd60153dd93e42bbf0b6e30c94e37",
       "validation_status": "verified",
-      "duration_s": 2.586
+      "duration_s": 2.586,
+      "sha256": "0db1ec62f91c903e27fc037c17e79fef90fd309f4a90b39cf8dae09966459f51",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_07": {
       "clip_id": "ch1_granny_07",
@@ -1036,7 +1185,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "065a4e2e69733501c58edad737a772deb496cf02d978ce767a74899a638afb55",
       "validation_status": "verified",
-      "duration_s": 14.44
+      "duration_s": 14.44,
+      "sha256": "7db6c7019e0d2e77b7125cae0a46e8d77dacceaf90a5e9f0eccd1f9229d16d39",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_08": {
       "clip_id": "ch1_granny_08",
@@ -1050,7 +1201,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0604d42c1ab115243aaa2ef74b3576842189167d4632a395b2abfa6c9b3dece7",
       "validation_status": "verified",
-      "duration_s": 1.4
+      "duration_s": 1.4,
+      "sha256": "9b1c0ec59ed71be7a13f4f351670b8f5b7c7a68321fa5e0e6a959a97e3210d35",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_09": {
       "clip_id": "ch1_granny_09",
@@ -1064,7 +1217,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d24461a8d82d8a15e2121b415bd3fc83209bda8d33cd3bc16142b43e6320e374",
       "validation_status": "verified",
-      "duration_s": 2.46
+      "duration_s": 2.46,
+      "sha256": "169e59d41c37a1809e9c687c323b21777848b8be1df1d62e39e94070f54769f9",
+      "speaker": "granny"
     },
     "en|story|ch1_granny_10": {
       "clip_id": "ch1_granny_10",
@@ -1078,7 +1233,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "be1eabef5cf2c33052411961da77965b8f077e549542115d1ee393e740046226",
       "validation_status": "verified",
-      "duration_s": 4.483
+      "duration_s": 4.483,
+      "sha256": "e0c6407b6ed70ab984894d9ffd0f0203da5138f7189e00b33602f3b3f6e252ae",
+      "speaker": "granny"
     },
     "en|story|ch1_choice_knock_granny": {
       "clip_id": "ch1_choice_knock_granny",
@@ -1092,7 +1249,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "285d861182cd5dd1965a7af3e560a54993f7d0449237aabc3ecba65806af5590",
       "validation_status": "verified",
-      "duration_s": 2.54
+      "duration_s": 2.54,
+      "sha256": "66e977e5a68a8b3365ffccfc8b0dbddc8483310369644d5a33913b3720aaa4e4",
+      "speaker": "granny"
     },
     "en|story|ch1_choice_ask_granny_01": {
       "clip_id": "ch1_choice_ask_granny_01",
@@ -1106,7 +1265,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "27bc833afe47673425620dae818225acf017641b9f485a3c75944d8d64955ef1",
       "validation_status": "verified",
-      "duration_s": 1.78
+      "duration_s": 1.78,
+      "sha256": "6ac7925adc63deb5566eb0c2ff8fc762ef96815db7a7b2fb4ce664878cef1376",
+      "speaker": "granny"
     },
     "en|story|ch1_choice_ask_granny_02": {
       "clip_id": "ch1_choice_ask_granny_02",
@@ -1120,7 +1281,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "c785fd3a59199e2690f8d7ede990d5809f269925972e0be40412d66cdb48d58e",
       "validation_status": "verified",
-      "duration_s": 4.652
+      "duration_s": 4.652,
+      "sha256": "42b5d5ef962e29254e3c5a9f346d06025e52877afe4ca0951c9ad3fd79724d97",
+      "speaker": "granny"
     },
     "en|story|ch1_end_granny_01": {
       "clip_id": "ch1_end_granny_01",
@@ -1134,7 +1297,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b6e1288687bbd36c87c20d43c758af322905155bcb2dd2a021afacaac8fe1941",
       "validation_status": "verified",
-      "duration_s": 1.042
+      "duration_s": 1.042,
+      "sha256": "643bf73d83cfa9aa46f8d040ba39e5c34f9f59936508d2f9c1c39defda72d5ff",
+      "speaker": "granny"
     },
     "en|story|ch2t_granny_01": {
       "clip_id": "ch2t_granny_01",
@@ -1148,7 +1313,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "8b64d66692bdf12dfd213d190843bddb1f017964c1b642e43a07315268631ab2",
       "validation_status": "verified",
-      "duration_s": 3.117
+      "duration_s": 3.117,
+      "sha256": "d15da2369c4084a53c832eef718a64cd832b24b3c5b35bbedc66bd0c7559d9f6",
+      "speaker": "granny"
     },
     "en|story|meadow_granny_01": {
       "clip_id": "meadow_granny_01",
@@ -1162,7 +1329,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "942eb65796310ba9afc1f819997b33aa2e98ed13e50bd5e871de32bed2f45b0f",
       "validation_status": "verified",
-      "duration_s": 5.44
+      "duration_s": 5.44,
+      "sha256": "99db22ace25e13cc5d493b95811e08a8cd71a2b0811f46f2233a4f49c3ea9701",
+      "speaker": "granny"
     },
     "en|story|intro_nar_01": {
       "clip_id": "intro_nar_01",
@@ -1176,7 +1345,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d6bef375d9a3a9a596e912df65b78b928dca7e338f718306bc30bed6ea2a5b6d",
       "validation_status": "verified",
-      "duration_s": 12.331
+      "duration_s": 12.331,
+      "sha256": "c3e93cf04a96335e4a40aa3125f6446a838c13e06a498dd3930fd29af0ce83c6",
+      "speaker": "narrator"
     },
     "en|story|intro_pip_01": {
       "clip_id": "intro_pip_01",
@@ -1190,7 +1361,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "09fb5418255cba14cf13279a144520f0d2350b699d0f3e43bd4e7e499f1a60e2",
       "validation_status": "verified",
-      "duration_s": 5.6
+      "duration_s": 5.6,
+      "sha256": "563b79cfdcb803bfe8c85fb0b8bb381fb988da563c5b41ca228d2d289e0c1029",
+      "speaker": "pip"
     },
     "en|story|intro_pip_02": {
       "clip_id": "intro_pip_02",
@@ -1204,7 +1377,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "9170495eeed9b0fe01ed8bb59fcc30b8e8b0829fd0cde085566bf7935fe2739b",
       "validation_status": "verified",
-      "duration_s": 11.08
+      "duration_s": 11.08,
+      "sha256": "b9fe90c3946a07c80a12540111e31bf7d016945989c41ab84b4792b8ff247d27",
+      "speaker": "pip"
     },
     "en|story|intro_pip_03": {
       "clip_id": "intro_pip_03",
@@ -1218,7 +1393,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b1bb43220c12685e53155aa8683be63516c8effdedf5fd48102d5b212e8d0dd5",
       "validation_status": "verified",
-      "duration_s": 6.32
+      "duration_s": 6.32,
+      "sha256": "a419242ac8da05734907f6f9c3941fa3a2406724a95688596c2846c7c3d0d130",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_01": {
       "clip_id": "ch1_pip_01",
@@ -1232,7 +1409,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "276efb6bdccc8692fd9148783789fab23c07214930a7e6f8b8375fb55807d5c6",
       "validation_status": "verified",
-      "duration_s": 0.63
+      "duration_s": 0.63,
+      "sha256": "b13e1e1fab7ff9447bd6a4c7a24cf0af2083c2f17baed53210bb3c76ff1a3cf4",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_02": {
       "clip_id": "ch1_pip_02",
@@ -1246,7 +1425,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "44dff5239d73369f21fbd806717bfffe53ab650171c6d8d9b3ce5b9861f69914",
       "validation_status": "verified",
-      "duration_s": 0.96
+      "duration_s": 0.96,
+      "sha256": "50bc25799d33847366e2b5823e8f27d653fd1e73c3662f9faa5c8e17ee4a702a",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_03": {
       "clip_id": "ch1_pip_03",
@@ -1260,7 +1441,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "155c2728e9cb4521b15c0dc06eeda1445bdc5a749277420c9c7627a8a50f8554",
       "validation_status": "verified",
-      "duration_s": 1.24
+      "duration_s": 1.24,
+      "sha256": "a632014023eea0eb91b6054beca2d378174c0919bbf8493434f4a84244f7eb18",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_04": {
       "clip_id": "ch1_pip_04",
@@ -1274,7 +1457,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f721f3bb8e79fcd15580b57849c8004c5bbe5183f929d56b0bc2af8fe92ddd76",
       "validation_status": "verified",
-      "duration_s": 4.083
+      "duration_s": 4.083,
+      "sha256": "599daaf36be0c9b157525d2d82a7a9b7aca14d92a08ed692e8252d3ac30dc216",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_05": {
       "clip_id": "ch1_pip_05",
@@ -1288,7 +1473,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0c8a8b791a08f3848638304f2084051276c6911ecbeb45fce1e898f70d8748a4",
       "validation_status": "verified",
-      "duration_s": 13.079
+      "duration_s": 13.079,
+      "sha256": "deeab5ef66b27c22e0fa0035ae36e28d753a26293ad1a608c35db9ee1da179eb",
+      "speaker": "pip"
     },
     "en|story|ch1_alt_pip_01": {
       "clip_id": "ch1_alt_pip_01",
@@ -1302,7 +1489,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "2c83c1d4f161de9209fe6cf0736367c0c9f82add6fd70843376a7f6531045004",
       "validation_status": "verified",
-      "duration_s": 4.7
+      "duration_s": 4.7,
+      "sha256": "7f7beb2c5fafa33c6321ecdea96655255ffa72c490b741334fb773ab41fe8be8",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_06": {
       "clip_id": "ch1_pip_06",
@@ -1316,7 +1505,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d3407140fcdcd4c340e56646f6593ab58b642842e2652537c3da16f6cb131304",
       "validation_status": "verified",
-      "duration_s": 1.896
+      "duration_s": 1.896,
+      "sha256": "8bfeb76d9cdaaeda8e2c264a741b49d6b3569c66e2031563ddc0b0541b2ed01a",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_07": {
       "clip_id": "ch1_pip_07",
@@ -1330,7 +1521,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "2afb26e5e5ce353ba2cdf41dbcf5837d6c8bb6a7f5928698844e789a9a9d4a0c",
       "validation_status": "verified",
-      "duration_s": 2.62
+      "duration_s": 2.62,
+      "sha256": "d1646972ae14d9b67392fa9155da7773f6d056f9b13208c32685ce6e90da05d6",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_08": {
       "clip_id": "ch1_pip_08",
@@ -1344,7 +1537,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b6e1694383eaea3d016433ec2e05ebab7d124988c16b00f61a3c15d616062c13",
       "validation_status": "verified",
-      "duration_s": 2.574
+      "duration_s": 2.574,
+      "sha256": "70d6748134ba662b77e19bc9a0aad83a55767f14ef2955a334ad451a8c19e96d",
+      "speaker": "pip"
     },
     "en|story|ch1_pip_09": {
       "clip_id": "ch1_pip_09",
@@ -1355,10 +1550,14 @@
       "master_sha256": "240c4db8476f74be9603d33237dc9fa2513a623570bf21d4fdaa3744f47c64d8",
       "start_s": 57.589,
       "end_s": 60.66,
-      "processing_version": "asr-align-v1",
-      "mp3_sha256": null,
-      "validation_status": "uncertain_boundary",
-      "duration_s": 1.781
+      "processing_version": "story-v1-keep-internal-pauses",
+      "mp3_sha256": "77f76403cdca103dc0c1aa522488fb42c821dd2b4fd6d739daeb018b484e3b65",
+      "validation_status": "verified",
+      "duration_s": 1.781,
+      "durationSec": 2.85,
+      "source_wav": "en_pip_3f8a92bd2d05_master.wav",
+      "speaker": "pip",
+      "sha256": "801b58551a090d84c220c510209b0e6ba0e8dd779326c459f84f7a5acfa12450"
     },
     "en|story|ch1_pip_10": {
       "clip_id": "ch1_pip_10",
@@ -1369,10 +1568,14 @@
       "master_sha256": "240c4db8476f74be9603d33237dc9fa2513a623570bf21d4fdaa3744f47c64d8",
       "start_s": 60.66,
       "end_s": 62.32,
-      "processing_version": "asr-align-v1",
-      "mp3_sha256": null,
-      "validation_status": "uncertain_boundary",
-      "duration_s": 2.213
+      "processing_version": "story-v1-keep-internal-pauses",
+      "mp3_sha256": "48f4dd98536be23b42fc6de35c19ed4ca2587d899f3c147be2f2a49c0924cc82",
+      "validation_status": "verified",
+      "duration_s": 2.213,
+      "durationSec": 1.92,
+      "source_wav": "en_pip_3f8a92bd2d05_master.wav",
+      "speaker": "pip",
+      "sha256": "9676e7777c3fd9e4ca8eaa0d1d7b13e2e0283d124cc5aeb3b9f0849752d391df"
     },
     "en|story|ch1_choice_knock_pip": {
       "clip_id": "ch1_choice_knock_pip",
@@ -1386,7 +1589,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cc1137accc45c8b9a1514db065cb4151490fd9adec922359d5845185fdaec68c",
       "validation_status": "verified",
-      "duration_s": 3.33
+      "duration_s": 3.33,
+      "sha256": "c8ec66b0a3cf6a3236f836a33f68aa80f7b2149ec1e17774cc8bf6584dda9f56",
+      "speaker": "pip"
     },
     "en|story|ch1_choice_ask_pip": {
       "clip_id": "ch1_choice_ask_pip",
@@ -1400,7 +1605,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "2ce781ea430a8dd35036c94d360bdfa810d62116d722c6deac31d03a89299e61",
       "validation_status": "verified",
-      "duration_s": 2.34
+      "duration_s": 2.34,
+      "sha256": "bacffcbcf8561712116def96580f4d55b5abf6e418c03fb6d0188e6d45b4edfe",
+      "speaker": "pip"
     },
     "en|story|ch1_choice_inv_pip_01": {
       "clip_id": "ch1_choice_inv_pip_01",
@@ -1414,7 +1621,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "526d1342495997672d7b06769abde6f6e4766b44b03d9a7ee660f07189d563ae",
       "validation_status": "verified",
-      "duration_s": 2.52
+      "duration_s": 2.52,
+      "sha256": "b85efc382bc652568598a922d57174b702a2462ae4fe66dcd19848f7eff1486f",
+      "speaker": "pip"
     },
     "en|story|ch1_choice_inv_pip_02": {
       "clip_id": "ch1_choice_inv_pip_02",
@@ -1428,7 +1637,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "6b60d83a4aed565c51ce9e8e15c2361b717af1d2740e9884cd1b52d4b4321a12",
       "validation_status": "verified",
-      "duration_s": 3.06
+      "duration_s": 3.06,
+      "sha256": "e476f1afd0007fa020a4cdb5aafd6b0b09e7159c3c8f05623f2e9d44bcd206ca",
+      "speaker": "pip"
     },
     "en|story|ch1_choice_inv_pip_03": {
       "clip_id": "ch1_choice_inv_pip_03",
@@ -1442,7 +1653,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "4a881f829fd3bcbec704957cb486b1b2c71e076923d75f52fbb3fd8d6d25543b",
       "validation_status": "verified",
-      "duration_s": 1.08
+      "duration_s": 1.08,
+      "sha256": "9a19fbed76c7959c8668c98db19aaa4f02b9c922588498a8e8e61a957b7de002",
+      "speaker": "pip"
     },
     "en|story|ch1_end_pip_01": {
       "clip_id": "ch1_end_pip_01",
@@ -1456,7 +1669,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1e958afa5fa4ee28e46908b6fe4f43dc1d84e3208b9d86b4c12629ff4d6573cb",
       "validation_status": "verified",
-      "duration_s": 3.62
+      "duration_s": 3.62,
+      "sha256": "8e36afba2c0fd228a914c23faaacaf74307e01e896b45b5537b71d33015a3d8b",
+      "speaker": "pip"
     },
     "en|story|ch1_end_pip_02": {
       "clip_id": "ch1_end_pip_02",
@@ -1470,7 +1685,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "362fb983aa5e7f96d1db994bc4e4bda1f91a6c0ddd11fba5f50faccd9dda6f98",
       "validation_status": "verified",
-      "duration_s": 4.34
+      "duration_s": 4.34,
+      "sha256": "e01ad9e4b74fbd76d86387677a3bd336d5a07ba29f8a33f1089430ff263ce4db",
+      "speaker": "pip"
     },
     "en|story|ch2t_pip_01": {
       "clip_id": "ch2t_pip_01",
@@ -1484,7 +1701,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ec809733a1802f28103c05b8f3ef95f1a8963c17765a4df80807f5cf451937c5",
       "validation_status": "verified",
-      "duration_s": 3.5
+      "duration_s": 3.5,
+      "sha256": "14b4557cd5769397ca20fbf35aa5ba4824c2536394081a620a490fbfa2d5caee",
+      "speaker": "pip"
     },
     "en|story|meadow_pip_01": {
       "clip_id": "meadow_pip_01",
@@ -1498,7 +1717,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3597db0823ead9f7d225ebcddad75c370b0a732bb87cf73577b61f26ea520a3d",
       "validation_status": "verified",
-      "duration_s": 5.64
+      "duration_s": 5.64,
+      "sha256": "c13767ada8577586c1845d8b09b428e2514bd5e05fac57f7de3f40f1d89e2746",
+      "speaker": "pip"
     },
     "en|story|pip_disc_01": {
       "clip_id": "pip_disc_01",
@@ -1512,7 +1733,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "13f07872977fdaab629450acc6f37953b091f5870d34f99b7e44a1fb3621b258",
       "validation_status": "verified",
-      "duration_s": 2.66
+      "duration_s": 2.66,
+      "sha256": "9233fd626068dae2bd4b573f37b40e9e73067acac0115cc3e1e54245d5aee344",
+      "speaker": "pip"
     },
     "en|story|pip_disc_02": {
       "clip_id": "pip_disc_02",
@@ -1526,7 +1749,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "fce8704be641d8cb797fe1c16bb52a10e1248baaf06df2450f2fce701c9fb1c1",
       "validation_status": "verified",
-      "duration_s": 6.212
+      "duration_s": 6.212,
+      "sha256": "6374c957170d05d0a0d0a8e51d4929b69f42c60650250a2118e0e9bf3a86be1c",
+      "speaker": "pip"
     },
     "en|story|pip_greet_01": {
       "clip_id": "pip_greet_01",
@@ -1540,7 +1765,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e39c9bd62b4b3e3c08c67659f5004ebd45847ecbf5daf3d96595d0dca56951a8",
       "validation_status": "verified",
-      "duration_s": 1.621
+      "duration_s": 1.621,
+      "sha256": "cc362eeef4b4539665c4a712ac73e8aecacdcc0412a719a0eed6f3be05bea1f6",
+      "speaker": "pip"
     },
     "en|story|pip_greet_02": {
       "clip_id": "pip_greet_02",
@@ -1554,7 +1781,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b5c41387e555a4eb4129b42f56b006bdda033b5a59ec77edb35318dc8e9d4b30",
       "validation_status": "verified",
-      "duration_s": 3.24
+      "duration_s": 3.24,
+      "sha256": "6a45649223ad9496c55a4e7e0668baddd9a4186272dfdd1c86f0ceeb488cd692",
+      "speaker": "pip"
     },
     "en|story|pip_greet_03": {
       "clip_id": "pip_greet_03",
@@ -1568,7 +1797,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "468fc531678daf05a9485fadf53f2ca1645b58e613bc9793784b6ac7431ba5d7",
       "validation_status": "verified",
-      "duration_s": 1.621
+      "duration_s": 1.621,
+      "sha256": "fd4c130bbfc2fb580ef040ad860e478eb2067325a794eeaf1b9ba466138cae9c",
+      "speaker": "pip"
     },
     "en|story|pip_escort_01": {
       "clip_id": "pip_escort_01",
@@ -1582,7 +1813,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f50433edfd2a32255a55ef0d523443dc1bfc7d1a42f7543d15f47d31a044f737",
       "validation_status": "verified",
-      "duration_s": 3.12
+      "duration_s": 3.12,
+      "sha256": "2a09d75ab73a30ec4998ee76b9b82b0303fe157f7f4909ad912086cec35a8ff2",
+      "speaker": "pip"
     },
     "en|story|pip_home_01": {
       "clip_id": "pip_home_01",
@@ -1596,7 +1829,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3c278fd6b6a28b5728fa879fabb522e535d65b5d21b12108c90cdccd2cf5b4a7",
       "validation_status": "verified",
-      "duration_s": 2.68
+      "duration_s": 2.68,
+      "sha256": "cdfd4d0d2ece66f7a5c46bae8c5381bc667c4b6ede200b97bb0f158e6e50d54a",
+      "speaker": "pip"
     },
     "is|story|ch2t_bubbles_01": {
       "clip_id": "ch2t_bubbles_01",
@@ -1610,7 +1845,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "37ba5b2706ed312d8019a9faa1e62f8c5b8d52c7e2e76271798e66e8280f9f7e",
       "validation_status": "verified",
-      "duration_s": 5.52
+      "duration_s": 5.52,
+      "sha256": "59806877efab0c9519c731d746d8090eca7b2c46ddd828df4db0ee343847a88d",
+      "speaker": "bubbles"
     },
     "is|story|meadow_bubbles_01": {
       "clip_id": "meadow_bubbles_01",
@@ -1624,7 +1861,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "181d8df23404bca9eeed7cc90439213e3cda7ab4b6446c1e5424a74145a1abee",
       "validation_status": "verified",
-      "duration_s": 5.0
+      "duration_s": 5.0,
+      "sha256": "1b972141ded0b9b2a00a3149cc84f8e74e957073ad58aaa714683272b5edef6c",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_disc_01": {
       "clip_id": "bubbles_disc_01",
@@ -1638,7 +1877,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "9f9472603533e9ae3a47f7bf450c24173b6bab9cb03e749a264f599a8b32c9e2",
       "validation_status": "verified",
-      "duration_s": 3.2
+      "duration_s": 3.2,
+      "sha256": "75f5ef36cbd1d8a998638641a9370398f9ee1d535d8d196733f3382bae2490ac",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_disc_02": {
       "clip_id": "bubbles_disc_02",
@@ -1652,7 +1893,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "76abc480d658c13695c9455d8ee5d220e253d90c41aac1870083467dca471732",
       "validation_status": "verified",
-      "duration_s": 5.0
+      "duration_s": 5.0,
+      "sha256": "18dd8c9afa7b52fcbac0af18378ad998c6c6758ed02b1368e88d1cfeb7426d9c",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_greet_01": {
       "clip_id": "bubbles_greet_01",
@@ -1666,7 +1909,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f30e2994f5798d0e2d50e2a5ac5ca12fec295877ff4a86f900f834d32a211c9e",
       "validation_status": "verified",
-      "duration_s": 3.32
+      "duration_s": 3.32,
+      "sha256": "2b467356e3e8494329d7f6a0856a33ee01c77f966a76007654a563b3566ac549",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_greet_02": {
       "clip_id": "bubbles_greet_02",
@@ -1680,7 +1925,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ac8a937a9774231833efded69f51b4d0cb68bd81d3409c0871846d29c324f10c",
       "validation_status": "verified",
-      "duration_s": 3.28
+      "duration_s": 3.28,
+      "sha256": "48aaf57fc71a71ae7686b3b4adccddf5c2429354e78ee910674c4adb451b851f",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_escort_01": {
       "clip_id": "bubbles_escort_01",
@@ -1694,7 +1941,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "c6d8eee793b2316c72e0ddd8232a0f89a5147c960bed5fadbe6d9392e6e045aa",
       "validation_status": "verified",
-      "duration_s": 3.84
+      "duration_s": 3.84,
+      "sha256": "dfdc07d5b04c919998a28b48f2f74ec1d3e0ae6eb7ba66ee7718a36df1259300",
+      "speaker": "bubbles"
     },
     "is|story|bubbles_home_01": {
       "clip_id": "bubbles_home_01",
@@ -1708,7 +1957,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1742da1fb56250b418cf56b78f1ee9ea3f96c2e2e6329327ae5caa66c09def31",
       "validation_status": "verified",
-      "duration_s": 7.29
+      "duration_s": 7.29,
+      "sha256": "2e5e6a2fab9bdd1fa87c1997db7a36f0219276e5b103c2ff2098d6b344967df4",
+      "speaker": "bubbles"
     },
     "is|story|intro_granny_01": {
       "clip_id": "intro_granny_01",
@@ -1722,7 +1973,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "05e69d447d72a6f2d90ddc98770aedc490f4d67beab863ab901dabe7fde06bbc",
       "validation_status": "verified",
-      "duration_s": 4.52
+      "duration_s": 4.52,
+      "sha256": "5f72050b81571d8b79de89b2dc1a49b3602096b4856f3388315ad5b7677ec24d",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_01": {
       "clip_id": "ch1_granny_01",
@@ -1736,7 +1989,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "b434b99ced1a42e231967f19a84f5fdcc69c30d9d57746e0ab4d367765bfc736",
       "validation_status": "verified",
-      "duration_s": 2.137
+      "duration_s": 2.137,
+      "sha256": "74e5476eb818b43061d07fb74bf5eb60ff349c4a0b589fce3c5e7af61d23f8c1",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_02": {
       "clip_id": "ch1_granny_02",
@@ -1750,7 +2005,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "bf6ba23c308f50592852619f23df0cb993dfdb80a3576cfdf25e758edaf20c55",
       "validation_status": "verified",
-      "duration_s": 5.887
+      "duration_s": 5.887,
+      "sha256": "10f06813ae2708b236a077532a4d6376ed97860f9814e1c12a5ed640f457158d",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_03": {
       "clip_id": "ch1_granny_03",
@@ -1764,7 +2021,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a85a0a8780131c276f5f2c0ba83a7fcc3c80d3aee1b9afbb78e8e7eebe9be90c",
       "validation_status": "verified",
-      "duration_s": 2.94
+      "duration_s": 2.94,
+      "sha256": "17dc6ae06941b0709f0c3bfff7d51aa90ac22f059a5596cb1aad369a8467aa1f",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_04": {
       "clip_id": "ch1_granny_04",
@@ -1778,7 +2037,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "90e7819d670b6a893253197b378f5fe68c2037f0fbdfbabddfa955e71d264595",
       "validation_status": "verified",
-      "duration_s": 7.96
+      "duration_s": 7.96,
+      "sha256": "34e9c25edb3b5637c7b8f154d8080e9084b1fbe5b8cd4f2010342f80dcc9186f",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_05": {
       "clip_id": "ch1_granny_05",
@@ -1792,7 +2053,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "fa9c53b2a59476cf04dd76c2d802e2cf5949293c9a078c6b3762aad6ddedee6f",
       "validation_status": "verified",
-      "duration_s": 12.156
+      "duration_s": 12.156,
+      "sha256": "243c7cffa5820a9fd26cd198a681c28032454a1408f558bbb920f79a3be5ba07",
+      "speaker": "granny"
     },
     "is|story|ch1_alt_granny_01": {
       "clip_id": "ch1_alt_granny_01",
@@ -1806,7 +2069,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "34a8b20f6a7e5669bee982e20762a31847c4ff313beb5387a129837a62f40b67",
       "validation_status": "verified",
-      "duration_s": 12.22
+      "duration_s": 12.22,
+      "sha256": "bc7d44315df510d2d07934f595182b2694ebe2af40de3f4cc681dba2ab9e7f90",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_06": {
       "clip_id": "ch1_granny_06",
@@ -1820,7 +2085,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "5c961bae1e4455cf3710c9e81f19eb38bda350c73c67e563ade5c260484dfacd",
       "validation_status": "verified",
-      "duration_s": 3.554
+      "duration_s": 3.554,
+      "sha256": "c8c1a10fe26e539cf3075bb1eefb0b3ab439ee901871150bf0eea79bc5cbe35d",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_07": {
       "clip_id": "ch1_granny_07",
@@ -1834,7 +2101,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "819bd00dfbeb7bb724317bb1a7b8822934256d94d1eb00b08428d23ac280b722",
       "validation_status": "recovered_needs_review",
-      "duration_s": 17.789
+      "duration_s": 17.789,
+      "sha256": "e8c4d4786d8bacdec22de2cd15097678375be5f8e62f4f3919a8b1ea3c1cd56a",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_08": {
       "clip_id": "ch1_granny_08",
@@ -1848,7 +2117,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "e60808285c2a4b8592d9bcb31be6259aaa1988f9d90d870fe931422ddf1edb15",
       "validation_status": "verified",
-      "duration_s": 1.631
+      "duration_s": 1.631,
+      "sha256": "1365f8d8c9c0bdb9e757448201fb6524113fcf3f231b9092c520f517fcdc8ec5",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_09": {
       "clip_id": "ch1_granny_09",
@@ -1862,7 +2133,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cfe0322545fa24e3e4093cc26da5f51d5e9af259fc472a1a73c376decb88c720",
       "validation_status": "verified",
-      "duration_s": 3.978
+      "duration_s": 3.978,
+      "sha256": "f6bc3cebc5c9fe764601abe778382bee715d4dad8cd0bf5aab3ec648a2b7b59b",
+      "speaker": "granny"
     },
     "is|story|ch1_granny_10": {
       "clip_id": "ch1_granny_10",
@@ -1876,7 +2149,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "08863f6d2be5f1b48e51a8b82f80fb90ffe5e5fb8cbef62f1914091d5db316f0",
       "validation_status": "verified",
-      "duration_s": 5.67
+      "duration_s": 5.67,
+      "sha256": "cdcc56847901665a67d96b896936568d5b6215880d70496bc3458c6a82bf7b50",
+      "speaker": "granny"
     },
     "is|story|ch1_choice_knock_granny": {
       "clip_id": "ch1_choice_knock_granny",
@@ -1890,7 +2165,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "619c76915973ab67700b281204386e739b0c113eacaaf4f00fbbdb94ec7d55f9",
       "validation_status": "verified",
-      "duration_s": 3.58
+      "duration_s": 3.58,
+      "sha256": "e6149aeee31227ba8111d3a6a8e5abf15fdcfa6f4a669a8b44c5fdf895dc788f",
+      "speaker": "granny"
     },
     "is|story|ch1_choice_ask_granny_01": {
       "clip_id": "ch1_choice_ask_granny_01",
@@ -1904,7 +2181,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d525436e1978267443306fa47afa36e02eec78be1024c1ef1b5437077b1b8548",
       "validation_status": "verified",
-      "duration_s": 2.511
+      "duration_s": 2.511,
+      "sha256": "172517f058b384cb1b47ec730e65154907ac30afd36452e89f24d054e6309cc2",
+      "speaker": "granny"
     },
     "is|story|ch1_choice_ask_granny_02": {
       "clip_id": "ch1_choice_ask_granny_02",
@@ -1918,7 +2197,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d7a6b2fff31954717e26480b842ff9e659bbd74eaacf74effc3f5c072b757f1f",
       "validation_status": "verified",
-      "duration_s": 6.018
+      "duration_s": 6.018,
+      "sha256": "2d24c96d9a81b772b67da0aa51a9e877a49c63a362a9c3b6eecdfefae5a07075",
+      "speaker": "granny"
     },
     "is|story|ch1_end_granny_01": {
       "clip_id": "ch1_end_granny_01",
@@ -1932,7 +2213,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "091b514ab0aa4d845d736b7884bc73b4d04fdab2a336216564d8bded43890aa5",
       "validation_status": "verified",
-      "duration_s": 2.29
+      "duration_s": 2.29,
+      "sha256": "de261755bd19de5f954fa476f8234188a3e4504ef04c972e7a0522e1b428b9ea",
+      "speaker": "granny"
     },
     "is|story|ch2t_granny_01": {
       "clip_id": "ch2t_granny_01",
@@ -1946,7 +2229,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "ff2cfa9bc910183729f5df7f40755a7a5efc7d2a9a994313d3f99105ff2f2fa0",
       "validation_status": "verified",
-      "duration_s": 4.38
+      "duration_s": 4.38,
+      "sha256": "36f6826395aabc00ff9da59dddda5c43389fcf52bc61cb0c49af6dcd4fe7d3e1",
+      "speaker": "granny"
     },
     "is|story|meadow_granny_01": {
       "clip_id": "meadow_granny_01",
@@ -1960,7 +2245,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "6df48562c3e05117fb6383d0ff3667648b9e0984d89ecc0b6c371f5cabdf5020",
       "validation_status": "verified",
-      "duration_s": 7.49
+      "duration_s": 7.49,
+      "sha256": "ac66bfb7b1d91389c0bb0465051fb0e17415bf963f9cf90d84e24c9726c9d600",
+      "speaker": "granny"
     },
     "is|story|intro_nar_01": {
       "clip_id": "intro_nar_01",
@@ -1974,7 +2261,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "940a3c5fbae0a534320347316fcf221451f8be21e011cdc19da3c6fb299c6c51",
       "validation_status": "verified",
-      "duration_s": 13.64
+      "duration_s": 13.64,
+      "sha256": "ab8f0d98f341eff8b296bb483052e5a879d21c20d5c435e7074c3ea9b59fed1e",
+      "speaker": "narrator"
     },
     "is|story|intro_pip_01": {
       "clip_id": "intro_pip_01",
@@ -1988,7 +2277,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "44d4d635b1f152bcab42bc72c0f701497d405d817336bc33060039716a251ae2",
       "validation_status": "verified",
-      "duration_s": 4.52
+      "duration_s": 4.52,
+      "sha256": "8b1933f2e95623474f8aeb808d2a1bbc8e0ec4972c10fd138f4c025d7fb938e7",
+      "speaker": "pip"
     },
     "is|story|intro_pip_02": {
       "clip_id": "intro_pip_02",
@@ -2002,7 +2293,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "95e38c72119b5f2ef37d3298951af523e1d934927ffa487d6d351aeecbe0b422",
       "validation_status": "verified",
-      "duration_s": 11.16
+      "duration_s": 11.16,
+      "sha256": "06d37a8e43aee663eb4514ab8cdc4834cbc2dd7cc976e333651ec5fe0f745bbb",
+      "speaker": "pip"
     },
     "is|story|intro_pip_03": {
       "clip_id": "intro_pip_03",
@@ -2016,7 +2309,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "7e810976a281fb1ca59443bb965698408e89c1e42234f814b516e839a2191bfb",
       "validation_status": "verified",
-      "duration_s": 6.88
+      "duration_s": 6.88,
+      "sha256": "e9aea0ff939f70d479ee458dd38d29ea13cbe59f86ae5525d4339397b787b0fa",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_01": {
       "clip_id": "ch1_pip_01",
@@ -2030,7 +2325,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "2866405bed5107f70fdeec7ebdcb0408fb9dd374fc8ac416e40d02d63f1731bc",
       "validation_status": "verified",
-      "duration_s": 0.82
+      "duration_s": 0.82,
+      "sha256": "ed1bd384426169a12ef4a6eaf1f73b16b538beffb84ff2f0c3e5c1f14849d151",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_02": {
       "clip_id": "ch1_pip_02",
@@ -2044,7 +2341,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1012437bdf8d107029f613e9e7e51f90b561c917bf8f333cb0d294f5c61c65b1",
       "validation_status": "verified",
-      "duration_s": 0.84
+      "duration_s": 0.84,
+      "sha256": "87cde3bbf2baf37110a994813c171c9c633392a0303c037ec6506f1674c2f6e8",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_03": {
       "clip_id": "ch1_pip_03",
@@ -2058,7 +2357,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "696573577e2669d539cd1ee28a07f7ef7cfe9643f5fd7589e8150d7a241aad8c",
       "validation_status": "verified",
-      "duration_s": 0.89
+      "duration_s": 0.89,
+      "sha256": "33181486b74dc91ce2d4e4d7916b11c27b629318c4ee5cd2431a37adff09458c",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_04": {
       "clip_id": "ch1_pip_04",
@@ -2072,7 +2373,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "cbd39315e6c49d3f4c40d97127f5436725a1b337a935117bfc78973b27c3be26",
       "validation_status": "verified",
-      "duration_s": 3.7
+      "duration_s": 3.7,
+      "sha256": "ac521057322e1a2f2fa943b696e024261d77ab0b7f6af8e27d38a566a374af4a",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_05": {
       "clip_id": "ch1_pip_05",
@@ -2086,7 +2389,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3257a9768cfdeed0119562c7fb0f7e38a9907fb6bb6fca6c07fddd41558c2c00",
       "validation_status": "recovered_needs_review",
-      "duration_s": 12.553
+      "duration_s": 12.553,
+      "sha256": "9e5015812126f6a203dcb226075714620b7ef1d81fd56651656f61bec2773dd9",
+      "speaker": "pip"
     },
     "is|story|ch1_alt_pip_01": {
       "clip_id": "ch1_alt_pip_01",
@@ -2100,7 +2405,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "6252591aa28e7ad28b9db5aa01a6e45fc927e21d1b944715a81e739b6d246e87",
       "validation_status": "verified",
-      "duration_s": 3.38
+      "duration_s": 3.38,
+      "sha256": "8d3f9dd5f1d8c17e2ae2ae91bb5667ef7fc103e79a57fbabd2de0372fc74f743",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_06": {
       "clip_id": "ch1_pip_06",
@@ -2114,7 +2421,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "582a1563ab3919ea90ca4e6267d4bae0205be8451c66e51fab5d44238c418e5b",
       "validation_status": "verified",
-      "duration_s": 1.565
+      "duration_s": 1.565,
+      "sha256": "73f2ee8d0b406931a439b4fca3a42730a3f2d2678144f8fb10abded6ef70e114",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_07": {
       "clip_id": "ch1_pip_07",
@@ -2128,7 +2437,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "f874458e08d3bb552bb4c632f5882b9e9a1a3cad5d9b9eefd0dc4ba227f4d430",
       "validation_status": "verified",
-      "duration_s": 2.642
+      "duration_s": 2.642,
+      "sha256": "6d50d8673937065d34daf98448b718f96eb88319201baef61fa299e0a51eb1de",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_08": {
       "clip_id": "ch1_pip_08",
@@ -2142,7 +2453,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "47e969df7cc33991e5a7967f7d3715dd56450dfeac36de34dc72d9e482a446cb",
       "validation_status": "verified",
-      "duration_s": 2.755
+      "duration_s": 2.755,
+      "sha256": "ce565b98726743560cab9a64f3fba9375f345326bbfe5f036bc24e3fcbf3dbe5",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_09": {
       "clip_id": "ch1_pip_09",
@@ -2156,7 +2469,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d95921ab9297d4b1f272a23f33a9084548c14c53a42c036a3337659cb66f02d6",
       "validation_status": "verified",
-      "duration_s": 3.269
+      "duration_s": 3.269,
+      "sha256": "ef7af9cff4592d6eb336cbfcad30afb8219ebdda9745e8a3555b3a0719b00e02",
+      "speaker": "pip"
     },
     "is|story|ch1_pip_10": {
       "clip_id": "ch1_pip_10",
@@ -2170,7 +2485,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "a33c722c8294e81521456242247441d741a0f082be499fd178890e466786d9a6",
       "validation_status": "verified",
-      "duration_s": 1.97
+      "duration_s": 1.97,
+      "sha256": "c4128344f9e45a8ba05cae39ecef6a0b46ce5d02e4182412e02d044fd60f9dbd",
+      "speaker": "pip"
     },
     "is|story|ch1_choice_knock_pip": {
       "clip_id": "ch1_choice_knock_pip",
@@ -2184,7 +2501,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "75bf2177a14085dce9f61415a127c3203480e74051dddcd3724e521709f96ce2",
       "validation_status": "verified",
-      "duration_s": 3.107
+      "duration_s": 3.107,
+      "sha256": "be33330ce047bc31ebd58724b299180d2de36aa6e026f0fc779358a8ef0549ba",
+      "speaker": "pip"
     },
     "is|story|ch1_choice_ask_pip": {
       "clip_id": "ch1_choice_ask_pip",
@@ -2198,7 +2517,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "502ec6c3d7c84f1293937903230e3b4e26497a35198e2de9a82477b80e40676b",
       "validation_status": "verified",
-      "duration_s": 1.368
+      "duration_s": 1.368,
+      "sha256": "72223863a5be42ae7f4fe003a4115cceff31bd6db51c9e770b962cd739bdf6a5",
+      "speaker": "pip"
     },
     "is|story|ch1_choice_inv_pip_01": {
       "clip_id": "ch1_choice_inv_pip_01",
@@ -2212,7 +2533,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "84d6a86af1a3782da2cf311fc038e0718690260c193a68896a8372333b4d3aa8",
       "validation_status": "verified",
-      "duration_s": 1.716
+      "duration_s": 1.716,
+      "sha256": "3cc79ae64513fea25f5f578a6c8c4bcd1bcf62b74b64b39e8568143bfe7b0d91",
+      "speaker": "pip"
     },
     "is|story|ch1_choice_inv_pip_02": {
       "clip_id": "ch1_choice_inv_pip_02",
@@ -2226,7 +2549,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "4db2a63e34f7d785b7ceba83f877af5495741049cda576225b2491964b795ca4",
       "validation_status": "verified",
-      "duration_s": 3.258
+      "duration_s": 3.258,
+      "sha256": "4d1735c1dd18381689b1b11d0dd928084a3d9ef4124102b3dd3496747f724b1c",
+      "speaker": "pip"
     },
     "is|story|ch1_choice_inv_pip_03": {
       "clip_id": "ch1_choice_inv_pip_03",
@@ -2240,7 +2565,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "42091f283e822fda785591540b10fbe03e9ca8989ea11fd8d58d8f3ae79b6999",
       "validation_status": "verified",
-      "duration_s": 0.527
+      "duration_s": 0.527,
+      "sha256": "2bb40fdcf34f4a4ec57cc21b7b7a5bd9aa6396b86cd3fd2a98b495e0ca2e0b0e",
+      "speaker": "pip"
     },
     "is|story|ch1_end_pip_01": {
       "clip_id": "ch1_end_pip_01",
@@ -2254,7 +2581,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "275f969595f233714dc98f4f469684f099bb5884a3426afc2bd7732274e45fa5",
       "validation_status": "verified",
-      "duration_s": 3.606
+      "duration_s": 3.606,
+      "sha256": "bd618499399c98303e346496fd8e9448c6b2075d7d597cef199c8fdd6cf0d11f",
+      "speaker": "pip"
     },
     "is|story|ch1_end_pip_02": {
       "clip_id": "ch1_end_pip_02",
@@ -2268,7 +2597,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "07f287760f4193bd00da3b7e57ae539f2874509d6b12e43b6ab0c10808ed86e3",
       "validation_status": "verified",
-      "duration_s": 3.98
+      "duration_s": 3.98,
+      "sha256": "33ccb4a8debfb52943d355323d8dc1cbafe4392efe8741a27f1d87fe1d51f248",
+      "speaker": "pip"
     },
     "is|story|ch2t_pip_01": {
       "clip_id": "ch2t_pip_01",
@@ -2282,7 +2613,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0c45d8304d702c5611fe28ffeb2e0c590f4cf7d3a392128c1ffb78e1e6634ac6",
       "validation_status": "verified",
-      "duration_s": 2.84
+      "duration_s": 2.84,
+      "sha256": "5a912e0e63ea19adbf5ab21d8ae366c507c619e64bbabb74d71ace005bf348ba",
+      "speaker": "pip"
     },
     "is|story|meadow_pip_01": {
       "clip_id": "meadow_pip_01",
@@ -2296,7 +2629,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "0476e8a81aea0cf31f99ac7e324cbc0f48c8f5341c67b179d971a5f5e23d4fb3",
       "validation_status": "verified",
-      "duration_s": 4.6
+      "duration_s": 4.6,
+      "sha256": "b86c7aadab03e14f45d89086b3c20fadf23b8f40fff5c962372cd4a4dbced0bd",
+      "speaker": "pip"
     },
     "is|story|pip_disc_01": {
       "clip_id": "pip_disc_01",
@@ -2310,7 +2645,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "93271f7cbe838726e90c67433ee6e290b706d4ce7041a4a45802f702abc301b4",
       "validation_status": "verified",
-      "duration_s": 2.76
+      "duration_s": 2.76,
+      "sha256": "ed0ff7ca07e4b0d1a2c611f3feabfb974fdccdc0f06f9ef5e3842160e82cd79f",
+      "speaker": "pip"
     },
     "is|story|pip_disc_02": {
       "clip_id": "pip_disc_02",
@@ -2324,7 +2661,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "995850c7f8f7a2ade188f23c2923ccd4e317afb22d6a49e7faaff01bd81fb317",
       "validation_status": "verified",
-      "duration_s": 4.04
+      "duration_s": 4.04,
+      "sha256": "112f197770bc05a5d72514d533036d43392051031aa030e955bdf7474a02403e",
+      "speaker": "pip"
     },
     "is|story|pip_greet_01": {
       "clip_id": "pip_greet_01",
@@ -2338,7 +2677,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "4ca6fae3664dc662bdc9a5f9e50f0add78c751cba062864ee2993ad8f0226373",
       "validation_status": "verified",
-      "duration_s": 1.621
+      "duration_s": 1.621,
+      "sha256": "0135585c9a4f23dde01c98081e87250453e8ff4a391db96c0bd3a1f169066672",
+      "speaker": "pip"
     },
     "is|story|pip_greet_02": {
       "clip_id": "pip_greet_02",
@@ -2352,7 +2693,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "8ac28e883f3bc9cca33147384b134da7ab9c3d2740e556265db7b85963fb2a2b",
       "validation_status": "verified",
-      "duration_s": 3.24
+      "duration_s": 3.24,
+      "sha256": "fbc382aaa00590b09a001fce8e9ab631bf0a36711d6479c8e0ca68f965dc8119",
+      "speaker": "pip"
     },
     "is|story|pip_greet_03": {
       "clip_id": "pip_greet_03",
@@ -2366,7 +2709,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "7825e1f5220f959c3a7784a1923ba7db7f4809218789c6016dc3cad837a6b7d2",
       "validation_status": "verified",
-      "duration_s": 1.466
+      "duration_s": 1.466,
+      "sha256": "c6ea72f9204f5f7a9f94ed72dfd6dcc788a14432b3e037e050fc265746ae7f6a",
+      "speaker": "pip"
     },
     "is|story|pip_escort_01": {
       "clip_id": "pip_escort_01",
@@ -2380,7 +2725,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "1b533467d74a7556273255b2bde043e43071c2e0bc6a9d0a1265e26e22d5db0e",
       "validation_status": "verified",
-      "duration_s": 1.78
+      "duration_s": 1.78,
+      "sha256": "0e1820581ae783bb51c506841b4e7bc7d1501cf8e695bcea96773dfa68b58a07",
+      "speaker": "pip"
     },
     "is|story|pip_home_01": {
       "clip_id": "pip_home_01",
@@ -2394,7 +2741,9 @@
       "processing_version": "asr-align-v1",
       "mp3_sha256": "d91bf85949899db763e0f22d402075306b4a4e7b7b5c6f9e09b00cd3a718e5ed",
       "validation_status": "verified",
-      "duration_s": 3.35
+      "duration_s": 3.35,
+      "sha256": "f39ed4b1e459e94a043f54f392457766336c40a90ce210946a1a4384857feb45",
+      "speaker": "pip"
     }
   }
 }

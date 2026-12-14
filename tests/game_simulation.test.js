@@ -6728,6 +6728,7 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
   it('triggers Pip and Bubbles reactions through real gameplay events (discovery, escort, portal homecoming, portal-disabled homecoming) with story consistency and Explorer suppression', async () => {
     const env = createGameEnv();
     try {
+      env.dev.setSeed(20261214);
       const doc = env.document;
       doc.getElementById('langSelect').value = 'en';
       doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
@@ -6741,24 +6742,29 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       env.dev.story.clearReactionHistory();
 
       const flushVoice = async () => {
-        for (let pass = 0; pass < 6; pass++) {
-          await new Promise((r) => setTimeout(r, 20));
-          env.speechSynthesis.finishLatest();
+        for (let pass = 0; pass < 8; pass++) {
+          await new Promise((r) => setTimeout(r, 15));
+          if (env.speechSynthesis.speaking) {
+            env.speechSynthesis.finishLatest();
+          }
           for (const ctx of env.audioContexts) {
             for (const src of ctx.activeBufferSources.slice()) {
-              if (src._isVoice && typeof src.finishPlayback === 'function') src.finishPlayback();
+              if (src._isVoice && typeof src.finishPlayback === 'function') {
+                src.finishPlayback();
+              }
             }
           }
         }
       };
 
       // 1. Real discovery: place Pip (cricket) within 3.5m of player (no direct playReaction call)
-      await flushVoice();
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
-      env.dev.advanceTime(10000);
       env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 0 });
       await flushVoice();
+      env.dev.story.clearReactionHistory();
       env.dev.advanceTime(10000);
+      await flushVoice();
+      env.dev.advanceTime(4000);
       let hist = env.dev.story.getReactionHistory();
       assert.ok(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'discovery' && r.clip.startsWith('pip_disc_')),
         `Expected Pip discovery reaction via tick(), got ${JSON.stringify(hist)}`);
@@ -6816,13 +6822,11 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
         doc.getElementById('btnMovementStep').click();
         mvGuard++;
       }
-      if (mvGuard > 0) env.dev.advanceTime(3000);
       const activeRiddle = env.dev.getState().activeRiddle;
       if (activeRiddle) {
         env.dev.actions.answerRiddle(activeRiddle.correct);
       }
       await flushVoice();
-      env.dev.advanceTime(7000);
       await flushVoice();
       hist = env.dev.story.getReactionHistory();
       assert.ok(hist.some((r) => r.creatureId === 'frog' && r.phase === 'discovery' && r.clip.startsWith('bubbles_disc_')),
@@ -6852,6 +6856,10 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       const samples = [
         'Stuck at 64.1466° N, 21.9426° W near park',
         'Loc N 64.1466, W 21.9426',
+        'DDM 64° 08.796\' N, 21° 56.556\' W',
+        'Icelandic DDM N 64° 08,796\' V 21° 56,556\'',
+        'Icelandic DD 64.1466° N, 21.9426° V',
+        'geo:64.1466,-21.9426',
         'https://maps.google.com/?q=64.1466,-21.9426',
         'https://www.google.com/maps/@64.1466,-21.9426,15z',
         '64°08\'47.8"N 21°56\'33.4"W',
@@ -6860,13 +6868,13 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       ];
       for (const s of samples) {
         const scrubbed = env.dev.privacy.scrubReportCoords(s);
-        assert.ok(!/64[.,]1466|21[.,]9426|64°08/.test(scrubbed), `Client scrubReportCoords leaked coordinates from "${s}" -> "${scrubbed}"`);
+        assert.ok(!/64[.,]1466|21[.,]9426|64°\s*08|21°\s*56/.test(scrubbed), `Client scrubReportCoords leaked coordinates from "${s}" -> "${scrubbed}"`);
       }
       const sanitized = env.dev.privacy.sanitizeBugReportPayload({
-        version: 'v1.26.1',
+        version: 'v1.26.2',
         lang: 'en',
         mode: 'outdoor',
-        note: 'Bug at 64.1466° N, 21.9426° W',
+        note: 'Bug at 64° 08.796\' N, 21° 56.556\' W',
         lat: 64.1466,
         lon: -21.9426,
         coords: [64.1466, -21.9426],
@@ -6876,7 +6884,7 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       assert.equal('lon' in sanitized, false, 'Raw lon field must be stripped by allowlist');
       assert.equal('coords' in sanitized, false, 'Raw coords field must be stripped by allowlist');
       assert.equal('extraSecret' in sanitized, false, 'Unknown fields must be stripped by allowlist');
-      assert.ok(!/64\.1466|21\.9426/.test(sanitized.note), 'Note inside allowlisted payload must be scrubbed');
+      assert.ok(!/64°\s*08|21°\s*56/.test(sanitized.note), 'DDM coordinates inside allowlisted payload must be scrubbed');
 
       // Verify Cloudflare Worker scrubCoordinates matches the same guarantees
       const workerSrc = fs.readFileSync(path.resolve(__dirname, '..', 'cloudflare', 'bug-report-worker.js'), 'utf8');
@@ -6885,7 +6893,7 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       const workerScrub = new Function(`${fnMatch[0]}; return scrubCoordinates;`)();
       for (const s of samples) {
         const wScrubbed = workerScrub(s);
-        assert.ok(!/64[.,]1466|21[.,]9426|64°08/.test(wScrubbed), `Worker scrubCoordinates leaked coordinates from "${s}" -> "${wScrubbed}"`);
+        assert.ok(!/64[.,]1466|21[.,]9426|64°\s*08|21°\s*56/.test(wScrubbed), `Worker scrubCoordinates leaked coordinates from "${s}" -> "${wScrubbed}"`);
       }
     } finally { env.cleanup(); }
   });
@@ -6976,15 +6984,170 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
     const keptIs = await oldCache.match('https://kelipeli.github.io/hljodleit/audio_is.json');
     assert.ok(keptIs, 'Updating audio_sfx.json must NEVER delete the older valid audio_is.json pack');
 
-    // 2. Corrupt/wrong-language network replacement for audio_is.json must be rejected and fall back to valid cached audio_is.json
+    // 2. Corrupt/wrong-language OR empty-clip network replacement for audio_is.json must be rejected and fall back to valid cached audio_is.json
     fetchImpl = async () => makeResp(JSON.stringify({ tts: { 'en|sys|start': 'WRONG_LANG' } }));
     const fallbackIs = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_is.json');
     assert.equal((await fallbackIs.json()).tts['is|sys|start'], 'BBB', 'Corrupt/wrong-language replacement must fall back to valid cached pack');
+
+    fetchImpl = async () => makeResp(JSON.stringify({ tts: { 'is|sys|start': '' } }));
+    const fallbackEmpty = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_is.json');
+    assert.equal((await fallbackEmpty.json()).tts['is|sys|start'], 'BBB', 'Empty-recording language pack must be rejected and retain valid cached pack');
 
     // 3. Valid replacement for audio_is.json replaces old entry and cleans up empty older cache
     fetchImpl = async () => makeResp(JSON.stringify({ tts: { 'is|sys|start': 'NEW_IS' } }));
     const newIs = await dispatchFetch('https://kelipeli.github.io/hljodleit/audio_is.json');
     assert.equal((await newIs.json()).tts['is|sys|start'], 'NEW_IS');
     assert.equal(store.has(oldCacheName), false, 'Older audio cache should be deleted once all of its packs are replaced');
+  });
+
+  it('stabilisation audit: enforces practice boundary safety (is/en/da), authoritative objective agreement, Adventure multi-stage, Movement walking bounds, Spatial Memory recall, Selective Listening solo, Near/Far replay, and generalised Ch2-Ch5 Storybook', async () => {
+    const env = createGameEnv();
+    try {
+      const doc = env.document;
+      const emitSteps = (count) => {
+        for (let s = 0; s < count; s++) {
+          for (let f = 0; f < 30; f++) {
+            env.dev.advanceTime(17);
+            const az = 9.81 + (f < 10 ? 3.8 * Math.sin((f / 10) * Math.PI) : (f < 20 ? -2.2 * Math.sin(((f - 10) / 10) * Math.PI) : 0));
+            env.window.dispatchEvent({
+              type: 'devicemotion',
+              accelerationIncludingGravity: { x: 0, y: 0, z: az },
+              rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+            });
+          }
+        }
+      };
+
+      // 1. Practice boundary safety across all 3 languages (no JS source code, Resume blocked until safe restart)
+      doc.getElementById('chkSrMode').checked = true;
+      doc.getElementById('chkSrMode').dispatchEvent({ type: 'change', target: doc.getElementById('chkSrMode') });
+      for (const lang of ['is', 'en', 'da']) {
+        doc.getElementById('langSelect').value = lang;
+        doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+        doc.getElementById('indoorRadiusSlider').value = '5';
+        doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+        env.dev.learning.openHub();
+        assert.equal(env.dev.learning.startExercise('find_home', 'learn'), true);
+        env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+        emitSteps(12); // ~6.2m > 5m boundary
+        const st = env.dev.learning.getState();
+        assert.equal(st.boundarySuspended, true, `${lang}: exceeding 5m boundary must suspend exercise`);
+        assert.equal(st.paused, true);
+        const srText = doc.getElementById('srLive').textContent;
+        assert.ok(srText.length > 10 && !/=>|\$\{|function\b|undefined/.test(srText), `${lang}: #srLive must announce clean localized safety message, got "${srText}"`);
+        // Resume must NOT bypass boundary safety recovery
+        env.dev.learning.resume();
+        assert.equal(env.dev.learning.getState().paused, true, `${lang}: Resume must never bypass boundary recovery`);
+        assert.equal(env.dev.learning.getState().boundarySuspended, true);
+        // Safe restart button clears boundary and restarts cleanly
+        const btnSafe = doc.getElementById('btnExBoundarySafeRestart');
+        assert.ok(btnSafe, `${lang}: safe restart recovery button must exist`);
+        btnSafe.click();
+        assert.equal(env.dev.learning.getState().boundarySuspended, false);
+        assert.equal(env.dev.learning.getState().paused, false);
+        env.dev.learning.exit();
+        assert.equal(env.dev.learning.getState().scheduledTimers, 0, `${lang}: exiting must leave 0 active timers`);
+      }
+
+      // 2. Authoritative getCurrentPracticeObjective agreement across turns (find_home & near_far)
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('find_home', 'learn');
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      emitSteps(3); // walked north -> Home Base is behind (~180 deg)
+      let obj = env.dev.learning.getObjective();
+      assert.ok(Math.abs(obj.relDeg) >= 150, `Facing north after walking north, Home Base must be behind (got ${obj.relDeg})`);
+      doc.getElementById('btnExHint').click();
+      assert.ok(/behind|6 o'clock/i.test(doc.getElementById('srLive').textContent), `Hint must agree Home Base is behind, got "${doc.getElementById('srLive').textContent}"`);
+      // Turn 180 deg -> Home Base is straight ahead
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 180, _forceSimGyro: true });
+      obj = env.dev.learning.getObjective();
+      assert.ok(Math.abs(obj.relDeg) <= 20, `Facing south after walking north, Home Base must be ahead (got ${obj.relDeg})`);
+      env.dev.learning.exit();
+
+      // Near/Far hint gives distance cue explanation rather than clock direction
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('near_far', 'learn');
+      doc.getElementById('btnExHint').click();
+      assert.ok(/closer|louder|reverb/i.test(doc.getElementById('srLive').textContent), `Near/Far hint must explain distance cues, got "${doc.getElementById('srLive').textContent}"`);
+      // Rapid Replay cancels previous comparison timer (no accumulation)
+      doc.getElementById('btnExReplay').click();
+      doc.getElementById('btnExReplay').click();
+      assert.equal(env.dev.learning.getState().scheduledTimers, 1, 'Repeated Near/Far Replay must cancel prior timer instead of accumulating');
+      env.dev.learning.exit();
+
+      // 3. Practice Adventure blocks 0-step and 1-short-step false completion at 2m minimum room size
+      doc.getElementById('indoorRadiusSlider').value = '2.0';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      env.dev.learning.openHub();
+      assert.equal(env.dev.learning.startExercise('practice_adventure', 'learn'), true);
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmAdventure: true }), false, '0-step Confirm must not complete adventure');
+      emitSteps(1); // ~0.52m
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmAdventure: true }), false, '1 short step must not complete full rescue');
+      assert.equal(env.dev.learning.getState().phase === 'done', false);
+      env.dev.learning.exit();
+
+      // 4. Spatial Memory blocks early Confirm during memorize, rejects 110-deg error, and completes when aligned
+      doc.getElementById('indoorRadiusSlider').value = '5.0';
+      doc.getElementById('indoorRadiusSlider').dispatchEvent({ type: 'input', target: doc.getElementById('indoorRadiusSlider') });
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('spatial_memory', 'learn');
+      assert.equal(env.dev.learning.getState().phase, 'memorize');
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmMemory: true }), false, 'Confirm during memorize must be rejected');
+      // Pause during memorize and resume -> must re-arm recall timer cleanly
+      env.dev.learning.pause();
+      env.dev.learning.resume();
+      env.dev.advanceTime(2000);
+      assert.equal(env.dev.learning.getState().phase, 'recall', 'Resuming memorize must transition to recall');
+      // Confirm while misaligned by ~110 deg -> must NOT complete
+      const targetDeg = env.dev.learning.getState().targetDirectionDeg;
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: (targetDeg + 110) % 360, _forceSimGyro: true });
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmMemory: true }), false, '110-deg error must not mark Spatial Memory completed');
+      // Align accurately -> completes
+      env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: targetDeg, _forceSimGyro: true });
+      assert.equal(env.dev.learning.evaluateAttempt({ confirmMemory: true }), true, 'Aligned recall must complete Spatial Memory');
+      env.dev.learning.exit();
+
+      // 5. Selective Listening solo cancels distractor timers so ONLY target plays
+      env.dev.learning.openHub();
+      env.dev.learning.startExercise('selective_listening', 'learn');
+      env.dev.learning.clearPlayedSounds();
+      const soloBtn = Array.from(doc.getElementById('learningExActions').children).find((b) => /alone/i.test(b.textContent));
+      assert.ok(soloBtn, 'Hear target creature alone button must exist');
+      soloBtn.click();
+      env.dev.advanceTime(1200); // before 1600ms mixed-loop resume
+      const soloPlayed = env.dev.learning.getPlayedSounds();
+      assert.equal(soloPlayed.some((p) => p.creatureId !== 'cricket'), false, `Solo window must not play distractors, got ${JSON.stringify(soloPlayed)}`);
+      env.dev.learning.exit();
+
+      // 6. Generalised Interactive Storybook for Chapters 2-5 (temp fixture, not published)
+      env.dev.story.recordHomecoming(['cricket', 'frog', 'owl', 'fox', 'puffin'], { fromTutorial: false });
+      const ch2Fixture = {
+        id: 'ch2',
+        titles: { is: 'Kafli 2 prufa', en: 'Chapter 2 Fixture', da: 'Kapitel 2 test' },
+        descriptions: { is: 'Lýsing 2', en: 'Interactive Ch2 desc', da: 'Beskrivelse 2' },
+        events: [
+          { type: 'dialogue', clip: 'ch1_narr_01' },
+          { type: 'choice', id: 'ch2_choice', prompt: { is: 'Veldu', en: 'Pick a path', da: 'Vælg' }, options: [
+            { id: 'opt_a', label: { is: 'A', en: 'Path A', da: 'Vej A' }, events: [{ type: 'dialogue', clip: 'intro_pip_01' }] },
+            { id: 'opt_b', label: { is: 'B', en: 'Path B', da: 'Vej B' }, events: [{ type: 'dialogue', clip: 'intro_pip_02' }] }
+          ] },
+          { type: 'end' }
+        ]
+      };
+      env.dev.story.setTempScene('ch2', ch2Fixture);
+      assert.equal(env.dev.story.openScene('ch2', { autoPlay: false }), true, 'Generalised story player must open interactive Chapter 2');
+      let cg = 0;
+      while (!env.dev.story.getState().waitingChoice && cg < 20) { env.dev.story.stepForward(); cg++; }
+      assert.equal(env.dev.story.getState().waitingChoice, true, 'Interactive Chapter 2 must pause at choice');
+      assert.equal(env.dev.story.choose('opt_a'), true);
+      while (!env.dev.story.getState().completed && cg < 40) { env.dev.story.stepForward(); cg++; }
+      assert.equal(env.dev.story.getState().completed, true);
+      assert.ok(env.dev.story.getProgress().completedChapters.includes('ch2'), 'Completing ch2 must persist ch2 completion');
+      env.dev.story.close();
+      env.dev.story.setTempScene('ch2', null); // clean up temp fixture
+    } finally { env.cleanup(); }
   });
 });
