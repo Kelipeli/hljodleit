@@ -6395,6 +6395,26 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       const migrated = env.dev.story.getProgress();
       assert.ok(migrated.unlockedChapters.includes('ch1') && migrated.unlockedChapters.includes('ch2'), 'Legacy collection must preserve unlocked chapters');
       assert.equal(migrated.firstHomecomingCreature, null, 'Legacy migration must not invent a false first creature history');
+
+      // 5. Age-scaled chapter unlocks: Ch1 stays 1 rescue across all profiles; Ch2+ scale by ageProfile and never re-lock
+      assert.equal(env.dev.story.getMilestones('under6').map((m) => m.need).join(','), '1,3,5,8,12');
+      assert.equal(env.dev.story.getMilestones('age6to12').map((m) => m.need).join(','), '1,8,18,30,45');
+      assert.equal(env.dev.story.getMilestones('adult').map((m) => m.need).join(','), '1,12,25,45,70');
+
+      env.storage.removeItem('soundseekers_story_progress_v1');
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({ counts: {}, total: 0, portalDelivered: 0 }));
+      // Default age6to12: 3 homecomings unlocks ch1 only (ch2 needs 8)
+      env.dev.story.recordHomecoming(['cricket', 'frog', 'owl'], { fromTutorial: false, ageProfile: 'age6to12' });
+      const mid3 = env.dev.story.getProgress();
+      assert.ok(mid3.unlockedChapters.includes('ch1'), 'age6to12 must unlock Ch1 on first homecoming');
+      assert.ok(!mid3.unlockedChapters.includes('ch2'), 'age6to12 must keep Ch2 locked at 3 homecomings (needs 8)');
+      // Reaching 8 unlocks ch2 in age6to12
+      env.dev.story.recordHomecoming(['cricket', 'frog', 'owl', 'fox', 'bee'], { fromTutorial: false, ageProfile: 'age6to12' });
+      assert.ok(env.dev.story.getProgress().unlockedChapters.includes('ch2'), 'age6to12 must unlock Ch2 at 8 homecomings');
+      // Switching to adult (where Ch2 needs 12) must never re-lock already-unlocked Ch2
+      doc.getElementById('ageProfileSelect').value = 'adult';
+      doc.getElementById('ageProfileSelect').dispatchEvent({ type: 'change', target: doc.getElementById('ageProfileSelect') });
+      assert.ok(env.dev.story.getProgress().unlockedChapters.includes('ch2'), 'Switching to adult profile must never re-lock already unlocked chapters');
     } finally { env.cleanup(); }
   });
 

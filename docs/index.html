@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.26.0" />
+  <meta name="app-version" content="v1.26.1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -2604,7 +2604,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.26.0</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.26.1</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
             </div>
@@ -12871,13 +12871,38 @@
       return safeSet(KEYS.PRACTICE_PROGRESS, {});
     }
 
-    var STORY_MILESTONES = [
-      { id: 'ch1', need: 1 },
-      { id: 'ch2', need: 3 },
-      { id: 'ch3', need: 5 },
-      { id: 'ch4', need: 8 },
-      { id: 'ch5', need: 12 }
-    ];
+    var STORY_MILESTONES_BY_AGE = {
+      under6: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 3 },
+        { id: 'ch3', need: 5 },
+        { id: 'ch4', need: 8 },
+        { id: 'ch5', need: 12 }
+      ],
+      age6to12: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 8 },
+        { id: 'ch3', need: 18 },
+        { id: 'ch4', need: 30 },
+        { id: 'ch5', need: 45 }
+      ],
+      adult: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 12 },
+        { id: 'ch3', need: 25 },
+        { id: 'ch4', need: 45 },
+        { id: 'ch5', need: 70 }
+      ]
+    };
+
+    function getStoryMilestones(ageProfile) {
+      var key = ageProfile;
+      if (!key) {
+        var savedPrefs = loadPrefsRaw();
+        key = (savedPrefs && typeof savedPrefs.ageProfile === 'string') ? savedPrefs.ageProfile : 'age6to12';
+      }
+      return STORY_MILESTONES_BY_AGE[key] || STORY_MILESTONES_BY_AGE.age6to12;
+    }
 
     function defaultStoryProgress() {
       return {
@@ -12895,7 +12920,7 @@
       };
     }
 
-    function normalizeStoryProgress(raw) {
+    function normalizeStoryProgress(raw, ageProfile) {
       var def = defaultStoryProgress();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
       def.introHeard = Boolean(raw.introHeard);
@@ -12925,7 +12950,7 @@
       }
       if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
       def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
-      STORY_MILESTONES.forEach(function (m) {
+      getStoryMilestones(ageProfile).forEach(function (m) {
         if (def.totalHomecomings >= m.need && def.unlockedChapters.indexOf(m.id) === -1) {
           def.unlockedChapters.push(m.id);
         }
@@ -12933,37 +12958,37 @@
       return def;
     }
 
-    function loadStoryProgress() {
+    function loadStoryProgress(ageProfile) {
       var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
       if (rawStr) {
         try {
-          return normalizeStoryProgress(JSON.parse(rawStr));
+          return normalizeStoryProgress(JSON.parse(rawStr), ageProfile);
         } catch (_) {
           return defaultStoryProgress();
         }
       }
       // One-time versioned migration from legacy Collection: preserve previously unlocked chapters
-      // without inventing creature-specific homecoming histories.
+      // using the original legacy thresholds without inventing creature-specific homecoming histories.
       var legacyCol = loadCollection();
       var legacyCount = legacyCol.portalDelivered || 0;
       var migrated = defaultStoryProgress();
       if (legacyCount > 0) {
         migrated.totalHomecomings = legacyCount;
-        STORY_MILESTONES.forEach(function (m) {
+        STORY_MILESTONES_BY_AGE.under6.forEach(function (m) {
           if (legacyCount >= m.need) migrated.unlockedChapters.push(m.id);
         });
       }
       return migrated;
     }
 
-    function saveStoryProgress(prog) {
-      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog));
+    function saveStoryProgress(prog, ageProfile) {
+      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog, ageProfile));
     }
 
     function recordStoryHomecoming(creatureIds, opts) {
       var o = (opts && typeof opts === 'object') ? opts : {};
       var ids = Array.isArray(creatureIds) ? creatureIds : (creatureIds ? [creatureIds] : []);
-      var prog = loadStoryProgress();
+      var prog = loadStoryProgress(o.ageProfile);
       if (o.fromTutorial) {
         // First guided tutorial rescue unlocks Chapter One; replaying tutorial never farms unlimited progress
         if (prog.tutorialFirstRescueCounted) return prog;
@@ -12977,12 +13002,12 @@
         prog.homecomingsByCreature[key] = (prog.homecomingsByCreature[key] || 0) + 1;
         if (!prog.firstHomecomingCreature) prog.firstHomecomingCreature = key;
       });
-      STORY_MILESTONES.forEach(function (m) {
+      getStoryMilestones(o.ageProfile).forEach(function (m) {
         if (prog.totalHomecomings >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
           prog.unlockedChapters.push(m.id);
         }
       });
-      saveStoryProgress(prog);
+      saveStoryProgress(prog, o.ageProfile);
       return prog;
     }
 
@@ -13047,6 +13072,7 @@
       recordPracticeResult: recordPracticeResult,
       clearPracticeProgress: clearPracticeProgress,
       loadStoryProgress: loadStoryProgress,
+      getStoryMilestones: getStoryMilestones,
       saveStoryProgress: saveStoryProgress,
       recordStoryHomecoming: recordStoryHomecoming,
       markStoryIntroSeen: markStoryIntroSeen,
@@ -16031,7 +16057,10 @@
     const L = t();
     const sUi = L.storyUi || {};
     const col = loadCollection();
-    const storyProg = storage.loadStoryProgress();
+    const storyProg = storage.loadStoryProgress(state.ageProfile);
+    const milestones = storage.getStoryMilestones(state.ageProfile);
+    const needByChapter = {};
+    milestones.forEach((m) => { needByChapter[m.id] = m.need; });
     const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
     const homecomingsTotal = storyProg.totalHomecomings || 0;
     const unlockedSet = new Set(Array.isArray(storyProg.unlockedChapters) ? storyProg.unlockedChapters : []);
@@ -16058,7 +16087,7 @@
     if (teaserWrap) teaserWrap.classList.toggle('hidden', !teaserUnlocked);
     if (teaserBtn && sUi.chapter2Preview) setTextIfChanged(teaserBtn, sUi.chapter2Preview);
 
-    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+    const sig = `${state.lang}|${state.ageProfile}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
     if (sig === lastCollectionSig) return;
     lastCollectionSig = sig;
 
@@ -16066,16 +16095,17 @@
       storybookGrid.innerHTML = '';
       STORYBOOK_CHAPTERS.forEach((ch) => {
         const isInteractiveCh1 = ch.id === 'ch1' && StoryBank && StoryBank.scenes && StoryBank.scenes.ch1;
+        const needCount = Number.isFinite(needByChapter[ch.id]) ? needByChapter[ch.id] : ch.need;
         const unlocked = ch.id === 'ch1'
-          ? (homecomingsTotal >= 1 || unlockedSet.has('ch1'))
-          : (homecomingsTotal >= ch.need || unlockedSet.has(ch.id) || (col.portalDelivered || 0) >= ch.need);
+          ? (homecomingsTotal >= needCount || unlockedSet.has('ch1'))
+          : (homecomingsTotal >= needCount || unlockedSet.has(ch.id));
         const card = document.createElement('div');
         card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
         const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
         const displayTitle = isInteractiveCh1 ? ((StoryBank.scenes.ch1.titles && StoryBank.scenes.ch1.titles[state.lang]) || ch.title[state.lang]) : ch.title[state.lang];
         const displayDesc = unlocked
           ? (isInteractiveCh1 ? (completedSet.has('ch1') ? (sUi.listenAgain || L.readChapterBtn) : ch.text[state.lang]) : ch.text[state.lang])
-          : L.chapterLocked(ch.need);
+          : L.chapterLocked(needCount);
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <strong>${displayTitle}</strong>
@@ -19636,7 +19666,7 @@
 
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     if (state.tutorialStep > 0) {
-      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
+      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true, ageProfile: state.ageProfile });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       const doneMsg = getTutorialDoneText();
@@ -19662,7 +19692,7 @@
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
-    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
+    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false, ageProfile: state.ageProfile });
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
@@ -19781,7 +19811,7 @@
         renderUI(undefined, true);
         return;
       }
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true });
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: state.ageProfile });
       playPiperClip(target.arch.id, 'win', getTutorialDoneText());
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
@@ -19880,7 +19910,7 @@
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
     } else {
       // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false });
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false, ageProfile: state.ageProfile });
       renderCollection();
     }
 
@@ -25444,8 +25474,9 @@
         choose: (optionId) => selectStoryChoice(optionId),
         close: (opts) => closeStoryPlayer(opts),
         playReaction: (creatureId, phase) => playCharacterReaction(creatureId, phase),
-        getProgress: () => storage.loadStoryProgress(),
-        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, opts)
+        getProgress: () => storage.loadStoryProgress(state.ageProfile),
+        getMilestones: (ageProfile) => storage.getStoryMilestones(ageProfile || state.ageProfile),
+        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, Object.assign({ ageProfile: state.ageProfile }, opts || {}))
       }
     };
   }

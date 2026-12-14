@@ -2537,7 +2537,10 @@
     const L = t();
     const sUi = L.storyUi || {};
     const col = loadCollection();
-    const storyProg = storage.loadStoryProgress();
+    const storyProg = storage.loadStoryProgress(state.ageProfile);
+    const milestones = storage.getStoryMilestones(state.ageProfile);
+    const needByChapter = {};
+    milestones.forEach((m) => { needByChapter[m.id] = m.need; });
     const uniqueFound = CREATURES.filter((c) => (col.counts[c.id] || 0) > 0).length;
     const homecomingsTotal = storyProg.totalHomecomings || 0;
     const unlockedSet = new Set(Array.isArray(storyProg.unlockedChapters) ? storyProg.unlockedChapters : []);
@@ -2564,7 +2567,7 @@
     if (teaserWrap) teaserWrap.classList.toggle('hidden', !teaserUnlocked);
     if (teaserBtn && sUi.chapter2Preview) setTextIfChanged(teaserBtn, sUi.chapter2Preview);
 
-    const sig = `${state.lang}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
+    const sig = `${state.lang}|${state.ageProfile}|${col.total || 0}|${col.portalDelivered || 0}|${homecomingsTotal}|${Array.from(unlockedSet).join(',')}|${Array.from(completedSet).join(',')}|${hasCheckpoint ? storyProg.checkpoint.sceneId : ''}|${CREATURES.map((c) => `${c.id}:${col.counts[c.id] || 0}`).join(',')}`;
     if (sig === lastCollectionSig) return;
     lastCollectionSig = sig;
 
@@ -2572,16 +2575,17 @@
       storybookGrid.innerHTML = '';
       STORYBOOK_CHAPTERS.forEach((ch) => {
         const isInteractiveCh1 = ch.id === 'ch1' && StoryBank && StoryBank.scenes && StoryBank.scenes.ch1;
+        const needCount = Number.isFinite(needByChapter[ch.id]) ? needByChapter[ch.id] : ch.need;
         const unlocked = ch.id === 'ch1'
-          ? (homecomingsTotal >= 1 || unlockedSet.has('ch1'))
-          : (homecomingsTotal >= ch.need || unlockedSet.has(ch.id) || (col.portalDelivered || 0) >= ch.need);
+          ? (homecomingsTotal >= needCount || unlockedSet.has('ch1'))
+          : (homecomingsTotal >= needCount || unlockedSet.has(ch.id));
         const card = document.createElement('div');
         card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
         const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
         const displayTitle = isInteractiveCh1 ? ((StoryBank.scenes.ch1.titles && StoryBank.scenes.ch1.titles[state.lang]) || ch.title[state.lang]) : ch.title[state.lang];
         const displayDesc = unlocked
           ? (isInteractiveCh1 ? (completedSet.has('ch1') ? (sUi.listenAgain || L.readChapterBtn) : ch.text[state.lang]) : ch.text[state.lang])
-          : L.chapterLocked(ch.need);
+          : L.chapterLocked(needCount);
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <strong>${displayTitle}</strong>
@@ -6142,7 +6146,7 @@
 
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     if (state.tutorialStep > 0) {
-      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
+      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true, ageProfile: state.ageProfile });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       const doneMsg = getTutorialDoneText();
@@ -6168,7 +6172,7 @@
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
-    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
+    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false, ageProfile: state.ageProfile });
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
@@ -6287,7 +6291,7 @@
         renderUI(undefined, true);
         return;
       }
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true });
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: state.ageProfile });
       playPiperClip(target.arch.id, 'win', getTutorialDoneText());
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
@@ -6386,7 +6390,7 @@
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
     } else {
       // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false });
+      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false, ageProfile: state.ageProfile });
       renderCollection();
     }
 
@@ -11950,8 +11954,9 @@
         choose: (optionId) => selectStoryChoice(optionId),
         close: (opts) => closeStoryPlayer(opts),
         playReaction: (creatureId, phase) => playCharacterReaction(creatureId, phase),
-        getProgress: () => storage.loadStoryProgress(),
-        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, opts)
+        getProgress: () => storage.loadStoryProgress(state.ageProfile),
+        getMilestones: (ageProfile) => storage.getStoryMilestones(ageProfile || state.ageProfile),
+        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, Object.assign({ ageProfile: state.ageProfile }, opts || {}))
       }
     };
   }

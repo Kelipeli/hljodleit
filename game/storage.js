@@ -404,13 +404,38 @@
       return safeSet(KEYS.PRACTICE_PROGRESS, {});
     }
 
-    var STORY_MILESTONES = [
-      { id: 'ch1', need: 1 },
-      { id: 'ch2', need: 3 },
-      { id: 'ch3', need: 5 },
-      { id: 'ch4', need: 8 },
-      { id: 'ch5', need: 12 }
-    ];
+    var STORY_MILESTONES_BY_AGE = {
+      under6: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 3 },
+        { id: 'ch3', need: 5 },
+        { id: 'ch4', need: 8 },
+        { id: 'ch5', need: 12 }
+      ],
+      age6to12: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 8 },
+        { id: 'ch3', need: 18 },
+        { id: 'ch4', need: 30 },
+        { id: 'ch5', need: 45 }
+      ],
+      adult: [
+        { id: 'ch1', need: 1 },
+        { id: 'ch2', need: 12 },
+        { id: 'ch3', need: 25 },
+        { id: 'ch4', need: 45 },
+        { id: 'ch5', need: 70 }
+      ]
+    };
+
+    function getStoryMilestones(ageProfile) {
+      var key = ageProfile;
+      if (!key) {
+        var savedPrefs = loadPrefsRaw();
+        key = (savedPrefs && typeof savedPrefs.ageProfile === 'string') ? savedPrefs.ageProfile : 'age6to12';
+      }
+      return STORY_MILESTONES_BY_AGE[key] || STORY_MILESTONES_BY_AGE.age6to12;
+    }
 
     function defaultStoryProgress() {
       return {
@@ -428,7 +453,7 @@
       };
     }
 
-    function normalizeStoryProgress(raw) {
+    function normalizeStoryProgress(raw, ageProfile) {
       var def = defaultStoryProgress();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
       def.introHeard = Boolean(raw.introHeard);
@@ -458,7 +483,7 @@
       }
       if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
       def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
-      STORY_MILESTONES.forEach(function (m) {
+      getStoryMilestones(ageProfile).forEach(function (m) {
         if (def.totalHomecomings >= m.need && def.unlockedChapters.indexOf(m.id) === -1) {
           def.unlockedChapters.push(m.id);
         }
@@ -466,37 +491,37 @@
       return def;
     }
 
-    function loadStoryProgress() {
+    function loadStoryProgress(ageProfile) {
       var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
       if (rawStr) {
         try {
-          return normalizeStoryProgress(JSON.parse(rawStr));
+          return normalizeStoryProgress(JSON.parse(rawStr), ageProfile);
         } catch (_) {
           return defaultStoryProgress();
         }
       }
       // One-time versioned migration from legacy Collection: preserve previously unlocked chapters
-      // without inventing creature-specific homecoming histories.
+      // using the original legacy thresholds without inventing creature-specific homecoming histories.
       var legacyCol = loadCollection();
       var legacyCount = legacyCol.portalDelivered || 0;
       var migrated = defaultStoryProgress();
       if (legacyCount > 0) {
         migrated.totalHomecomings = legacyCount;
-        STORY_MILESTONES.forEach(function (m) {
+        STORY_MILESTONES_BY_AGE.under6.forEach(function (m) {
           if (legacyCount >= m.need) migrated.unlockedChapters.push(m.id);
         });
       }
       return migrated;
     }
 
-    function saveStoryProgress(prog) {
-      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog));
+    function saveStoryProgress(prog, ageProfile) {
+      return safeSet(KEYS.STORY_PROGRESS, normalizeStoryProgress(prog, ageProfile));
     }
 
     function recordStoryHomecoming(creatureIds, opts) {
       var o = (opts && typeof opts === 'object') ? opts : {};
       var ids = Array.isArray(creatureIds) ? creatureIds : (creatureIds ? [creatureIds] : []);
-      var prog = loadStoryProgress();
+      var prog = loadStoryProgress(o.ageProfile);
       if (o.fromTutorial) {
         // First guided tutorial rescue unlocks Chapter One; replaying tutorial never farms unlimited progress
         if (prog.tutorialFirstRescueCounted) return prog;
@@ -510,12 +535,12 @@
         prog.homecomingsByCreature[key] = (prog.homecomingsByCreature[key] || 0) + 1;
         if (!prog.firstHomecomingCreature) prog.firstHomecomingCreature = key;
       });
-      STORY_MILESTONES.forEach(function (m) {
+      getStoryMilestones(o.ageProfile).forEach(function (m) {
         if (prog.totalHomecomings >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
           prog.unlockedChapters.push(m.id);
         }
       });
-      saveStoryProgress(prog);
+      saveStoryProgress(prog, o.ageProfile);
       return prog;
     }
 
@@ -580,6 +605,7 @@
       recordPracticeResult: recordPracticeResult,
       clearPracticeProgress: clearPracticeProgress,
       loadStoryProgress: loadStoryProgress,
+      getStoryMilestones: getStoryMilestones,
       saveStoryProgress: saveStoryProgress,
       recordStoryHomecoming: recordStoryHomecoming,
       markStoryIntroSeen: markStoryIntroSeen,
