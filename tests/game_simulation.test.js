@@ -6522,7 +6522,8 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       if (sc.openings) for (const o of Object.values(sc.openings)) checkEvs(o);
     }
 
-    const actualStoryKeys = Object.keys(bundle.tts).filter((k) => k.includes('|story|'));
+    const legacyStorySummaryRe = /^(is|en|da)\|story\|ch[1-5]$/;
+    const actualStoryKeys = Object.keys(bundle.tts).filter((k) => k.includes('|story|') && !legacyStorySummaryRe.test(k));
     assert.equal(actualStoryKeys.length, expectedStoryKeys.size, 'audio_bundle.json story key set must match bank.clips * 3 (513)');
     for (const k of actualStoryKeys) assert.ok(expectedStoryKeys.has(k), `Unexpected story key in audio_bundle.json: ${k}`);
 

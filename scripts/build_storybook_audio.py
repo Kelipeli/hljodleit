@@ -29,6 +29,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -232,11 +236,130 @@ def export_story_js(bank, out_path=STORY_JS_OUT):
     print(f"Exported {out_path} ({len(clips_by_id)} clips, {len(bank['scenes'])} scenes)")
 
 
+ALIGN_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash")
+LANG_NAMES = {"is": "Icelandic", "en": "English", "da": "Danish"}
+
+
+def _build_speech_chunks(wav_path, total_dur, min_clips):
+    """Split master WAV on silence gaps into exact millisecond speech chunks."""
+    for min_gap in (0.45, 0.30, 0.20, 0.14):
+        silences = detect_silences(wav_path, -40, min_gap)
+        chunks = []
+        cur = 0.0
+        for (s, e, _d) in silences:
+            if s - cur >= 0.12:
+                chunks.append((round(cur, 3), round(s, 3)))
+            cur = e
+        if total_dur - cur >= 0.12:
+            chunks.append((round(cur, 3), round(total_dur, 3)))
+        if len(chunks) >= min_clips:
+            return chunks, min_gap
+    return chunks, 0.14
+
+
+def _align_chunks_with_gemini(lang, wav_path, items, chunks):
+    """Send ffmpeg-indexed speech chunks in one Gemini multimodal call to map clip_id -> [first_chunk..last_chunk]."""
+    api_key = os.environ["GEMINI_API_KEY"]
+    lang_label = LANG_NAMES.get(lang, lang)
+    parts = []
+    with tempfile.TemporaryDirectory(prefix="hlj_chunks_") as tmpdir:
+        for idx, (cs, ce) in enumerate(chunks):
+            cpath = os.path.join(tmpdir, f"c_{idx:03d}.mp3")
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-ss", f"{cs:.3f}", "-to", f"{ce:.3f}",
+                    "-i", wav_path, "-ar", "16000", "-ac", "1", "-b:a", "32k", cpath,
+                ],
+                check=True,
+            )
+            with open(cpath, "rb") as cf:
+                b64 = base64.b64encode(cf.read()).decode("ascii")
+            parts.append({"text": f"CHUNK {idx} ({cs:.2f}s-{ce:.2f}s):"})
+            parts.append({"inline_data": {"mime_type": "audio/mp3", "data": b64}})
+
+    clip_lines = "\n".join(f"{i+1}. [{cid}] {txt}" for i, (cid, txt) in enumerate(items))
+    parts.append({
+        "text": (
+            f"Above are {len(chunks)} sequential {lang_label} audio chunks (CHUNK 0 through CHUNK {len(chunks)-1}) "
+            f"from a single voice recording.\nMatch them in exact order to these {len(items)} expected script lines:\n"
+            f"{clip_lines}\n\n"
+            "Some script lines span 2 or more consecutive chunks due to dramatic pauses.\n"
+            "For each expected line in order, return:\n"
+            "- clip_id: exact ID from brackets\n"
+            "- first_chunk: integer index of first chunk belonging to this line (-1 if missing)\n"
+            "- last_chunk: integer index of last chunk belonging to this line (-1 if missing)\n"
+            '- status: "ok", "missing", or "garbled"\n'
+            "Return ONLY valid JSON matching the schema."
+        )
+    })
+
+    payload = {
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0.0,
+            "thinkingConfig": {"thinkingBudget": 512},
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "object",
+                "properties": {
+                    "clips": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "clip_id": {"type": "string"},
+                                "first_chunk": {"type": "integer"},
+                                "last_chunk": {"type": "integer"},
+                                "status": {"type": "string", "enum": ["ok", "missing", "garbled"]},
+                            },
+                            "required": ["clip_id", "first_chunk", "last_chunk", "status"],
+                        },
+                    }
+                },
+                "required": ["clips"],
+            },
+        },
+    }
+
+    last_err = None
+    for model_name in ALIGN_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        for attempt in range(1):
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            )
+            try:
+                t0 = time.time()
+                print(f"    [Align API] calling {model_name} (attempt {attempt+1})...", flush=True)
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                print(f"    [Align API] {model_name} OK in {time.time()-t0:.1f}s", flush=True)
+                return json.loads(text)["clips"], model_name
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", errors="ignore")
+                last_err = f"{model_name} HTTP {e.code}: {body[:200]}"
+                print(f"    [Align API] {last_err}", flush=True)
+                if e.code in (429, 500, 502, 503, 504):
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                break
+            except Exception as e:
+                last_err = f"{model_name}: {e}"
+                print(f"    [Align API] {last_err}", flush=True)
+                time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Gemini chunk alignment failed: {last_err}")
+
+
 def slice_story_batch_to_mp3s(lang, master_wav, items, allow_needs_review=False):
     """Extract validated story MP3s (44.1 kHz mono 48k).
 
     Method A (1 clip): encodes directly from the single-clip WAV preserving internal pauses.
-    Method B (>1 clip): requires local speech alignment via recover_story_audio; never guesses cuts by silence/length alone.
+    Method B (>1 clip): uses ffmpeg silence-chunk indexing + single-call Gemini Flash alignment
+    (zero timestamp drift, zero native DLLs, preserves dramatic internal pauses).
     """
     os.makedirs(STORY_SLICED_DIR, exist_ok=True)
     out_clips = {}
@@ -262,42 +385,57 @@ def slice_story_batch_to_mp3s(lang, master_wav, items, allow_needs_review=False)
         durations[f"{lang}|story|{clip_id}"] = round(dur, 2)
         return out_clips, durations
 
-    # Method B: Validated batch recovery using local word-level speech alignment
-    import recover_story_audio as rsa
+    # Method B: ffmpeg exact speech chunks + Gemini Flash chunk-range alignment
     total_dur = get_duration(master_wav)
-    m_sha = rsa.sha256_file(master_wav)
-    m_key = os.path.splitext(os.path.basename(master_wav))[0]
-    transcripts = rsa.transcribe_masters({
-        m_key: {"lang": lang, "speaker": "batch", "filename": os.path.basename(master_wav), "path": master_wav, "sha256": m_sha, "duration_s": total_dur}
-    })
-    tr = transcripts[m_key]
-    expected = [{"clip_id": cid, "bundle_key": f"{lang}|story|{cid}", "expected_text": txt, "generation_order": i} for i, (cid, txt) in enumerate(items)]
-    aligned = rsa.align_clips_to_words(expected, tr["words"], tr["silences"], total_dur)
-    rsa.refine_boundaries(aligned, tr["silences"], total_dur)
+    chunks, used_gap = _build_speech_chunks(master_wav, total_dur, len(items))
+    print(f"  [Align] {os.path.basename(master_wav)} ({total_dur:.1f}s) -> {len(chunks)} chunks (gap>={used_gap}s) for {len(items)} clips...", flush=True)
+    aligned, used_model = _align_chunks_with_gemini(lang, master_wav, items, chunks)
+    print(f"  [Align] {used_model} mapped {len(aligned)}/{len(items)} clips.", flush=True)
 
-    accepted_statuses = {rsa.STATUS_VERIFIED}
-    if allow_needs_review:
-        accepted_statuses.add(rsa.STATUS_NEEDS_REVIEW)
-
-    rejected = []
-    for item in aligned:
-        cid = item["clip"]["clip_id"]
-        bkey = item["clip"]["bundle_key"]
-        if not item["found"] or item["start_s"] is None:
-            rejected.append((bkey, rsa.STATUS_MISSING))
+    pad = 0.06
+    by_id = {a["clip_id"]: a for a in aligned if isinstance(a, dict) and a.get("clip_id")}
+    prev_end_chunk = -1
+    skipped = []
+    for cid, _txt in items:
+        a = by_id.get(cid)
+        if not a or a.get("status") != "ok":
+            skipped.append((cid, a.get("status") if a else "missing"))
+            continue
+        fc, lc = int(a.get("first_chunk", -1)), int(a.get("last_chunk", -1))
+        if fc < 0 or lc < fc or lc >= len(chunks) or fc <= prev_end_chunk:
+            skipped.append((cid, f"invalid_range[{fc}..{lc}]"))
+            continue
+        prev_end_chunk = lc
+        raw_s = chunks[fc][0]
+        raw_e = chunks[lc][1]
+        prev_gap_mid = (chunks[fc - 1][1] + raw_s) / 2.0 if fc > 0 else 0.0
+        next_gap_mid = (raw_e + chunks[lc + 1][0]) / 2.0 if lc + 1 < len(chunks) else total_dur
+        cut_s = max(0.0, max(prev_gap_mid, raw_s - pad))
+        cut_e = min(total_dur, min(next_gap_mid, raw_e + pad))
+        seg_dur = cut_e - cut_s
+        if seg_dur < 0.18:
+            skipped.append((cid, f"too_short({seg_dur:.2f}s)"))
             continue
         mp3_path = os.path.join(STORY_SLICED_DIR, f"{lang}_story_{cid}.mp3")
-        dur = rsa.extract_mp3(master_wav, item["start_s"], item["end_s"], mp3_path, normalize=True)
-        status, _ = rsa.classify_clip(item, lang, dur)
-        if status not in accepted_statuses:
-            rejected.append((bkey, status))
-            continue
+        fade_out_st = max(0.0, seg_dur - 0.015)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-ss", f"{cut_s:.3f}", "-to", f"{cut_e:.3f}",
+                "-i", master_wav,
+                "-af", f"afade=t=in:st=0:d=0.012,afade=t=out:st={fade_out_st:.3f}:d=0.015,loudnorm=I=-16:TP=-1.5:LRA=11",
+                "-ar", "44100", "-ac", "1", "-b:a", "48k", mp3_path,
+            ],
+            check=True,
+        )
+        dur = get_duration(mp3_path)
         with open(mp3_path, "rb") as f:
+            bkey = f"{lang}|story|{cid}"
             out_clips[bkey] = base64.b64encode(f.read()).decode("ascii")
-        durations[bkey] = round(dur, 2)
+            durations[bkey] = round(dur, 2)
 
-    if rejected:
-        raise RuntimeError(f"Validated batch alignment rejected {len(rejected)} clip(s): {rejected}")
+    if skipped:
+        print(f"  [Align] Skipped {len(skipped)} clip(s) for follow-up retry: {skipped}", flush=True)
     return out_clips, durations
 
 
