@@ -36,16 +36,40 @@ async function sha256HexBytes(buf) {
   return hex;
 }
 
+const IN_FLIGHT_WARM = new Map();
+const AUDIO_ASSET_RE = /(audio_(?:sfx|is|en|da|bundle)\.json|audio_packs_manifest\.json|audio_[a-z0-9_]+\.pack\.(?:bin|json))(?:\?|$)/;
+
+function isValidAudioAssetContentType(res, isBinary) {
+  if (!res || !res.ok) return false;
+  const ct = res.headers && typeof res.headers.get === 'function'
+    ? String(res.headers.get('content-type') || '').toLowerCase()
+    : '';
+  if (ct.includes('text/html')) return false;
+  if (isBinary) return !ct || ct.includes('octet-stream') || ct.includes('audio') || ct.includes('binary');
+  return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
+}
+
 async function isValidAudioPackResponse(res, packUrl = '') {
-  if (!isValidJsonResponse(res)) return false;
+  const u = String(packUrl || (res && res.url) || '');
+  const packMatch = u.match(AUDIO_ASSET_RE);
+  const packName = packMatch ? packMatch[1] : '';
+  const isBinary = packName.endsWith('.pack.bin');
+  if (!isValidAudioAssetContentType(res, isBinary)) return false;
   try {
-    if (typeof res.clone === 'function' && typeof res.json === 'function') {
-      const u = String(packUrl || (res && res.url) || '');
-      const packMatch = u.match(/(audio_(?:sfx|is|en|da)\.json)(?:\?|$)/);
-      const packName = packMatch ? packMatch[1] : '';
-      const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
-      // Cryptographic integrity check against final serialised production file bytes
+    const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
+    if (isBinary) {
+      if (typeof res.clone !== 'function') return true;
+      const buf = await res.clone().arrayBuffer();
+      if (!buf || buf.byteLength <= 0) return false;
+      if (meta && meta.byteLength && buf.byteLength !== meta.byteLength) return false;
       if (meta && meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        const actualSha = await sha256HexBytes(buf);
+        if (!actualSha || actualSha !== meta.sha256) return false;
+      }
+      return true;
+    }
+    if (typeof res.clone === 'function' && typeof res.json === 'function') {
+      if (meta && (meta.sha256 || meta.byteLength)) {
         let rawBuf = null;
         const hashClone = res.clone();
         if (typeof hashClone.arrayBuffer === 'function') {
@@ -54,11 +78,28 @@ async function isValidAudioPackResponse(res, packUrl = '') {
           rawBuf = new TextEncoder().encode(await hashClone.text());
         }
         if (!rawBuf) return false;
-        const actualSha = await sha256HexBytes(rawBuf);
-        if (!actualSha || actualSha !== meta.sha256) return false;
+        if (meta.byteLength && rawBuf.byteLength !== meta.byteLength) return false;
+        if (meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+          const actualSha = await sha256HexBytes(rawBuf);
+          if (!actualSha || actualSha !== meta.sha256) return false;
+        }
       }
       const parsed = await res.clone().json();
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      if (packName === 'audio_packs_manifest.json') {
+        return parsed.format === 'hljodleit-bin-manifest-v1' && Array.isArray(parsed.packs) && parsed.packs.length > 0;
+      }
+      if (packName.endsWith('.pack.json')) {
+        if (parsed.format !== 'hljodleit-bin-v1' || !parsed.entries || typeof parsed.entries !== 'object') return false;
+        const keys = Object.keys(parsed.entries);
+        if (!keys.length || (meta && meta.minKeys && keys.length < meta.minKeys)) return false;
+        const maxLen = Number(parsed.byteLength) || 0;
+        if (maxLen <= 0) return false;
+        return keys.every((k) => {
+          const sp = parsed.entries[k];
+          return Array.isArray(sp) && sp.length >= 2 && sp[0] >= 0 && sp[1] > 0 && (sp[0] + sp[1]) <= maxLen;
+        });
+      }
       const minValLen = (meta && meta.minKeys) ? 64 : 1;
       const allValuesValid = (mapObj, keys) => keys.every((k) => {
         const v = mapObj[k];
@@ -127,29 +168,92 @@ async function matchFallbackOldAudioCache(req) {
   return null;
 }
 
-async function warmAudioUrls(urls) {
-  if (!Array.isArray(urls) || !urls.length) return;
-  const cache = await caches.open(AUDIO_CACHE_NAME);
-  await Promise.allSettled(urls.map(async (rawUrl) => {
-    if (typeof rawUrl !== 'string' || !/audio_(sfx|is|en|da)\.json$/.test(rawUrl)) return;
+async function notifyClients(payload) {
+  try {
+    if (!self.clients || typeof self.clients.matchAll !== 'function') return;
+    const list = await self.clients.matchAll({ includeUncontrolled: true });
+    for (const c of list) {
+      if (c && typeof c.postMessage === 'function') c.postMessage(payload);
+    }
+  } catch (_) {}
+}
+
+async function warmSingleAudioUrl(cache, rawUrl) {
+  if (IN_FLIGHT_WARM.has(rawUrl)) return IN_FLIGHT_WARM.get(rawUrl);
+  const p = (async () => {
     const existing = await cache.match(rawUrl, { ignoreSearch: true });
     if (existing && await isValidAudioPackResponse(existing, rawUrl)) {
       await cleanupReplacedPackInOldCaches(rawUrl);
-      return;
+      return { url: rawUrl, ok: true, cached: true, quotaExceeded: false };
     }
     if (existing && typeof cache.delete === 'function') {
       await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
     }
-    const res = await fetch(rawUrl);
-    if (await isValidAudioPackResponse(res, rawUrl)) {
-      try {
-        await cache.put(rawUrl, res.clone());
-        await cleanupReplacedPackInOldCaches(rawUrl);
-      } catch (_) {
-        // Storage quota failure: retain any working older pack untouched
-      }
+    let res;
+    try {
+      res = await fetch(rawUrl);
+    } catch (netErr) {
+      return { url: rawUrl, ok: false, reason: 'network_error', quotaExceeded: false };
     }
-  }));
+    if (!await isValidAudioPackResponse(res, rawUrl)) {
+      return { url: rawUrl, ok: false, reason: 'invalid_pack', quotaExceeded: false };
+    }
+    try {
+      await cache.put(rawUrl, res.clone());
+      // Verify cached pack can be read back cleanly before claiming offline readiness.
+      const readBack = await cache.match(rawUrl, { ignoreSearch: true });
+      if (!readBack) {
+        return { url: rawUrl, ok: false, reason: 'readback_failed', quotaExceeded: false };
+      }
+      await cleanupReplacedPackInOldCaches(rawUrl);
+      return { url: rawUrl, ok: true, cached: false, quotaExceeded: false };
+    } catch (err) {
+      const isQuota = Boolean(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || ''))));
+      return { url: rawUrl, ok: false, reason: isQuota ? 'quota_exceeded' : 'cache_write_failed', quotaExceeded: isQuota };
+    }
+  })().finally(() => {
+    IN_FLIGHT_WARM.delete(rawUrl);
+  });
+  IN_FLIGHT_WARM.set(rawUrl, p);
+  return p;
+}
+
+async function warmAudioUrls(urls) {
+  if (!Array.isArray(urls) || !urls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  const validUrls = urls.filter((u) => typeof u === 'string' && AUDIO_ASSET_RE.test(u));
+  if (!validUrls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  const cache = await caches.open(AUDIO_CACHE_NAME);
+  let completedCount = 0;
+  let quotaExceeded = false;
+  const failedUrls = [];
+  for (let i = 0; i < validUrls.length; i++) {
+    const u = validUrls[i];
+    const r = await warmSingleAudioUrl(cache, u);
+    if (r.ok) {
+      completedCount++;
+    } else {
+      failedUrls.push({ url: u, reason: r.reason || 'failed' });
+      if (r.quotaExceeded) quotaExceeded = true;
+    }
+    await notifyClients({
+      type: 'OFFLINE_PREP_PROGRESS',
+      url: u,
+      completedCount,
+      totalCount: validUrls.length,
+      failedCount: failedUrls.length,
+      quotaExceeded
+    });
+  }
+  const summary = {
+    type: 'OFFLINE_PREP_RESULT',
+    ok: failedUrls.length === 0,
+    completedCount,
+    totalCount: validUrls.length,
+    failedUrls,
+    quotaExceeded
+  };
+  await notifyClients(summary);
+  return summary;
 }
 
 self.addEventListener('install', (e) => {
@@ -198,9 +302,9 @@ self.addEventListener('fetch', (e) => {
   if (reqUrl.origin !== self.location.origin) return;
   if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
-  // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
-  // AUDIO_CACHE_NAME; validate JSON before caching and keep previous audio cache as offline fallback.
-  if (/\/audio_(sfx|is|en|da|bundle)\.json$/.test(reqUrl.pathname)) {
+  // Serve split binary/JSON audio packs cache-first from content-hashed AUDIO_CACHE_NAME;
+  // validate checksum/schema before caching and report storage write failures to clients.
+  if (AUDIO_ASSET_RE.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
@@ -208,7 +312,12 @@ self.addEventListener('fetch', (e) => {
         try {
           const res = await fetch(e.request);
           if (await isValidAudioPackResponse(res, reqUrl.pathname)) {
-            const writePromise = cache.put(e.request, res.clone()).then(() => cleanupReplacedPackInOldCaches(e.request)).catch(() => {});
+            const writePromise = cache.put(e.request, res.clone())
+              .then(() => cleanupReplacedPackInOldCaches(e.request))
+              .catch((err) => {
+                const isQuota = Boolean(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || ''))));
+                return notifyClients({ type: 'OFFLINE_PREP_RESULT', ok: false, url: reqUrl.pathname, quotaExceeded: isQuota, failedUrls: [{ url: reqUrl.pathname, reason: isQuota ? 'quota_exceeded' : 'cache_write_failed' }] });
+              });
             if (typeof e.waitUntil === 'function') e.waitUntil(writePromise);
             else await writePromise;
             return res;

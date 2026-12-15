@@ -963,7 +963,11 @@
       Object.entries(EMBEDDED_AUDIO.sfx).map(async ([cid, b64]) => {
         if (sfxBuffers[cid] || !b64) return;
         try {
-          sfxBuffers[cid] = await audioCtx.decodeAudioData(base64ToArrayBuffer(b64));
+          const rawSfx = (voice && typeof voice.getSfxArrayBuffer === 'function')
+            ? voice.getSfxArrayBuffer(cid)
+            : base64ToArrayBuffer(b64);
+          if (!rawSfx || !rawSfx.byteLength) return;
+          sfxBuffers[cid] = await audioCtx.decodeAudioData(rawSfx);
           sfxNormGains[cid] = computeBufferNormGain(sfxBuffers[cid]);
         } catch (err) {
           console.warn('SFX decode failed:', cid, err);
@@ -2988,8 +2992,12 @@
     // (or when both Speech and SR are off so an explicit hint never produces total silence).
     if (!srLive || (!forceLive && (!chkSrMode || !chkSrMode.checked))) return;
     srAnnounceFlip = !srAnnounceFlip;
-    // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-speak identical repeated instructions/hints
-    srLive.textContent = srAnnounceFlip ? `${text}\u00A0` : String(text);
+    const msg = srAnnounceFlip ? `${text}\u00A0` : String(text);
+    // Update the in-modal #learningSrLive region when Learn to Play is open (background #srLive is aria-hidden by modal isolation).
+    if (typeof practiceState !== 'undefined' && practiceState && practiceState.open && $('learningSrLive')) {
+      $('learningSrLive').textContent = msg;
+    }
+    srLive.textContent = msg;
   }
 
   function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null) {
@@ -7353,6 +7361,9 @@
     setTxt('optIndoorCompass', L.indoorHeadingCompass);
     if (btnCalibrateHeadingIndoor) setLabelWithIcon(btnCalibrateHeadingIndoor, L.calibrateBtn);
     if (btnCheckUpdate) setLabelWithIcon(btnCheckUpdate, L.checkUpdateBtn);
+    if ($('btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
+      setTextIfChanged($('btnOfflinePrepare'), L.learning.offlinePrepareBtn);
+    }
     setTxt('grpAppUpdates', L.grpAppUpdates);
     setTxt('lblCleanUpdateHint', L.lblCleanUpdateHint);
     if (btnCleanUpdate) setTextIfChanged(btnCleanUpdate, L.cleanUpdateBtn);
@@ -8403,10 +8414,15 @@
       return;
     }
     if (typeof practiceState !== 'undefined' && practiceState && practiceState.active) {
-      // Never clear boundary recovery automatically on foreground return
+      // Never clear boundary or safe-origin recovery automatically on foreground return
       if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
         speakSystem(Llearn().practiceBoundaryPausedSafety, true);
         if ($('btnExBoundarySafeRestart')) focusSafely($('btnExBoundarySafeRestart'));
+        return;
+      }
+      if (practiceState.phase === 'need_safe_origin') {
+        speakSystem(Llearn().practiceNeedSafeOrigin, true);
+        if ($('btnExConfirmSafeOrigin')) focusSafely($('btnExConfirmSafeOrigin'));
         return;
       }
       if (practiceState.pausedFromHidden && practiceState.paused) {
@@ -8486,101 +8502,172 @@
     }
   }
 
+  function isPracticeHeadingSession() {
+    return Boolean(typeof practiceState !== 'undefined' && practiceState && practiceState.active);
+  }
+
+  function getActiveSessionHeading() {
+    if (isPracticeHeadingSession()) {
+      return Number.isFinite(practiceState.practicePlayer.heading) ? practiceState.practicePlayer.heading : 0;
+    }
+    return Number.isFinite(state.player.heading) ? state.player.heading : 0;
+  }
+
+  function setActiveSessionHeading(deg) {
+    const norm = normalizeDeg(deg);
+    if (isPracticeHeadingSession()) {
+      practiceState.practicePlayer.heading = norm;
+    } else {
+      state.player.heading = norm;
+    }
+    if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = norm;
+    return norm;
+  }
+
   function handleOrientation(ev) {
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
-    if (state.mode !== 'gps' && state.mode !== 'indoor') return;
-    let rawHeading = null;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const practiceActive = isPracticeHeadingSession();
+    if (!practiceActive && state.mode !== 'gps' && state.mode !== 'indoor') return;
+    if (practiceActive && (practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'need_safe_origin' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission' || practiceState.phase === 'done')) {
+      return;
+    }
+
+    const now = nowPerf();
     const isAbsEvent = ev.type === 'deviceorientationabsolute' || ev.absolute === true;
     const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
+    const hasWebkit = typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading);
+    const hasAlpha = typeof ev.alpha === 'number' && Number.isFinite(ev.alpha);
+    if (!hasWebkit && !hasAlpha) return;
 
-    if (state.mode === 'indoor' && state.indoorHeadingMode === 'gyro') {
-      // Explicit 3D Gyro mode: if DeviceMotionEvent rotationRate is actively streaming, let it drive heading.
-      // If gyro stream has stalled (>2.5s without updates), smoothly rebase to compass/orientation so player is never stranded.
-      const gyroStalled = Boolean(state.lastGyroValidAt && (nowPerf() - state.lastGyroValidAt > 2500));
-      if (typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro && !ev._forceSimGyro && !gyroStalled) {
-        if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-          state.lastRawCompassDeg = normalizeDeg(ev.webkitCompassHeading);
-        } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-          state.lastRawCompassDeg = normalizeDeg(360 - ev.alpha + screenAngle);
+    // Determine raw orientation heading, supporting seamless fallback from absolute to relative if absolute disappears.
+    let rawHeading = null;
+    const useIndoorFlow = practiceActive || state.mode === 'indoor';
+    if (hasWebkit) {
+      state.hasAbsoluteCompass = true;
+      state.lastAbsoluteOrientationAt = now;
+      rawHeading = ev.webkitCompassHeading;
+    } else if (isAbsEvent) {
+      state.hasAbsoluteCompass = true;
+      state.lastAbsoluteOrientationAt = now;
+      rawHeading = 360 - ev.alpha + screenAngle;
+    } else {
+      // Relative deviceorientation event
+      const absTimedOut = Boolean(state.hasAbsoluteCompass && state.lastAbsoluteOrientationAt && (now - state.lastAbsoluteOrientationAt > 2500));
+      if (absTimedOut) {
+        // Absolute stream disappeared: smoothly rebase origin so virtual heading stays continuous on relative fallback.
+        const relNorm = normalizeDeg(360 - ev.alpha + screenAngle);
+        const curH = getActiveSessionHeading();
+        if (practiceActive) {
+          practiceState.orientOriginDeg = normalizeDeg(relNorm - curH);
+        } else if (state.mode === 'indoor') {
+          state.indoorOriginDeg = normalizeDeg(relNorm - curH);
+        } else {
+          state.headingOffsetDeg = normalizeDeg(relNorm - curH);
+        }
+        state.hasAbsoluteCompass = false;
+      }
+      if (useIndoorFlow || !state.hasAbsoluteCompass) {
+        rawHeading = 360 - ev.alpha + screenAngle;
+      }
+    }
+
+    if (rawHeading === null) return;
+    const normRaw = normalizeDeg(rawHeading);
+    const prevRaw = state.lastRawCompassDeg;
+    const prevAt = state.lastOrientationAt || 0;
+
+    // Compute how far raw orientation moved since our last gyro anchor to detect sensor disagreement.
+    let orientDeltaFromGyro = 0;
+    if (practiceActive) {
+      if (practiceState.lastGyroRawCompassDeg !== null && practiceState.lastGyroRawCompassDeg !== undefined) {
+        orientDeltaFromGyro = Math.abs(((normRaw - practiceState.lastGyroRawCompassDeg + 540) % 360) - 180);
+      }
+    } else if (state.lastGyroRawCompassDeg !== null && state.lastGyroRawCompassDeg !== undefined) {
+      orientDeltaFromGyro = Math.abs(((normRaw - state.lastGyroRawCompassDeg + 540) % 360) - 180);
+    }
+
+    if (useIndoorFlow && (practiceActive || state.indoorHeadingMode === 'gyro')) {
+      const pdr = typeof indoorPdr !== 'undefined' ? indoorPdr : null;
+      const shouldFallback = !pdr || ev._forceSimGyro || pdr.shouldUseOrientationFallback({
+        nowMs: now,
+        orientDeltaDeg: orientDeltaFromGyro,
+        gyroTimeoutMs: 2500
+      });
+      if (pdr && pdr.hasGyro && !shouldFallback) {
+        // Gyro is healthy and driving heading: keep raw compass cached for seamless future fallback without overwriting heading.
+        state.lastRawCompassDeg = normRaw;
+        if (practiceActive) {
+          if (practiceState.lastGyroRawCompassDeg === null || practiceState.lastGyroRawCompassDeg === undefined) {
+            practiceState.lastGyroRawCompassDeg = normRaw;
+          }
+          practiceState.lastValidHeadingAt = now;
+          practiceState.lastSensorPacketAt = now;
+        } else if (state.lastGyroRawCompassDeg === null || state.lastGyroRawCompassDeg === undefined) {
+          state.lastGyroRawCompassDeg = normRaw;
         }
         return;
       }
-      if (gyroStalled && typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro) {
-        indoorPdr.hasGyro = false;
-        const liveCompass = (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading))
-          ? normalizeDeg(ev.webkitCompassHeading)
-          : (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha) ? normalizeDeg(360 - ev.alpha + screenAngle) : null);
-        if (liveCompass !== null) {
-          state.indoorOriginDeg = normalizeDeg(liveCompass - state.player.heading);
+      if (pdr && pdr.hasGyro && shouldFallback) {
+        // Switching from gyro to orientation: preserve the ACTIVE session's virtual heading (never stale main-game heading!).
+        pdr.markFallbackToOrientation(now);
+        const activeH = getActiveSessionHeading();
+        if (practiceActive) {
+          practiceState.orientOriginDeg = normalizeDeg(normRaw - activeH);
+          practiceState.lastGyroRawCompassDeg = null;
+        } else {
+          state.indoorOriginDeg = normalizeDeg(normRaw - activeH);
+          state.lastGyroRawCompassDeg = null;
         }
       }
-      if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-        rawHeading = ev.webkitCompassHeading;
-      } else if (typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-        rawHeading = 360 - ev.alpha + screenAngle;
-      }
-    } else if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
-      // iOS Safari hardware-fused CoreMotion compass heading (tilt-compensated, zero drift, clockwise positive)
-      state.hasAbsoluteCompass = true;
-      rawHeading = ev.webkitCompassHeading;
-    } else if (isAbsEvent && typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-      // Android Chrome absolute magnetic heading (adjust for landscape/portrait rotation)
-      state.hasAbsoluteCompass = true;
-      rawHeading = 360 - ev.alpha + screenAngle;
-    } else if (!state.hasAbsoluteCompass && typeof ev.alpha === 'number' && Number.isFinite(ev.alpha)) {
-      // Relative orientation fallback
-      rawHeading = 360 - ev.alpha + screenAngle;
     }
 
-    if (rawHeading !== null) {
-      const now = nowPerf();
-      const prevRaw = state.lastRawCompassDeg;
-      const prevAt = state.lastOrientationAt || 0;
-      state.lastRawCompassDeg = normalizeDeg(rawHeading);
-      state.hasOrientationHeading = true;
-      state.lastOrientationAt = now;
+    state.lastRawCompassDeg = normRaw;
+    state.hasOrientationHeading = true;
+    state.lastOrientationAt = now;
 
-      if (prevRaw !== null && prevAt > 0 && now > prevAt && now - prevAt < 600) {
-        const dHeading = Math.abs(((state.lastRawCompassDeg - prevRaw + 540) % 360) - 180);
-        const turnRate = dHeading / Math.max(0.016, (now - prevAt) / 1000);
-        if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.noteExternalTurnRate === 'function') {
-          indoorPdr.noteExternalTurnRate(turnRate, now);
+    if (prevRaw !== null && prevAt > 0 && now > prevAt && now - prevAt < 600) {
+      const dHeading = Math.abs(((normRaw - prevRaw + 540) % 360) - 180);
+      const turnRate = dHeading / Math.max(0.016, (now - prevAt) / 1000);
+      if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.noteExternalTurnRate === 'function') {
+        indoorPdr.noteExternalTurnRate(turnRate, now);
+      }
+    }
+
+    if (practiceActive) {
+      if (practiceState.orientOriginDeg === null || practiceState.orientOriginDeg === undefined) {
+        practiceState.orientOriginDeg = normalizeDeg(normRaw - getActiveSessionHeading());
+      }
+      const relHeading = normalizeDeg(normRaw - practiceState.orientOriginDeg);
+      const nextH = smoothHeading(practiceState.practicePlayer.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
+      setActiveSessionHeading(nextH);
+      practiceState.lastValidHeadingAt = now;
+      practiceState.lastSensorPacketAt = now;
+      practiceState.sensorStatus = 'active';
+      updatePracticeSession({ headingDeg: nextH, sensorLive: true });
+      return;
+    }
+
+    if (state.mode === 'indoor') {
+      if (state.indoorOriginDeg === null) {
+        state.indoorOriginDeg = normRaw;
+      }
+      const prevHeading = state.player.heading;
+      const relHeading = normalizeDeg(normRaw - state.indoorOriginDeg);
+      state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
+      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
+      if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
+      const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
+      if (state.running && !isBrowsingMenus() && hDiff >= 0.8) {
+        if (ev._forceSimGyro || now - (state.lastHeadingTickAt || 0) >= 40) {
+          state.lastHeadingTickAt = now;
+          tick();
         }
       }
-
-      if (state.mode === 'indoor') {
-        if (state.indoorOriginDeg === null) {
-          state.indoorOriginDeg = state.lastRawCompassDeg;
-        }
-        const prevHeading = state.player.heading;
-        const relHeading = normalizeDeg(state.lastRawCompassDeg - state.indoorOriginDeg);
-        state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
-        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
-        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused && !practiceState.boundarySuspended) {
-          practiceState.lastSensorPacketAt = now;
-          practiceState.sensorStatus = 'active';
-          updatePracticeSession({ headingDeg: state.player.heading, sensorLive: true });
-          return;
-        }
-        if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
-        const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-        if (state.running && !isBrowsingMenus() && hDiff >= 0.8) {
-          if (ev._forceSimGyro || now - (state.lastHeadingTickAt || 0) >= 40) {
-            state.lastHeadingTickAt = now;
-            tick();
-          }
-        }
-      } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
-        const calibrated = normalizeDeg(state.lastRawCompassDeg - (state.headingOffsetDeg || 0));
-        state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
-        if (typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused && !practiceState.boundarySuspended) {
-          practiceState.lastSensorPacketAt = now;
-          practiceState.sensorStatus = 'active';
-          updatePracticeSession({ headingDeg: state.player.heading, sensorLive: true });
-          return;
-        }
-        if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
-      }
+    } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
+      const calibrated = normalizeDeg(normRaw - (state.headingOffsetDeg || 0));
+      state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
+      if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
     }
   }
 
@@ -9700,7 +9787,8 @@
     const prevHeading = practiceActive ? practiceState.practicePlayer.heading : state.player.heading;
     indoorPdr.headingDeg = prevHeading;
 
-    const useGyroHeading = state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading);
+    // Practice always uses indoor gyro/orientation fusion regardless of outdoor GPS/course heading settings.
+    const useGyroHeading = practiceActive || (state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading));
     const res = indoorPdr.update({
       nowMs: now,
       accWithGrav: ev.accelerationIncludingGravity,
@@ -9714,21 +9802,35 @@
       allowGyroHeading: useGyroHeading || !!state.activeMovement || practiceActive
     });
 
-    state.lastMotionEventAt = now;
-    if (res.gyroUpdated) state.lastGyroValidAt = now;
+    if (res.hasValidAccel || res.hasValidRot) state.lastMotionEventAt = now;
+    if (res.gyroUpdated) {
+      state.lastGyroValidAt = now;
+      if (practiceActive) {
+        practiceState.lastGyroRawCompassDeg = state.lastRawCompassDeg;
+      } else {
+        state.lastGyroRawCompassDeg = state.lastRawCompassDeg;
+      }
+    }
 
     if (practiceActive) {
-      if (document.hidden || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'awaiting_permission') {
+      if (document.hidden || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'need_safe_origin' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission' || practiceState.phase === 'done') {
         return;
+      }
+      // Empty motion events must never refresh sensor health.
+      if (!res.hasValidAccel && !res.hasValidRot) return;
+      if (res.hasValidAccel) practiceState.lastValidAccelAt = now;
+      if (res.hasValidRot && (res.gyroUpdated || res.gyroStationary)) {
+        practiceState.lastValidHeadingAt = now;
       }
       practiceState.lastSensorPacketAt = now;
       practiceState.sensorStatus = 'active';
       updatePracticeSession({
         headingDeg: (useGyroHeading && res.gyroUpdated) ? res.headingDeg : null,
         stepCount: res.step ? (res.stepCount || 1) : 0,
-        strideM: res.strideM || state.strideM || 0.52,
+        distanceM: res.step ? (res.strideM || state.strideM || 0.52) : 0,
+        stepHeadingDeg: res.step && typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : null,
         jump: Boolean(res.jump),
-        sensorLive: true
+        sensorLive: Boolean(res.hasValidRot && (res.gyroUpdated || res.gyroStationary))
       });
       return;
     }
@@ -12215,18 +12317,29 @@
         getProgress: () => storage.loadStoryProgress(state.ageProfile),
         getMilestones: (ageProfile) => storage.getStoryMilestones(ageProfile || state.ageProfile),
         recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, Object.assign({ ageProfile: state.ageProfile }, opts || {})),
-        setTempScene: (sceneId, sceneObj, clipsMap) => {
-          if (!StoryBank) return false;
-          if (sceneObj === null) {
-            delete StoryBank.scenes[sceneId];
-          } else {
-            StoryBank.scenes[sceneId] = sceneObj;
-            if (clipsMap) Object.assign(StoryBank.clips, clipsMap);
-          }
-          lastCollectionSig = '';
-          renderCollection();
-          return true;
-        }
+        setTempScene: (() => {
+          const priorScenes = new Map();
+          return (sceneId, sceneObj, clipsMap) => {
+            if (!StoryBank) return false;
+            if (sceneObj === null) {
+              if (priorScenes.has(sceneId)) {
+                StoryBank.scenes[sceneId] = priorScenes.get(sceneId);
+                priorScenes.delete(sceneId);
+              } else {
+                delete StoryBank.scenes[sceneId];
+              }
+            } else {
+              if (!priorScenes.has(sceneId) && Object.prototype.hasOwnProperty.call(StoryBank.scenes, sceneId)) {
+                priorScenes.set(sceneId, StoryBank.scenes[sceneId]);
+              }
+              StoryBank.scenes[sceneId] = sceneObj;
+              if (clipsMap) Object.assign(StoryBank.clips, clipsMap);
+            }
+            lastCollectionSig = '';
+            renderCollection();
+            return true;
+          };
+        })()
       },
       privacy: {
         scrubReportCoords: (text) => scrubReportCoords(text),
@@ -12293,6 +12406,26 @@
     holdTimerId: null,
     sensorWatchdogTimerId: null,
     lastSensorPacketAt: 0,
+    lastValidAccelAt: 0,
+    lastValidHeadingAt: 0,
+    sensorWaitStartedAt: null,
+    orientOriginDeg: null,
+    lastGyroRawCompassDeg: null,
+    permissionGrantedWhileHidden: false,
+    physicalPos: { x: 0, y: 0 },
+    findHomeOutDistM: 1.4,
+    lastSkillExId: null,
+    readiness: {
+      active: false,
+      step: 'idle',
+      verifiedTurn: false,
+      verifiedWalk: false,
+      needsWalk: false,
+      startHeadingDeg: 0,
+      accumTurnDeg: 0,
+      steps: 0,
+      pendingExerciseId: null
+    },
     sensorStatus: 'idle',
     memoryReady: true,
     nearFarReady: true,
@@ -12383,14 +12516,14 @@
       const dx = home.x - player.x;
       const dy = home.y - player.y;
       const distM = Math.hypot(dx, dy);
-      const relDeg = distM > 0.05 ? relativeAngleDeg(dx, dy, heading) : 180;
       const isReturn = phase === 'return_home';
+      const relDeg = distM > 0.05 ? relativeAngleDeg(dx, dy, heading) : 0;
       const isClose = isReturn && distM <= getPracticeHomeRadiusM();
       return {
         exerciseId: exId, phase, objectiveType: isReturn ? 'home' : 'walk_out', position: { x: home.x, y: home.y },
         relDeg, distM, creatureId: null,
         isClose, needsMovement: !isClose, canComplete: isReturn && practiceState.stepCount > 0 && isClose,
-        hintText: isReturn ? `${directionPhrase(relDeg)}, ${distancePhrase(distM)}.` : `${directionPhrase(relDeg)}. ${practiceState.currentInstruction}`
+        hintText: isReturn ? `${directionPhrase(relDeg)}, ${distancePhrase(distM)}.` : LL.findHomeWalkOutHint
       };
     }
     if (exId === 'practice_adventure') {
@@ -12478,10 +12611,10 @@
     }
   }
 
-  function stopLearningSound() {
+  function stopLearningSound(opts = {}) {
     practiceState.attemptToken++;
     clearPracticeHoldTimer();
-    clearPracticeSensorWatchdog();
+    if (opts && opts.clearWatchdog) clearPracticeSensorWatchdog();
     while (practiceState.scheduledTimers.length) {
       clearSchedTimeout(practiceState.scheduledTimers.pop());
     }
@@ -12511,6 +12644,7 @@
       return false;
     }
     const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+    if (opts.trackSpec) panner._practiceTrack = opts.trackSpec;
     panner.update(distM, relDeg, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
     practiceState.lastPreviewPanner = {
       creatureId,
@@ -12581,6 +12715,7 @@
     const dist = homeDir.dist;
     const rel = dist > 0.05 ? homeDir.rel : 0;
     const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+    panner._practiceTrack = { mode: 'home', isPortal: Boolean(isPortal) };
     panner.update(Math.max(0.5, dist), rel, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
     practiceState.activePanners.push(panner);
     schedulePannerCleanup(panner, 1700);
@@ -12648,7 +12783,48 @@
     return false;
   }
 
-  function showLearningView(viewName, titleText, subText = '') {
+  function updateActivePracticePanners() {
+    if (!practiceState.active || !practiceState.activePanners.length) return;
+    const headShadow = chkHeadShadow ? chkHeadShadow.checked : true;
+    const player = practiceState.practicePlayer;
+    const heading = player.heading;
+    for (let i = 0; i < practiceState.activePanners.length; i++) {
+      const panner = practiceState.activePanners[i];
+      const tr = panner && panner._practiceTrack;
+      if (!tr || typeof panner.update !== 'function') continue;
+      let distM = tr.distM || 2.2;
+      let relDeg = 0;
+      if (tr.mode === 'direction') {
+        relDeg = HljodleitRules.evaluateAngularErrorDeg(heading, tr.targetDirDeg).signedDeg;
+      } else if (tr.mode === 'distractor') {
+        const baseRel = HljodleitRules.evaluateAngularErrorDeg(heading, tr.targetDirDeg).signedDeg;
+        relDeg = ((baseRel + (tr.offsetDeg || 180) + 540) % 360) - 180;
+      } else if (tr.mode === 'target' && tr.targetPos) {
+        const dx = tr.targetPos.x - player.x;
+        const dy = tr.targetPos.y - player.y;
+        distM = Math.max(0.5, Math.hypot(dx, dy));
+        relDeg = distM > 0.05 ? relativeAngleDeg(dx, dy, heading) : 0;
+      } else if (tr.mode === 'home') {
+        const homeDir = getDirectionToPracticeHome();
+        distM = Math.max(0.5, homeDir.dist);
+        relDeg = homeDir.dist > 0.05 ? homeDir.rel : 0;
+      }
+      panner.update(distM, relDeg, 8, headShadow, true);
+      if (tr.mode === 'home' && practiceState.lastHomePanner) {
+        practiceState.lastHomePanner.distM = Math.round(distM * 100) / 100;
+        practiceState.lastHomePanner.relDeg = Math.round(relDeg * 10) / 10;
+        practiceState.lastHomePanner.leftGain = panner.leftGain.gain.value;
+        practiceState.lastHomePanner.rightGain = panner.rightGain.gain.value;
+      } else if (tr.mode !== 'distractor' && practiceState.lastPreviewPanner) {
+        practiceState.lastPreviewPanner.distM = Math.round(distM * 100) / 100;
+        practiceState.lastPreviewPanner.relDeg = Math.round(relDeg * 10) / 10;
+        practiceState.lastPreviewPanner.leftGain = panner.leftGain.gain.value;
+        practiceState.lastPreviewPanner.rightGain = panner.rightGain.gain.value;
+      }
+    }
+  }
+
+  function showLearningView(viewName, titleText, subText = '', opts = {}) {
     const card = $('learningHubCard');
     if (!card) return;
     practiceState.open = true;
@@ -12666,7 +12842,7 @@
     if ($('learningTitle') && titleText) setTextIfChanged($('learningTitle'), titleText);
     if ($('learningSub')) setTextIfChanged($('learningSub'), subText || '');
     syncModalIsolation();
-    if ($('learningTitle')) focusSafely($('learningTitle'));
+    if (!opts.skipFocus && $('learningTitle')) focusSafely($('learningTitle'));
   }
 
   function syncLearningLabels() {
@@ -12728,7 +12904,7 @@
 
   function openLearningMenu() {
     if (state.running) setGameRunning(false, false);
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     practiceState.active = false;
     practiceState.paused = false;
     practiceState.sessionId++;
@@ -12857,7 +13033,7 @@
   }
 
   function openSkillsMenu() {
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     practiceState.active = false;
     practiceState.paused = false;
     syncLearningLabels();
@@ -12874,13 +13050,19 @@
         const doneSuffix = (rec && rec.completed > 0) ? ` (${rec.completed})` : '';
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.id = `btnSkill_${ex.id}`;
         btn.className = 'small';
         btn.textContent = `${info.name}${doneSuffix}`;
-        btn.addEventListener('click', () => startPracticeSession(ex.id, practiceState.difficulty));
+        btn.addEventListener('click', () => {
+          practiceState.lastSkillExId = ex.id;
+          startPracticeSession(ex.id, practiceState.difficulty, { runReadinessCheck: true });
+        });
         listEl.appendChild(btn);
       });
     }
-    showLearningView('learningViewSkills', LL.skillsTitle, LL.skillsSub);
+    const restoreBtn = practiceState.lastSkillExId ? $(`btnSkill_${practiceState.lastSkillExId}`) : null;
+    showLearningView('learningViewSkills', LL.skillsTitle, LL.skillsSub, { skipFocus: Boolean(restoreBtn) });
+    if (restoreBtn) focusSafely(restoreBtn);
   }
 
   function isSensorDependentExercise(ex) {
@@ -12928,22 +13110,81 @@
     return Math.max(0, state.indoorRadiusM - Math.hypot(px, py));
   }
 
+  function getPracticeSensorRequirements(exId, mvType = practiceState.mvType) {
+    if (exId === 'find_direction' || exId === 'near_far') {
+      return { needsHeading: false, needsAccel: false };
+    }
+    if (exId === 'turn_to_sound' || exId === 'clock_directions' || exId === 'spatial_memory' || exId === 'selective_listening') {
+      return { needsHeading: true, needsAccel: false };
+    }
+    if (exId === 'movement_practice') {
+      const walking = mvType === 'steps' || mvType === 'jump';
+      return { needsHeading: !walking, needsAccel: walking };
+    }
+    if (exId === 'walk_to_sound' || exId === 'find_home' || exId === 'practice_adventure') {
+      return { needsHeading: true, needsAccel: true };
+    }
+    return { needsHeading: false, needsAccel: false };
+  }
+
+  function isPracticeSafetyBlocked() {
+    return Boolean(
+      practiceState.boundarySuspended ||
+      practiceState.phase === 'boundary_recovery' ||
+      practiceState.phase === 'need_safe_origin'
+    );
+  }
+
   function schedulePracticeSensorWatchdog() {
     clearPracticeSensorWatchdog();
+    const req = getPracticeSensorRequirements(practiceState.exerciseId, practiceState.mvType);
+    if (!req.needsHeading && !req.needsAccel) return;
     const mySess = practiceState.sessionId;
+    practiceState.sensorWaitStartedAt = nowPerf();
     const tickWatchdog = () => {
       practiceState.sensorWatchdogTimerId = null;
-      if (practiceState.sessionId !== mySess || !practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done') return;
-      if (!isPracticeExerciseWalking(practiceState.exerciseId, practiceState.mvType)) return;
+      if (
+        practiceState.sessionId !== mySess ||
+        !practiceState.active ||
+        practiceState.paused ||
+        isPracticeSafetyBlocked() ||
+        practiceState.phase === 'done' ||
+        practiceState.phase === 'awaiting_permission' ||
+        practiceState.phase === 'paused_after_permission'
+      ) {
+        return;
+      }
+      const curReq = getPracticeSensorRequirements(practiceState.exerciseId, practiceState.mvType);
+      if (!curReq.needsHeading && !curReq.needsAccel) return;
       const now = nowPerf();
-      if (practiceState.lastSensorPacketAt > 0 && now - practiceState.lastSensorPacketAt > 8000) {
-        practiceState.sensorStatus = 'interrupted';
+      const waitAnchor = (practiceState.sensorWaitStartedAt !== null && practiceState.sensorWaitStartedAt !== undefined)
+        ? practiceState.sensorWaitStartedAt
+        : now;
+      const accelMissing = curReq.needsAccel && (
+        practiceState.lastValidAccelAt <= 0
+          ? (now - waitAnchor > 8000)
+          : (now - Math.max(waitAnchor, practiceState.lastValidAccelAt) > 8000)
+      );
+      const headingMissing = curReq.needsHeading && (
+        practiceState.lastValidHeadingAt <= 0
+          ? (now - waitAnchor > 8000)
+          : (now - Math.max(waitAnchor, practiceState.lastValidHeadingAt) > 8000)
+      );
+      if (accelMissing || headingMissing) {
+        const hadAnyRequired = (curReq.needsAccel && practiceState.lastValidAccelAt > 0) || (curReq.needsHeading && practiceState.lastValidHeadingAt > 0);
+        // Invalidate movement readiness whenever the sensor stream fails or is interrupted.
+        practiceState.readiness.verifiedTurn = false;
+        practiceState.readiness.verifiedWalk = false;
+        practiceState.readiness.active = false;
+        practiceState.sensorStatus = hadAnyRequired ? 'interrupted' : 'no_data';
         practiceState.paused = true;
         practiceState.phase = 'sensor_interrupted';
-        stopLearningSound();
+        practiceState.alignedSinceMs = 0;
+        stopLearningSound({ clearWatchdog: true });
         syncLearningLabels();
         const LL = Llearn();
-        if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.practiceSensorsInterrupted);
+        const msg = hadAnyRequired ? LL.practiceSensorsInterrupted : (LL.practiceSensorsNoData || LL.practiceSensorsInterrupted);
+        if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), msg);
         const actionsEl = $('learningExActions');
         if (actionsEl) {
           actionsEl.innerHTML = '';
@@ -12953,10 +13194,13 @@
           btnRetry.className = 'small primary';
           btnRetry.textContent = LL.practiceSensorRetryBtn;
           btnRetry.addEventListener('click', () => {
-            practiceState.lastSensorPacketAt = nowPerf();
+            practiceState.lastValidAccelAt = 0;
+            practiceState.lastValidHeadingAt = 0;
+            practiceState.lastSensorPacketAt = 0;
             practiceState.sensorStatus = 'waiting_data';
             practiceState.paused = false;
             practiceState.phase = 'active';
+            attachIndoorOrientationListeners();
             startPracticeAttempt();
           });
           const btnStat = document.createElement('button');
@@ -12969,7 +13213,7 @@
           actionsEl.appendChild(btnStat);
           focusSafely(btnRetry);
         }
-        speakSystem(LL.practiceSensorsInterrupted, true);
+        speakSystem(msg, true);
         return;
       }
       practiceState.sensorWatchdogTimerId = schedTimeout(tickWatchdog, 2000);
@@ -12979,9 +13223,10 @@
 
   function showPracticeSafeOriginPrompt() {
     const LL = Llearn();
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     practiceState.paused = true;
     practiceState.phase = 'need_safe_origin';
+    practiceState.alignedSinceMs = 0;
     practiceState.currentInstruction = LL.practiceNeedSafeOrigin;
     syncLearningLabels();
     if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.practiceNeedSafeOrigin);
@@ -12995,6 +13240,7 @@
       btnOrigin.textContent = LL.practiceSafeRestartBtn;
       btnOrigin.addEventListener('click', () => {
         practiceState.practiceHome = { x: 0, y: 0 };
+        practiceState.physicalPos = { x: 0, y: 0 };
         practiceState.practicePlayer.x = 0;
         practiceState.practicePlayer.y = 0;
         practiceState.boundaryWarned = false;
@@ -13014,9 +13260,58 @@
     speakSystem(LL.practiceNeedSafeOrigin, true);
   }
 
-  function startPracticeSession(exerciseId, difficulty = null) {
+  function startMovementReadinessCheck(targetExId, needsWalk) {
+    const LL = Llearn();
+    const rd = practiceState.readiness;
+    const curX = Number.isFinite(practiceState.physicalPos.x) ? practiceState.physicalPos.x : 0;
+    const curY = Number.isFinite(practiceState.physicalPos.y) ? practiceState.physicalPos.y : 0;
+    // Never instruct the player to walk before confirming suitable physical clearance.
+    if (needsWalk && Math.hypot(curX, curY) > 0.4 && (getRemainingPracticeSpaceM(curX, curY) < (2 * (state.strideM || 0.52) + getPracticeBoundaryMarginM()) || isPracticeNearBoundary(curX, curY))) {
+      showPracticeSafeOriginPrompt();
+      return false;
+    }
+    stopLearningSound({ clearWatchdog: true });
+    rd.active = true;
+    rd.pendingExerciseId = targetExId;
+    rd.needsWalk = Boolean(needsWalk);
+    rd.startHeadingDeg = practiceState.practicePlayer.heading;
+    rd.accumTurnDeg = 0;
+    rd.steps = 0;
+    rd.step = rd.verifiedTurn && rd.needsWalk ? 'walk_steps' : 'turn_right';
+    practiceState.phase = 'readiness';
+    practiceState.paused = false;
+    practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
+    practiceState.currentInstruction = rd.step === 'walk_steps' ? LL.readinessWalkSteps : LL.readinessTurnRight;
+    const actionsEl = $('learningExActions');
+    if (actionsEl) {
+      actionsEl.innerHTML = '';
+      const btnRetry = document.createElement('button');
+      btnRetry.type = 'button';
+      btnRetry.id = 'btnExReadinessRetry';
+      btnRetry.className = 'small';
+      btnRetry.textContent = LL.readinessRetryBtn;
+      btnRetry.addEventListener('click', () => startMovementReadinessCheck(targetExId, needsWalk));
+      const btnBack = document.createElement('button');
+      btnBack.type = 'button';
+      btnBack.id = 'btnExReadinessMenu';
+      btnBack.className = 'small';
+      btnBack.textContent = LL.readinessSkipBtn;
+      btnBack.addEventListener('click', () => openSkillsMenu());
+      actionsEl.appendChild(btnRetry);
+      actionsEl.appendChild(btnBack);
+    }
+    if ($('learningExInstruction')) {
+      setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
+      focusSafely($('learningExInstruction'));
+    }
+    speakSystem(practiceState.currentInstruction, true);
+    schedulePracticeSensorWatchdog();
+    return true;
+  }
+
+  function startPracticeSession(exerciseId, difficulty = null, opts = {}) {
     if (state.running) setGameRunning(false, false);
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     const ex = PRACTICE_EXERCISES.find((e) => e.id === exerciseId);
     if (!ex) return false;
     if (difficulty && ['learn', 'practise', 'challenge'].includes(difficulty)) {
@@ -13039,9 +13334,10 @@
       startPracticeSession('turn_to_sound', practiceState.difficulty);
       return false;
     }
-    const keepDisplacement = practiceState.open && practiceState.active;
-    const prevPx = keepDisplacement ? practiceState.practicePlayer.x : 0;
-    const prevPy = keepDisplacement ? practiceState.practicePlayer.y : 0;
+    // Preserve cumulative physical displacement throughout the entire Learn to Play session (even across Skills/Hub menus).
+    const keepDisplacement = Boolean(practiceState.open);
+    const prevPx = keepDisplacement && Number.isFinite(practiceState.physicalPos.x) ? practiceState.physicalPos.x : 0;
+    const prevPy = keepDisplacement && Number.isFinite(practiceState.physicalPos.y) ? practiceState.physicalPos.y : 0;
     const prevHeading = keepDisplacement && Number.isFinite(practiceState.practicePlayer.heading)
       ? practiceState.practicePlayer.heading
       : state.player.heading;
@@ -13050,10 +13346,14 @@
     const mySess = practiceState.sessionId;
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
+      indoorPdr.headingDeg = prevHeading;
     }
     practiceState.active = true;
     practiceState.paused = false;
     practiceState.pausedFromHidden = false;
+    practiceState.permissionGrantedWhileHidden = false;
+    practiceState.readiness.active = false;
+    practiceState.readiness.step = 'idle';
     practiceState.exerciseId = ex.id;
     practiceState.phase = 'active';
     practiceState.attempts = 0;
@@ -13065,7 +13365,12 @@
     practiceState.stepCount = 0;
     practiceState.startingHeadingDeg = prevHeading;
     practiceState.practiceHome = { x: 0, y: 0 };
+    practiceState.physicalPos = { x: prevPx, y: prevPy };
     practiceState.practicePlayer = { x: prevPx, y: prevPy, heading: prevHeading };
+    practiceState.orientOriginDeg = (state.lastRawCompassDeg !== null && state.lastRawCompassDeg !== undefined)
+      ? normalizeDeg(state.lastRawCompassDeg - prevHeading)
+      : null;
+    practiceState.lastGyroRawCompassDeg = null;
     practiceState.adventureStage = 0;
     practiceState.adventureGreetDistM = 0;
     practiceState.adventureGreetSteps = 0;
@@ -13075,23 +13380,40 @@
     practiceState.loopToken = 0;
     practiceState.lastHomePanner = null;
     practiceState.lastSensorPacketAt = 0;
+    practiceState.lastValidAccelAt = 0;
+    practiceState.lastValidHeadingAt = 0;
+    practiceState.sensorWaitStartedAt = 0;
     practiceState.sensorStatus = needsSensors ? 'waiting_data' : 'idle';
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
     syncLearningLabels();
     const info = Llearn().skills[ex.id] || { name: ex.id, desc: '' };
-    showLearningView('learningViewExercise', info.name, info.desc);
+    showLearningView('learningViewExercise', info.name, info.desc, { skipFocus: true });
 
-    // Request iOS motion/orientation permissions directly inside the user click gesture for sensor exercises.
-    // Do not start walking instructions while permissions are still pending if a system prompt is required.
+    const shouldRunReadiness = Boolean(
+      opts && opts.runReadinessCheck && needsSensors && (
+        !practiceState.readiness.verifiedTurn ||
+        (ex.requiresWalking && !practiceState.readiness.verifiedWalk)
+      )
+    );
+    const launchReadyOrAttempt = () => {
+      if (shouldRunReadiness) {
+        startMovementReadinessCheck(ex.id, Boolean(ex.requiresWalking));
+      } else {
+        startPracticeAttempt();
+      }
+    };
+
+    // Request iOS motion/orientation permissions directly inside the user click gesture for ALL sensor-dependent exercises.
     const needsAsyncPrompt = needsSensors && (
       (DEV_SIM_ENABLED && (devSim.permissions.motion !== null || devSim.permissions.orientation !== null)) ||
-      (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && state.permissions.motion !== 'granted')
+      (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && state.permissions.motion !== 'granted') ||
+      (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && state.permissions.orientation !== 'granted')
     );
     if (needsSensors) {
       const permPromise = requestMotionPermissions();
       if (permPromise && typeof permPromise.then === 'function') {
-        if (needsAsyncPrompt && ex.requiresWalking) {
+        if (needsAsyncPrompt) {
           practiceState.sensorStatus = 'pending_permission';
           practiceState.phase = 'awaiting_permission';
           if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), Llearn().practiceSensorsPending);
@@ -13105,7 +13427,7 @@
         }
         permPromise.then((perm) => {
           if (practiceState.sessionId !== mySess || !practiceState.active || practiceState.exerciseId !== ex.id) return;
-          if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') return;
+          if (isPracticeSafetyBlocked()) return;
           const bad = !perm || perm.motion === 'denied' || perm.orientation === 'denied' || perm.motion === 'unsupported';
           if (bad) {
             practiceState.sensorStatus = (perm && perm.motion === 'unsupported') ? 'unsupported' : 'denied';
@@ -13115,7 +13437,10 @@
           }
           practiceState.sensorStatus = 'waiting_data';
           if (document.hidden || practiceState.paused) {
-            // Never auto-start a hidden or manually paused exercise when a delayed permission resolves
+            // Never auto-start a hidden or manually paused exercise when a delayed permission resolves;
+            // mark paused_after_permission so Resume can cleanly finish startup when the player returns.
+            practiceState.permissionGrantedWhileHidden = true;
+            practiceState.phase = 'paused_after_permission';
             practiceState.paused = true;
             practiceState.pausedFromHidden = Boolean(document.hidden);
             syncLearningLabels();
@@ -13123,7 +13448,7 @@
           }
           attachIndoorOrientationListeners();
           if (practiceState.phase === 'awaiting_permission') {
-            startPracticeAttempt();
+            launchReadyOrAttempt();
           }
         }).catch(() => {
           if (practiceState.sessionId !== mySess || !practiceState.active) return;
@@ -13135,13 +13460,13 @@
     }
     if (practiceState.phase !== 'awaiting_permission') {
       attachIndoorOrientationListeners();
-      startPracticeAttempt();
+      launchReadyOrAttempt();
     }
     return true;
   }
 
   function startPracticeAttempt(opts = {}) {
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     const LL = Llearn();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const exId = practiceState.exerciseId;
@@ -13150,9 +13475,12 @@
     if ($('learningExDoneWrap')) $('learningExDoneWrap').classList.add('hidden');
     if ($('learningExControlsWrap')) $('learningExControlsWrap').classList.remove('hidden');
 
-    // Preserve cumulative physical displacement across consecutive walking attempts unless explicitly confirmed at safe origin
-    const curX = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.practicePlayer.x) ? practiceState.practicePlayer.x : 0);
-    const curY = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.practicePlayer.y) ? practiceState.practicePlayer.y : 0);
+    // Preserve cumulative physical displacement across consecutive attempts unless explicitly confirmed at safe origin
+    if (opts.originConfirmed) {
+      practiceState.physicalPos = { x: 0, y: 0 };
+    }
+    const curX = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.physicalPos.x) ? practiceState.physicalPos.x : 0);
+    const curY = opts.originConfirmed ? 0 : (Number.isFinite(practiceState.physicalPos.y) ? practiceState.physicalPos.y : 0);
     const refHeading = normalizeDeg(Number.isFinite(practiceState.practicePlayer.heading) ? practiceState.practicePlayer.heading : state.player.heading);
 
     // Check remaining physical clearance before starting a walking exercise from a displaced position
@@ -13160,6 +13488,7 @@
     if (!opts.originConfirmed && displacedM > 0.4 && (exId === 'walk_to_sound' || exId === 'practice_adventure' || exId === 'find_home')) {
       const remSpace = getRemainingPracticeSpaceM(curX, curY);
       if (remSpace < getPracticeBoundaryMarginM() + 0.9 || isPracticeNearBoundary(curX, curY) || isPracticeOutOfBounds(curX, curY)) {
+        practiceState.physicalPos = { x: curX, y: curY };
         practiceState.practicePlayer = { x: curX, y: curY, heading: refHeading };
         showPracticeSafeOriginPrompt();
         return;
@@ -13261,8 +13590,11 @@
       schedulePracticeSensorWatchdog();
     } else if (exId === 'find_home') {
       practiceState.practiceHome = { x: 0, y: 0 };
-      practiceState.phase = Math.hypot(curX, curY) >= 1.2 ? 'return_home' : 'walk_out';
-      practiceState.currentInstruction = LL.skills.find_home.desc;
+      const remOut = getRemainingPracticeSpaceM(curX, curY) - getPracticeBoundaryMarginM() - 0.25;
+      practiceState.findHomeOutDistM = Math.max(1.0, Math.min(1.25, remOut > 1.0 ? remOut : 1.0));
+      const alreadyOut = Math.hypot(curX, curY) >= practiceState.findHomeOutDistM;
+      practiceState.phase = alreadyOut ? 'return_home' : 'walk_out';
+      practiceState.currentInstruction = alreadyOut ? LL.findHomeStage3Return : LL.findHomeStage1;
       if (actionsEl) {
         const btnConfirm = document.createElement('button');
         btnConfirm.type = 'button';
@@ -13372,7 +13704,7 @@
         practiceState.currentInstruction = `${m.label}. ${LL.skills.movement_practice.desc}`;
         if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
         if (m.requiresWalking) schedulePracticeSensorWatchdog();
-        else clearPracticeSensorWatchdog();
+        else schedulePracticeSensorWatchdog();
         if (announceChange) speakSystem(practiceState.currentInstruction, true);
         return true;
       };
@@ -13410,6 +13742,14 @@
       }
       playPracticeLoopSound();
       schedulePracticeSensorWatchdog();
+    }
+
+    // Start exercise-specific sensor monitoring for all sensor-dependent exercises (turning AND walking).
+    const exReq = getPracticeSensorRequirements(exId, practiceState.mvType);
+    if (exReq.needsHeading || exReq.needsAccel) {
+      schedulePracticeSensorWatchdog();
+    } else {
+      clearPracticeSensorWatchdog();
     }
 
     if ($('learningExInstruction')) {
@@ -13456,6 +13796,24 @@
     const mySess = practiceState.sessionId;
     const myAttempt = practiceState.attemptToken;
     const [d1, d2] = practiceState.nearFarDists;
+    const handleNearFarAudioError = () => {
+      if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+      // Never allow awarding completion after missing or failed comparison audio; offer Retry Sound.
+      practiceState.nearFarReady = false;
+      const LL = Llearn();
+      const actionsEl = $('learningExActions');
+      if (actionsEl && !$('btnExRetrySound')) {
+        const btnRetry = document.createElement('button');
+        btnRetry.type = 'button';
+        btnRetry.id = 'btnExRetrySound';
+        btnRetry.className = 'small primary';
+        btnRetry.textContent = LL.nearRetrySoundBtn;
+        btnRetry.addEventListener('click', () => playNearFarComparison());
+        actionsEl.appendChild(btnRetry);
+        focusSafely(btnRetry);
+      }
+      speakSystem(LL.nearAudioFailed, true);
+    };
     const playSecond = () => {
       if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
       if (!practiceState.active || practiceState.paused || practiceState.exerciseId !== 'near_far') return;
@@ -13472,10 +13830,7 @@
               practiceState.nearFarReady = true;
             }
           },
-          onError: () => {
-            // Allow answer if audio assets are missing in offline fallback environment
-            if (practiceState.sessionId === mySess && practiceState.attemptToken === myAttempt) practiceState.nearFarReady = true;
-          }
+          onError: handleNearFarAudioError
         });
       }, 350);
     };
@@ -13485,30 +13840,54 @@
       keepTimers: true,
       requireActive: true,
       onEnded: playSecond,
-      onError: playSecond
+      onError: handleNearFarAudioError
     });
   }
 
   function playPracticeLoopSound() {
-    if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || practiceState.boundarySuspended) return;
+    if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || isPracticeSafetyBlocked() || practiceState.phase === 'readiness') return;
     practiceState.loopCycles = (practiceState.loopCycles || 0) + 1;
     const myToken = practiceState.loopToken;
     const exId = practiceState.exerciseId;
     const obj = getCurrentPracticeObjective();
     if (exId === 'turn_to_sound' || exId === 'clock_directions') {
-      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: obj.relDeg, silentFallback: true, keepTimers: true, requireActive: true });
+      playCreatureSpatialPreview('cricket', {
+        distM: 2.2,
+        relDeg: obj.relDeg,
+        silentFallback: true,
+        keepTimers: true,
+        requireActive: true,
+        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
+      });
       scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 1800);
     } else if (exId === 'selective_listening') {
-      const relTarget = obj.relDeg;
-      playCreatureSpatialPreview('cricket', { distM: 2.2, relDeg: relTarget, silentFallback: true, keepTimers: true, preserveOtherSources: true, requireActive: true });
+      playCreatureSpatialPreview('cricket', {
+        distM: 2.2,
+        relDeg: obj.relDeg,
+        silentFallback: true,
+        keepTimers: true,
+        preserveOtherSources: true,
+        requireActive: true,
+        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
+      });
       const distOffs = practiceState.distractorOffsets && practiceState.distractorOffsets.length ? practiceState.distractorOffsets : [180];
       const distCreatures = ['frog', 'owl'];
       distOffs.forEach((off, di) => {
         scheduleLearningTimer(() => {
-          if (!practiceState.active || practiceState.paused || practiceState.phase === 'done') return;
+          if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || isPracticeSafetyBlocked()) return;
           if (practiceState.loopToken !== myToken) return;
-          const distRel = ((relTarget + off + 180) % 360) - 180;
-          playCreatureSpatialPreview(distCreatures[di % distCreatures.length], { distM: 2.5, relDeg: distRel, silentFallback: true, keepTimers: true, preserveOtherSources: true, requireActive: true });
+          // Recalculate distractor angle dynamically at playback time using current player heading.
+          const liveRelTarget = getCurrentPracticeObjective().relDeg;
+          const distRel = ((liveRelTarget + off + 540) % 360) - 180;
+          playCreatureSpatialPreview(distCreatures[di % distCreatures.length], {
+            distM: 2.5,
+            relDeg: distRel,
+            silentFallback: true,
+            keepTimers: true,
+            preserveOtherSources: true,
+            requireActive: true,
+            trackSpec: { mode: 'distractor', targetDirDeg: practiceState.targetDirectionDeg, offsetDeg: off, distM: 2.5 }
+          });
         }, 450 + di * 450);
       });
       scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 2100);
@@ -13517,6 +13896,7 @@
         playPracticeHomeSpatialBeacon(false);
       } else if (audioCtx && sfxBus) {
         const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
+        panner._practiceTrack = { mode: 'home', isPortal: false };
         panner.update(Math.max(0.5, obj.distM), obj.relDeg, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
         practiceState.activePanners.push(panner);
         schedulePannerCleanup(panner, 1700);
@@ -13528,7 +13908,14 @@
       if (exId === 'practice_adventure' && practiceState.adventureStage >= 2) {
         playPracticeHomeSpatialBeacon(true);
       } else if (obj.position) {
-        playCreatureSpatialPreview(obj.creatureId || 'cricket', { distM: Math.max(0.5, obj.distM), relDeg: obj.relDeg, silentFallback: true, keepTimers: true, requireActive: true });
+        playCreatureSpatialPreview(obj.creatureId || 'cricket', {
+          distM: Math.max(0.5, obj.distM),
+          relDeg: obj.relDeg,
+          silentFallback: true,
+          keepTimers: true,
+          requireActive: true,
+          trackSpec: { mode: 'target', targetPos: obj.position, distM: Math.max(0.5, obj.distM) }
+        });
       }
       scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 1700);
     }
@@ -13537,7 +13924,7 @@
   function evaluatePracticeAlignmentHold(now) {
     const exId = practiceState.exerciseId;
     if (exId !== 'turn_to_sound' && exId !== 'clock_directions' && exId !== 'selective_listening') return false;
-    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || document.hidden) {
+    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done' || practiceState.phase === 'readiness' || document.hidden) {
       practiceState.alignedSinceMs = 0;
       clearPracticeHoldTimer();
       return false;
@@ -13556,15 +13943,17 @@
           if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
           if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || document.hidden) return;
           const nowCheck = nowPerf();
-          // Require a functioning recent sensor stream (stationary valid packets or compass updates within 2.5s)
-          if (practiceState.lastSensorPacketAt <= 0 || nowCheck - practiceState.lastSensorPacketAt > 2500) return;
+          // Require a functioning recent heading stream (stationary valid gyro or orientation updates within 2.5s)
+          const lastHeadAt = practiceState.lastValidHeadingAt || practiceState.lastSensorPacketAt;
+          if (lastHeadAt <= 0 || nowCheck - lastHeadAt > 2500) return;
           const curErr = HljodleitRules.evaluateAngularErrorDeg(practiceState.practicePlayer.heading, practiceState.targetDirectionDeg);
           if (curErr.absDeg <= cfg.turnTolDeg && practiceState.alignedSinceMs > 0 && nowCheck - practiceState.alignedSinceMs >= cfg.holdMs) {
             completePracticeSession({ angleErrDeg: Math.round(curErr.absDeg) });
           }
         }, cfg.holdMs + 20);
       } else if (now - practiceState.alignedSinceMs >= cfg.holdMs) {
-        if (practiceState.lastSensorPacketAt > 0 && now - practiceState.lastSensorPacketAt <= 2500) {
+        const lastHeadAt = practiceState.lastValidHeadingAt || practiceState.lastSensorPacketAt;
+        if (lastHeadAt > 0 && now - lastHeadAt <= 2500) {
           clearPracticeHoldTimer();
           completePracticeSession({ angleErrDeg: Math.round(err.absDeg) });
           return true;
@@ -13577,8 +13966,8 @@
     return false;
   }
 
-  function updatePracticeSession({ headingDeg = null, stepCount = 0, strideM = 0.52, jump = false, sensorLive = false } = {}) {
-    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || practiceState.phase === 'boundary_recovery') return;
+  function updatePracticeSession({ headingDeg = null, stepCount = 0, strideM = 0.52, distanceM = null, stepHeadingDeg = null, jump = false, sensorLive = false } = {}) {
+    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission') return;
     const now = nowPerf();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const exId = practiceState.exerciseId;
@@ -13588,8 +13977,44 @@
       const delta = ((headingDeg - prevH + 540) % 360) - 180;
       practiceState.lastHeadingDeg = headingDeg;
       practiceState.practicePlayer.heading = headingDeg;
+      updateActivePracticePanners();
       if (Math.abs(delta) <= 120) {
         practiceState.accumTurnDeg += delta;
+      }
+
+      // Handle interactive movement readiness check steps
+      if (practiceState.phase === 'readiness' && practiceState.readiness.active) {
+        const rd = practiceState.readiness;
+        const LL = Llearn();
+        if (Math.abs(delta) <= 120) rd.accumTurnDeg += delta;
+        if (rd.step === 'turn_right' && rd.accumTurnDeg >= 35) {
+          rd.step = 'turn_back';
+          learningSounds.playAlignmentChime();
+          const msg = `${LL.readinessTurnGood} ${LL.readinessTurnBack}`;
+          practiceState.currentInstruction = msg;
+          if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), msg);
+          speakSystem(msg, true);
+          return;
+        }
+        if (rd.step === 'turn_back') {
+          const backErr = HljodleitRules.evaluateAngularErrorDeg(headingDeg, rd.startHeadingDeg).absDeg;
+          if (backErr <= 25) {
+            rd.verifiedTurn = true;
+            learningSounds.playAlignmentChime();
+            if (!rd.needsWalk) {
+              rd.active = false;
+              speakSystem(LL.readinessTurnReady, true);
+              startPracticeAttempt();
+              return;
+            }
+            rd.step = 'walk_steps';
+            practiceState.currentInstruction = LL.readinessWalkSteps;
+            if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.readinessWalkSteps);
+            speakSystem(LL.readinessWalkSteps, true);
+            return;
+          }
+        }
+        return;
       }
 
       if (exId === 'movement_practice' && practiceState.mvTargetDeg !== 0) {
@@ -13609,10 +14034,31 @@
 
     if (stepCount > 0) {
       practiceState.stepCount += stepCount;
-      const rad = (practiceState.practicePlayer.heading * Math.PI) / 180;
-      const distMoved = stepCount * strideM;
+      const useHeading = (typeof stepHeadingDeg === 'number' && Number.isFinite(stepHeadingDeg))
+        ? stepHeadingDeg
+        : practiceState.practicePlayer.heading;
+      const rad = (useHeading * Math.PI) / 180;
+      // Engine strideM/distanceM already represents TOTAL distance for this committed event (never multiply by stepCount).
+      const distMoved = (typeof distanceM === 'number' && Number.isFinite(distanceM) && distanceM > 0) ? distanceM : strideM;
       practiceState.practicePlayer.x += Math.sin(rad) * distMoved;
       practiceState.practicePlayer.y += Math.cos(rad) * distMoved;
+      practiceState.physicalPos.x = practiceState.practicePlayer.x;
+      practiceState.physicalPos.y = practiceState.practicePlayer.y;
+      updateActivePracticePanners();
+
+      if (practiceState.phase === 'readiness' && practiceState.readiness.active && practiceState.readiness.step === 'walk_steps') {
+        const rd = practiceState.readiness;
+        const LL = Llearn();
+        rd.steps += stepCount;
+        learningSounds.playMovementStepNote(Math.min(2, rd.steps));
+        if (rd.steps >= 2) {
+          rd.verifiedWalk = true;
+          rd.active = false;
+          speakSystem(LL.readinessStepsGood, true);
+          startPracticeAttempt();
+        }
+        return;
+      }
 
       // Safe practice boundary monitoring on every walking step (including movement_practice steps)
       if (isPracticeExerciseWalking(exId, practiceState.mvType)) {
@@ -13624,7 +14070,8 @@
           practiceState.boundarySuspended = true;
           practiceState.paused = true;
           practiceState.phase = 'boundary_recovery';
-          stopLearningSound();
+          practiceState.alignedSinceMs = 0;
+          stopLearningSound({ clearWatchdog: true });
           syncLearningLabels();
           const boundaryMsg = LL.practiceBoundaryReached(homeDir.phrase);
           if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), boundaryMsg);
@@ -13638,6 +14085,7 @@
             btnSafeRestart.textContent = LL.practiceSafeRestartBtn;
             btnSafeRestart.addEventListener('click', () => {
               practiceState.practiceHome = { x: 0, y: 0 };
+              practiceState.physicalPos = { x: 0, y: 0 };
               practiceState.practicePlayer.x = 0;
               practiceState.practicePlayer.y = 0;
               practiceState.boundarySuspended = false;
@@ -13672,9 +14120,17 @@
         }
       } else if (exId === 'find_home') {
         const dHome = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
-        if (practiceState.phase === 'walk_out' && dHome >= 1.2) {
-          practiceState.phase = 'return_home';
-          playPracticeHomeSpatialBeacon(false);
+        const outTarget = practiceState.findHomeOutDistM || 1.2;
+        if (practiceState.phase === 'walk_out') {
+          learningSounds.playMovementStepNote(Math.min(4, practiceState.stepCount));
+          if (dHome >= outTarget) {
+            practiceState.phase = 'return_home';
+            const LL = Llearn();
+            practiceState.currentInstruction = LL.findHomeStage3Return;
+            if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.findHomeStage3Return);
+            speakSystem(LL.findHomeStage3Return, true);
+            playPracticeHomeSpatialBeacon(false);
+          }
         } else if (practiceState.phase === 'return_home' && dHome <= getPracticeHomeRadiusM()) {
           learningSounds.playHomeCheckInChime();
           completePracticeSession({ steps: practiceState.stepCount });
@@ -13703,7 +14159,7 @@
   }
 
   function evaluatePracticeAttempt(input = {}) {
-    if (!practiceState.active || practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'done' || practiceState.phase === 'boundary_recovery') return false;
+    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done') return false;
     const LL = Llearn();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const obj = getCurrentPracticeObjective();
@@ -13804,14 +14260,19 @@
       speakSystem(Llearn().practiceBoundaryPausedSafety, true);
       return;
     }
+    if (practiceState.phase === 'need_safe_origin') {
+      speakSystem(Llearn().practiceNeedSafeOrigin, true);
+      return;
+    }
     if (practiceState.currentInstruction) speakSystem(practiceState.currentInstruction, true);
   }
 
   function pausePracticeSession(opts = {}) {
     if (!practiceState.active || practiceState.paused) return;
     practiceState.paused = true;
+    practiceState.alignedSinceMs = 0;
     if (opts.fromHidden) practiceState.pausedFromHidden = true;
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
     }
@@ -13820,24 +14281,58 @@
 
   function resumePracticeSession() {
     if (!practiceState.active || !practiceState.paused) return false;
-    // Never bypass boundary safety recovery with Resume
+    // Never bypass boundary or safe-origin safety recovery with Resume
     if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
       speakSystem(Llearn().practiceBoundaryPausedSafety, true);
       if ($('btnExBoundarySafeRestart')) focusSafely($('btnExBoundarySafeRestart'));
+      return false;
+    }
+    if (practiceState.phase === 'need_safe_origin') {
+      speakSystem(Llearn().practiceNeedSafeOrigin, true);
+      if ($('btnExConfirmSafeOrigin')) focusSafely($('btnExConfirmSafeOrigin'));
       return false;
     }
     ensureAudioRunning();
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
     }
+    practiceState.alignedSinceMs = 0;
+    // If permission resolved while the app was hidden, complete startup cleanly now.
+    if (practiceState.phase === 'paused_after_permission' || practiceState.permissionGrantedWhileHidden) {
+      practiceState.permissionGrantedWhileHidden = false;
+      practiceState.paused = false;
+      practiceState.pausedFromHidden = false;
+      attachIndoorOrientationListeners();
+      startPracticeAttempt();
+      return true;
+    }
+    if (practiceState.phase === 'awaiting_permission') {
+      if (state.permissions.motion === 'granted' && state.permissions.orientation === 'granted') {
+        practiceState.paused = false;
+        practiceState.pausedFromHidden = false;
+        attachIndoorOrientationListeners();
+        startPracticeAttempt();
+        return true;
+      }
+      startPracticeSession(practiceState.exerciseId, practiceState.difficulty);
+      return true;
+    }
     practiceState.paused = false;
     practiceState.pausedFromHidden = false;
     practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
+    if (state.lastRawCompassDeg !== null && state.lastRawCompassDeg !== undefined) {
+      practiceState.orientOriginDeg = normalizeDeg(state.lastRawCompassDeg - practiceState.practicePlayer.heading);
+    }
     syncLearningLabels();
+    schedulePracticeSensorWatchdog();
     if (practiceState.exerciseId === 'spatial_memory' && practiceState.phase === 'memorize') {
       const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
       const obj = getCurrentPracticeObjective();
       playSpatialMemoryCue(obj.relDeg, cfg.memoryDelayMs || 1200);
+      return true;
+    }
+    if (practiceState.exerciseId === 'near_far' && !practiceState.nearFarReady) {
+      playNearFarComparison();
       return true;
     }
     repeatPracticeInstruction();
@@ -13847,7 +14342,8 @@
 
   function completePracticeSession(metrics = {}) {
     if (practiceState.phase === 'done') return;
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
+    practiceState.alignedSinceMs = 0;
     practiceState.phase = 'done';
     practiceState.completedAttempts++;
     storage.recordPracticeResult(practiceState.exerciseId, {
@@ -13870,14 +14366,24 @@
   }
 
   function exitPracticeSession(restoreFocus = true) {
-    stopLearningSound();
+    stopLearningSound({ clearWatchdog: true });
     practiceState.sessionId++;
     practiceState.active = false;
     practiceState.paused = false;
     practiceState.open = false;
     practiceState.phase = 'idle';
+    practiceState.alignedSinceMs = 0;
+    practiceState.physicalPos = { x: 0, y: 0 };
+    practiceState.orientOriginDeg = null;
+    practiceState.lastGyroRawCompassDeg = null;
+    practiceState.permissionGrantedWhileHidden = false;
+    practiceState.readiness.active = false;
+    practiceState.readiness.step = 'idle';
+    practiceState.readiness.verifiedTurn = false;
+    practiceState.readiness.verifiedWalk = false;
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
+      indoorPdr.headingDeg = state.player.heading;
     }
     const card = $('learningHubCard');
     if (card) card.classList.add('hidden');
@@ -14010,8 +14516,8 @@
   if ($('btnExRepeat')) $('btnExRepeat').addEventListener('click', () => repeatPracticeInstruction());
   if ($('btnExReplay')) $('btnExReplay').addEventListener('click', () => {
     if (!practiceState.active) return;
-    if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
-      speakSystem(Llearn().practiceBoundaryPausedSafety, true);
+    if (isPracticeSafetyBlocked()) {
+      speakSystem(practiceState.phase === 'need_safe_origin' ? Llearn().practiceNeedSafeOrigin : Llearn().practiceBoundaryPausedSafety, true);
       return;
     }
     if (practiceState.paused) return;
@@ -14033,8 +14539,8 @@
   });
   if ($('btnExHint')) $('btnExHint').addEventListener('click', () => {
     if (!practiceState.active) return;
-    if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
-      speakSystem(Llearn().practiceBoundaryPausedSafety, true);
+    if (isPracticeSafetyBlocked()) {
+      speakSystem(practiceState.phase === 'need_safe_origin' ? Llearn().practiceNeedSafeOrigin : Llearn().practiceBoundaryPausedSafety, true);
       return;
     }
     practiceState.hintsUsed++;
@@ -14441,13 +14947,14 @@
       return;
     }
     if (ev.type === 'sfx') {
-      const sfxDur = (typeof playStorySfx === 'function') ? playStorySfx(ev.sfx) : 450;
-      const waitMs = Math.max(120, Number(ev.durationMs) || sfxDur || 850);
-      schedStoryTimer(() => {
-        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
-          playStoryEventAt(idx + 1);
-        }
-      }, waitMs);
+      const isCurrentCue = () => storyState.open && storyState.playing && storyState.sessionId === mySid;
+      const nextCue = () => { if (isCurrentCue()) playStoryEventAt(idx + 1); };
+      const synthFallback = () => {
+        if (!isCurrentCue()) return;
+        const sfxDur = (typeof playStorySfx === 'function') ? playStorySfx(ev.sfx) : 450;
+        schedStoryTimer(nextCue, Math.max(120, Number(ev.durationMs) || sfxDur || 850));
+      };
+      if (!sounds.startStoryScore || !sounds.startStoryScore(ev.sfx, nextCue, synthFallback)) synthFallback();
       return;
     }
     if (ev.type === 'dialogue' || ev.type === 'line') {
@@ -14835,17 +15342,91 @@
   if ($('btnStoryReturnBook')) $('btnStoryReturnBook').addEventListener('click', () => closeStoryPlayer({ returnTab: 'collection' }));
   if ($('btnStoryReturnPlay')) $('btnStoryReturnPlay').addEventListener('click', () => closeStoryPlayer({ returnTab: 'play' }));
 
+  async function prepareOfflineAudioForLang(targetLang = state.lang) {
+    const LL = Llearn();
+    const statusEl = $('offlinePrepStatus');
+    const langNames = { is: state.lang === 'is' ? 'íslenski' : (state.lang === 'da' ? 'islandsk' : 'Icelandic'), en: state.lang === 'is' ? 'enski' : (state.lang === 'da' ? 'engelsk' : 'English'), da: state.lang === 'is' ? 'danski' : (state.lang === 'da' ? 'dansk' : 'Danish') };
+    // Request persistent storage & advisory estimate where supported without hardcoding storage caps.
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        await navigator.storage.persist().catch(() => false);
+      }
+      if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+        await navigator.storage.estimate().catch(() => null);
+      }
+    } catch (_) {}
+
+    let urls = ['./audio_sfx.json', `./audio_${targetLang}.json`];
+    let missingChapters = 0;
+    try {
+      const manifest = voice && typeof voice.loadBinaryManifest === 'function'
+        ? await voice.loadBinaryManifest()
+        : null;
+      if (manifest && Array.isArray(manifest.packs) && manifest.packs.length > 0) {
+        urls = ['./audio_packs_manifest.json'];
+        manifest.packs.forEach((p) => {
+          if (p.kind === 'sfx' || (p.kind === 'tts' && p.lang === targetLang)) {
+            if (p.indexUrl) urls.push(p.indexUrl);
+            if (p.binUrl) urls.push(p.binUrl);
+          }
+        });
+        const cov = manifest.chapterCoverage && manifest.chapterCoverage[targetLang];
+        if (cov && typeof cov === 'object') {
+          missingChapters = Object.values(cov).filter((c) => c && !c.complete).length;
+        }
+      }
+    } catch (_) {}
+
+    if ('serviceWorker' in navigator && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function') {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const worker = (reg && reg.active) || navigator.serviceWorker.controller;
+        if (worker && typeof worker.postMessage === 'function') {
+          worker.postMessage({ type: 'WARM_AUDIO', urls });
+          if (statusEl && missingChapters > 0 && LL.offlinePartial) {
+            setTextIfChanged(statusEl, LL.offlinePartial(missingChapters));
+          }
+          return true;
+        }
+      } catch (_) {}
+    }
+    if (statusEl && LL.offlineReady) {
+      setTextIfChanged(statusEl, missingChapters > 0 ? LL.offlinePartial(missingChapters) : LL.offlineReady(langNames[targetLang] || targetLang));
+    }
+    return false;
+  }
+
+  if ($('btnOfflinePrepare')) {
+    $('btnOfflinePrepare').addEventListener('click', () => {
+      prepareOfflineAudioForLang(state.lang);
+    });
+  }
+
   // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').then(() => {
-      if (navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function') {
-        navigator.serviceWorker.ready.then((reg) => {
-          const worker = (reg && reg.active) || navigator.serviceWorker.controller;
-          if (worker && typeof worker.postMessage === 'function') {
-            worker.postMessage({ type: 'WARM_AUDIO', urls: ['./audio_sfx.json', `./audio_${state.lang}.json`] });
+    if (typeof navigator.serviceWorker.addEventListener === 'function') {
+      navigator.serviceWorker.addEventListener('message', (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || typeof msg !== 'object') return;
+        const LL = Llearn();
+        const statusEl = $('offlinePrepStatus');
+        if (!statusEl) return;
+        if (msg.type === 'OFFLINE_PREP_PROGRESS' && LL.offlineDownloading) {
+          setTextIfChanged(statusEl, LL.offlineDownloading(msg.completedCount || 0, msg.totalCount || 0));
+        } else if (msg.type === 'OFFLINE_PREP_RESULT') {
+          if (msg.quotaExceeded && LL.offlineQuotaFull) {
+            setTextIfChanged(statusEl, LL.offlineQuotaFull);
+          } else if (!msg.ok && LL.offlineInterrupted) {
+            setTextIfChanged(statusEl, LL.offlineInterrupted);
+          } else if (msg.ok && LL.offlineReady) {
+            const langNames = { is: state.lang === 'is' ? 'íslenski' : (state.lang === 'da' ? 'islandsk' : 'Icelandic'), en: state.lang === 'is' ? 'enski' : (state.lang === 'da' ? 'engelsk' : 'English'), da: state.lang === 'is' ? 'danski' : (state.lang === 'da' ? 'dansk' : 'Danish') };
+            setTextIfChanged(statusEl, LL.offlineReady(langNames[state.lang] || state.lang));
           }
-        }).catch(() => {});
-      }
+        }
+      });
+    }
+    navigator.serviceWorker.register('./sw.js').then(() => {
+      prepareOfflineAudioForLang(state.lang);
     }).catch(() => {});
   }
   state.usedRiddleKeys = loadUsedRiddleKeys();

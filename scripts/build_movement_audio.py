@@ -298,7 +298,7 @@ def synthesize_batch_wav(lang, batch_idx, voice_cfg, items, master_wav_override=
             except urllib.error.HTTPError as e:
                 body = e.read().decode("utf-8", errors="ignore")
                 if e.code == 429:
-                    if "PerDay" in body or "Daily" in body or "quota" in body.lower():
+                    if "PerDay" in body or "Daily" in body or "per day" in body.lower() or "quota" in body.lower():
                         EXHAUSTED_MODELS.add(model_name)
                         break
                     time.sleep(20 * (attempt + 1))

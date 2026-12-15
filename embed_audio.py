@@ -1,4 +1,5 @@
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -90,52 +91,173 @@ def load_version_state():
     }, True
 
 
+def _classify_story_chapter(clip_id, scene_map):
+    """Map a story clip_id to its chapter bucket (ch1..ch5) deterministically."""
+    sc = str(scene_map.get(clip_id, "") or "")
+    for ch in ("ch2", "ch3", "ch4", "ch5"):
+        if clip_id.startswith(ch + "_") or sc.startswith(ch):
+            return ch
+    return "ch1"
+
+
+def build_binary_pack_bytes(pack_id, kind, clip_b64_map, lang=None, chapter=None):
+    """Pack raw MP3 bytes (decoded directly from base64, zero transcoding) + deterministic JSON index."""
+    buf = bytearray()
+    entries = {}
+    for clip_id in sorted(clip_b64_map.keys()):
+        raw = base64.b64decode(clip_b64_map[clip_id])
+        offset = len(buf)
+        buf.extend(raw)
+        entries[clip_id] = [offset, len(raw)]
+    bin_bytes = bytes(buf)
+    bin_sha256 = hashlib.sha256(bin_bytes).hexdigest()
+    idx_obj = {
+        "format": "hljodleit-bin-v1",
+        "packId": pack_id,
+        "kind": kind,
+        "lang": lang,
+        "chapter": chapter,
+        "version": bin_sha256[:10],
+        "sha256": bin_sha256,
+        "byteLength": len(bin_bytes),
+        "clipCount": len(entries),
+        "entries": entries,
+    }
+    idx_bytes = json.dumps(idx_obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    idx_sha256 = hashlib.sha256(idx_bytes).hexdigest()
+    return bin_bytes, bin_sha256, idx_bytes, idx_sha256, idx_obj
+
+
+def _write_if_changed(path, expected_bytes, expected_sha256):
+    if os.path.exists(path):
+        with open(path, "rb") as ef:
+            if hashlib.sha256(ef.read()).hexdigest() == expected_sha256:
+                return False
+    with open(path, "wb") as wf:
+        wf.write(expected_bytes)
+    return True
+
+
 def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj, motion_lab_html=None):
-    """Populate docs/ for GitHub Pages (lightweight docs/index.html + per-language audio packs for fast mobile load)."""
+    """Populate docs/ for GitHub Pages (lightweight docs/index.html + compact binary audio packs)."""
     os.makedirs(DOCS_DIR, exist_ok=True)
     with open(os.path.join(DOCS_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(web_html)
 
-    # Build deterministic split packs and verify actual on-disk bytes before reusing any pack
-    pack_specs = {
-        "audio_sfx.json": {"sfx": bundle_obj.get("sfx", {})},
-    }
-    tts_all = bundle_obj.get("tts", {})
+    # Load story content bank if present to classify chapters and report honest chapter coverage
+    story_scene_map = {}
+    story_chapter_expected = {"ch1": [], "ch2": [], "ch3": [], "ch4": [], "ch5": []}
+    story_bank_path = os.path.join("scripts", "story_content_bank.json")
+    if os.path.exists(story_bank_path):
+        with open(story_bank_path, "r", encoding="utf-8") as sf:
+            sbank = json.load(sf)
+        for c in sbank.get("clips", []):
+            cid = c.get("id")
+            if cid:
+                story_scene_map[cid] = c.get("scene", "")
+                ch = _classify_story_chapter(cid, story_scene_map)
+                story_chapter_expected[ch].append(cid)
+
+    # Build compact binary packs: shared SFX, per-language core speech, and per-language story chapter packs
+    pack_jobs = []
+    sfx_map = bundle_obj.get("sfx", {}) or {}
+    if sfx_map:
+        pack_jobs.append(("audio_sfx", "sfx", None, None, sfx_map))
+
+    tts_all = bundle_obj.get("tts", {}) or {}
+    chapter_coverage = {}
     for lang in ("is", "en", "da"):
         prefix = f"{lang}|"
-        pack_specs[f"audio_{lang}.json"] = {"tts": {k: v for k, v in tts_all.items() if k.startswith(prefix)}}
+        core_map = {}
+        ch_maps = {"ch1": {}, "ch2": {}, "ch3": {}, "ch4": {}, "ch5": {}}
+        for k, v in tts_all.items():
+            if not k.startswith(prefix):
+                continue
+            parts = k.split("|", 2)
+            if len(parts) == 3 and parts[1] == "story":
+                ch = _classify_story_chapter(parts[2], story_scene_map)
+                ch_maps[ch][k] = v
+            else:
+                core_map[k] = v
+        if core_map:
+            pack_jobs.append((f"audio_{lang}_core", "tts", lang, None, core_map))
+        chapter_coverage[lang] = {}
+        for ch in ("ch1", "ch2", "ch3", "ch4", "ch5"):
+            exp_ids = story_chapter_expected.get(ch, [])
+            present_ids = [cid for cid in exp_ids if f"{lang}|story|{cid}" in ch_maps[ch]]
+            missing_ids = [cid for cid in exp_ids if f"{lang}|story|{cid}" not in ch_maps[ch]]
+            chapter_coverage[lang][ch] = {
+                "expected": len(exp_ids),
+                "present": len(present_ids),
+                "complete": len(exp_ids) > 0 and len(missing_ids) == 0,
+                "missingCount": len(missing_ids),
+            }
+            if ch_maps[ch]:
+                pack_jobs.append((f"audio_{lang}_story_{ch}", "tts", lang, ch, ch_maps[ch]))
 
     split_summary = []
     pack_meta = {}
+    manifest_packs = []
+    written_files = set()
     reused_count = 0
-    for pname, pobj in pack_specs.items():
-        ppath = os.path.join(DOCS_DIR, pname)
-        expected_bytes = json.dumps(pobj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        expected_sha256 = hashlib.sha256(expected_bytes).hexdigest()
-        needs_write = True
-        if os.path.exists(ppath):
-            with open(ppath, "rb") as ef:
-                if hashlib.sha256(ef.read()).hexdigest() == expected_sha256:
-                    needs_write = False
-                    reused_count += 1
-        if needs_write:
-            with open(ppath, "wb") as wf:
-                wf.write(expected_bytes)
-            sz = len(expected_bytes)
-            split_summary.append(f"{pname} ({sz / 1048576:.1f} MB)" if sz >= 512 * 1024 else f"{pname} ({sz // 1024} KB)")
-        inner_map = pobj.get("sfx") if "sfx" in pobj else pobj.get("tts", {})
-        pack_meta[pname] = {
-            "minKeys": len(inner_map),
-            "sha256": expected_sha256,
-        }
-    if reused_count == len(pack_specs):
-        split_summary = [f"reused verified audio packs ({audio_sha})"]
-    elif reused_count > 0:
-        split_summary.append(f"reused {reused_count} verified pack(s)")
 
-    legacy_bundle = os.path.join(DOCS_DIR, "audio_bundle.json")
-    if os.path.exists(legacy_bundle):
-        os.remove(legacy_bundle)
+    for pack_id, kind, lang, chapter, clip_map in pack_jobs:
+        bin_bytes, bin_sha, idx_bytes, idx_sha, idx_obj = build_binary_pack_bytes(
+            pack_id, kind, clip_map, lang=lang, chapter=chapter
+        )
+        bin_name = f"{pack_id}.pack.bin"
+        idx_name = f"{pack_id}.pack.json"
+        written_files.add(bin_name)
+        written_files.add(idx_name)
+        w_bin = _write_if_changed(os.path.join(DOCS_DIR, bin_name), bin_bytes, bin_sha)
+        w_idx = _write_if_changed(os.path.join(DOCS_DIR, idx_name), idx_bytes, idx_sha)
+        if not w_bin and not w_idx:
+            reused_count += 1
+        else:
+            sz = len(bin_bytes)
+            split_summary.append(f"{bin_name} ({sz / 1048576:.1f} MB)" if sz >= 512 * 1024 else f"{bin_name} ({sz // 1024} KB)")
+        pack_meta[bin_name] = {"sha256": bin_sha, "byteLength": len(bin_bytes), "kind": "bin"}
+        pack_meta[idx_name] = {"sha256": idx_sha, "byteLength": len(idx_bytes), "minKeys": len(clip_map), "kind": "index"}
+        manifest_packs.append({
+            "packId": pack_id,
+            "kind": kind,
+            "lang": lang,
+            "chapter": chapter,
+            "binUrl": f"./{bin_name}",
+            "indexUrl": f"./{idx_name}",
+            "sha256": bin_sha,
+            "indexSha256": idx_sha,
+            "byteLength": len(bin_bytes),
+            "clipCount": len(clip_map),
+            "complete": True if chapter is None else bool(chapter_coverage.get(lang, {}).get(chapter, {}).get("complete", False)),
+        })
+
+    manifest_obj = {
+        "format": "hljodleit-bin-manifest-v1",
+        "version": version_str,
+        "audioSha": audio_sha,
+        "packs": manifest_packs,
+        "chapterCoverage": chapter_coverage,
+    }
+    manifest_bytes = json.dumps(manifest_obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+    _write_if_changed(os.path.join(DOCS_DIR, "audio_packs_manifest.json"), manifest_bytes, manifest_sha)
+    pack_meta["audio_packs_manifest.json"] = {"sha256": manifest_sha, "byteLength": len(manifest_bytes), "kind": "manifest"}
+
+    # Remove obsolete monolithic or bloated Base64 JSON packs in docs/
+    for obsolete in ("audio_bundle.json", "audio_sfx.json", "audio_is.json", "audio_en.json", "audio_da.json"):
+        ob_path = os.path.join(DOCS_DIR, obsolete)
+        if os.path.exists(ob_path):
+            os.remove(ob_path)
+    # Remove any stale binary pack files no longer in pack_jobs
+    for fname in os.listdir(DOCS_DIR):
+        if (fname.endswith(".pack.bin") or fname.endswith(".pack.json")) and fname not in written_files:
+            os.remove(os.path.join(DOCS_DIR, fname))
+
+    if reused_count == len(pack_jobs):
+        split_summary = [f"reused {reused_count} verified binary audio packs ({audio_sha})"]
+    elif reused_count > 0:
+        split_summary.append(f"reused {reused_count} verified binary pack(s)")
 
     if os.path.exists("manifest.json"):
         with open("manifest.json", "r", encoding="utf-8") as f:

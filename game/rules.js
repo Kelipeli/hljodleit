@@ -286,6 +286,17 @@
     var acc = Number(accumDeg) || 0;
     var tgt = Number(targetDeg) || 90;
     var tol = Math.max(8, Number(tolDeg) || 20);
+    if (Math.abs(tgt) === 180) {
+      // Unspecified half-turn (180 deg) succeeds in either direction while still guarding against excessive overshoot.
+      var absAcc = Math.abs(acc);
+      var err180 = Math.abs(absAcc - 180);
+      var overshot180 = absAcc > 180 + tol * 1.5;
+      return {
+        matched: Boolean(!overshot180 && absAcc >= 180 - tol),
+        overshot: overshot180,
+        errorDeg: Math.round(err180)
+      };
+    }
     var err = Math.abs(acc - tgt);
     var sameSign = (tgt > 0 && acc > 0) || (tgt < 0 && acc < 0);
     var overshot = Boolean(sameSign && Math.abs(acc) > Math.abs(tgt) + tol * 1.5);

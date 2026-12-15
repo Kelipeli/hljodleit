@@ -686,6 +686,12 @@
       this.lastStrideM = 0;
       this.lastSampleMs = null;
       this.hasGyro = false;
+      this.hasGyroPacket = false;
+      this.lastGyroPacketMs = 0;
+      this.lastGyroUsableMs = 0;
+      this.lastAccelPacketMs = 0;
+      this.gyroUsableStreak = 0;
+      this.fallbackHysteresisUntilMs = 0;
       this.orientOriginDeg = null;
       this.lastOrientDeg = null;
       this.gravEst = null;
@@ -719,6 +725,14 @@
       this.externalTurnRateAtMs = -9999;
     }
 
+    /**
+     * Result contract for IndoorPdrEngine.update():
+     * - step: true when one or more rhythmic walking steps commit.
+     * - strideM: TOTAL distance in meters for this committed event (already summed across stepCount steps — consumers must apply once, never multiply by stepCount).
+     * - stepCount: integer number of steps committed in this event (1 normally, 2 when onset candidate commits with second step).
+     * - stepHeadingDeg: heading in degrees recorded at step detection.
+     * - hasValidAccel / hasValidRot / gyroStationary / gyroUpdated: sensor health and heading-source telemetry.
+     */
     _makeResult(overrides) {
       return {
         step: false,
@@ -728,11 +742,39 @@
         jump: false,
         shake: false,
         gyroUpdated: false,
+        hasValidAccel: false,
+        hasValidRot: false,
+        gyroStationary: false,
+        hasUsableGyro: Boolean(this.hasGyro),
         headingDeg: this.headingDeg,
         x: this.x,
         y: this.y,
         ...overrides
       };
+    }
+
+    /**
+     * Reusable heading-source selector: decides whether orientation/compass should drive heading
+     * instead of 3D gyroscope integration without flapping on isolated noise.
+     */
+    shouldUseOrientationFallback({ nowMs, orientDeltaDeg = 0, gyroTimeoutMs = 2500 } = {}) {
+      if (!Number.isFinite(nowMs)) return !this.hasGyro;
+      // If gyro has never produced an accepted rotation, always allow orientation/compass.
+      if (!this.hasGyro) return true;
+      // Gyro packet stream interrupted.
+      if (!this.lastGyroPacketMs || (nowMs - this.lastGyroPacketMs > gyroTimeoutMs)) return true;
+      // Sensor disagreement: orientation clearly rotated while gyro produced no usable turn.
+      const dOrient = Math.abs(Number(orientDeltaDeg) || 0);
+      if (dOrient >= 12 && (!this.lastGyroUsableMs || (nowMs - this.lastGyroUsableMs > 800))) return true;
+      return false;
+    }
+
+    markFallbackToOrientation(nowMs) {
+      this.hasGyro = false;
+      this.gyroUsableStreak = 0;
+      if (Number.isFinite(nowMs)) {
+        this.fallbackHysteresisUntilMs = nowMs + 600;
+      }
     }
 
     noteExternalTurnRate(degPerSec, nowMs) {
@@ -828,15 +870,40 @@
         shakeCooldownMs: rawShakeCooldown = 1600
       } = sample;
 
-      if (!accWithGrav || typeof accWithGrav !== 'object' || typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
+      if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
         return this._makeResult();
       }
 
-      const rawAx = accWithGrav.x === undefined || accWithGrav.x === null ? 0 : Number(accWithGrav.x);
-      const rawAy = accWithGrav.y === undefined || accWithGrav.y === null ? 0 : Number(accWithGrav.y);
-      const rawAz = accWithGrav.z === undefined || accWithGrav.z === null ? 0 : Number(accWithGrav.z);
-      if (!Number.isFinite(rawAx) || !Number.isFinite(rawAy) || !Number.isFinite(rawAz)) {
+      const hasRot = Boolean(
+        rotationRate && typeof rotationRate === 'object' &&
+        (
+          (typeof rotationRate.alpha === 'number' && Number.isFinite(rotationRate.alpha)) ||
+          (typeof rotationRate.beta === 'number' && Number.isFinite(rotationRate.beta)) ||
+          (typeof rotationRate.gamma === 'number' && Number.isFinite(rotationRate.gamma))
+        )
+      );
+
+      const hasFiniteAccel = Boolean(
+        accWithGrav && typeof accWithGrav === 'object' &&
+        typeof accWithGrav.x === 'number' && Number.isFinite(accWithGrav.x) &&
+        typeof accWithGrav.y === 'number' && Number.isFinite(accWithGrav.y) &&
+        typeof accWithGrav.z === 'number' && Number.isFinite(accWithGrav.z)
+      );
+      const rawAx = hasFiniteAccel ? Number(accWithGrav.x) : 0;
+      const rawAy = hasFiniteAccel ? Number(accWithGrav.y) : 0;
+      const rawAz = hasFiniteAccel ? Number(accWithGrav.z) : 0;
+      const rawAccelMag = hasFiniteAccel ? Math.hypot(rawAx, rawAy, rawAz) : 0;
+      // Reject continuous dead-zero {0,0,0} packets while allowing brief <600ms freefall during a jump.
+      const hasValidAccel = hasFiniteAccel && (rawAccelMag > 0.25 || (this.lastAccelPacketMs > 0 && nowMs - this.lastAccelPacketMs < 600));
+
+      if (!hasValidAccel && !hasRot) {
         return this._makeResult();
+      }
+
+      if (hasValidAccel) this.lastAccelPacketMs = nowMs;
+      if (hasRot) {
+        this.hasGyroPacket = true;
+        this.lastGyroPacketMs = nowMs;
       }
 
       const polaritySign = (rawPolarity === -1 || rawPolarity === 1) ? rawPolarity : 1;
@@ -851,13 +918,7 @@
       const ax = rawAx * polaritySign;
       const ay = rawAy * polaritySign;
       const az = rawAz * polaritySign;
-      const accelMag = Math.hypot(ax, ay, az);
-
-      const hasRot = Boolean(
-        rotationRate &&
-        (typeof rotationRate.alpha === 'number' || typeof rotationRate.beta === 'number' || typeof rotationRate.gamma === 'number') &&
-        (Number.isFinite(rotationRate.alpha) || Number.isFinite(rotationRate.beta) || Number.isFinite(rotationRate.gamma))
-      );
+      const accelMag = hasValidAccel ? Math.hypot(ax, ay, az) : 9.81;
 
       let gxDeg = hasRot ? finiteNum(rotationRate.beta, 0) : 0;
       let gyDeg = hasRot ? finiteNum(rotationRate.gamma, 0) : 0;
@@ -867,10 +928,8 @@
       this.recentRotPeakDegPerSec = Math.max(this.recentRotPeakDegPerSec * rotDecay, rawGyroMag);
 
       if (hasRot) {
-        // Only lock onto 3D Gyro when real non-zero rotation packets stream (prevents iOS dead-zero gyro stall)
-        if (rawGyroMag > 0.05) this.hasGyro = true;
         // Restrict gyro bias learning strictly to verified rest (< 1.2 deg/s for >= 800ms) so slow deliberate 2-4 deg/s turns are never eaten as drift
-        if (Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 1.2) {
+        if (hasValidAccel && Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 1.2) {
           if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
           if (nowMs - this.stillSinceMs >= 800) {
             const bAlpha = Math.min(0.06, dt / 4.0);
@@ -887,10 +946,10 @@
       }
 
       let upVec;
-      if (hasRot) {
+      if (hasRot && hasValidAccel) {
         const deg2rad = Math.PI / 180;
         upVec = this.mahony.update(ax, ay, az, gxDeg * deg2rad, gyDeg * deg2rad, gzDeg * deg2rad, dt);
-      } else {
+      } else if (hasValidAccel) {
         if (!this.gravEst) {
           this.gravEst = [ax, ay, az];
         } else {
@@ -901,21 +960,37 @@
         }
         const gNorm = Math.hypot(this.gravEst[0], this.gravEst[1], this.gravEst[2]) || 1;
         upVec = [this.gravEst[0] / gNorm, this.gravEst[1] / gNorm, this.gravEst[2] / gNorm];
+      } else {
+        upVec = [0, 0, 1];
       }
 
       let yawRateDegPerSec = 0;
       let gyroUpdated = false;
+      let gyroStationary = false;
       if (hasRot) {
         const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
         yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
         const inHandheldDeadband = rawGyroMag < 1.2 && Math.abs(yawRateDegPerSec) < 0.70;
-        if (allowGyroHeading && !inHandheldDeadband && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
-          this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
-          gyroUpdated = true;
+        if (inHandheldDeadband) {
+          gyroStationary = true;
+          this.gyroUsableStreak = 0;
+        } else if (allowGyroHeading && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
+          this.gyroUsableStreak++;
+          const pastHysteresis = nowMs >= this.fallbackHysteresisUntilMs || this.gyroUsableStreak >= 3 || Math.abs(yawRateDegPerSec) >= 5.0;
+          if (this.hasGyro || pastHysteresis) {
+            this.headingDeg = normalizeDeg(this.headingDeg + yawRateDegPerSec * dt);
+            this.hasGyro = true;
+            this.lastGyroUsableMs = nowMs;
+            gyroUpdated = true;
+          }
         }
       }
       // Track decaying horizontal yaw rate (body turning in place), NOT wrist pitch/roll during forward walking
       this.recentYawPeakDegPerSec = Math.max(this.recentYawPeakDegPerSec * rotDecay, Math.abs(yawRateDegPerSec));
+
+      if (!hasValidAccel) {
+        return this._makeResult({ gyroUpdated, hasValidAccel: false, hasValidRot: hasRot, gyroStationary });
+      }
 
       const projUp = ax * upVec[0] + ay * upVec[1] + az * upVec[2];
       // Orientation- & polarity-independent acceleration magnitude so turning/tilting never injects fake steps
@@ -961,7 +1036,7 @@
         this.suppressStepsUntilMs = nowMs + 580;
         this.inPositiveLobe = false;
         this.lobePeakBp = 0;
-        return this._makeResult({ jump: true, gyroUpdated });
+        return this._makeResult({ jump: true, gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
       }
       if (this.unloadedEndMs !== null && nowMs - this.unloadedEndMs > 450) {
         this.unloadedEndMs = null;
@@ -990,7 +1065,7 @@
           this.lastShakeMs = nowMs;
           this.shakePeaks = [];
           this.shakeArmed = false;
-          return this._makeResult({ shake: true, gyroUpdated });
+          return this._makeResult({ shake: true, gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
         }
         return this._makeResult({ gyroUpdated });
       }
@@ -1115,11 +1190,14 @@
           strideM: committed.strideM,
           stepCount: committed.stepCount || 1,
           stepHeadingDeg: committed.headingDeg,
-          gyroUpdated
+          gyroUpdated,
+          hasValidAccel: true,
+          hasValidRot: hasRot,
+          gyroStationary
         });
       }
 
-      return this._makeResult({ gyroUpdated });
+      return this._makeResult({ gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
     }
   }
 

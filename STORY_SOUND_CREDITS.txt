@@ -1,0 +1,27 @@
+Hljóðleit. The Knock That Means Home
+Music and effects for the story player
+
+Original arrangements and sound design created for this project. The score quotes the existing four-note portal motif and preserves the three door taps at 0, 400 and 550 milliseconds. The instruments are played from samples. The soft vowel harmony and cricket pulses are synthesised. This is not a live orchestral performance.
+
+Instrument samples
+
+Versilian Studios Chamber Orchestra, Community Edition. Recorded by Sam Gossner and Simon Dalzell. Sample cutting by Elan Hickler, Soundemote. CC0 1.0 Universal.
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE
+
+Field recordings
+
+Running water by Yuval, Freesound 197023. CC0 1.0. Edited from the env_sounds water files distributed by Minetest Game.
+https://freesound.org/people/Yuval/sounds/197023/
+https://github.com/luanti-org/minetest_game/blob/9e895af6e9feb98332fa1a778001442f5669bc20/mods/env_sounds/README.md
+
+Creak by mhtaylor67, Freesound 126041, from the fence gate opening. A small mechanical layer in the teapot rattle by SkeetMasterFunk69, Freesound 235546, from the glass door closing. Both CC0 1.0, distributed in Minetest Game.
+https://github.com/luanti-org/minetest_game/blob/9e895af6e9feb98332fa1a778001442f5669bc20/mods/doors/README.md
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Game source and previews
+
+The comparison starts each pair with the first chapter kit's sound. The three voiced previews reuse six lines per language from the Hljóðleit v1.26.3 audio bundle, with only timing, dynamics, room and musical accompaniment changed. These existing project assets are separate from the CC0 source samples. The preview edit is outside the game.
+https://github.com/Kelipeli/hljodleit/tree/e01495d44ab1f9719b26375a024dbea96c7d5e69
+
+No external recordings are fetched at runtime. No speech service or API key was used to make this sound pack.

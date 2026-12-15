@@ -52,21 +52,39 @@ describe('1. Production Isolation, Bundle Integrity & Localization Parity', () =
     assert.ok(ttsKeys.length >= 1227, `Expected at least 1227 TTS clips, got ${ttsKeys.length}`);
 
     const docsDir = path.resolve(__dirname, '..', 'docs');
-    assert.equal(fs.existsSync(path.join(docsDir, 'audio_bundle.json')), false, 'Monolithic docs/audio_bundle.json must be replaced by per-language split packs');
-    const sfxPack = JSON.parse(fs.readFileSync(path.join(docsDir, 'audio_sfx.json'), 'utf8'));
-    assert.equal(Object.keys(sfxPack.sfx || {}).length, 7);
+    assert.equal(fs.existsSync(path.join(docsDir, 'audio_bundle.json')), false, 'Monolithic docs/audio_bundle.json must be replaced by binary split packs');
+    const manifestPath = path.join(docsDir, 'audio_packs_manifest.json');
+    assert.ok(fs.existsSync(manifestPath), 'Missing docs/audio_packs_manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    assert.equal(manifest.format, 'hljodleit-bin-manifest-v1');
+    const sfxPackSpec = manifest.packs.find((p) => p.kind === 'sfx');
+    assert.ok(sfxPackSpec, 'Missing SFX binary pack in manifest');
+    const sfxIdx = JSON.parse(fs.readFileSync(path.join(docsDir, sfxPackSpec.indexUrl.replace(/^\.\//, '')), 'utf8'));
+    assert.equal(Object.keys(sfxIdx.entries || {}).length, 7);
     let splitTtsTotal = 0;
     for (const lang of ['is', 'en', 'da']) {
-      const p = path.join(docsDir, `audio_${lang}.json`);
-      assert.ok(fs.existsSync(p), `Missing split audio pack: docs/audio_${lang}.json`);
-      const sizeMb = fs.statSync(p).size / 1048576;
-      assert.ok(sizeMb < 20, `Split pack docs/audio_${lang}.json too large: ${sizeMb.toFixed(1)} MB`);
-      const pack = JSON.parse(fs.readFileSync(p, 'utf8'));
-      const keys = Object.keys(pack.tts || {});
-      assert.ok(keys.length >= 400 && keys.every((k) => k.startsWith(`${lang}|`)), `Unexpected keys in audio_${lang}.json`);
-      splitTtsTotal += keys.length;
+      const langPacks = manifest.packs.filter((p) => p.kind === 'tts' && p.lang === lang);
+      assert.ok(langPacks.length >= 2, `Expected core + story binary packs for ${lang}`);
+      let langBytes = 0;
+      let langClips = 0;
+      for (const lp of langPacks) {
+        const binPath = path.join(docsDir, lp.binUrl.replace(/^\.\//, ''));
+        const idxPath = path.join(docsDir, lp.indexUrl.replace(/^\.\//, ''));
+        assert.ok(fs.existsSync(binPath) && fs.existsSync(idxPath), `Missing binary pack files for ${lp.packId}`);
+        const binBuf = fs.readFileSync(binPath);
+        const idxObj = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+        assert.equal(binBuf.length, lp.byteLength, `Byte length mismatch for ${lp.packId}`);
+        langBytes += binBuf.length;
+        const keys = Object.keys(idxObj.entries || {});
+        assert.ok(keys.every((k) => k.startsWith(`${lang}|`)), `Unexpected keys in ${lp.packId}`);
+        langClips += keys.length;
+      }
+      const sizeMb = langBytes / 1048576;
+      assert.ok(sizeMb < 20, `Binary audio packs for ${lang} too large: ${sizeMb.toFixed(1)} MB`);
+      assert.ok(langClips >= 400, `Unexpected clip count for ${lang}: ${langClips}`);
+      splitTtsTotal += langClips;
     }
-    assert.equal(splitTtsTotal, ttsKeys.length, 'Split language packs must contain every TTS clip');
+    assert.equal(splitTtsTotal, ttsKeys.length, 'Split binary language packs must contain every TTS clip');
 
     let mpeg2Count = 0;
     for (const [k, b64] of Object.entries(raw.tts)) {
@@ -6460,7 +6478,7 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
 // SUITE 23: Phase 1 — Interactive Fairytale Story & Character Audio
 // ============================================================================
 describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio', () => {
-  it('validates story bank integrity, 100% is/en/da parity, all 171 story clips in audio_bundle.json, and preserves 1344 existing clips', () => {
+  it('validates full story bank integrity (171 trilingual clips across intro + ch1-ch5), 100% is/en/da parity, all 513 story clips in audio_bundle.json, 37 acoustic score cues, and preserves 1344 existing TTS + 7 SFX', () => {
     const repoRoot = path.resolve(__dirname, '..');
     const bank = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts', 'story_content_bank.json'), 'utf8'));
     const bundle = loadAudioBundle();
@@ -6469,20 +6487,126 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
     assert.deepEqual([...validSpeakers].sort(), ['bubbles', 'granny', 'narrator', 'pip']);
 
     const clipList = Array.isArray(bank.clips) ? bank.clips : Object.values(bank.clips);
-    assert.equal(clipList.length, 57, 'Phase 1 bank must contain 57 trilingual story clips');
+    assert.equal(clipList.length, 171, 'Full story bank must contain 171 trilingual story clips (57 Phase 1 + 114 Ch2-Ch5)');
+
+    const perSceneCounts = {};
     const seenIds = new Set();
+    const expectedStoryKeys = new Set();
     for (const c of clipList) {
       assert.ok(c.id && !seenIds.has(c.id), `Duplicate or missing clip id: ${c.id}`);
       seenIds.add(c.id);
+      perSceneCounts[c.scene] = (perSceneCounts[c.scene] || 0) + 1;
       assert.ok(validSpeakers.has(c.speaker), `Invalid speaker ${c.speaker} on ${c.id}`);
       for (const lang of ['is', 'en', 'da']) {
         assert.ok(typeof c[lang] === 'string' && c[lang].trim().length > 0, `Missing ${lang} text for ${c.id}`);
         const bundleKey = `${lang}|story|${c.id}`;
+        expectedStoryKeys.add(bundleKey);
         assert.ok(typeof bundle.tts[bundleKey] === 'string' && bundle.tts[bundleKey].length > 100, `Missing synthesized MP3 for ${bundleKey}`);
       }
     }
+    assert.equal(perSceneCounts.ch2, 28, 'ch2 must define 28 new clips');
+    assert.equal(perSceneCounts.ch3, 28, 'ch3 must define 28 new clips');
+    assert.equal(perSceneCounts.ch4, 26, 'ch4 must define 26 new clips');
+    assert.equal(perSceneCounts.ch5, 32, 'ch5 must define 32 new clips');
+    assert.equal(clipList.length - (perSceneCounts.ch2 + perSceneCounts.ch3 + perSceneCounts.ch4 + perSceneCounts.ch5), 57, 'Original 57 Phase 1 clips must remain intact');
+
+    // Verify every dialogue event in every scene references a valid clip ID
+    for (const [sid, sc] of Object.entries(bank.scenes)) {
+      const checkEvs = (evs) => {
+        for (const ev of (evs || [])) {
+          if (ev.type === 'dialogue') assert.ok(seenIds.has(ev.clip), `Scene ${sid} references unknown clip ${ev.clip}`);
+          if (ev.type === 'choice') for (const opt of (ev.options || [])) checkEvs(opt.events);
+        }
+      };
+      checkEvs(sc.events);
+      if (sc.openings) for (const o of Object.values(sc.openings)) checkEvs(o);
+    }
+
+    const actualStoryKeys = Object.keys(bundle.tts).filter((k) => k.includes('|story|'));
+    assert.equal(actualStoryKeys.length, expectedStoryKeys.size, 'audio_bundle.json story key set must match bank.clips * 3 (513)');
+    for (const k of actualStoryKeys) assert.ok(expectedStoryKeys.has(k), `Unexpected story key in audio_bundle.json: ${k}`);
+
     assert.equal(Object.keys(bundle.sfx).length, 7, 'All 7 SFX clips must remain intact');
-    assert.equal(Object.keys(bundle.tts).length, 1515, '1344 existing TTS + 171 Phase 1 story TTS = 1515 total keys');
+    assert.equal(Object.keys(bundle.tts).length, 1857, '1344 existing TTS + 513 story TTS = 1857 total keys');
+
+    // Verify 37 acoustic story score cues are packaged in game/story-score.js
+    const scoreMod = fs.readFileSync(path.join(repoRoot, 'game', 'story-score.js'), 'utf8');
+    const scoreSandbox = { globalThis: {} };
+    require('node:vm').runInNewContext(scoreMod, scoreSandbox);
+    assert.equal(Object.keys(scoreSandbox.globalThis.HljodleitStoryScore || {}).length, 37, 'game/story-score.js must contain all 37 acoustic cues');
+  });
+
+  it('exercises all 36 Chapter 2-5 routes (is/en/da x ch2-ch5 x 3 choices) including mid-branch close and checkpoint resume', () => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const bank = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts', 'story_content_bank.json'), 'utf8'));
+    const lookup = new Map(bank.clips.map((c) => [c.id, c]));
+    const newClipIds = new Set(bank.clips.filter((c) => ['ch2', 'ch3', 'ch4', 'ch5'].includes(c.scene)).map((c) => c.id));
+    const reached = new Set();
+    let routes = 0;
+
+    for (const lang of ['is', 'en', 'da']) {
+      const env = createGameEnv();
+      try {
+        const d = env.dev;
+        const s = d.story;
+        const state = () => s.getState();
+        const el = (id) => env.document.getElementById(id);
+        el('langSelect').value = lang;
+        el('langSelect').dispatchEvent({ type: 'change', target: el('langSelect') });
+        d.advanceTime(50);
+        s.recordHomecoming(Array(75).fill('cricket'), { fromTutorial: false });
+        d.actions.switchTab('collection');
+
+        const advanceUntil = (pred) => {
+          for (let i = 0; i < 95 && !pred(state()); i++) s.stepForward();
+          assert.ok(pred(state()), `Failed to reach target state in ${lang}: ${JSON.stringify(state())}`);
+        };
+
+        for (const sid of ['ch2', 'ch3', 'ch4', 'ch5']) {
+          const sc = bank.scenes[sid];
+          const choices = sc.events.filter((e) => e.type === 'choice');
+          assert.equal(choices.length, 1, `${sid} must have exactly 1 choice`);
+          const choice = choices[0];
+          assert.equal(choice.options.length, 3, `${sid} choice must have 3 options`);
+          assert.ok(s.getProgress().unlockedChapters.includes(sid), `${sid} must be unlocked after 75 homecomings`);
+
+          for (const opt of choice.options) {
+            const seq = s.buildSequence(sid, 'cricket', opt.id);
+            assert.equal(seq.length, sc.events.length + opt.events.length);
+            assert.equal(new Set(seq.map((e) => e.eventId)).size, seq.length);
+            for (const e of seq) {
+              assert.ok(e.eventId.length <= 48, `Event ID too long: ${e.eventId}`);
+              if (e.type === 'dialogue') {
+                assert.ok(lookup.get(e.clip) && lookup.get(e.clip)[lang].trim().length > 0, `Missing ${lang} text for ${e.clip}`);
+                reached.add(e.clip);
+              }
+            }
+            s.openScene(sid, { resumeFromCheckpoint: false });
+            assert.equal(state().sceneId, sid);
+            assert.equal(el('storyPlayerTitle').textContent, sc.titles[lang]);
+            advanceUntil((st) => st.waitingChoice);
+            assert.equal(el('storyChoicePrompt').textContent, choice.prompt[lang]);
+            const btns = Array.from(el('storyChoiceButtons').children);
+            assert.deepEqual(btns.map((b) => b.textContent), choice.options.map((o) => o.labels[lang]));
+            btns[choice.options.indexOf(opt)].click();
+            assert.equal(state().selectedBranchId, opt.id);
+            s.stepForward();
+            const midEvt = state().eventId;
+            assert.ok(midEvt.startsWith('branch_' + opt.id + '_'), `Expected branch event, got ${midEvt}`);
+            s.close();
+            s.openScene(sid, { resumeFromCheckpoint: true });
+            assert.equal(state().selectedBranchId, opt.id);
+            assert.equal(state().eventId, midEvt);
+            advanceUntil((st) => st.completed);
+            assert.ok(s.getProgress().completedChapters.includes(sid));
+            s.close();
+            routes++;
+          }
+        }
+      } finally { env.cleanup(); }
+    }
+    assert.equal(routes, 36, 'All 36 Chapter 2-5 routes must pass');
+    for (const id of newClipIds) assert.ok(reached.has(id), `New clip ${id} was never reached in any route`);
   });
 
   it('separates discovery from homecoming, caps tutorial replays, migrates legacy collections, and unlocks Chapter 1 & Chapter 2 Teaser properly', () => {

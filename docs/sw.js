@@ -1,6 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.26.4';
-const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-49b3aaacd3';
-const AUDIO_PACK_META = {"audio_da.json":{"minKeys":505,"sha256":"be64a13125c1eab7f4612ed80de2cb5cef3b5ca763b3d28f29ee7da6220e3eb2"},"audio_en.json":{"minKeys":505,"sha256":"302ac8277bb524b4518f9c4d7023bc260837de4346ad64611e64725aa0bcd8a4"},"audio_is.json":{"minKeys":505,"sha256":"3f004b8bb2eece4d3cc310723c3c7050836f8df0eb9c8d4cfd8d6621ec1ddcac"},"audio_sfx.json":{"minKeys":7,"sha256":"887785ec05ce4433408fb3f99bab63555e4df167e4895f63e3c5393b232a827a"}};
+const CACHE_NAME = 'hljodleit-pwa-v1.27.0';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-bc02805e51';
+const AUDIO_PACK_META = {"audio_da_core.pack.bin":{"byteLength":11522413,"kind":"bin","sha256":"6d873c3e59b05741045ba79ebebbe78ed0738682a4f0e2431c885814748b4217"},"audio_da_core.pack.json":{"byteLength":14293,"kind":"index","minKeys":443,"sha256":"bcdbbb162671ed6755e27dc66b06ed5ad8c0eb13317784d86d72099c33b4dee9"},"audio_da_story_ch1.pack.bin":{"byteLength":1620007,"kind":"bin","sha256":"44dea1034760690845fdb14fa11fabd9bf8c55647186b5d68ec536d16eafab8a"},"audio_da_story_ch1.pack.json":{"byteLength":2619,"kind":"index","minKeys":59,"sha256":"24529a3239fbebb63f0fbc819708c7cbfeb1b13d1857d0ff3943efad6897ee0f"},"audio_da_story_ch2.pack.bin":{"byteLength":68074,"kind":"bin","sha256":"eaabff3d96470220cffa429b3b379694a49082265aad0c514dc045ab229ce196"},"audio_da_story_ch2.pack.json":{"byteLength":358,"kind":"index","minKeys":3,"sha256":"6f8707930b31585c4850da5797f9b7d40d84b91e37f8253ef6b11c1da22d08eb"},"audio_en_core.pack.bin":{"byteLength":13011498,"kind":"bin","sha256":"4db0abe3654ab8a3c81c2e00fc12b08ade8811ce67ffafbc78eaa4c6d1847685"},"audio_en_core.pack.json":{"byteLength":14351,"kind":"index","minKeys":443,"sha256":"6bf1a2efdeea79665eee31b07783c087170aeac7303d861ecc6d0264122d092a"},"audio_en_story_ch1.pack.bin":{"byteLength":1768593,"kind":"bin","sha256":"010f8b1d0fabf7fd8a21cdbdb18cf6ea0fa69852e162545cb6cd29b37bd98192"},"audio_en_story_ch1.pack.json":{"byteLength":2626,"kind":"index","minKeys":59,"sha256":"de07a28e615efadc9e6cfd4dc6ae1e1e74d9517dfafd96afbd3e6feed97b6acd"},"audio_en_story_ch2.pack.bin":{"byteLength":72619,"kind":"bin","sha256":"3e56ac452a02e62cabf9b06b12a981e2cd31b7b60963b7e47fb47869ce9858c8"},"audio_en_story_ch2.pack.json":{"byteLength":358,"kind":"index","minKeys":3,"sha256":"8cfa556bb5f8c3af218321643bfd2b7c8a2877ee62939d8aa6ba816c690604c7"},"audio_is_core.pack.bin":{"byteLength":13130958,"kind":"bin","sha256":"5844bf82bec87b6f6e690ea461ddad8f8b79a05ff2c53cb0cbb38c29e432ae65"},"audio_is_core.pack.json":{"byteLength":14361,"kind":"index","minKeys":443,"sha256":"e29f71d7f74dbf477c99fe274d1268e9f3751c2058137d4584665ce813921d48"},"audio_is_story_ch1.pack.bin":{"byteLength":1779720,"kind":"bin","sha256":"f44dcfeac1af9eba931e25e46ea9b962f1197edaeaed9a0b489981a79ebdc068"},"audio_is_story_ch1.pack.json":{"byteLength":2627,"kind":"index","minKeys":59,"sha256":"2f22de0acaecb2c5a6a6edca2529814205b4893e5bc845e341aee44794eb3dce"},"audio_is_story_ch2.pack.bin":{"byteLength":837571,"kind":"bin","sha256":"7c09cdb8bcee430f9e9538fc87bf4e79ca0057d9f220a5b264ea611353e95b65"},"audio_is_story_ch2.pack.json":{"byteLength":1175,"kind":"index","minKeys":27,"sha256":"9b87a75b958a5938be9b626d01454bd09120c6454af9df84e7a4349ae9856964"},"audio_packs_manifest.json":{"byteLength":4759,"kind":"manifest","sha256":"d9e401739aad59321d62f13e4e6e88e8ee5b5e9e7b0fb977b85b17b3cecb1369"},"audio_sfx.pack.bin":{"byteLength":132894,"kind":"bin","sha256":"3182434f1b317e3e28493959ef7a21ce04617cf917e056feeb3e9eaf35bace51"},"audio_sfx.pack.json":{"byteLength":382,"kind":"index","minKeys":7,"sha256":"78971b84fbe414532766b8e667a8f78a918e6bbfe7f76e79189750d360ff4cde"}};
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'
@@ -36,16 +36,40 @@ async function sha256HexBytes(buf) {
   return hex;
 }
 
+const IN_FLIGHT_WARM = new Map();
+const AUDIO_ASSET_RE = /(audio_(?:sfx|is|en|da|bundle)\.json|audio_packs_manifest\.json|audio_[a-z0-9_]+\.pack\.(?:bin|json))(?:\?|$)/;
+
+function isValidAudioAssetContentType(res, isBinary) {
+  if (!res || !res.ok) return false;
+  const ct = res.headers && typeof res.headers.get === 'function'
+    ? String(res.headers.get('content-type') || '').toLowerCase()
+    : '';
+  if (ct.includes('text/html')) return false;
+  if (isBinary) return !ct || ct.includes('octet-stream') || ct.includes('audio') || ct.includes('binary');
+  return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
+}
+
 async function isValidAudioPackResponse(res, packUrl = '') {
-  if (!isValidJsonResponse(res)) return false;
+  const u = String(packUrl || (res && res.url) || '');
+  const packMatch = u.match(AUDIO_ASSET_RE);
+  const packName = packMatch ? packMatch[1] : '';
+  const isBinary = packName.endsWith('.pack.bin');
+  if (!isValidAudioAssetContentType(res, isBinary)) return false;
   try {
-    if (typeof res.clone === 'function' && typeof res.json === 'function') {
-      const u = String(packUrl || (res && res.url) || '');
-      const packMatch = u.match(/(audio_(?:sfx|is|en|da)\.json)(?:\?|$)/);
-      const packName = packMatch ? packMatch[1] : '';
-      const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
-      // Cryptographic integrity check against final serialised production file bytes
+    const meta = (packName && AUDIO_PACK_META && AUDIO_PACK_META[packName]) ? AUDIO_PACK_META[packName] : null;
+    if (isBinary) {
+      if (typeof res.clone !== 'function') return true;
+      const buf = await res.clone().arrayBuffer();
+      if (!buf || buf.byteLength <= 0) return false;
+      if (meta && meta.byteLength && buf.byteLength !== meta.byteLength) return false;
       if (meta && meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+        const actualSha = await sha256HexBytes(buf);
+        if (!actualSha || actualSha !== meta.sha256) return false;
+      }
+      return true;
+    }
+    if (typeof res.clone === 'function' && typeof res.json === 'function') {
+      if (meta && (meta.sha256 || meta.byteLength)) {
         let rawBuf = null;
         const hashClone = res.clone();
         if (typeof hashClone.arrayBuffer === 'function') {
@@ -54,11 +78,28 @@ async function isValidAudioPackResponse(res, packUrl = '') {
           rawBuf = new TextEncoder().encode(await hashClone.text());
         }
         if (!rawBuf) return false;
-        const actualSha = await sha256HexBytes(rawBuf);
-        if (!actualSha || actualSha !== meta.sha256) return false;
+        if (meta.byteLength && rawBuf.byteLength !== meta.byteLength) return false;
+        if (meta.sha256 && typeof crypto !== 'undefined' && crypto.subtle) {
+          const actualSha = await sha256HexBytes(rawBuf);
+          if (!actualSha || actualSha !== meta.sha256) return false;
+        }
       }
       const parsed = await res.clone().json();
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      if (packName === 'audio_packs_manifest.json') {
+        return parsed.format === 'hljodleit-bin-manifest-v1' && Array.isArray(parsed.packs) && parsed.packs.length > 0;
+      }
+      if (packName.endsWith('.pack.json')) {
+        if (parsed.format !== 'hljodleit-bin-v1' || !parsed.entries || typeof parsed.entries !== 'object') return false;
+        const keys = Object.keys(parsed.entries);
+        if (!keys.length || (meta && meta.minKeys && keys.length < meta.minKeys)) return false;
+        const maxLen = Number(parsed.byteLength) || 0;
+        if (maxLen <= 0) return false;
+        return keys.every((k) => {
+          const sp = parsed.entries[k];
+          return Array.isArray(sp) && sp.length >= 2 && sp[0] >= 0 && sp[1] > 0 && (sp[0] + sp[1]) <= maxLen;
+        });
+      }
       const minValLen = (meta && meta.minKeys) ? 64 : 1;
       const allValuesValid = (mapObj, keys) => keys.every((k) => {
         const v = mapObj[k];
@@ -127,29 +168,92 @@ async function matchFallbackOldAudioCache(req) {
   return null;
 }
 
-async function warmAudioUrls(urls) {
-  if (!Array.isArray(urls) || !urls.length) return;
-  const cache = await caches.open(AUDIO_CACHE_NAME);
-  await Promise.allSettled(urls.map(async (rawUrl) => {
-    if (typeof rawUrl !== 'string' || !/audio_(sfx|is|en|da)\.json$/.test(rawUrl)) return;
+async function notifyClients(payload) {
+  try {
+    if (!self.clients || typeof self.clients.matchAll !== 'function') return;
+    const list = await self.clients.matchAll({ includeUncontrolled: true });
+    for (const c of list) {
+      if (c && typeof c.postMessage === 'function') c.postMessage(payload);
+    }
+  } catch (_) {}
+}
+
+async function warmSingleAudioUrl(cache, rawUrl) {
+  if (IN_FLIGHT_WARM.has(rawUrl)) return IN_FLIGHT_WARM.get(rawUrl);
+  const p = (async () => {
     const existing = await cache.match(rawUrl, { ignoreSearch: true });
     if (existing && await isValidAudioPackResponse(existing, rawUrl)) {
       await cleanupReplacedPackInOldCaches(rawUrl);
-      return;
+      return { url: rawUrl, ok: true, cached: true, quotaExceeded: false };
     }
     if (existing && typeof cache.delete === 'function') {
       await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
     }
-    const res = await fetch(rawUrl);
-    if (await isValidAudioPackResponse(res, rawUrl)) {
-      try {
-        await cache.put(rawUrl, res.clone());
-        await cleanupReplacedPackInOldCaches(rawUrl);
-      } catch (_) {
-        // Storage quota failure: retain any working older pack untouched
-      }
+    let res;
+    try {
+      res = await fetch(rawUrl);
+    } catch (netErr) {
+      return { url: rawUrl, ok: false, reason: 'network_error', quotaExceeded: false };
     }
-  }));
+    if (!await isValidAudioPackResponse(res, rawUrl)) {
+      return { url: rawUrl, ok: false, reason: 'invalid_pack', quotaExceeded: false };
+    }
+    try {
+      await cache.put(rawUrl, res.clone());
+      // Verify cached pack can be read back cleanly before claiming offline readiness.
+      const readBack = await cache.match(rawUrl, { ignoreSearch: true });
+      if (!readBack) {
+        return { url: rawUrl, ok: false, reason: 'readback_failed', quotaExceeded: false };
+      }
+      await cleanupReplacedPackInOldCaches(rawUrl);
+      return { url: rawUrl, ok: true, cached: false, quotaExceeded: false };
+    } catch (err) {
+      const isQuota = Boolean(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || ''))));
+      return { url: rawUrl, ok: false, reason: isQuota ? 'quota_exceeded' : 'cache_write_failed', quotaExceeded: isQuota };
+    }
+  })().finally(() => {
+    IN_FLIGHT_WARM.delete(rawUrl);
+  });
+  IN_FLIGHT_WARM.set(rawUrl, p);
+  return p;
+}
+
+async function warmAudioUrls(urls) {
+  if (!Array.isArray(urls) || !urls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  const validUrls = urls.filter((u) => typeof u === 'string' && AUDIO_ASSET_RE.test(u));
+  if (!validUrls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  const cache = await caches.open(AUDIO_CACHE_NAME);
+  let completedCount = 0;
+  let quotaExceeded = false;
+  const failedUrls = [];
+  for (let i = 0; i < validUrls.length; i++) {
+    const u = validUrls[i];
+    const r = await warmSingleAudioUrl(cache, u);
+    if (r.ok) {
+      completedCount++;
+    } else {
+      failedUrls.push({ url: u, reason: r.reason || 'failed' });
+      if (r.quotaExceeded) quotaExceeded = true;
+    }
+    await notifyClients({
+      type: 'OFFLINE_PREP_PROGRESS',
+      url: u,
+      completedCount,
+      totalCount: validUrls.length,
+      failedCount: failedUrls.length,
+      quotaExceeded
+    });
+  }
+  const summary = {
+    type: 'OFFLINE_PREP_RESULT',
+    ok: failedUrls.length === 0,
+    completedCount,
+    totalCount: validUrls.length,
+    failedUrls,
+    quotaExceeded
+  };
+  await notifyClients(summary);
+  return summary;
 }
 
 self.addEventListener('install', (e) => {
@@ -198,9 +302,9 @@ self.addEventListener('fetch', (e) => {
   if (reqUrl.origin !== self.location.origin) return;
   if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
-  // Serve split per-language audio packs (and legacy audio_bundle.json) cache-first from content-hashed
-  // AUDIO_CACHE_NAME; validate JSON before caching and keep previous audio cache as offline fallback.
-  if (/\/audio_(sfx|is|en|da|bundle)\.json$/.test(reqUrl.pathname)) {
+  // Serve split binary/JSON audio packs cache-first from content-hashed AUDIO_CACHE_NAME;
+  // validate checksum/schema before caching and report storage write failures to clients.
+  if (AUDIO_ASSET_RE.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
@@ -208,7 +312,12 @@ self.addEventListener('fetch', (e) => {
         try {
           const res = await fetch(e.request);
           if (await isValidAudioPackResponse(res, reqUrl.pathname)) {
-            const writePromise = cache.put(e.request, res.clone()).then(() => cleanupReplacedPackInOldCaches(e.request)).catch(() => {});
+            const writePromise = cache.put(e.request, res.clone())
+              .then(() => cleanupReplacedPackInOldCaches(e.request))
+              .catch((err) => {
+                const isQuota = Boolean(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || ''))));
+                return notifyClients({ type: 'OFFLINE_PREP_RESULT', ok: false, url: reqUrl.pathname, quotaExceeded: isQuota, failedUrls: [{ url: reqUrl.pathname, reason: isQuota ? 'quota_exceeded' : 'cache_write_failed' }] });
+              });
             if (typeof e.waitUntil === 'function') e.waitUntil(writePromise);
             else await writePromise;
             return res;

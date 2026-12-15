@@ -211,16 +211,45 @@
     return new ArrayBuffer(0);
   }
 
+  function estimateAudioBufferBytes(buf) {
+    if (!buf || typeof buf !== 'object') return 0;
+    const ch = (typeof buf.numberOfChannels === 'number' && Number.isFinite(buf.numberOfChannels) && buf.numberOfChannels > 0)
+      ? Math.floor(buf.numberOfChannels)
+      : 1;
+    const len = (typeof buf.length === 'number' && Number.isFinite(buf.length) && buf.length > 0)
+      ? Math.floor(buf.length)
+      : 0;
+    return ch * len * 4;
+  }
+
   class LruBufferCache {
-    constructor(maxEntries = 40) {
+    constructor(maxEntries = 40, maxBytes = 14 * 1024 * 1024) {
       this.maxEntries = (typeof maxEntries === 'number' && Number.isFinite(maxEntries) && maxEntries >= 1)
         ? Math.floor(maxEntries)
         : 40;
+      this.maxBytes = (typeof maxBytes === 'number' && Number.isFinite(maxBytes) && maxBytes >= 1024)
+        ? Math.floor(maxBytes)
+        : 14 * 1024 * 1024;
       this._map = new Map();
+      this._sizes = new Map();
+      this._totalBytes = 0;
+      this._protectedKeys = new Set();
     }
 
     get size() {
       return this._map.size;
+    }
+
+    get totalBytes() {
+      return this._totalBytes;
+    }
+
+    protect(key) {
+      if (key !== undefined && key !== null) this._protectedKeys.add(key);
+    }
+
+    unprotect(key) {
+      this._protectedKeys.delete(key);
     }
 
     has(key) {
@@ -239,32 +268,51 @@
       return val;
     }
 
+    _evictIfNeeded(justAddedKey) {
+      while (this._map.size > this.maxEntries || this._totalBytes > this.maxBytes) {
+        let victim = undefined;
+        for (const k of this._map.keys()) {
+          if (k === justAddedKey || this._protectedKeys.has(k)) continue;
+          victim = k;
+          break;
+        }
+        if (victim === undefined) break;
+        this.delete(victim);
+      }
+    }
+
     set(key, value) {
       if (!value) return null;
-      if (this._map.has(key)) this._map.delete(key);
+      if (this._map.has(key)) this.delete(key);
+      const bytes = estimateAudioBufferBytes(value);
       this._map.set(key, value);
-      while (this._map.size > this.maxEntries) {
-        const oldest = this._map.keys().next().value;
-        if (oldest === undefined || oldest === key) break;
-        this._map.delete(oldest);
-      }
+      this._sizes.set(key, bytes);
+      this._totalBytes += bytes;
+      this._evictIfNeeded(key);
       return value;
     }
 
     delete(key) {
+      if (!this._map.has(key)) return false;
+      const bytes = this._sizes.get(key) || 0;
+      this._totalBytes = Math.max(0, this._totalBytes - bytes);
+      this._sizes.delete(key);
       return this._map.delete(key);
     }
 
     clear() {
       this._map.clear();
+      this._sizes.clear();
+      this._totalBytes = 0;
+      this._protectedKeys.clear();
     }
 
     pruneByPrefix(keepPrefix) {
       if (typeof keepPrefix !== 'string' || !keepPrefix) return 0;
       let removed = 0;
       for (const k of Array.from(this._map.keys())) {
-        if (typeof k === 'string' && !k.startsWith(keepPrefix)) {
-          this._map.delete(k);
+        if (typeof k === 'string' && !k.startsWith(keepPrefix) && !this._protectedKeys.has(k)) {
+          this.delete(k);
           removed++;
         }
       }
@@ -466,6 +514,7 @@
     HeadShadowPanner,
     createSoftReverb,
     computeBufferNormGain,
+    estimateAudioBufferBytes,
     base64ToArrayBuffer,
     LruBufferCache,
     playSilentUnlockBuffer,

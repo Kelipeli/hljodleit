@@ -403,7 +403,69 @@
       return activeStorySfxBus;
     }
 
+    // Story scenes only. Decoding one offline cue on demand keeps memory bounded.
+    // The live navigation beacons always take their original path.
+    let activeScore = null;
+    function cancelStoryScore() {
+      const ticket = activeScore;
+      activeScore = null;
+      if (!ticket) return;
+      clearTimeout(ticket.timer);
+      if (ticket.source) {
+        ticket.source.onended = null;
+        try { ticket.source.stop(); } catch (_) {}
+        try { ticket.source.disconnect(); } catch (_) {}
+      }
+    }
+
+    function startStoryScore(name, finished, fallback) {
+      const bank = root.HljodleitStoryScore;
+      const ctx = getCtx();
+      if (!bank || !ctx || ctx.state === 'closed' || typeof ctx.decodeAudioData !== 'function' ||
+          typeof root.atob !== 'function' || !Object.prototype.hasOwnProperty.call(bank, name)) return false;
+      cancelStoryScore();
+      const ticket = { source: null, timer: null };
+      activeScore = ticket;
+      const fail = () => {
+        if (activeScore !== ticket) return;
+        cancelStoryScore();
+        fallback();
+      };
+      function decoded(buffer) {
+        if (activeScore !== ticket || ticket.source) return;
+        clearTimeout(ticket.timer);
+        if (!buffer || !buffer.length || getCtx() !== ctx) return fail();
+        try {
+          const dest = getStorySfxDest(ctx);
+          if (!dest) return fail();
+          const source = ctx.createBufferSource();
+          ticket.source = source;
+          source.buffer = buffer;
+          source.connect(dest);
+          source.onended = () => {
+            if (activeScore !== ticket) return;
+            activeScore = null;
+            source.onended = null;
+            try { source.disconnect(); } catch (_) {}
+            finished();
+          };
+          source.start();
+        } catch (_) { fail(); }
+      }
+      try {
+        const bytes = root.atob(bank[name]);
+        const input = new Uint8Array(bytes.length);
+        for (let i = 0; i < bytes.length; i++) input[i] = bytes.charCodeAt(i);
+        ticket.timer = setTimeout(fail, 3000);
+        // WebKit also supports callback-style decoding. Consume Promise rejections once.
+        const pending = ctx.decodeAudioData(input.buffer, decoded, fail);
+        if (pending && typeof pending.then === 'function') pending.then(decoded, fail);
+      } catch (_) { fail(); }
+      return true;
+    }
+
     function stopStorySfx() {
+      cancelStoryScore();
       if (activeStorySfxBus) {
         try { activeStorySfxBus.gain.value = 0; } catch (_) {}
         try { activeStorySfxBus.disconnect(); } catch (_) {}
@@ -429,6 +491,107 @@
       const dest = getStorySfxDest(ctx);
       if (!ctx || !dest) return 450;
       const t0 = ctx.currentTime;
+
+      // Hljodleit chapters 2-5. The story bus owns every voice in this miniature score.
+      // Times in seconds. The player cuts the bus at the returned duration in ms.
+      if (typeof sfxName === 'string' && sfxName.startsWith('tale_')) {
+        let end = 0;
+        const note = (at, midi, dur = .46, level = .128) => {
+          const hz = 440 * Math.pow(2, (midi - 69) / 12);
+          playKalimbaNote(ctx, dest, hz, t0 + at, dur, level);
+          end = Math.max(end, at + dur);
+        };
+        const tap = (at, level = .285) => {
+          playWoodKnockAt(ctx, dest, t0 + at, level);
+          note(at, 67, .115, level * .24); // wood overtone on a small speaker
+        };
+        const knock = at => { tap(at); tap(at + .4, .26); tap(at + .55); };
+        const run = (at, step, pitches, dur, vol) => pitches.forEach((pitch, i) => {
+          if (pitch) note(at + i * step, pitch, dur, vol);
+        });
+        const bells = (at, pitch, vol = .115) => {
+          note(at, pitch, 1.15, vol);
+          note(at, pitch + 12, .39, vol * .34);
+          note(at + .026, pitch + 7, .61, vol * .26);
+        };
+        const echo = (pitches, gap, step, dur, vol) => {
+          run(0, step, pitches, dur, vol);
+          run(gap, step, pitches, dur, vol * .54);
+        };
+        const stream = at => run(at, .19, [72,76,79,84], .46, .14);
+        const cradle = at => run(at, .36, [79,76,72,74,76,74], .79, .13);
+        switch (sfxName) {
+          case 'tale_drop': run(0, .058, [72,84], .33, .115); break;
+          case 'tale_rush':
+            [0,.28,.51,.70,.86,.99,1.09,1.17].forEach((t,i) => note(t,[72,76,79,84][i%4],.18)); break;
+          case 'tale_brook_answer': stream(0); break;
+          case 'tale_brook_duet': stream(0); knock(1.12); bells(1.92,72); break;
+          case 'tale_lanterns': [72,76,79,84].forEach((p,i) => bells(.31*i,p,.127-.015*i)); break;
+          case 'tale_lantern_far': bells(0,72,.096); break;
+          case 'tale_lullaby': cradle(0); break;
+          case 'tale_seed': run(0,.084,[84,86,84,81,79,76,74],.32,.072); break;
+          case 'tale_bridge_far': bells(0,67); bells(.56,74,.073); break;
+          case 'tale_bounce': echo([60,65],.76,.2,.41,.17); break;
+          case 'tale_visitor': tap(0); break;
+          case 'tale_pip_echo': echo([91,93],.66,.14,.12,.125); break;
+          case 'tale_high_echo': echo([91,96,95],.72,.105,.165,.12); break;
+          case 'tale_drip_echo': echo([72,84],.57,.058,.33,.115); break;
+          case 'tale_bell_echo': bells(0,79); bells(.68,79,.067); break;
+          case 'tale_opening_brook':
+            knock(0); stream(.85); run(1.61,.19,[76,79,84,88,86,84,79,76],.39);
+            [60,65,67].forEach((p,i) => note(.85+.76*i,p,.94,.115)); break;
+          case 'tale_opening_night':
+            knock(0); cradle(.87); bells(3.03,72); note(3.03,60,1.2,.115); break;
+          case 'tale_opening_bridge':
+            knock(0); [67,74,76,79].forEach((p,i) => bells(.83+i*.38,p));
+            run(2.32,.11,[91,88,86,84,83,84],.37,.092); break;
+          case 'tale_chorus': {
+            // Eight bars, four beats per bar. The first phrase deliberately leaves
+            // the fourth beat open to the knocks. End on the dominant, awaiting home.
+            const beat = .305;
+            const bass = [60,57,53,55,60,57,53,55];
+            // Rounded hummed thirds, softer than the answering bells. Mono, no samples.
+            const hum = (at, pitch) => {
+              const hz = 440 * Math.pow(2, (pitch-69)/12);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(.0001, t0 + at);
+              g.gain.linearRampToValueAtTime(.042, t0 + at + .17);
+              g.gain.linearRampToValueAtTime(.032, t0 + at + .77);
+              g.gain.exponentialRampToValueAtTime(.0001, t0 + at + 1.15);
+              g.connect(dest);
+              const osc = ctx.createOscillator();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(hz * .985, t0 + at);
+              osc.frequency.linearRampToValueAtTime(hz, t0 + at + .12);
+              osc.frequency.linearRampToValueAtTime(hz * 1.003, t0 + at + .77);
+              osc.connect(g);
+              osc.start(t0 + at);
+              osc.stop(t0 + at + 1.17);
+              end = Math.max(end, at + 1.17);
+            };
+            const tune = [[72,76,79,0],[81,79,76,0],[77,81,84,81],[79,74,71,0],
+                          [76,79,84,0],[88,86,84,81],[81,79,77,74],[71,74,79,0]];
+            tune.forEach((bar,i) => {
+              const a = i*4*beat;
+              if (i >= 2) {
+                hum(a, bass[i]);
+                hum(a + .032, bass[i] + (bass[i] === 57 ? 3 : 4));
+              }
+              note(a,bass[i],1.05,.132);
+              note(a+beat*2,bass[i]+7,.72,.084);
+              run(a,beat,bar,.69,.127);
+              if (i===0 || i===4) tap(a+beat*3,.245);
+              if (i===1 || i===5) run(a+beat*3,beat/2,[91,93],.14,.079);
+              if (i===2 || i===6) bells(a,bar[0]+12,.058);
+            });
+            break;
+          }
+          case 'tale_home':
+            knock(0); stream(.84); [60,67,76,84].forEach((p,i) => bells(1.65+i*.052,p,.093)); break;
+          default: return 350;
+        }
+        return Math.ceil(end * 1000) + 95;
+      }
 
       if (sfxName === 'knock_motif') return playStoryKnockMotif(false);
       if (sfxName === 'knock_motif_quiet') return playStoryKnockMotif(true);
@@ -608,6 +771,7 @@
       playAmbientBreezePulse,
       playStoryKnockMotif,
       playStorySfx,
+      startStoryScore,
       stopStorySfx
     };
   }

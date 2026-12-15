@@ -497,6 +497,918 @@
       "is": "Ég er kominn aftur! Nákvæmlega samkvæmt áætlun! Allt í lagi... kannski þurfti ég smá hjálp.",
       "en": "I'm back! Exactly as planned! All right. Perhaps I needed a little help.",
       "da": "Jeg er tilbage! Præcis som planlagt! Okay... måske havde jeg brug for lidt hjælp."
+    },
+    {
+      "id": "ch2_n01",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Aftur bankaði hliðið. Í þetta sinn stökk teskeið upp úr tekönnunni hennar Ömmu Mosa, rann yfir borðið og benti beint á lækinn.",
+      "en": "The door knocked again. This time a teaspoon jumped out of Granny Moss’s teapot, skidded across the table and pointed straight at the brook.",
+      "da": "Døren bankede igen. Denne gang sprang en teske op af Bedstemor Mos’ tekande, gled hen over bordet og pegede lige på bækken."
+    },
+    {
+      "id": "ch2_p01",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Amma? Ég held að skeiðin þín vilji að við fylgjum henni.",
+      "en": "Granny? Your spoon wants us to follow it.",
+      "da": "Bedstemor? Din ske vil vist have os til at følge efter den."
+    },
+    {
+      "id": "ch2_g01",
+      "scene": "ch2",
+      "speaker": "granny",
+      "is": "Drífið ykkur þá. Komið aftur áður en teið kólnar.",
+      "en": "Well, off you go. Be back before the tea gets cold.",
+      "da": "Så af sted med jer. Vær hjemme, før teen bliver kold."
+    },
+    {
+      "id": "ch2_p02",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Bóla! Hvað ertu að gera í fínasta tebollanum hennar ömmu?",
+      "en": "Bubbles! What are you doing in Granny’s best teacup?",
+      "da": "Boble! Hvad laver du i bedstemors fineste tekop?"
+    },
+    {
+      "id": "ch2_b01",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Ég er í siglingu. Ég prófaði næstfínasta bollann en það var kexkaka í honum.",
+      "en": "Sailing. I tried her second best, but it had a biscuit in it.",
+      "da": "Jeg er ude at sejle. Jeg prøvede den næstfineste, men der lå en kiks i den."
+    },
+    {
+      "id": "ch2_p03",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Og hvar er kexkakan núna?",
+      "en": "Where’s the biscuit now?",
+      "da": "Hvor er kiksen så nu?"
+    },
+    {
+      "id": "ch2_b02",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Í öruggri geymslu.",
+      "en": "Safe.",
+      "da": "I god behold."
+    },
+    {
+      "id": "ch2_n02",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Með hverjum vini sem þú hjálpaðir heim kom svolítil tónlist aftur í Ævintýraland. En lækurinn festist alltaf á sama stað í laginu.",
+      "en": "Every friend you’d helped home had brought a little music back to Fairytale Land. But the brook kept getting stuck in the same place.",
+      "da": "Hver ven, du hjalp hjem, havde lidt musik med tilbage til Eventyrland. Men bækken gik hele tiden i stå det samme sted i sangen."
+    },
+    {
+      "id": "ch2_b03",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Eitt bank. Smá bið. Svo tvö snögg. Þetta heyrði ég þegar ég var týndur. Ég hélt að það heyrðist svona í hnjánum á mér.",
+      "en": "One knock. A wait. Two quick ones. That’s what I heard when I was lost. I thought it was my knees.",
+      "da": "Et bank. En lille pause. To hurtige. Det hørte jeg også, da jeg var faret vild. Jeg troede, det var mine knæ."
+    },
+    {
+      "id": "ch2_p04",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Þetta er hliðið! Það er að reyna að segja eitthvað en lækurinn syngur alltaf ofan í það.",
+      "en": "It’s the door! It’s trying to get a word in. And the brook keeps singing over it.",
+      "da": "Det er døren! Den prøver at sige noget, men bækken synger hele tiden hen over den."
+    },
+    {
+      "id": "ch2_b04",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Hljóðleitandi, okkur vantar smá þögn í lagið. Hvað eigum við að prófa?",
+      "en": "SoundSeeker, we need a gap in that song. What shall we try?",
+      "da": "Lydjæger, vi skal have en pause ind i sangen. Hvad skal vi prøve?"
+    },
+    {
+      "id": "ch2_b05",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Að skipun skipstjórans sný ég bátnum nú á hvolf.",
+      "en": "On your orders, Captain. I shall now turn the boat upside down.",
+      "da": "På din befaling, kaptajn. Nu vender jeg båden på hovedet."
+    },
+    {
+      "id": "ch2_p05",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Náði honum! Bóla? Hvar ertu?",
+      "en": "Got it! Bubbles? Where are you?",
+      "da": "Der var den! Boble? Hvor er du?"
+    },
+    {
+      "id": "ch2_b06",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Undir bátnum. Með tóninum. Það er ansi hávært hér inni.",
+      "en": "Under the boat. With the note. It’s rather loud in here.",
+      "da": "Under båden. Sammen med tonen. Her er temmelig meget larm."
+    },
+    {
+      "id": "ch2_n03",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Skeiðin reisti sig upp á skaftið. Hún lét lækinn syngja hraðar, hraðar, hraðar… og lagðist svo flöt.",
+      "en": "The spoon stood on its handle. It waved the brook faster, faster, faster… then lay down flat.",
+      "da": "Skeen stillede sig på skaftet. Den fik bækken til at synge hurtigere, hurtigere, hurtigere… og så lagde den sig fladt ned."
+    },
+    {
+      "id": "ch2_p06",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Allur lækurinn stoppaði til að hvíla sig.",
+      "en": "The whole brook stopped for a rest.",
+      "da": "Hele bækken holdt et hvil."
+    },
+    {
+      "id": "ch2_b07",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Skeiðin líka. Ég held að hún sé alveg búin á því.",
+      "en": "So did the spoon. I think we’ve worn it out.",
+      "da": "Også skeen. Jeg tror, vi har slidt den op."
+    },
+    {
+      "id": "ch2_b08",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Frábær hugmynd. Ég spurði einmitt þennan stein einu sinni til vegar. Honum finnst gott að hugsa sig lengi um.",
+      "en": "Excellent choice. I once asked this very rock for directions. He likes a good long think.",
+      "da": "Godt valg. Jeg har engang spurgt lige præcis den sten om vej. Han kan godt lide at tænke sig grundigt om."
+    },
+    {
+      "id": "ch2_n04",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Meira að segja lækurinn þagnaði til að heyra svarið.",
+      "en": "Even the brook went quiet to hear the answer.",
+      "da": "Selv bækken blev stille for at høre svaret."
+    },
+    {
+      "id": "ch2_b09",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Hann er alveg að koma með það.",
+      "en": "He’s nearly ready.",
+      "da": "Nu har han det næsten."
+    },
+    {
+      "id": "ch2_p07",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Það passar! Bankið er endirinn á laginu!",
+      "en": "It fits! The knocking is the end of the song!",
+      "da": "Det passer! Det er jo sådan, sangen slutter!"
+    },
+    {
+      "id": "ch2_n05",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Lækurinn spilaði lagið aftur. Nú skildi hann eftir pláss fyrir heilt hlið.",
+      "en": "The brook played it again, this time leaving a space just the size of a door.",
+      "da": "Bækken spillede sangen igen. Denne gang var der plads til en hel dør."
+    },
+    {
+      "id": "ch2_b10",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Ó. Ég þekki þetta lag. Pabbi bankaði svona á vatnaliljublaðið mitt þegar ég átti að koma heim.",
+      "en": "Oh. I know that tune. My dad used to knock like that on my lily pad when it was time to come home.",
+      "da": "Åh. Den melodi kender jeg. Min far bankede sådan på mit åkandeblad, når jeg skulle hjem."
+    },
+    {
+      "id": "ch2_p08",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Komstu alltaf?",
+      "en": "Did you always come?",
+      "da": "Kom du så altid?"
+    },
+    {
+      "id": "ch2_b11",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Ég bankaði alltaf á móti.",
+      "en": "I always knocked back.",
+      "da": "Jeg bankede altid tilbage."
+    },
+    {
+      "id": "ch2_n06",
+      "scene": "ch2",
+      "speaker": "narrator",
+      "is": "Langt uppi á bakkanum klingdi í ljóskeri. Svo í öðru. Svona gekk það alla leið að birkitrjánum. Eitthvað lítið og dúnmjúkt lenti á nefinu á Pípi.",
+      "en": "Far up the bank, a lantern rang. Then another. All the way to the birch trees. Something small and fluffy landed on Pip’s nose.",
+      "da": "Længere oppe ad bredden klingede en lanterne. Så en til. Hele vejen hen til birketræerne. Noget småt og dunet landede på Pips næse."
+    },
+    {
+      "id": "ch2_p09",
+      "scene": "ch2",
+      "speaker": "pip",
+      "is": "Fræ af biðukollu! Æ, ég er að fara að… ég er að fara að…",
+      "en": "A dandelion seed. Oh, I’m going to… I’m going to…",
+      "da": "Et mælkebøttefrø. Åh, nu skal jeg… nu skal jeg…"
+    },
+    {
+      "id": "ch2_b12",
+      "scene": "ch2",
+      "speaker": "bubbles",
+      "is": "Píp? Þetta hnuss kom úr trjánum.",
+      "en": "Pip? That sniff came from the trees.",
+      "da": "Pip? Det var træerne, der snøftede."
+    },
+    {
+      "id": "ch3_n01",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Amma Mosi var komin á undan þeim í lundinn. Hún sat uppi í birkitré á inniskónum og bar fingur upp að vörum.",
+      "en": "Granny Moss was already in the grove. She was up a birch tree in her slippers, holding a finger to her lips.",
+      "da": "Bedstemor Mos var allerede i lunden. Hun sad oppe i et birketræ i hjemmesko med en finger for munden."
+    },
+    {
+      "id": "ch3_g01",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Uss. Þessi ljósker muna hljóð. Þau hafa sofið síðan kvöldið sem þið hurfuð öll. Í hvert sinn sem vinur kemur heim vaknar eitt í viðbót.",
+      "en": "Shh. These lanterns remember sounds. They’ve been asleep since the night you all disappeared. Every friend who comes home wakes another one.",
+      "da": "Tys. De her lanterner kan huske lyde. De har sovet siden den aften, I alle sammen forsvandt. Hver gang en ven kommer hjem, vågner der en til."
+    },
+    {
+      "id": "ch3_b01",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Hvernig fær maður ljósker til að segja frá því sem það man?",
+      "en": "How do you get a lantern to tell you what it remembers?",
+      "da": "Hvordan får man en lanterne til at fortælle, hvad den husker?"
+    },
+    {
+      "id": "ch3_g02",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Maður kitlar það undir kveiknum.",
+      "en": "You tickle it under the wick.",
+      "da": "Man kilder den under vægen."
+    },
+    {
+      "id": "ch3_p01",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Þetta er tekannan þín. Ég þekki þetta skrölt hvar sem er.",
+      "en": "That’s your teapot. I’d know that rattle anywhere.",
+      "da": "Det er din tekande. Den raslen kan jeg altid kende."
+    },
+    {
+      "id": "ch3_p02",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Og þarna er ég að stilla mig!",
+      "en": "And that’s me tuning up!",
+      "da": "Og der er jeg ved at stemme!"
+    },
+    {
+      "id": "ch3_b02",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Nú? Ég er búinn að vera að smyrja garðshliðið í margar vikur.",
+      "en": "Is it? I’ve been oiling the gate for weeks.",
+      "da": "Nå? Jeg har ellers gået og smurt havelågen i ugevis."
+    },
+    {
+      "id": "ch3_g03",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Hlustið á ljóskerið efst í trénu. Þetta er síðasta hljóðið sem ég man eftir áður en vindurinn feykti ykkur burt.",
+      "en": "Listen to the one at the very top. That’s the last sound I remember before the wind took you.",
+      "da": "Lyt til den allerøverste lanterne. Det var det sidste, jeg hørte, før vinden tog jer."
+    },
+    {
+      "id": "ch3_n02",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Litla ljóskerið skellti lokinu aftur. Í smellunni sat hvítur dúnn, alveg eins og sá sem hafði lent á nefinu á Pípi.",
+      "en": "The little lantern clamped its lid shut. Underneath, caught in the clasp, was a white tuft just like the one on Pip’s nose.",
+      "da": "Den lille lanterne smækkede låget i. I låsen sad en hvid tot magen til den, der var landet på Pips næse."
+    },
+    {
+      "id": "ch3_p03",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Ég held að það sé hrætt við það sem kemur næst. Ég er það líka. Pínulítið.",
+      "en": "I think it’s afraid of what comes next. I am, a bit.",
+      "da": "Jeg tror, den er bange for det, der kommer nu. Det er jeg også. Lidt."
+    },
+    {
+      "id": "ch3_g04",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Hljóðleitandi, hvað gæti hjálpað litla ljóskerinu að þora að opna sig?",
+      "en": "SoundSeeker, what might help our little lantern feel safe enough to open up?",
+      "da": "Lydjæger, hvordan kan vi få den lille lanterne til at føle sig tryg nok til at åbne sig?"
+    },
+    {
+      "id": "ch3_p04",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Ég kann bara byrjunina á einni vögguvísu. Ég er alltaf sofnaður þegar hún er búin.",
+      "en": "I only know the start of a lullaby. I’m always asleep by the end.",
+      "da": "Jeg kan kun begyndelsen af en vuggevise. Jeg sover altid, inden den er slut."
+    },
+    {
+      "id": "ch3_n03",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Ljóskerið lyfti lokinu örlítið og spilaði síðasta tóninn fyrir hann.",
+      "en": "The lantern lifted its lid just a crack and played the last note for him.",
+      "da": "Lanternen løftede låget på klem og spillede den sidste tone for ham."
+    },
+    {
+      "id": "ch3_p05",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Ó! Svona er hún þá!",
+      "en": "Oh! So that’s how it goes.",
+      "da": "Nå! Sådan slutter den altså."
+    },
+    {
+      "id": "ch3_b03",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Komdu nær. Stundum þegar ég segist þekkja styttri leið langar mig bara að fá einhvern með mér.",
+      "en": "Come close. Sometimes, when I say I know a shortcut, it means I’d like someone to come with me.",
+      "da": "Kom lidt nærmere. Når jeg siger, at jeg kender en genvej, betyder det nogle gange, at jeg gerne vil have nogen med."
+    },
+    {
+      "id": "ch3_p06",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Ég skal koma með þér.",
+      "en": "I’ll come with you.",
+      "da": "Jeg går gerne med dig."
+    },
+    {
+      "id": "ch3_b04",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Heyrðirðu þetta? Jæja. Það var gott.",
+      "en": "You heard that? Well. Good.",
+      "da": "Hørte du det? Nå. Det var godt."
+    },
+    {
+      "id": "ch3_g05",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Svolítið te í fingurbjörg. Passaðu að bleyta ekki kveikinn.",
+      "en": "A thimbleful of tea. Mind you don’t get your wick wet.",
+      "da": "Et fingerbøl te. Pas på, at vægen ikke bliver våd."
+    },
+    {
+      "id": "ch3_n04",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Ljóskerið blés á teið sitt. Litla hvíta fræið losnaði og sveif af stað.",
+      "en": "The lantern blew on its tea. The little white seed floated free.",
+      "da": "Lanternen pustede på teen. Det lille hvide frø slap fri og svævede væk."
+    },
+    {
+      "id": "ch3_b05",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Afsakið. Fær skipstjórinn kexköku?",
+      "en": "Excuse me. Is there a biscuit for the captain?",
+      "da": "Undskyld. Er der en kiks til kaptajnen?"
+    },
+    {
+      "id": "ch3_n05",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Hægt og rólega opnaðist lokið alveg. Þá heyrðist afgangurinn af kvöldinu, eitt hljóð í einu.",
+      "en": "Slowly, the lid opened all the way. Out came the rest of that evening, one sound at a time.",
+      "da": "Langsomt gik låget helt op. Så kom resten af den aften ud, én lyd ad gangen."
+    },
+    {
+      "id": "ch3_g06",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Nú man ég það. Ég hafði sett biðukollu út í glugga. Hliðið hallaði sér nær til að heyra tónlistina…",
+      "en": "I remember now. I’d put a dandelion clock in the window. The door leaned in to hear the music…",
+      "da": "Nu husker jeg det. Jeg havde stillet en mælkebøtte fuld af frø i vinduet. Døren lænede sig ind for at høre musikken…"
+    },
+    {
+      "id": "ch3_p07",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Og fræ flaug beint inn í skráargatið!",
+      "en": "And a seed went right up its keyhole!",
+      "da": "Og et frø fløj lige ind i nøglehullet!"
+    },
+    {
+      "id": "ch3_p08",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Þarna kom það! Þetta var hnerrinn sem feykti okkur öllum inn í heiminn þinn.",
+      "en": "That was it. That was the sneeze that blew us all into your world.",
+      "da": "Der var det! Det var det nys, der blæste os alle sammen ind i din verden."
+    },
+    {
+      "id": "ch3_b06",
+      "scene": "ch3",
+      "speaker": "bubbles",
+      "is": "Bíddu. Það er meira.",
+      "en": "Wait. There’s a bit more.",
+      "da": "Vent. Der er lidt mere."
+    },
+    {
+      "id": "ch3_g07",
+      "scene": "ch3",
+      "speaker": "granny",
+      "is": "Æ, elsku gamla hliðið mitt. Þú kallaðir og kallaðir. En ekkert okkar heyrði í þér.",
+      "en": "Oh, my poor old door. You kept calling for us. And none of us heard you.",
+      "da": "Åh, min stakkels gamle dør. Du blev ved med at kalde på os. Og ingen af os kunne høre dig."
+    },
+    {
+      "id": "ch3_p09",
+      "scene": "ch3",
+      "speaker": "pip",
+      "is": "Við heyrum í þér núna.",
+      "en": "We hear you now.",
+      "da": "Vi kan høre dig nu."
+    },
+    {
+      "id": "ch3_n06",
+      "scene": "ch3",
+      "speaker": "narrator",
+      "is": "Hinum megin í dalnum tók fyrsta bjallan á Stjörnubrúnni að sveiflast.",
+      "en": "Across the valley, the first bell on the Starlight Bridge began to swing.",
+      "da": "På den anden side af dalen begyndte den første klokke på Stjernebroen at svinge."
+    },
+    {
+      "id": "ch4_n01",
+      "scene": "ch4",
+      "speaker": "narrator",
+      "is": "Vinirnir sem þú hafðir hjálpað heim höfðu byggt brú yfir dalinn úr gylltum bjöllum. Bóla var að prófa hana með rassinum.",
+      "en": "The friends you’d helped home had built a bridge across the valley. They’d made it out of golden bells. Bubbles was testing it with his bottom.",
+      "da": "Vennerne, du havde hjulpet hjem, havde bygget en bro af gyldne klokker over dalen. Boble var ved at afprøve den med numsen."
+    },
+    {
+      "id": "ch4_b01",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Stórfínt. Þegar ég sest hérna sest einhver hinum megin líka.",
+      "en": "Splendid. Every time I sit down, somebody at the other end sits down too.",
+      "da": "Glimrende. Hver gang jeg sætter mig, er der også en i den anden ende, der sætter sig."
+    },
+    {
+      "id": "ch4_p01",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Þetta er bergmálið þitt, Bóla. Hlustaðu.",
+      "en": "That’s your echo, Bubbles. Listen.",
+      "da": "Det er dit ekko, Boble. Lyt."
+    },
+    {
+      "id": "ch4_b02",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Nú já. Heyrum þá hvort það getur leikið þetta eftir.",
+      "en": "Aha. Well, let’s hear it do this.",
+      "da": "Nå ja. Så lad os høre det gøre det her."
+    },
+    {
+      "id": "ch4_b03",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Það komu tveir tónar úr rassinum á mér. Úr hverjum kom sá þriðji?",
+      "en": "My bottom did two notes. Whose bottom did the third?",
+      "da": "Min numse spillede to toner. Hvis numse spillede den tredje?"
+    },
+    {
+      "id": "ch4_p02",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Þetta síðasta var bank í tré. Ég held að hliðið vilji spila með okkur.",
+      "en": "That last one was wood. I think the door’s trying to play with us.",
+      "da": "Den sidste lød som et bank på træ. Jeg tror, døren vil spille med."
+    },
+    {
+      "id": "ch4_g01",
+      "scene": "ch4",
+      "speaker": "granny",
+      "is": "Við getum komist að því. Spilið eitthvað og skiljið eftir smá þögn, alveg eins og lækurinn gerði.",
+      "en": "There’s a way to find out. Play something and leave a little gap, just like the brook did.",
+      "da": "Det kan vi finde ud af. Spil noget, og hold en lille pause, ligesom bækken gjorde."
+    },
+    {
+      "id": "ch4_p03",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Hljóðleitandi, hvaða hljóð eigum við að senda yfir brúna?",
+      "en": "SoundSeeker, what shall we send across the bridge?",
+      "da": "Lydjæger, hvilken lyd skal vi sende over broen?"
+    },
+    {
+      "id": "ch4_p04",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Allra hæsti tónninn minn. Ég geymi hann hérna uppi, á milli augabrúnanna.",
+      "en": "My very highest note. I keep it up here, between my eyebrows.",
+      "da": "Min allerhøjeste tone. Jeg gemmer den heroppe mellem øjenbrynene."
+    },
+    {
+      "id": "ch4_b04",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Það var verið að svara augabrúnunum þínum!",
+      "en": "Your eyebrows got a reply!",
+      "da": "Dine øjenbryn fik svar!"
+    },
+    {
+      "id": "ch4_b05",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Ég er enn með svolítinn læk á milli tánna. Nú kemur það.",
+      "en": "There’s still a bit of brook between my toes. Here goes.",
+      "da": "Jeg har stadig lidt bæk mellem tæerne. Nu kommer den."
+    },
+    {
+      "id": "ch4_p05",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Síðasti dropinn var með trérödd.",
+      "en": "That last drop had a wooden voice.",
+      "da": "Den sidste dråbe havde en stemme af træ."
+    },
+    {
+      "id": "ch4_g02",
+      "scene": "ch4",
+      "speaker": "granny",
+      "is": "Vaknaðu, litla teskeið. Bara eitt verk í viðbót.",
+      "en": "Wake up, teaspoon. Just one more job.",
+      "da": "Vågn op, lille teske. Bare én opgave til."
+    },
+    {
+      "id": "ch4_b06",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Skeiðin er aftur farin að benda. Beint á hliðið!",
+      "en": "The spoon’s pointing again. Right at the door!",
+      "da": "Nu peger skeen igen. Lige på døren!"
+    },
+    {
+      "id": "ch4_p06",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Bergmálið endurtók hljóðið okkar. Svo bætti hliðið sínu eigin hljóði við.",
+      "en": "The echo played our sound back. Then the door added one of its own.",
+      "da": "Ekkoet gentog vores lyd. Så lagde døren sin egen lyd til."
+    },
+    {
+      "id": "ch4_b07",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Ég kann þennan leik. Við pabbi fórum alltaf í hann þegar fór að dimma. Maður skiptist á að banka svo maður viti að hinn sé ennþá þarna.",
+      "en": "I know that game. My dad and I used to play it when it got dark. You keep taking turns so you know the other one’s still there.",
+      "da": "Den leg kender jeg. Far og jeg legede den, når det blev mørkt. Man skiftes til at banke, så man ved, at den anden stadig er der."
+    },
+    {
+      "id": "ch4_n02",
+      "scene": "ch4",
+      "speaker": "narrator",
+      "is": "Þau skiptust á að banka alla leið yfir brúna. Hinum megin beið hliðið eftir þeim, galopið.",
+      "en": "They took turns all the way across the bridge. At the far end, the door stood wide open for them.",
+      "da": "De skiftedes til at banke hele vejen over broen. I den anden ende stod døren på vid gab og ventede på dem."
+    },
+    {
+      "id": "ch4_g03",
+      "scene": "ch4",
+      "speaker": "granny",
+      "is": "Komið inn, elskurnar mínar. Tónleikarnir eru alveg að byrja.",
+      "en": "In you come, dears. It’s almost time for the concert.",
+      "da": "Kom indenfor, venner. Koncerten begynder lige om lidt."
+    },
+    {
+      "id": "ch4_p07",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Amma? Þegar við förum öll inn að spila, hver er þá hérna úti hjá hliðinu?",
+      "en": "Granny? When we all go in to play, who stays out here with the door?",
+      "da": "Bedstemor? Når vi alle sammen går ind for at spille, hvem bliver så herude hos døren?"
+    },
+    {
+      "id": "ch4_g04",
+      "scene": "ch4",
+      "speaker": "granny",
+      "is": "Ó. Öll þessi ár hef ég talið stólana. Mér datt aldrei í hug að telja hliðið með.",
+      "en": "Oh. All these years, I’ve counted the chairs. I never thought to count the door.",
+      "da": "Åh. I alle de år har jeg talt stolene. Jeg har aldrig tænkt på at tælle døren med."
+    },
+    {
+      "id": "ch4_b08",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Þú mátt fá stólinn minn.",
+      "en": "You can have my chair.",
+      "da": "Du må få min stol."
+    },
+    {
+      "id": "ch4_p08",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Það kemst ekki inn, Bóla. Það er fast við húsið.",
+      "en": "It can’t come in, Bubbles. It’s fixed to the house.",
+      "da": "Den kan ikke komme ind, Boble. Den sidder fast i huset."
+    },
+    {
+      "id": "ch4_b09",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Þá verða tónleikarnir bara að koma út.",
+      "en": "Then the concert will have to come out.",
+      "da": "Så må koncerten jo komme ud."
+    },
+    {
+      "id": "ch4_n03",
+      "scene": "ch4",
+      "speaker": "narrator",
+      "is": "Út komu stólarnir. Út kom tekannan. Og svo fékk hliðið boðskort í fyrsta sinn á ævinni.",
+      "en": "Out came the chairs. Out came the teapot. And then, for the first time in its life, the door got an invitation.",
+      "da": "Ud kom stolene. Ud kom tekanden. Og så fik døren for første gang i sit liv en invitation."
+    },
+    {
+      "id": "ch4_p09",
+      "scene": "ch4",
+      "speaker": "pip",
+      "is": "Kæra hlið. Viltu spila fyrsta tóninn?",
+      "en": "Dear Door. Will you play the first note?",
+      "da": "Kære dør. Vil du spille den første tone?"
+    },
+    {
+      "id": "ch4_b10",
+      "scene": "ch4",
+      "speaker": "bubbles",
+      "is": "Ég held að þetta þýði já.",
+      "en": "I think that means yes.",
+      "da": "Jeg tror, det betyder ja."
+    },
+    {
+      "id": "ch5_n01",
+      "scene": "ch5",
+      "speaker": "narrator",
+      "is": "Allt í kringum þröskuldinn voru vinirnir sem þú hafðir hjálpað heim í Ævintýraland að stilla hljóðfærin sín. Í fremstu röð var einn auður stóll.",
+      "en": "All round the doorstep, the friends you’d helped back to Fairytale Land were tuning up. In the very front row stood one empty chair.",
+      "da": "Rundt om dørtrinnet var de venner, du havde hjulpet hjem til Eventyrland, ved at stemme deres instrumenter. På allerførste række stod en tom stol."
+    },
+    {
+      "id": "ch5_b01",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Aha! Stóll handa skipstjóranum.",
+      "en": "Aha! A chair for the captain.",
+      "da": "Aha! En stol til kaptajnen."
+    },
+    {
+      "id": "ch5_p01",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Farðu úr stólnum! Hann er handa Hljóðleitandanum okkar.",
+      "en": "Get off! That’s for our SoundSeeker.",
+      "da": "Flyt dig! Den er til vores lydjæger."
+    },
+    {
+      "id": "ch5_b02",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "En hvernig á Hljóðleitandinn að heyra í okkur hinum megin við hliðið?",
+      "en": "But how will the SoundSeeker hear us from the other side of the door?",
+      "da": "Men hvordan skal lydjægeren kunne høre os på den anden side af døren?"
+    },
+    {
+      "id": "ch5_g01",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Svona. Hálfur stóllinn í þínum heimi. Hinn helmingurinn hjá okkur. Heyrirðu í okkur, vinur minn?",
+      "en": "There we are. Half the chair in your world. Half in ours. Can you hear us, dear?",
+      "da": "Sådan. Halvdelen af stolen i din verden. Halvdelen i vores. Kan du høre os?"
+    },
+    {
+      "id": "ch5_p02",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Manstu eftir þessu hljóði? Ég reyndi eins og ég gat að tísta nógu hátt til að einhver heyrði í mér. Og þú heyrðir í mér.",
+      "en": "Remember that sound? I was trying so hard to make it big enough for somebody to hear. And you did.",
+      "da": "Kan du huske den lyd? Jeg prøvede alt, hvad jeg kunne, at pippe højt nok til, at nogen kunne høre mig. Og det kunne du."
+    },
+    {
+      "id": "ch5_g02",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Jæja, kæra hlið. Þú mátt byrja þegar þú vilt.",
+      "en": "All right, Door. Whenever you’re ready.",
+      "da": "Så, kære dør. Begynd, når du er klar."
+    },
+    {
+      "id": "ch5_b03",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Æ, nei.",
+      "en": "Oh, crumbs.",
+      "da": "Åh nej da."
+    },
+    {
+      "id": "ch5_p03",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Það er hrætt um að hnerra aftur. Ég þarf að fá vasaklút, strax!",
+      "en": "It’s scared it’ll sneeze again. Quick, I need a handkerchief!",
+      "da": "Den er bange for at nyse igen. Hurtigt, jeg skal bruge et lommetørklæde!"
+    },
+    {
+      "id": "ch5_n02",
+      "scene": "ch5",
+      "speaker": "narrator",
+      "is": "Píp tók svolítið upp úr fiðlukassanum sínum og smeyg því vandlega yfir skráargatið.",
+      "en": "Pip took something out of his violin case and fitted it snugly over the keyhole.",
+      "da": "Pip tog noget op af sin violinkasse og trak det forsigtigt hen over nøglehullet."
+    },
+    {
+      "id": "ch5_g03",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Píp. Er þetta sokkur?",
+      "en": "Pip. Is that a sock?",
+      "da": "Pip. Er det en strømpe?"
+    },
+    {
+      "id": "ch5_p04",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Já. Og áður en þú spyrð, ég gáði. Enginn fótur.",
+      "en": "Yes. And before you ask, I checked. No foot.",
+      "da": "Ja. Og før du spørger, jeg har tjekket. Ingen fod."
+    },
+    {
+      "id": "ch5_b04",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Ó! Ég hef aldrei heyrt hlið flissa áður.",
+      "en": "Oh! I’ve never heard a door giggle before.",
+      "da": "Åh! Jeg har aldrig hørt en dør fnise før."
+    },
+    {
+      "id": "ch5_p05",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Hljóðleitandi, hliðið spilar fyrsta tóninn. Þú mátt velja hver spilar með.",
+      "en": "SoundSeeker, the door’s got the first note. You get to choose who joins in.",
+      "da": "Lydjæger, døren spiller den første tone. Du bestemmer, hvem der spiller med."
+    },
+    {
+      "id": "ch5_b05",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Skipstjórinn kallar á áhöfnina. Setjið tebollana á flot. Hafið skeiðarnar tilbúnar.",
+      "en": "Captain to crew. Teacups in the water. Spoons at the ready.",
+      "da": "Kaptajnen kalder besætningen. Sæt tekopperne i vandet. Hold skeerne klar."
+    },
+    {
+      "id": "ch5_g04",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Ég var einmitt að velta fyrir mér hvað hefði orðið af öllum teskeiðunum mínum.",
+      "en": "I wondered where all my teaspoons had gone.",
+      "da": "Jeg undrede mig lige over, hvor alle mine teskeer var blevet af."
+    },
+    {
+      "id": "ch5_p06",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Við ætlum að spila heila vögguvísu. Ef ég sofna, viljið þið þá klára hana fyrir mig?",
+      "en": "We’ll play a whole lullaby. If I fall asleep, will you finish it for me?",
+      "da": "Vi spiller en hel vuggevise. Hvis jeg falder i søvn, vil I så spille den færdig for mig?"
+    },
+    {
+      "id": "ch5_p07",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Ég held að þetta þýði já.",
+      "en": "I’ll take that as a yes.",
+      "da": "Det tager jeg som et ja."
+    },
+    {
+      "id": "ch5_g05",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Nú fara inniskórnir af. Ég ætla að spila á bjöllurnar með öllum tíu tánum.",
+      "en": "My slippers are coming off. I shall play the bells with all ten toes.",
+      "da": "Af med hjemmeskoene. Jeg spiller på klokkerne med alle ti tæer."
+    },
+    {
+      "id": "ch5_b06",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Takið eftir litlu tánni. Hún á að spila einleik.",
+      "en": "Watch out for the little toe. It’s got a solo.",
+      "da": "Læg mærke til lilletåen. Den har en solo."
+    },
+    {
+      "id": "ch5_n03",
+      "scene": "ch5",
+      "speaker": "narrator",
+      "is": "Eitt yndislegt augnablik söng allur dalurinn. En einmitt þegar síðasti tónninn átti að koma þögnuðu allir.",
+      "en": "For one wonderful moment, the whole valley was singing. Then, right where the last note ought to have been, everybody stopped.",
+      "da": "I et vidunderligt øjeblik sang hele dalen. Men lige dér, hvor den sidste tone skulle have været, blev alle stille."
+    },
+    {
+      "id": "ch5_p08",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Þessi litla þögn? Hún er handa þér.",
+      "en": "That little space? That’s yours.",
+      "da": "Den lille pause? Den er din."
+    },
+    {
+      "id": "ch5_g06",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Þú mátt banka á móti ef þig langar. Eða bara hlusta. Við spilum þinn hluta saman.",
+      "en": "You can knock back if you like. Or just listen. We’ll play your part together.",
+      "da": "Du kan banke igen, hvis du har lyst. Eller bare lytte. Vi spiller din del sammen."
+    },
+    {
+      "id": "ch5_p09",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Svona. Nú ertu líka með í laginu.",
+      "en": "There. Now you’re in the song too.",
+      "da": "Sådan. Nu er du også med i sangen."
+    },
+    {
+      "id": "ch5_b07",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Þegar ég var týndur hugsaði ég alltaf, hvað ef ég banka og enginn bankar á móti?",
+      "en": "When I was lost I kept thinking, what if I knock and nobody knocks back?",
+      "da": "Da jeg var faret vild, blev jeg ved med at tænke, hvad nu hvis jeg banker, og ingen banker igen?"
+    },
+    {
+      "id": "ch5_b08",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Takk fyrir að vera þarna.",
+      "en": "Thank you for being there.",
+      "da": "Tak, fordi du var der."
+    },
+    {
+      "id": "ch5_g07",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Stóllinn þinn verður hérna áfram. Í hvert sinn sem þú kemur aftur gefum við þér pláss í laginu.",
+      "en": "The chair stays right here, dear. Whenever you come back, we’ll make room in the song.",
+      "da": "Din stol bliver stående lige her. Hver gang du kommer tilbage, gør vi plads til dig i sangen."
+    },
+    {
+      "id": "ch5_p10",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Amma! Við áttum að koma aftur áður en teið kólnaði.",
+      "en": "Granny! We were supposed to be back before the tea got cold.",
+      "da": "Bedstemor! Vi skulle jo være hjemme, før teen blev kold."
+    },
+    {
+      "id": "ch5_g08",
+      "scene": "ch5",
+      "speaker": "granny",
+      "is": "Ég veit. Þetta er sjöunda kannan.",
+      "en": "I know. That’s the seventh pot.",
+      "da": "Jeg ved det. Det er den syvende kande."
+    },
+    {
+      "id": "ch5_b09",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Amma? Það er steinn við hliðið.",
+      "en": "Granny? There’s a rock at the door.",
+      "da": "Bedstemor? Der står en sten ved døren."
+    },
+    {
+      "id": "ch5_p11",
+      "scene": "ch5",
+      "speaker": "pip",
+      "is": "Hvað vill hann?",
+      "en": "What does it want?",
+      "da": "Hvad vil den?"
+    },
+    {
+      "id": "ch5_b10",
+      "scene": "ch5",
+      "speaker": "bubbles",
+      "is": "Hann er búinn að finna leiðina.",
+      "en": "He’s got the directions.",
+      "da": "Nu ved han, hvilken vej vi skal."
     }
   ],
   "scenes": {
@@ -629,6 +1541,1098 @@
         { "type": "dialogue", "clip": "ch2t_granny_01" },
         { "type": "sfx", "sfx": "story_ending_theme" },
         { "type": "complete" }
+      ]
+    },
+    "ch2": {
+      "id": "ch2",
+      "titles": {
+        "is": "2. kafli — Lækurinn sem gleymdi laginu sínu",
+        "en": "Chapter 2 — The Brook That Forgot Its Song",
+        "da": "Kapitel 2 — Bækken der glemte sin sang"
+      },
+      "descriptions": {
+        "is": "Lækurinn man ekki hvernig lagið endar. Bóla er með bát, skeið og rennblauta áætlun.",
+        "en": "The brook has forgotten how its song ends. Bubbles has a boat, a spoon and a very wet plan.",
+        "da": "Bækken har glemt, hvordan sangen slutter. Boble har en båd, en ske og en drivvåd plan."
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_n01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_g01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tiny_footsteps"
+        },
+        {
+          "type": "sfx",
+          "sfx": "brook_offkey"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2t_bubbles_01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p03"
+        },
+        {
+          "type": "pause",
+          "ms": 440
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_n02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "brook_offkey"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2t_pip_01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p04"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b04"
+        },
+        {
+          "type": "choice",
+          "id": "ch2_pick",
+          "prompt": {
+            "is": "Hvernig gefum við bankinu pláss í laginu?",
+            "en": "How shall we make room for the knocking?",
+            "da": "Hvordan får vi plads til bankelyden i sangen?"
+          },
+          "options": [
+            {
+              "id": "cup",
+              "labels": {
+                "is": "Grípa síðasta tóninn í bollann",
+                "en": "Catch the last note in the cup",
+                "da": "Fang den sidste tone i koppen"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_b05"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "teapot_rattle"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_drop"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_p05"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_b06"
+                }
+              ]
+            },
+            {
+              "id": "spoon",
+              "labels": {
+                "is": "Láta skeiðina stjórna",
+                "en": "Let the spoon conduct",
+                "da": "Lad skeen dirigere"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_n03"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_rush"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_p06"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_b07"
+                }
+              ]
+            },
+            {
+              "id": "rock",
+              "labels": {
+                "is": "Biðja steininn um hjálp",
+                "en": "Ask Bubbles’ rock for help",
+                "da": "Bed Bobles sten om hjælp"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_b08"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_n04"
+                },
+                {
+                  "type": "pause",
+                  "ms": 1250
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch2_b09"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "pause",
+          "ms": 430
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_brook_answer"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p07"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_n05"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_brook_duet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b10"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b11"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_n06"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_lanterns"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_p09"
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_sniff"
+        },
+        {
+          "type": "pause",
+          "ms": 400
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch2_b12"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_lantern_far"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    },
+    "ch3": {
+      "id": "ch3",
+      "titles": {
+        "is": "3. kafli — Ljóskerjalundurinn",
+        "en": "Chapter 3 — The Lantern Grove",
+        "da": "Kapitel 3 — Lanternelunden"
+      },
+      "descriptions": {
+        "is": "Birkitrén muna öll hljóðin frá kvöldinu þegar allir hurfu. Eitt ljósker vill þó halda leyndarmálinu sínu fyrir sig.",
+        "en": "The birches have kept a recording of the night everybody vanished. One lantern would rather keep its secret.",
+        "da": "Birketræerne husker alle lydene fra den aften, hvor alle forsvandt. Én lanterne vil helst beholde sin hemmelighed."
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "tale_lantern_far"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_lanterns"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_n01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_b01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_drop"
+        },
+        {
+          "type": "sfx",
+          "sfx": "teapot_rattle"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_drop"
+        },
+        {
+          "type": "sfx",
+          "sfx": "cricket_chirp_pair"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_b02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g03"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_lantern_far"
+        },
+        {
+          "type": "dialogue",
+          "clip": "intro_granny_01"
+        },
+        {
+          "type": "pause",
+          "ms": 550
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_sniff"
+        },
+        {
+          "type": "pause",
+          "ms": 350
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_n02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g04"
+        },
+        {
+          "type": "choice",
+          "id": "ch3_pick",
+          "prompt": {
+            "is": "Hvernig hjálpum við ljóskerinu?",
+            "en": "How can we help the lantern?",
+            "da": "Hvordan hjælper vi lanternen?"
+          },
+          "options": [
+            {
+              "id": "duet",
+              "labels": {
+                "is": "Biðja Píp að spila vögguvísu",
+                "en": "Let Pip play it a lullaby",
+                "da": "Lad Pip spille en vuggevise"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_p04"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_lullaby"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_lantern_far"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_n03"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_p05"
+                }
+              ]
+            },
+            {
+              "id": "secret",
+              "labels": {
+                "is": "Leyfa Bólu að segja því leyndarmál",
+                "en": "Let Bubbles tell it a secret",
+                "da": "Lad Boble fortælle en hemmelighed"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_b03"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "door_creak"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_p06"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_b04"
+                }
+              ]
+            },
+            {
+              "id": "tea",
+              "labels": {
+                "is": "Bjóða ljóskerinu heitt te",
+                "en": "Give the lantern a warm cup of tea",
+                "da": "Giv lanternen en varm kop te"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_g05"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "kettle_whistle"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_n04"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch3_b05"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_n05"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_seed"
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_sniff"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g06"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p07"
+        },
+        {
+          "type": "sfx",
+          "sfx": "magical_sneeze"
+        },
+        {
+          "type": "sfx",
+          "sfx": "wind_gust"
+        },
+        {
+          "type": "pause",
+          "ms": 580
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_b06"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "pause",
+          "ms": 1100
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_g07"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_p09"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_bridge_far"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch3_n06"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    },
+    "ch4": {
+      "id": "ch4",
+      "titles": {
+        "is": "4. kafli — Stjörnubrúin",
+        "en": "Chapter 4 — The Starlight Bridge",
+        "da": "Kapitel 4 — Stjernebroen"
+      },
+      "descriptions": {
+        "is": "Brúin hermir eftir öllum hljóðum. En hver bætir við einum tóni?",
+        "en": "The bridge copies every sound. Who’s adding an extra note?",
+        "da": "Broen efterligner alle lyde. Hvem spiller den ekstra tone?"
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "tale_bridge_far"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_n01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_bounce"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_pip_echo"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_bounce"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_visitor"
+        },
+        {
+          "type": "pause",
+          "ms": 410
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_g01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p03"
+        },
+        {
+          "type": "choice",
+          "id": "ch4_pick",
+          "prompt": {
+            "is": "Hvaða hljóð á að fara yfir brúna?",
+            "en": "Which sound should cross the bridge?",
+            "da": "Hvilken lyd skal over broen?"
+          },
+          "options": [
+            {
+              "id": "chirp",
+              "labels": {
+                "is": "Hæsta tístið hans Píps",
+                "en": "Pip’s highest chirp",
+                "da": "Pips højeste pip"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_p04"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_high_echo"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_visitor"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_b04"
+                }
+              ]
+            },
+            {
+              "id": "drip",
+              "labels": {
+                "is": "Einn dropi af tánni á Bólu",
+                "en": "One drip from Bubbles’ toe",
+                "da": "En dråbe fra Bobles tå"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_b05"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_drip_echo"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_visitor"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_p05"
+                }
+              ]
+            },
+            {
+              "id": "tap",
+              "labels": {
+                "is": "Skeiðin hennar ömmu á bjöllu",
+                "en": "Granny’s spoon on a bell",
+                "da": "Bedstemors ske mod en klokke"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_g02"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_bell_echo"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_visitor"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch4_b06"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p06"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b07"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif_quiet"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_n02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_g03"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tiny_footsteps"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_visitor"
+        },
+        {
+          "type": "pause",
+          "ms": 750
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p07"
+        },
+        {
+          "type": "pause",
+          "ms": 840
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_g04"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b08"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b09"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tiny_footsteps"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_n03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_p09"
+        },
+        {
+          "type": "pause",
+          "ms": 630
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_fancy"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch4_b10"
+        },
+        {
+          "type": "complete"
+        }
+      ]
+    },
+    "ch5": {
+      "id": "ch5",
+      "titles": {
+        "is": "5. kafli — Stóri kórinn í Ævintýralandi",
+        "en": "Chapter 5 — The Grand Chorus",
+        "da": "Kapitel 5 — Det store kor i Eventyrland"
+      },
+      "descriptions": {
+        "is": "Hliðið spilar á tónleikum í fyrsta sinn. Einn stóll er auður og mikilvægt verkefni bíður þín.",
+        "en": "It’s the door’s first concert. There’s one empty chair and a very important job for you.",
+        "da": "Døren skal spille sin første koncert. Der er én tom stol og en vigtig opgave til dig."
+      },
+      "events": [
+        {
+          "type": "sfx",
+          "sfx": "teapot_rattle"
+        },
+        {
+          "type": "sfx",
+          "sfx": "cricket_chirp_pair"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_n01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p01"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b02"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_creak"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g01"
+        },
+        {
+          "type": "sfx",
+          "sfx": "cricket_chirp_pair"
+        },
+        {
+          "type": "pause",
+          "ms": 650
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g02"
+        },
+        {
+          "type": "pause",
+          "ms": 1050
+        },
+        {
+          "type": "sfx",
+          "sfx": "portal_sniff"
+        },
+        {
+          "type": "pause",
+          "ms": 440
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_n02"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g03"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p04"
+        },
+        {
+          "type": "sfx",
+          "sfx": "door_cough"
+        },
+        {
+          "type": "pause",
+          "ms": 370
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b04"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p05"
+        },
+        {
+          "type": "choice",
+          "id": "ch5_pick",
+          "prompt": {
+            "is": "Hver á að spila fyrst með hliðinu?",
+            "en": "Who plays with the door first?",
+            "da": "Hvem skal spille først sammen med døren?"
+          },
+          "options": [
+            {
+              "id": "brook",
+              "labels": {
+                "is": "Bóla og lækurinn",
+                "en": "Bubbles and the brook",
+                "da": "Boble og bækken"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_b05"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_g04"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "intro_granny_01"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_opening_brook"
+                }
+              ]
+            },
+            {
+              "id": "night",
+              "labels": {
+                "is": "Píp og ljóskerin",
+                "en": "Pip and the lanterns",
+                "da": "Pip og lanternerne"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_p06"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_lantern_far"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_p07"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "intro_granny_01"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_opening_night"
+                }
+              ]
+            },
+            {
+              "id": "bridge",
+              "labels": {
+                "is": "Amma Mosi og brúarbjöllurnar",
+                "en": "Granny and the bridge bells",
+                "da": "Bedstemor Mos og broens klokker"
+              },
+              "events": [
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_g05"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "ch5_b06"
+                },
+                {
+                  "type": "dialogue",
+                  "clip": "intro_granny_01"
+                },
+                {
+                  "type": "sfx",
+                  "sfx": "tale_opening_bridge"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_chorus"
+        },
+        {
+          "type": "pause",
+          "ms": 550
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_n03"
+        },
+        {
+          "type": "pause",
+          "ms": 920
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g06"
+        },
+        {
+          "type": "sfx",
+          "sfx": "knock_motif"
+        },
+        {
+          "type": "pause",
+          "ms": 1700
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_home"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p09"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b07"
+        },
+        {
+          "type": "pause",
+          "ms": 500
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b08"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g07"
+        },
+        {
+          "type": "sfx",
+          "sfx": "kettle_whistle"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p10"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_g08"
+        },
+        {
+          "type": "pause",
+          "ms": 480
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_visitor"
+        },
+        {
+          "type": "pause",
+          "ms": 530
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b09"
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_p11"
+        },
+        {
+          "type": "pause",
+          "ms": 680
+        },
+        {
+          "type": "dialogue",
+          "clip": "ch5_b10"
+        },
+        {
+          "type": "sfx",
+          "sfx": "tale_home"
+        },
+        {
+          "type": "complete"
+        }
       ]
     }
   }
