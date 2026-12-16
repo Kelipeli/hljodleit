@@ -1606,9 +1606,10 @@
 
     <!-- Mode-Aware Quick Settings Dialog (isolated from background while open) -->
     <section id="quickSettingsDrawer" class="quick-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="quickDrawerTitle">
+      <div id="quickDrawerSrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
       <div class="quick-drawer-header">
-        <h2 id="quickDrawerTitle" tabindex="-1">Stillingar innanhúss 🏠</h2>
-        <button id="btnCloseQuickSettings" class="small" type="button">Loka ✕</button>
+        <h2 id="quickDrawerTitle" tabindex="-1">Stillingar innanhúss <span aria-hidden="true">🏠</span></h2>
+        <button id="btnCloseQuickSettings" class="small" type="button">Loka <span aria-hidden="true">✕</span></button>
       </div>
 
       <!-- Indoor Quick Pane (shown when Indoor mode is selected) -->
@@ -1826,9 +1827,9 @@
     <!-- Accessible Top-Level Navigation Landmark + Tabs -->
     <nav id="mainNav" aria-label="Aðalvalmynd">
       <div class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
-        <button id="tabPlay" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelPlay" type="button">Spila ▶️</button>
-        <button id="tabCollection" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCollection" tabindex="-1" type="button">Hljóðsafn 📚</button>
-        <button id="tabSettings" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelSettings" tabindex="-1" type="button">Stillingar ⚙️</button>
+        <button id="tabPlay" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelPlay" type="button">Spila <span aria-hidden="true">▶️</span></button>
+        <button id="tabCollection" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCollection" tabindex="-1" type="button">Hljóðsafn <span aria-hidden="true">📚</span></button>
+        <button id="tabSettings" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelSettings" tabindex="-1" type="button">Stillingar <span aria-hidden="true">⚙️</span></button>
       </div>
     </nav>
 
@@ -1839,6 +1840,7 @@
 
     <!-- Interactive Fairytale Story Player Dialog (works over Play or Collection without forced tab switches) -->
     <section class="card story-player-card hidden" id="storyPlayerCard" role="dialog" aria-modal="true" aria-labelledby="storyPlayerTitle" style="margin-bottom: 14px;">
+      <div id="storySrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
       <div class="btn-row" style="justify-content: space-between; align-items: baseline;">
         <h2 id="storyPlayerTitle" tabindex="-1" style="margin:0; color:#ede9fe;">Ævintýrabókin</h2>
         <span id="storyPlayerStatus" class="hint-text" style="color:#c4b5fd;"></span>
@@ -1914,6 +1916,7 @@
           <div class="btn-row">
             <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
             <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
+            <button id="btnWelcomeLearn" class="small" type="button">Læra að spila</button>
             <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
             <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
           </div>
@@ -2029,9 +2032,10 @@
               <button id="btnLessonPlay" class="small primary" type="button">Spila hljóð</button>
               <button id="btnLessonMean" class="small" type="button">Hvað þýðir það?</button>
               <button id="btnLessonWhen" class="small" type="button">Hvenær heyri ég það?</button>
+              <button id="btnLessonAction" class="small" type="button">Hvað á ég að gera?</button>
             </div>
             <div class="btn-row">
-              <button id="btnLessonPractise" class="small" type="button">Æfa þessa færni</button>
+              <span id="lessonPractiseWrap"><button id="btnLessonPractise" class="small" type="button">Æfa þessa færni</button></span>
               <button id="btnLessonNext" class="small" type="button">Næsta hljóð</button>
               <button id="btnLessonBack" class="small" type="button">Til baka</button>
             </div>
@@ -2064,7 +2068,9 @@
             <p id="learningQuizPrompt" style="margin:0; font-weight:600; font-size:0.98rem;"></p>
             <div id="learningQuizChoices" style="display:flex; flex-direction:column; gap:8px;"></div>
             <p id="learningQuizFeedback" class="summary-box" style="margin:0; font-size:0.9rem;"></p>
-            <div class="btn-row">
+            <div id="learningQuizSummaryWrap" class="hidden" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div id="learningQuizControlsWrap" class="btn-row">
+              <span id="quizNextWrap" class="hidden"><button id="btnQuizNext" class="small primary" type="button">Næsta spurning</button></span>
               <button id="btnQuizReplay" class="small primary" type="button">Spila hljóð aftur</button>
               <button id="btnQuizClue" class="small" type="button">Gefa vísbendingu</button>
               <button id="btnQuizExplain" class="small" type="button">Útskýra svarið</button>
@@ -2146,7 +2152,7 @@
             <div id="startPromptIndoorSameWrap" class="hidden">
               <button id="btnStartPromptIndoorSame" class="big-action primary" type="button">Sama og síðast</button>
             </div>
-            <div class="btn-row" role="group" aria-label="Stærð rýmis">
+            <div id="indoorRoomSizeGroup" class="btn-row" role="group" aria-label="Stærð rýmis">
               <button id="btnPresetRoom2" class="small" type="button">Lítið rými (2 m)</button>
               <button id="btnPresetRoom3" class="small" type="button">Meðalrými (3 m)</button>
               <button id="btnPresetRoom5" class="small" type="button">Stórt rými (5 m)</button>
@@ -2188,6 +2194,7 @@
 
         <!-- Two-Wall Indoor Room Mapping Card (dialog isolated from background while open) -->
         <section class="card welcome-card hidden" id="indoorRoomCard" role="dialog" aria-modal="true" aria-labelledby="indoorRoomTitle" style="margin-bottom: 14px;">
+          <div id="indoorRoomSrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
           <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
           <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
           <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
@@ -2684,8 +2691,21 @@
                   <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
                 </div>
                 <div style="margin-top:10px;">
-                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+                  <label for="bugCategorySelect" id="lblBugCategory" style="display:block; margin-bottom:4px; font-size:0.88rem;">Tegund vandamáls</label>
+                  <select id="bugCategorySelect" style="width:100%; margin-bottom:8px;">
+                    <option value="other">Annað</option>
+                    <option value="sound">Hljóð eða tal</option>
+                    <option value="movement">Hreyfing og skref</option>
+                    <option value="direction">Stefna og snúningur</option>
+                    <option value="screen_reader">Skjálesari og aðgengi</option>
+                    <option value="gps">Úti GPS</option>
+                    <option value="story">Saga og kaflar</option>
+                    <option value="offline">Spilun án nets</option>
+                    <option value="freeze">Leikur frosnaði eða stoppaði</option>
+                  </select>
+                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
                   <input id="bugReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%; margin-bottom:6px;" />
+                  <p id="bugReportPrivacyNote" class="hint-text" style="text-align:left; margin:0 0 6px;">Aðeins valinn flokkur og tæknileg staða eru send. Einkanótur og GPS staðsetning fara aldrei frá símanum.</p>
                   <div class="btn-row" style="margin-top:4px;">
                     <button id="btnSendReport" class="small primary" type="button">Senda villuskýrslu</button>
                   </div>
@@ -2726,8 +2746,20 @@
               <details id="betaReportBanner" class="beta-banner">
                 <summary id="betaBannerSummary">Beta prófun — tilkynna villu</summary>
                 <div class="beta-banner-body">
-                  <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Lýstu stuttlega hvað gerðist og ýttu á Senda. Engin GPS hnit eru send.</p>
-                  <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
+                  <p id="betaBannerHint" class="hint-text" style="text-align:left; margin:0;">Veldu flokk og ýttu á Senda. Aðeins valinn flokkur og tæknileg staða eru send; einkanótur og GPS fara aldrei frá símanum.</p>
+                  <label for="betaBugCategorySelect" id="lblBetaBugCategory" style="display:block; font-size:0.88rem;">Tegund vandamáls</label>
+                  <select id="betaBugCategorySelect" style="width:100%; margin-bottom:4px;">
+                    <option value="other">Annað</option>
+                    <option value="sound">Hljóð eða tal</option>
+                    <option value="movement">Hreyfing og skref</option>
+                    <option value="direction">Stefna og snúningur</option>
+                    <option value="screen_reader">Skjálesari og aðgengi</option>
+                    <option value="gps">Úti GPS</option>
+                    <option value="story">Saga og kaflar</option>
+                    <option value="offline">Spilun án nets</option>
+                    <option value="freeze">Leikur frosnaði eða stoppaði</option>
+                  </select>
+                  <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
                   <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
                   <div class="btn-row" style="margin-top:2px;">
                     <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>

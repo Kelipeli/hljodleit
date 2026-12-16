@@ -14,6 +14,42 @@ function loadAudioBundle() {
     return JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
   }
   const docsDir = path.resolve(__dirname, '..', 'docs');
+  // Support published compact binary audio pack format (audio_packs_manifest.json + *.pack.json + *.pack.bin)
+  const manifestPath = path.join(docsDir, 'audio_packs_manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const bundle = { sfx: {}, tts: {} };
+    const packFiles = [];
+    if (manifest.sfx && manifest.sfx.index) packFiles.push({ idx: manifest.sfx.index, bin: manifest.sfx.bin, bucket: 'sfx' });
+    if (manifest.langs && typeof manifest.langs === 'object') {
+      for (const lang of Object.keys(manifest.langs)) {
+        const entry = manifest.langs[lang];
+        if (entry && entry.core && entry.core.index) packFiles.push({ idx: entry.core.index, bin: entry.core.bin, bucket: 'tts' });
+        if (entry && entry.chapters && typeof entry.chapters === 'object') {
+          for (const ch of Object.keys(entry.chapters)) {
+            const c = entry.chapters[ch];
+            if (c && c.index) packFiles.push({ idx: c.index, bin: c.bin, bucket: 'tts' });
+          }
+        }
+      }
+    }
+    for (const pf of packFiles) {
+      const idxPath = path.join(docsDir, pf.idx);
+      const binPath = path.join(docsDir, pf.bin);
+      if (!fs.existsSync(idxPath) || !fs.existsSync(binPath)) continue;
+      const idxData = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+      const binBuf = fs.readFileSync(binPath);
+      const clips = idxData.clips || {};
+      for (const [k, meta] of Object.entries(clips)) {
+        if (!meta || !Number.isFinite(meta.offset) || !Number.isFinite(meta.length)) continue;
+        const slice = binBuf.subarray(meta.offset, meta.offset + meta.length);
+        bundle[pf.bucket][k] = slice.toString('base64');
+      }
+    }
+    if (Object.keys(bundle.sfx).length > 0 || Object.keys(bundle.tts).length > 0) {
+      return bundle;
+    }
+  }
   const packs = ['audio_sfx.json', 'audio_is.json', 'audio_en.json', 'audio_da.json'];
   if (packs.every((name) => fs.existsSync(path.join(docsDir, name)))) {
     const bundle = { sfx: {}, tts: {} };
@@ -26,7 +62,7 @@ function loadAudioBundle() {
   }
   const docsHtml = fs.readFileSync(path.resolve(__dirname, '..', 'docs', 'index.html'), 'utf8');
   const m = docsHtml.match(/const EMBEDDED_AUDIO = (\{[\s\S]*?\});\r?\n/);
-  if (!m) throw new Error('Neither audio_cache/audio_bundle.json nor embedded docs/index.html bundle found');
+  if (!m) throw new Error('Neither audio_cache/audio_bundle.json nor published binary packs nor embedded docs/index.html bundle found');
   return JSON.parse(m[1]);
 }
 
@@ -928,12 +964,12 @@ describe('8. Level Progression, Escape Timers, Calm Mode, Call-Home, Boundary Al
     env.dev.advanceTime((calmLimit + 5) * 1000, 200);
     assert.equal(env.dev.getState().roundEscapes, 1, 'Calm Mode must never let creatures escape');
 
-    // Indoor boundary safety warning triggers just past indoorRadiusM * 1.15 (not outdoor 35m!)
+    // SAF-001: Indoor boundary safety warning triggers at the exact configured indoorRadiusM (no 115% outward enlargement)
     await env.dev.actions.enableIndoor(true);
     env.dev.advanceTime(9000, 250);
-    env.dev.setPlayer({ x: 0, y: 6.5 }); // > 5.0 * 1.15 = 5.75m
+    env.dev.setPlayer({ x: 0, y: 6.5 }); // > 5.0m
     env.dev.advanceTime(200);
-    assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('outside the play area'), 'Indoor boundary warning must fire outside indoor circle');
+    assert.ok(/edge of your indoor play area|outside the play area/i.test(env.dev.audio.inspect().lastSpokenText), 'Indoor boundary warning must fire outside indoor circle');
 
     // Copy O&M report & Reset Score
     doc.getElementById('btnCopyOm').click();
@@ -1131,6 +1167,12 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
       clone() {
         return new MockResponse(this.body, { status: this.status, statusText: this.statusText });
       }
+      async text() {
+        return String(this.body || '');
+      }
+      async json() {
+        return JSON.parse(String(this.body || 'null'));
+      }
     }
 
     const normalizeKey = (reqOrUrl, ignoreSearch = false) => {
@@ -1190,7 +1232,17 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
         fetchCount++;
         if (fetchDelayMs > 0) await new Promise((r) => setTimeout(r, fetchDelayMs));
         if (!networkOnline) throw new Error('Offline');
-        return new MockResponse(`live:${req.url}`, { status: 200 });
+        const u = typeof req === 'string' ? req : req.url;
+        if (u.endsWith('manifest.json')) {
+          return new MockResponse(JSON.stringify({ name: 'Hljóðleit', start_url: './index.html' }), { status: 200 });
+        }
+        if (/audio_.*\.json/i.test(u)) {
+          return new MockResponse(JSON.stringify({ tts: { 'is|sys|ok': 'AAAA' }, sfx: { chime: 'AAAA' } }), { status: 200 });
+        }
+        if (u.endsWith('/') || u.endsWith('/index.html') || u === './' || u === './index.html') {
+          return new MockResponse(`live:<!doctype html><html><title>Hljóðleit</title><body>${' '.repeat(220)}<div id="mainPlayCard"></div><div id="srLive"></div><!-- ${u} --></body></html>`, { status: 200 });
+        }
+        return new MockResponse(`live:${u}`, { status: 200 });
       }
     };
     let fetchCount = 0;
@@ -1253,7 +1305,7 @@ describe('10. Focus Restoration, Slider ValueText, Audio Test Cleanup, Puffin Ri
     const slowRes = await dispatchFetch({ method: 'GET', url: 'http://localhost:8767/index.html', mode: 'navigate' });
     const elapsedMs = Date.now() - t0;
     assert.ok(slowRes && slowRes.ok, 'Slow network must resolve cached app shell');
-    assert.ok(String(slowRes.body || '').startsWith('cached:'), `Expected cached fallback on slow network, got: ${slowRes.body}`);
+    assert.ok(String(slowRes.body || '').includes('id="mainPlayCard"') || String(slowRes.body || '').startsWith('cached:'), `Expected cached fallback on slow network, got: ${slowRes.body}`);
     assert.ok(elapsedMs < 110, `Timeout fallback should resolve before slow 120 ms network, took ${elapsedMs} ms`);
     await new Promise((r) => setTimeout(r, 140));
     const refreshedEntry = namedStores.get(appCacheName).get('http://localhost:8767/index.html');
@@ -2964,14 +3016,13 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     env.dev.advanceTime(200);
     assert.equal(env.dev.getState().carriedCreatures.length, 0, 'Small 2.5m bedroom catch 0.9m from center must auto-deliver on return to center');
 
-    // 4. Indoor post-catch boundary grace (2.5s) prevents immediate wall warning from interrupting a fresh catch win voice!
+    // 4. SAF-001: Crossing the configured indoor boundary MUST announce Stop safety immediately (never suppressed by grace behind win voice)
     env.dev.setPlayer({ x: 0, y: 2.0, heading: 0 });
     env.dev.spawnEncounter({ creatureId: 'bee', distM: 0.3, bearingRelDeg: 0 });
     env.dev.actions.interact();
-    const spokenAfterCatch = env.dev.audio.inspect().lastSpokenText;
-    env.dev.setPlayer({ x: 0, y: 4.5, heading: 0 }); // 1 step past 2.5m * 1.15 right after catch
+    env.dev.setPlayer({ x: 0, y: 4.5, heading: 0 }); // past 2.5m bedroom boundary right after catch
     env.dev.advanceTime(120);
-    assert.equal(env.dev.audio.inspect().lastSpokenText, spokenAfterCatch, 'Post-catch indoor grace must prevent boundary alert from chopping off win voice');
+    assert.ok(/stop.*edge of your indoor play area/i.test(env.dev.audio.inspect().lastSpokenText), 'SAF-001: Actual boundary crossing must immediately take priority over catch voice');
     env.dev.actions.deliverPortal();
 
     // 5. Zero background #indoorSensorStatus or #logBox churn while Quick Settings / Settings is open (even paused & SR mode OFF)
@@ -3293,9 +3344,10 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(env.dev.getState().mode, 'gps');
 
-    // Disable movement challenges & riddles so 3 outdoor rescues complete deterministically
+    // Disable movement challenges, riddles, and Home Portal so 3 outdoor rescues complete directly on catch (WP3 Section 8)
     if (doc.getElementById('chkMovementChallenges').checked) doc.getElementById('chkMovementChallenges').click();
     if (doc.getElementById('chkRiddlesEnabled').checked) doc.getElementById('chkRiddlesEnabled').click();
+    if (doc.getElementById('chkHomePortal') && doc.getElementById('chkHomePortal').checked) doc.getElementById('chkHomePortal').click();
 
     // 1. Set Walk Goal to 3 rescues
     const goalSel = doc.getElementById('walkGoalSelect');
@@ -3375,6 +3427,8 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     env.dev.actions.start();
     env.dev.spawnEncounter({ creatureId: 'fox', distM: 1.0, bearingRelDeg: 0 });
     env.dev.actions.interact();
+    // WP3 Section 8: With Home Portal active, a rescue completes on Home Base delivery
+    if (env.dev.getState().carriedCreatures.length > 0) env.dev.actions.deliverPortal();
     assert.ok(doc.getElementById('modePill').textContent.includes('1/5'), `Expected live 1/5 Walk Goal tag on #modePill, got: ${doc.getElementById('modePill').textContent}`);
 
     // 4. Built-in Indoor Manual accurately points Step Sensitivity to Settings -> Indoor Mode
@@ -4063,6 +4117,8 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
       env.dev.actions.pause();
       areaSel.value = 'linear';
       areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      // WP3 Section 3: Recording requires a fresh GPS fix (previous 25s wander had no GPS updates)
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
       doc.getElementById('btnLinearStart').click();
       for (let y = 0; y <= 60; y += 6) {
         env.dev.gps.emitLocalMeters({ x: 0, y, accuracy: 4 });
@@ -4134,6 +4190,8 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
       const areaSel = doc.getElementById('outdoorAreaModeSelect');
       areaSel.value = 'linear';
       areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      // WP3 Section 3: Recording requires a fresh GPS fix (previous 25s wander had no GPS updates)
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 4 });
       doc.getElementById('btnLinearStart').click();
       for (let y = 0; y <= 60; y += 10) {
         env.dev.gps.emitLocalMeters({ x: 0, y, accuracy: 5 });
@@ -4328,7 +4386,8 @@ describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery',
       const banner = doc.getElementById('indoorBoundaryBanner');
       assert.equal(banner.classList.contains('hidden'), false, 'Indoor outside-area recovery banner must be visible');
       const boundarySpoken = env.dev.audio.inspect().lastSpokenText.toLowerCase();
-      assert.ok(boundarySpoken.includes('outside the play area') && boundarySpoken.includes('at home base'),
+      // SAF-001: Indoor boundary alert leads with Stop + edge notice + At Home Base recovery guidance (no blind walk-back)
+      assert.ok(boundarySpoken.includes('edge of your indoor play area') && boundarySpoken.includes('at home base'),
         `Indoor boundary alert must include actionable remedy instructions, got: "${boundarySpoken}"`);
 
       // Tapping Reset Center Here clears drift, hides banner, preserves creatures, and restores Play focus
@@ -5127,7 +5186,18 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       assert.equal(reloaded, false, 'Offline Clean Update must NOT force reload');
 
       // Online Clean Update: wipes ONLY Hljóðleit keys, non-audio hljodleit-* caches, and Hljóðleit SW scope
-      env.window.fetch = async () => ({ ok: true, status: 200 });
+      env.window.fetch = async (url) => {
+        const u = String(url || '');
+        if (u.includes('manifest.json')) {
+          return { ok: true, status: 200, json: async () => ({ name: 'Hljóðleit', start_url: './index.html' }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          redirected: false,
+          text: async () => '<!doctype html><html><title>Hljóðleit</title><body><div id="mainPlayCard"></div><div id="srLive"></div></body></html>'
+        };
+      };
       doc.getElementById('btnCleanUpdate').click();
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(env.storage.getItem('soundseekers_prefs_v1'), null, 'Online Clean Update must clear Hljóðleit prefs');
@@ -5782,7 +5852,8 @@ describe('20. Audit fixes: help, fallback and tutorial safety', () => {
       spawnRange: { minM: 15, maxM: 30, exact: false },
       osm: farPathOsm
     });
-    assert.ok(Math.hypot(pt.x, pt.y) <= 35, `paths_only Radius fallback must stay within 35m, got ${Math.hypot(pt.x, pt.y).toFixed(1)}m`);
+    // WP3 Section 5: paths_only restriction is binding — when no footpath exists inside the 35m radius, return null rather than spawning off-path.
+    assert.equal(pt, null, 'paths_only Radius must return null instead of falling back off-path when nearest path is 85m away');
 
     // 2. Welcome age re-tap must preserve custom spawn distance and stride; mid-tutorial GPS switch clears ghost cricket; level-up banner stays non-blocking during active play
     const env = createGameEnv();

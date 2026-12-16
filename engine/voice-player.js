@@ -62,8 +62,41 @@
       : function () { return typeof location !== 'undefined' && location.protocol && location.protocol.startsWith('http'); };
 
     var audioLangPromises = {};
+    var packStates = {};
     var externalSfxPromise = null;
     var externalLegacyPromise = null;
+
+    function inferChapterFromClipId(clipId) {
+      if (!clipId || typeof clipId !== 'string') return 'core';
+      var parts = clipId.split('|');
+      if (parts.length >= 3 && parts[1] === 'story') {
+        var cid = parts[2];
+        var m = /^ch([2-5])_(?!teaser)/.exec(cid);
+        if (m) return 'ch' + m[1];
+        return 'ch1';
+      }
+      return 'core';
+    }
+
+    async function computeSha256Hex(arrayBuf) {
+      if (!arrayBuf) return '';
+      if (typeof crypto !== 'undefined' && crypto && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+        var digest = await crypto.subtle.digest('SHA-256', arrayBuf);
+        var bytes = new Uint8Array(digest);
+        var hex = '';
+        for (var i = 0; i < bytes.length; i++) {
+          hex += bytes[i].toString(16).padStart(2, '0');
+        }
+        return hex;
+      }
+      if (typeof require === 'function') {
+        try {
+          var nodeCrypto = require('crypto');
+          return nodeCrypto.createHash('sha256').update(Buffer.from(arrayBuf)).digest('hex');
+        } catch (_) {}
+      }
+      return '';
+    }
 
     var seqId = 0;
     var voiceSafetyUntil = 0;
@@ -118,26 +151,44 @@
       return null;
     }
 
-    function validateBinaryIndex(idxObj, binByteLength) {
+    function validateBinaryIndex(idxObj, binByteLength, expectedSpec) {
       if (!idxObj || typeof idxObj !== 'object' || idxObj.format !== 'hljodleit-bin-v1') return false;
       if (!idxObj.entries || typeof idxObj.entries !== 'object' || Array.isArray(idxObj.entries)) return false;
-      if (typeof idxObj.byteLength !== 'number' || idxObj.byteLength <= 0 || idxObj.byteLength !== binByteLength) return false;
+      if (!Number.isInteger(idxObj.byteLength) || idxObj.byteLength <= 0 || idxObj.byteLength !== binByteLength) return false;
       var keys = Object.keys(idxObj.entries);
       if (!keys.length) return false;
+      if (expectedSpec && typeof expectedSpec === 'object') {
+        if (expectedSpec.packId && String(idxObj.packId || '') !== String(expectedSpec.packId)) return false;
+        if (expectedSpec.kind && String(idxObj.kind || 'tts') !== String(expectedSpec.kind)) return false;
+        if (expectedSpec.lang !== undefined && (idxObj.lang || null) !== (expectedSpec.lang || null)) return false;
+        if (expectedSpec.chapter !== undefined && (idxObj.chapter || null) !== (expectedSpec.chapter || null)) return false;
+        if (Number.isInteger(expectedSpec.byteLength) && expectedSpec.byteLength !== binByteLength) return false;
+        if (Number.isInteger(expectedSpec.clipCount) && expectedSpec.clipCount !== keys.length) return false;
+        if (expectedSpec.sha256 && idxObj.sha256 && idxObj.sha256 !== expectedSpec.sha256) return false;
+      }
+      var spans = [];
+      var langPrefix = (idxObj.kind !== 'sfx' && idxObj.lang) ? (idxObj.lang + '|') : null;
       for (var i = 0; i < keys.length; i++) {
-        var span = idxObj.entries[keys[i]];
+        var k = keys[i];
+        if (!k || (langPrefix && !k.startsWith(langPrefix))) return false;
+        var span = idxObj.entries[k];
         if (!Array.isArray(span) || span.length < 2) return false;
         var off = span[0];
         var len = span[1];
-        if (typeof off !== 'number' || typeof len !== 'number' || off < 0 || len <= 0 || (off + len) > binByteLength) {
+        if (!Number.isInteger(off) || !Number.isInteger(len) || off < 0 || len <= 0 || (off + len) > binByteLength) {
           return false;
         }
+        spans.push([off, off + len]);
+      }
+      spans.sort(function (a, b) { return a[0] - b[0]; });
+      for (var j = 1; j < spans.length; j++) {
+        if (spans[j][0] < spans[j - 1][1]) return false;
       }
       return true;
     }
 
-    function registerBinaryPack(idxObj, binBuf) {
-      if (!binBuf || !validateBinaryIndex(idxObj, binBuf.byteLength)) return false;
+    function registerBinaryPack(idxObj, binBuf, expectedSpec) {
+      if (!binBuf || !validateBinaryIndex(idxObj, binBuf.byteLength, expectedSpec)) return false;
       var packId = String(idxObj.packId || 'pack');
       binaryPacks[packId] = {
         packId: packId,
@@ -145,11 +196,12 @@
         lang: idxObj.lang || null,
         chapter: idxObj.chapter || null,
         version: idxObj.version || '',
-        sha256: idxObj.sha256 || '',
+        sha256: idxObj.sha256 || (expectedSpec && expectedSpec.sha256) || '',
         byteLength: binBuf.byteLength,
         buffer: binBuf,
         entries: idxObj.entries
       };
+      packStates[packId] = { status: 'ready', error: null };
       var targetMap = idxObj.kind === 'sfx' ? binarySfxMap : binaryClipMap;
       var keys = Object.keys(idxObj.entries);
       for (var i = 0; i < keys.length; i++) {
@@ -168,24 +220,54 @@
 
     function loadBinaryPack(packSpec) {
       if (!packSpec || !packSpec.packId || !packSpec.indexUrl || !packSpec.binUrl || !fetchFn) return Promise.resolve(false);
-      if (binaryPacks[packSpec.packId]) return Promise.resolve(true);
-      if (binaryPackPromises[packSpec.packId]) return binaryPackPromises[packSpec.packId];
-      binaryPackPromises[packSpec.packId] = Promise.all([
+      var pid = String(packSpec.packId);
+      if (binaryPacks[pid] && packStates[pid] && packStates[pid].status === 'ready') return Promise.resolve(true);
+      if (binaryPackPromises[pid]) return binaryPackPromises[pid];
+      packStates[pid] = { status: 'loading', error: null };
+      binaryPackPromises[pid] = Promise.all([
         fetchFn(packSpec.indexUrl).then(function (r) { return (r && r.ok) ? r.json() : null; }),
         fetchFn(packSpec.binUrl).then(function (r) { return (r && r.ok && typeof r.arrayBuffer === 'function') ? r.arrayBuffer() : null; })
-      ]).then(function (pair) {
+      ]).then(async function (pair) {
         var idxObj = pair[0];
         var binBuf = pair[1];
-        if (!idxObj || !binBuf || !registerBinaryPack(idxObj, binBuf)) {
-          delete binaryPackPromises[packSpec.packId];
+        if (!idxObj || !binBuf) {
+          packStates[pid] = { status: 'failed', error: 'fetch_failed' };
+          delete binaryPackPromises[pid];
           return false;
         }
+        // Ignore stale language downloads if player switched languages mid-flight
+        if (packSpec.kind === 'tts' && packSpec.lang && getLang() && packSpec.lang !== getLang()) {
+          packStates[pid] = { status: 'unloaded', error: 'stale_lang' };
+          delete binaryPackPromises[pid];
+          return false;
+        }
+        if (!validateBinaryIndex(idxObj, binBuf.byteLength, packSpec)) {
+          packStates[pid] = { status: 'failed', error: 'invalid_index' };
+          delete binaryPackPromises[pid];
+          return false;
+        }
+        var expectedSha = packSpec.sha256 || idxObj.sha256 || '';
+        if (expectedSha) {
+          var actualSha = await computeSha256Hex(binBuf);
+          if (actualSha && actualSha !== expectedSha) {
+            packStates[pid] = { status: 'failed', error: 'checksum_mismatch' };
+            delete binaryPackPromises[pid];
+            return false;
+          }
+        }
+        if (!registerBinaryPack(idxObj, binBuf, packSpec)) {
+          packStates[pid] = { status: 'failed', error: 'register_failed' };
+          delete binaryPackPromises[pid];
+          return false;
+        }
+        delete binaryPackPromises[pid];
         return true;
       }).catch(function () {
-        delete binaryPackPromises[packSpec.packId];
+        packStates[pid] = { status: 'failed', error: 'network_error' };
+        delete binaryPackPromises[pid];
         return false;
       });
-      return binaryPackPromises[packSpec.packId];
+      return binaryPackPromises[pid];
     }
 
     function loadBinaryManifest() {
@@ -197,13 +279,19 @@
         .then(function () { return fetchFn('./audio_packs_manifest.json'); })
         .then(function (res) {
           if (!res || !res.ok) {
-            binaryManifestUnavailable = true;
+            // Only mark permanently unavailable on explicit 404; temporary 5xx/network errors stay recoverable!
+            if (res && res.status === 404) binaryManifestUnavailable = true;
+            binaryManifestPromise = null;
             return null;
           }
           return res.json();
         })
         .then(function (data) {
-          if (!data || data.format !== 'hljodleit-bin-manifest-v1' || !Array.isArray(data.packs)) {
+          if (!data) {
+            binaryManifestPromise = null;
+            return null;
+          }
+          if (data.format !== 'hljodleit-bin-manifest-v1' || !Array.isArray(data.packs)) {
             if (data && typeof data === 'object' && (data.tts || data.sfx)) {
               if (data.sfx && typeof data.sfx === 'object') { Object.assign(bundle.sfx, data.sfx); if (onSfxUpdated) onSfxUpdated(); }
               if (data.tts && typeof data.tts === 'object') { Object.assign(bundle.tts, data.tts); pruneInactiveLangs(getLang()); }
@@ -213,10 +301,11 @@
             return null;
           }
           binaryManifest = data;
+          binaryManifestPromise = null;
           return data;
         })
         .catch(function () {
-          binaryManifestUnavailable = true;
+          // Temporary network failure must remain recoverable on subsequent Retry
           binaryManifestPromise = null;
           return null;
         });
@@ -273,33 +362,82 @@
       return externalLegacyPromise;
     }
 
-    function loadExternalBundle(targetLang) {
+    function ensurePackLoaded(req) {
+      var opts = (req && typeof req === 'object') ? req : {};
+      var lang = opts.lang || getLang() || supportedLangs[0];
+      var chapter = opts.chapter || (opts.clipId ? inferChapterFromClipId(opts.clipId) : null);
+      var wantPackId = opts.packId || null;
+      if (opts.clipId && hasClipData(opts.clipId)) return Promise.resolve(true);
+      if (wantPackId && binaryPacks[wantPackId]) return Promise.resolve(true);
+      if (!fetchFn || !isHttpEnv()) return Promise.resolve(false);
+      return loadBinaryManifest().then(function (manifest) {
+        if (!manifest || !Array.isArray(manifest.packs)) return false;
+        var matched = [];
+        for (var i = 0; i < manifest.packs.length; i++) {
+          var p = manifest.packs[i];
+          if (wantPackId) {
+            if (p.packId === wantPackId) matched.push(p);
+          } else if (chapter === 'sfx') {
+            if (p.kind === 'sfx') matched.push(p);
+          } else if (p.kind === 'tts' && p.lang === lang && (!chapter || (p.chapter || 'core') === chapter)) {
+            matched.push(p);
+          }
+        }
+        if (!matched.length) return false;
+        return Promise.all(matched.map(function (p) { return loadBinaryPack(p); })).then(function (results) {
+          return results.length > 0 && results.every(Boolean);
+        });
+      });
+    }
+
+    function loadExternalBundle(targetLang, opts) {
+      var options = (opts && typeof opts === 'object') ? opts : {};
       var lang = supportedLangs.indexOf(targetLang) >= 0 ? targetLang : (getLang() || supportedLangs[0]);
       var hasSfx = Boolean((bundle && bundle.sfx && Object.keys(bundle.sfx).length > 0) || Object.keys(binarySfxMap).length > 0);
-      var hasLang = hasLangAudio(lang);
-      if (hasSfx && hasLang) return Promise.resolve(true);
-      if (!fetchFn || !isHttpEnv()) return Promise.resolve(false);
+      var includeAllChapters = Boolean(options.includeAllChapters);
+      if (!fetchFn || !isHttpEnv()) {
+        return Promise.resolve(Boolean(hasSfx && hasLangAudio(lang)));
+      }
 
       if (binaryManifestUnavailable) {
-        return loadLegacyJsonPacks(lang, hasSfx, hasLang);
+        return loadLegacyJsonPacks(lang, hasSfx, hasLangAudio(lang));
       }
       return loadBinaryManifest().then(function (manifest) {
         if (manifest && Array.isArray(manifest.packs) && manifest.packs.length > 0) {
-          var binTasks = [];
+          var sfxTasks = [];
+          var coreTasks = [];
+          var storyTasks = [];
           for (var i = 0; i < manifest.packs.length; i++) {
             var p = manifest.packs[i];
-            if (!hasSfx && p.kind === 'sfx') binTasks.push(loadBinaryPack(p));
-            if (!hasLang && p.kind === 'tts' && p.lang === lang) binTasks.push(loadBinaryPack(p));
+            if (p.kind === 'sfx') {
+              if (!hasSfx && !binaryPacks[p.packId]) sfxTasks.push(loadBinaryPack(p));
+            } else if (p.kind === 'tts' && p.lang === lang) {
+              var ch = p.chapter || 'core';
+              if (ch === 'core') {
+                coreTasks.push(binaryPacks[p.packId] ? Promise.resolve(true) : loadBinaryPack(p));
+              } else if (includeAllChapters || ch === 'ch1') {
+                storyTasks.push(binaryPacks[p.packId] ? Promise.resolve(true) : loadBinaryPack(p));
+              }
+            }
           }
-          if (binTasks.length > 0) {
-            return Promise.all(binTasks).then(function (results) {
-              pruneInactiveLangs(getLang());
-              if (results.some(Boolean)) return true;
-              return loadLegacyJsonPacks(lang, hasSfx, hasLang);
-            });
+          var allTasks = sfxTasks.concat(coreTasks, storyTasks);
+          if (!allTasks.length) {
+            return Boolean(hasSfx && hasLangAudio(lang));
           }
+          return Promise.all([
+            Promise.all(sfxTasks),
+            Promise.all(coreTasks),
+            Promise.all(storyTasks)
+          ]).then(function (groups) {
+            pruneInactiveLangs(getLang());
+            var coreResults = groups[1];
+            // Core speech failure must NEVER be reported as a successful bundle load.
+            var coreOk = coreResults.length === 0 ? hasLangAudio(lang) : coreResults.every(Boolean);
+            if (!coreOk) return false;
+            return true;
+          });
         }
-        return loadLegacyJsonPacks(lang, hasSfx, hasLang);
+        return loadLegacyJsonPacks(lang, hasSfx, hasLangAudio(lang));
       });
     }
 
@@ -414,8 +552,7 @@
       return Boolean(synthSpeaking || clipSpeaking);
     }
 
-    function awaitBundleBriefly(targetLang) {
-      var loadP = loadExternalBundle(targetLang);
+    function awaitBriefly(promise) {
       if (bundleWaitMs <= 0) return Promise.resolve();
       return new Promise(function (resolve) {
         var settled = false;
@@ -426,8 +563,12 @@
           resolve();
         };
         var timer = setTimeout(finish, bundleWaitMs);
-        Promise.resolve(loadP).then(finish, finish);
+        Promise.resolve(promise).then(finish, finish);
       });
+    }
+
+    function awaitBundleBriefly(targetLang) {
+      return awaitBriefly(loadExternalBundle(targetLang));
     }
 
     async function playClipQueue(sysKeys, opts) {
@@ -531,8 +672,13 @@
       if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
 
       var clipId = targetLang + '|' + groupId + '|' + lineKey;
-      if (!hasClipData(clipId) && !hasLangAudio(targetLang)) {
-        await awaitBundleBriefly(targetLang);
+      if (!hasClipData(clipId)) {
+        var packP = binaryManifest
+          ? ensurePackLoaded({ lang: targetLang, clipId: clipId })
+          : loadExternalBundle(targetLang).then(function () {
+              return hasClipData(clipId) ? true : ensurePackLoaded({ lang: targetLang, clipId: clipId });
+            });
+        await awaitBriefly(packP);
         if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
       }
 
@@ -548,10 +694,13 @@
               clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(rawArr2));
             }
             if (mySeq !== seqId) return false;
-            if (ctx.state !== 'running') {
+            if (typeof ctx.state === 'string' && ctx.state !== 'running') {
               await ensureAudioRunning();
             }
             if (mySeq !== seqId) return false;
+            if (typeof ctx.state === 'string' && ctx.state !== 'running') {
+              throw new Error('AudioContext not running: ' + ctx.state);
+            }
             stopActiveNodesOnly();
             ttsCache.protect(clipId);
             var src = ctx.createBufferSource();
@@ -646,8 +795,16 @@
       getSfxArrayBuffer: getSfxArrayBuffer,
       hasClipData: hasClipData,
       registerBinaryPack: registerBinaryPack,
+      validateBinaryIndex: validateBinaryIndex,
       loadBinaryPack: loadBinaryPack,
       loadBinaryManifest: loadBinaryManifest,
+      ensurePackLoaded: ensurePackLoaded,
+      getPackStates: function () {
+        var out = {};
+        var ids = Object.keys(packStates);
+        for (var i = 0; i < ids.length; i++) out[ids[i]] = Object.assign({}, packStates[ids[i]]);
+        return out;
+      },
       getBinaryPackStats: function () {
         var ids = Object.keys(binaryPacks);
         var bytes = 0;

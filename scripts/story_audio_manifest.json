@@ -2100,7 +2100,7 @@
       "end_s": 79.12,
       "processing_version": "asr-align-v1",
       "mp3_sha256": "819bd00dfbeb7bb724317bb1a7b8822934256d94d1eb00b08428d23ac280b722",
-      "validation_status": "recovered_needs_review",
+      "validation_status": "requires_listening_review",
       "duration_s": 17.789,
       "sha256": "e8c4d4786d8bacdec22de2cd15097678375be5f8e62f4f3919a8b1ea3c1cd56a",
       "speaker": "granny"
@@ -2388,7 +2388,7 @@
       "end_s": 42.14,
       "processing_version": "asr-align-v1",
       "mp3_sha256": "3257a9768cfdeed0119562c7fb0f7e38a9907fb6bb6fca6c07fddd41558c2c00",
-      "validation_status": "recovered_needs_review",
+      "validation_status": "requires_listening_review",
       "duration_s": 12.553,
       "sha256": "9e5015812126f6a203dcb226075714620b7ef1d81fd56651656f61bec2773dd9",
       "speaker": "pip"
@@ -4520,11 +4520,13 @@
       "voice": "Puck",
       "source_text_fp": "2a6aacca3f6070bfb2031c7abb2c47730935a194d4d63152843a45beeff4fbf8",
       "sha256": "2a6aacca3f6070bfb2031c7abb2c47730935a194d4d63152843a45beeff4fbf8",
-      "mp3_sha256": "7af8fa75adc06d8c9bd845c8c3fbbca7d98477b83b5e40700ff139119bb279d2",
-      "durationSec": 2.98,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "en_pip_f5ccac802dec_master.wav"
+      "mp3_sha256": "d5e1b06cb660cad2c4c3274756e1c9ce26cf03a1004e4648a8bcde06bf44bbb5",
+      "durationSec": 2.07,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "en_pip_f5ccac802dec_master.wav",
+      "start_s": 16.78,
+      "end_s": 18.85
     },
     "en|story|ch2_p07": {
       "clip_id": "ch2_p07",
@@ -4533,11 +4535,13 @@
       "voice": "Puck",
       "source_text_fp": "0e5c8398715002cb37297d6b70f73159daa94efaa0c069f92073cc5b0a54c32f",
       "sha256": "0e5c8398715002cb37297d6b70f73159daa94efaa0c069f92073cc5b0a54c32f",
-      "mp3_sha256": "4bd93032d922ae83081092a20af400e3b93828f61e1853eec682c82980f2a4cb",
-      "durationSec": 1.81,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "en_pip_f5ccac802dec_master.wav"
+      "mp3_sha256": "91505240ed4a5826840c75474ebbda01b5f08228b9726bbeac2e256dc68eea80",
+      "durationSec": 2.77,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "en_pip_f5ccac802dec_master.wav",
+      "start_s": 19.0,
+      "end_s": 21.77
     },
     "en|story|ch2_p08": {
       "clip_id": "ch2_p08",
@@ -6509,11 +6513,13 @@
       "voice": "Leda",
       "source_text_fp": "c08bcb37ae08f641ad762a9513eabe10eef93467980a20100df7d7b5b43da7a0",
       "sha256": "c08bcb37ae08f641ad762a9513eabe10eef93467980a20100df7d7b5b43da7a0",
-      "mp3_sha256": "4dde916028102c56177dbca95c406644de6640f6a2c8c0fc76de721039019301",
-      "durationSec": 8.99,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "da_granny_ff216e0e1632_master.wav"
+      "mp3_sha256": "cea7327808499c914aa1741db7488237331f29fb95e2f97dfddc8101355e57da",
+      "durationSec": 6.77,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "da_granny_ff216e0e1632_master.wav",
+      "start_s": 33.98,
+      "end_s": 40.75
     },
     "da|story|ch3_g07": {
       "clip_id": "ch3_g07",
@@ -6522,11 +6528,13 @@
       "voice": "Leda",
       "source_text_fp": "e7d3c6781e261c65efdcac07ecf498f8e3ed7e12a08898da7f6485e17338f856",
       "sha256": "e7d3c6781e261c65efdcac07ecf498f8e3ed7e12a08898da7f6485e17338f856",
-      "mp3_sha256": "cf288ab77ce5407f126d5b8d2af98e731691e0cf0b9a9623f3da4f528562c893",
-      "durationSec": 3.09,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "da_granny_ff216e0e1632_master.wav"
+      "mp3_sha256": "98fcee8d89831e1de87c3c76931448314653a197b5352a1179dcaaa1cb8152c5",
+      "durationSec": 5.35,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "da_granny_ff216e0e1632_master.wav",
+      "start_s": 41.23,
+      "end_s": 46.58
     },
     "da|story|ch4_g01": {
       "clip_id": "ch4_g01",
@@ -6925,11 +6933,13 @@
       "voice": "Fenrir",
       "source_text_fp": "780b5d02eec0b9fa16259243ff5863abba0010972168afa064abc68dc65dda05",
       "sha256": "780b5d02eec0b9fa16259243ff5863abba0010972168afa064abc68dc65dda05",
-      "mp3_sha256": "b47bf6776eebe9fe222268412f1b93ba340466aeca48f8e26a63834b3dccf5e0",
-      "durationSec": 3.26,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "da_bubbles_a47c27106299_master.wav"
+      "mp3_sha256": "dc9c663ae256faf5c58871c2534b29b09eaa8dc5ec93e812a334e1114a540c0f",
+      "durationSec": 4.32,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "da_bubbles_a47c27106299_master.wav",
+      "start_s": 75.84,
+      "end_s": 80.155
     },
     "da|story|ch4_b02": {
       "clip_id": "ch4_b02",
@@ -7081,11 +7091,13 @@
       "voice": "Fenrir",
       "source_text_fp": "66ce35ea5542fb8fe739ae7753126e7b591a51e82075f0762832b53bbfcac447",
       "sha256": "66ce35ea5542fb8fe739ae7753126e7b591a51e82075f0762832b53bbfcac447",
-      "mp3_sha256": "0c2360a3418bf91fd99912b4a774bbd113ef8487a81263ff837114dd2547af91",
-      "durationSec": 4.77,
-      "processing_version": "story-v1-keep-internal-pauses",
-      "validation_status": "verified",
-      "source_wav": "da_bubbles_a47c27106299_master.wav"
+      "mp3_sha256": "bd8c1d0f843f75aae6b52fd35edd5602301277917a58bfb6951a652ddadcee83",
+      "durationSec": 1.73,
+      "processing_version": "story-v2-wp4-master-recovery",
+      "validation_status": "requires_listening_review",
+      "source_wav": "da_bubbles_a47c27106299_master.wav",
+      "start_s": 125.66,
+      "end_s": 127.39
     },
     "da|story|ch5_b05": {
       "clip_id": "ch5_b05",

@@ -82,10 +82,10 @@ test.describe('Engine Unit Tests: engine/audio-world.js', () => {
     assert.ok(nearInt <= farInt);
     assert.equal(World.computeTargetDuckGain({ isIndoor: false, focusDuckEnabled: true, facingNearest: true, isNearest: false, voiceSpeaking: true }), 0.48 * 0.25);
 
-    // Player boundary evaluation (including mapped room 0.55m padding parity)
-    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 5, activeRadiusM: 4 }), true);
-    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.45, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), false);
-    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.65, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), true);
+    // Player boundary evaluation (SAF-001: 0m outward padding — never enlarge configured indoor room or radius)
+    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.0, activeRadiusM: 4 }), true);
+    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 3.95, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), false);
+    assert.equal(World.evaluatePlayerBoundary({ mode: 'indoor', playerX: 0, playerY: 4.05, indoorRoom: { halfW: 2.0, halfL: 4.0 } }), true);
     assert.equal(World.evaluatePlayerBoundary({ mode: 'gps', outdoorAreaMode: 'linear', playerX: 100, playerY: 100 }), false);
 
     // Mapped room wandering must not trigger circular maxParkR bounce when room is elongated

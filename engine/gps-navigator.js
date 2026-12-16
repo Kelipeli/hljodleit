@@ -48,12 +48,30 @@
       };
     }
 
+    var p = gpsToMeters(lat, lon, origin);
+    var jump = Math.hypot(p.x - prevX, p.y - prevY);
+    var nowMs = Number.isFinite(params.nowMs) ? params.nowMs : 0;
+    var lastMoveAtMs = Number.isFinite(params.lastMoveAtMs) ? params.lastMoveAtMs : 0;
+    var lastObsAtMs = Number.isFinite(params.lastTrustedObsAtMs) && params.lastTrustedObsAtMs > 0
+      ? params.lastTrustedObsAtMs
+      : lastMoveAtMs;
+    var dtObs = lastObsAtMs > 0 ? Math.max(0, (nowMs - lastObsAtMs) / 1000) : 0;
+    var recentFix = dtObs <= 15;
+    var effectiveDt = Math.max(0.15, dtObs);
+    var gateBySpeed = Boolean(params.gateBySpeed) && dtObs <= 15 && lastObsAtMs > 0;
+    var maxPlausibleStep = Math.max(2.8, effectiveDt * 2.8);
+
+    // Validate displacement BEFORE accepting an origin refinement so a 500m jump with improved accuracy is rejected.
     if (
       params.canRefineOrigin &&
       acc <= 50 &&
       Math.hypot(prevX, prevY) <= 2.5 &&
       ((originAcc > 25 && acc < 20) || (originAcc > 12 && acc <= 10 && acc <= originAcc * 0.6))
     ) {
+      var maxRefineJump = Math.max(25, Math.min(45, (Number.isFinite(originAcc) ? originAcc : 30) + acc));
+      if (jump > maxRefineJump) {
+        return { action: 'rejected_spike', jump: jump, acc: acc, duringRefine: true };
+      }
       return {
         action: 'refine',
         origin: { lat: lat, lon: lon },
@@ -68,23 +86,16 @@
       return { action: 'low_accuracy', acc: acc };
     }
 
-    var p = gpsToMeters(lat, lon, origin);
-    var jump = Math.hypot(p.x - prevX, p.y - prevY);
-    var nowMs = Number.isFinite(params.nowMs) ? params.nowMs : 0;
-    var lastMoveAtMs = Number.isFinite(params.lastMoveAtMs) ? params.lastMoveAtMs : 0;
-    var lastObsAtMs = Number.isFinite(params.lastTrustedObsAtMs) && params.lastTrustedObsAtMs > 0
-      ? params.lastTrustedObsAtMs
-      : lastMoveAtMs;
-    var dtObs = lastObsAtMs > 0 ? Math.max(0, (nowMs - lastObsAtMs) / 1000) : 0;
-    var gateBySpeed = Boolean(params.gateBySpeed) && dtObs >= 0.15 && dtObs <= 15;
-    var maxPlausibleStep = Math.max(2.8, dtObs * 2.8);
-
-    var recentFix = dtObs <= 15;
-    if ((recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) || (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))) {
+    // Reject implausible jumps for both rapid fixes (< 150ms) and recent fixes (<= 15s), regardless of reported accuracy.
+    if (
+      (recentFix && lastObsAtMs > 0 && jump > Math.max(200, effectiveDt * 12)) ||
+      (recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) ||
+      (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))
+    ) {
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
-    if (!recentFix && lastObsAtMs > 0 && !params.confirmedAfterGap && (jump > Math.max(45, dtObs * 3.5) || (acc > 25 && jump > 45))) {
-      return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true };
+    if (!recentFix && lastObsAtMs > 0 && !params.confirmedAfterGap && (jump > Math.max(35, dtObs * 2.5) || (acc > 25 && jump > 35))) {
+      return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
     }
 
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
@@ -152,10 +163,24 @@
   }
 
   async function fetchOsmMapData(origin, queryRadiusM, opts) {
-    if (!origin || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lon)) {
+    var options = opts && typeof opts === 'object' ? opts : {};
+    var queryOrigin = origin;
+    if (options.requirePresetAllowlist || options.allowedPresets) {
+      var allow = options.allowedPresets;
+      var pid = options.presetId;
+      if (!allow || typeof allow !== 'object' || !pid || !Object.prototype.hasOwnProperty.call(allow, pid)) {
+        throw new Error('Network map queries require a validated public preset');
+      }
+      var presetEntry = allow[pid];
+      if (!presetEntry || !Number.isFinite(presetEntry.lat) || !Number.isFinite(presetEntry.lon)) {
+        throw new Error('Invalid public preset coordinates');
+      }
+      // Resolve network query coordinates strictly from the immutable public preset allowlist.
+      queryOrigin = { lat: Number(presetEntry.lat), lon: Number(presetEntry.lon) };
+    }
+    if (!queryOrigin || !Number.isFinite(queryOrigin.lat) || !Number.isFinite(queryOrigin.lon)) {
       throw new Error('Invalid origin');
     }
-    var options = opts && typeof opts === 'object' ? opts : {};
     var fetchFn = typeof options.fetchFn === 'function'
       ? options.fetchFn
       : (typeof fetch === 'function' ? fetch : null);
@@ -163,7 +188,7 @@
       throw new Error('fetch is unavailable');
     }
     var r = Math.max(20, Math.round(Number(queryRadiusM) || 120));
-    var query = buildOverpassQuery(origin, r);
+    var query = buildOverpassQuery(queryOrigin, r);
     var overpassTimeoutMs = Number.isFinite(options.overpassTimeoutMs) ? options.overpassTimeoutMs : 8000;
     var osmFallbackTimeoutMs = Number.isFinite(options.osmFallbackTimeoutMs) ? options.osmFallbackTimeoutMs : 9000;
 
@@ -188,9 +213,9 @@
       }, overpassTimeoutMs);
     } catch (_) {
       var dLat = r / 111320;
-      var dLon = r / (111320 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
-      var bbox = (origin.lon - dLon).toFixed(5) + ',' + (origin.lat - dLat).toFixed(5) + ',' +
-        (origin.lon + dLon).toFixed(5) + ',' + (origin.lat + dLat).toFixed(5);
+      var dLon = r / (111320 * Math.max(0.2, Math.cos((queryOrigin.lat * Math.PI) / 180)));
+      var bbox = (queryOrigin.lon - dLon).toFixed(5) + ',' + (queryOrigin.lat - dLat).toFixed(5) + ',' +
+        (queryOrigin.lon + dLon).toFixed(5) + ',' + (queryOrigin.lat + dLat).toFixed(5);
       return await fetchWithTimeout('https://api.openstreetmap.org/api/0.6/map.json?bbox=' + bbox, {}, osmFallbackTimeoutMs);
     }
   }

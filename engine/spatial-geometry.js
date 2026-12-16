@@ -677,7 +677,8 @@
     if (osmActive && requireParkOrPath) {
       const paths = Array.isArray(osm.paths) ? osm.paths : [];
       const parks = Array.isArray(osm.parks) ? osm.parks : [];
-      if (osm.mode === 'paths_only' && paths.length > 0) {
+      if (osm.mode === 'paths_only') {
+        if (paths.length === 0) return false;
         return paths.some((line) => pointNearBbox(x, y, line, 6.0) && pointToPolylineDist(x, y, line) <= 6.0);
       }
       if (osm.mode === 'parks_paths' && (parks.length > 0 || paths.length > 0)) {

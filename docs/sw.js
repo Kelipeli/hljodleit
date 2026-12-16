@@ -1,6 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.27.1';
-const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-decda2ac67';
-const AUDIO_PACK_META = {"audio_da_core.pack.bin":{"byteLength":11522413,"kind":"bin","sha256":"6d873c3e59b05741045ba79ebebbe78ed0738682a4f0e2431c885814748b4217"},"audio_da_core.pack.json":{"byteLength":14293,"kind":"index","minKeys":443,"sha256":"bcdbbb162671ed6755e27dc66b06ed5ad8c0eb13317784d86d72099c33b4dee9"},"audio_da_story_ch1.pack.bin":{"byteLength":1620007,"kind":"bin","sha256":"44dea1034760690845fdb14fa11fabd9bf8c55647186b5d68ec536d16eafab8a"},"audio_da_story_ch1.pack.json":{"byteLength":2619,"kind":"index","minKeys":59,"sha256":"24529a3239fbebb63f0fbc819708c7cbfeb1b13d1857d0ff3943efad6897ee0f"},"audio_da_story_ch2.pack.bin":{"byteLength":751332,"kind":"bin","sha256":"301cba427007427bd4d277a3b4e35023f86fb746fda830028976a3dda79a4d88"},"audio_da_story_ch2.pack.json":{"byteLength":1306,"kind":"index","minKeys":31,"sha256":"9c8d471edda34d040b5a480fb182f016814fa64d9951e0a62a2b783d9a7d2068"},"audio_da_story_ch3.pack.bin":{"byteLength":687648,"kind":"bin","sha256":"5972a70cdbebb94292bc45436058dd3f4d0da95e2efffadf340ae6005cfded41"},"audio_da_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"422d8768e0ba870218f0b33f45102111e8f55d616e8d535a8fff1a7db00c066e"},"audio_da_story_ch4.pack.bin":{"byteLength":612902,"kind":"bin","sha256":"6379a55bd41c8de8821f76620be948e988ecb5dfca322750ab31d4e3d7f912a1"},"audio_da_story_ch4.pack.json":{"byteLength":1117,"kind":"index","minKeys":26,"sha256":"3acb13b204a37dcb8bed6aea44abb3bcd457d090ec797430631abb71fe409f69"},"audio_da_story_ch5.pack.bin":{"byteLength":726637,"kind":"bin","sha256":"441d9cb5aa46e2049feb0526fc993a30ed4eea32d0ec13471d5b4a5e246ad735"},"audio_da_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"b37dd65b978ae0c8814745df4da8eae6488fd4c89788a0fccaba554c45aae4ff"},"audio_en_core.pack.bin":{"byteLength":13011498,"kind":"bin","sha256":"4db0abe3654ab8a3c81c2e00fc12b08ade8811ce67ffafbc78eaa4c6d1847685"},"audio_en_core.pack.json":{"byteLength":14351,"kind":"index","minKeys":443,"sha256":"6bf1a2efdeea79665eee31b07783c087170aeac7303d861ecc6d0264122d092a"},"audio_en_story_ch1.pack.bin":{"byteLength":1768593,"kind":"bin","sha256":"010f8b1d0fabf7fd8a21cdbdb18cf6ea0fa69852e162545cb6cd29b37bd98192"},"audio_en_story_ch1.pack.json":{"byteLength":2626,"kind":"index","minKeys":59,"sha256":"de07a28e615efadc9e6cfd4dc6ae1e1e74d9517dfafd96afbd3e6feed97b6acd"},"audio_en_story_ch2.pack.bin":{"byteLength":791299,"kind":"bin","sha256":"9a923c17b37003856a90fd2811d5c34b1c8f0bbc18cd28664d4df7a45066f094"},"audio_en_story_ch2.pack.json":{"byteLength":1307,"kind":"index","minKeys":31,"sha256":"06efcc4be2c99c1379d6e7d74497648e2cc71b7be5b42386ad0a3545e4b1c635"},"audio_en_story_ch3.pack.bin":{"byteLength":724478,"kind":"bin","sha256":"0e67bbcabc88846a1927d7da50e5608e1a920c8067ba873f0d17d598e41d6664"},"audio_en_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"3b4b8d949ba25adfb42234aa2035ccc40c06c10357f4c370c35a46fdb5a68f9a"},"audio_en_story_ch4.pack.bin":{"byteLength":618701,"kind":"bin","sha256":"9b3c89f7ae04a605963afcc57d97a5204da19f7b50785ac16c8ccf4eef1d37b1"},"audio_en_story_ch4.pack.json":{"byteLength":1119,"kind":"index","minKeys":26,"sha256":"c00864aee2a494eac9652dfc2188364659f8f6f990721a487d975317a91b35c4"},"audio_en_story_ch5.pack.bin":{"byteLength":721152,"kind":"bin","sha256":"400eab08f079e2baf5b154c9aad10468bac4d292ea6d9089ab9c5dab100160ab"},"audio_en_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"793793edf4cfc6622f6f1e66337602086002ff01f03e59817216e500bf6fdb47"},"audio_is_core.pack.bin":{"byteLength":13130958,"kind":"bin","sha256":"5844bf82bec87b6f6e690ea461ddad8f8b79a05ff2c53cb0cbb38c29e432ae65"},"audio_is_core.pack.json":{"byteLength":14361,"kind":"index","minKeys":443,"sha256":"e29f71d7f74dbf477c99fe274d1268e9f3751c2058137d4584665ce813921d48"},"audio_is_story_ch1.pack.bin":{"byteLength":1779720,"kind":"bin","sha256":"f44dcfeac1af9eba931e25e46ea9b962f1197edaeaed9a0b489981a79ebdc068"},"audio_is_story_ch1.pack.json":{"byteLength":2627,"kind":"index","minKeys":59,"sha256":"2f22de0acaecb2c5a6a6edca2529814205b4893e5bc845e341aee44794eb3dce"},"audio_is_story_ch2.pack.bin":{"byteLength":1038781,"kind":"bin","sha256":"30c6e1f16b861fa78fb00848be29ab2ab915f2660290e8a20a78ac2ebe55c3d7"},"audio_is_story_ch2.pack.json":{"byteLength":1313,"kind":"index","minKeys":31,"sha256":"ef347dbc1b4e7ca70f7c1c0814253591afba8a51e9510cb14c786719aab1377e"},"audio_is_story_ch3.pack.bin":{"byteLength":759275,"kind":"bin","sha256":"2417d0bf2c1ab1c4f0c6dc85ff509a8748111ad9e6d721d09a8ee94d5dcb3408"},"audio_is_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"2d06236336895c7c15ed51269e66e0a0332380a868078cfca0bb2ca824ed1b30"},"audio_is_story_ch4.pack.bin":{"byteLength":648012,"kind":"bin","sha256":"847658e446ff6f9fea5b7e3c46098aa4de74cb6a8bceb69a457b7da26b82b870"},"audio_is_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"9b7162e92240c2e15f7792e25377d1c4015fcc2f84422a100d59ec075b68007f"},"audio_is_story_ch5.pack.bin":{"byteLength":882117,"kind":"bin","sha256":"16c52a98dbd44f849e0a74f024efd0092d4498fc6ac1dcde641cd2ade304570c"},"audio_is_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"05da873f3b2e4cb7b29e982629eec43bbd73f567d62deb6967d413c1d19ff4bc"},"audio_packs_manifest.json":{"byteLength":8043,"kind":"manifest","sha256":"11e783b5dc5e89533c105cdd9fa7247f1664bce27e6c44c0053fd526370a49ce"},"audio_sfx.pack.bin":{"byteLength":132894,"kind":"bin","sha256":"3182434f1b317e3e28493959ef7a21ce04617cf917e056feeb3e9eaf35bace51"},"audio_sfx.pack.json":{"byteLength":382,"kind":"index","minKeys":7,"sha256":"78971b84fbe414532766b8e667a8f78a918e6bbfe7f76e79189750d360ff4cde"}};
+const CACHE_NAME = 'hljodleit-pwa-v1.27.8';
+const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-0229c7fb1e';
+const AUDIO_PACK_META = {"audio_da_core.pack.bin":{"byteLength":11522413,"kind":"bin","sha256":"6d873c3e59b05741045ba79ebebbe78ed0738682a4f0e2431c885814748b4217"},"audio_da_core.pack.json":{"byteLength":14293,"kind":"index","minKeys":443,"sha256":"bcdbbb162671ed6755e27dc66b06ed5ad8c0eb13317784d86d72099c33b4dee9"},"audio_da_story_ch1.pack.bin":{"byteLength":1620007,"kind":"bin","sha256":"44dea1034760690845fdb14fa11fabd9bf8c55647186b5d68ec536d16eafab8a"},"audio_da_story_ch1.pack.json":{"byteLength":2619,"kind":"index","minKeys":59,"sha256":"24529a3239fbebb63f0fbc819708c7cbfeb1b13d1857d0ff3943efad6897ee0f"},"audio_da_story_ch2.pack.bin":{"byteLength":751332,"kind":"bin","sha256":"301cba427007427bd4d277a3b4e35023f86fb746fda830028976a3dda79a4d88"},"audio_da_story_ch2.pack.json":{"byteLength":1306,"kind":"index","minKeys":31,"sha256":"9c8d471edda34d040b5a480fb182f016814fa64d9951e0a62a2b783d9a7d2068"},"audio_da_story_ch3.pack.bin":{"byteLength":687805,"kind":"bin","sha256":"9a2f5a4c0c36c57b6b406c2c1feb0b580ea99b5aab84e503d54ac735a37af33a"},"audio_da_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"e38ead3cd7b66fc97b36e9cd02dabc3dfacd83c04e05c67f4bec8e4bca91079d"},"audio_da_story_ch4.pack.bin":{"byteLength":619328,"kind":"bin","sha256":"0070fd0c874a3cf3e868a9ba8d83968b6d7a465c363e85770c0814334f53948a"},"audio_da_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"fe68b24d7048279606f890c6a07d6f90b5e97ca7783d114f40efe188ea0977fc"},"audio_da_story_ch5.pack.bin":{"byteLength":708456,"kind":"bin","sha256":"a0bf05f249d601969c357da6cea2bf372354be9ade622e5f302ac33e8e17c96f"},"audio_da_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"be1981088f8a258b2019d7a6e410dc3b63dccb76ba694b9d25b1c93bce35c942"},"audio_en_core.pack.bin":{"byteLength":13011498,"kind":"bin","sha256":"4db0abe3654ab8a3c81c2e00fc12b08ade8811ce67ffafbc78eaa4c6d1847685"},"audio_en_core.pack.json":{"byteLength":14351,"kind":"index","minKeys":443,"sha256":"6bf1a2efdeea79665eee31b07783c087170aeac7303d861ecc6d0264122d092a"},"audio_en_story_ch1.pack.bin":{"byteLength":1768593,"kind":"bin","sha256":"010f8b1d0fabf7fd8a21cdbdb18cf6ea0fa69852e162545cb6cd29b37bd98192"},"audio_en_story_ch1.pack.json":{"byteLength":2626,"kind":"index","minKeys":59,"sha256":"de07a28e615efadc9e6cfd4dc6ae1e1e74d9517dfafd96afbd3e6feed97b6acd"},"audio_en_story_ch2.pack.bin":{"byteLength":791769,"kind":"bin","sha256":"4c62cfc8833dc7d19c1d7f5e50475d3c0b9174a589dfb358a4e85fdc89e19df9"},"audio_en_story_ch2.pack.json":{"byteLength":1307,"kind":"index","minKeys":31,"sha256":"7eac9d9292d4d8cca9c3976bbb58410f9133e953d40d0f4b736e388f3c7e8ec5"},"audio_en_story_ch3.pack.bin":{"byteLength":724478,"kind":"bin","sha256":"0e67bbcabc88846a1927d7da50e5608e1a920c8067ba873f0d17d598e41d6664"},"audio_en_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"3b4b8d949ba25adfb42234aa2035ccc40c06c10357f4c370c35a46fdb5a68f9a"},"audio_en_story_ch4.pack.bin":{"byteLength":618701,"kind":"bin","sha256":"9b3c89f7ae04a605963afcc57d97a5204da19f7b50785ac16c8ccf4eef1d37b1"},"audio_en_story_ch4.pack.json":{"byteLength":1119,"kind":"index","minKeys":26,"sha256":"c00864aee2a494eac9652dfc2188364659f8f6f990721a487d975317a91b35c4"},"audio_en_story_ch5.pack.bin":{"byteLength":721152,"kind":"bin","sha256":"400eab08f079e2baf5b154c9aad10468bac4d292ea6d9089ab9c5dab100160ab"},"audio_en_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"793793edf4cfc6622f6f1e66337602086002ff01f03e59817216e500bf6fdb47"},"audio_is_core.pack.bin":{"byteLength":13130958,"kind":"bin","sha256":"5844bf82bec87b6f6e690ea461ddad8f8b79a05ff2c53cb0cbb38c29e432ae65"},"audio_is_core.pack.json":{"byteLength":14361,"kind":"index","minKeys":443,"sha256":"e29f71d7f74dbf477c99fe274d1268e9f3751c2058137d4584665ce813921d48"},"audio_is_story_ch1.pack.bin":{"byteLength":1779720,"kind":"bin","sha256":"f44dcfeac1af9eba931e25e46ea9b962f1197edaeaed9a0b489981a79ebdc068"},"audio_is_story_ch1.pack.json":{"byteLength":2627,"kind":"index","minKeys":59,"sha256":"2f22de0acaecb2c5a6a6edca2529814205b4893e5bc845e341aee44794eb3dce"},"audio_is_story_ch2.pack.bin":{"byteLength":1038781,"kind":"bin","sha256":"30c6e1f16b861fa78fb00848be29ab2ab915f2660290e8a20a78ac2ebe55c3d7"},"audio_is_story_ch2.pack.json":{"byteLength":1313,"kind":"index","minKeys":31,"sha256":"ef347dbc1b4e7ca70f7c1c0814253591afba8a51e9510cb14c786719aab1377e"},"audio_is_story_ch3.pack.bin":{"byteLength":759275,"kind":"bin","sha256":"2417d0bf2c1ab1c4f0c6dc85ff509a8748111ad9e6d721d09a8ee94d5dcb3408"},"audio_is_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"2d06236336895c7c15ed51269e66e0a0332380a868078cfca0bb2ca824ed1b30"},"audio_is_story_ch4.pack.bin":{"byteLength":648012,"kind":"bin","sha256":"847658e446ff6f9fea5b7e3c46098aa4de74cb6a8bceb69a457b7da26b82b870"},"audio_is_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"9b7162e92240c2e15f7792e25377d1c4015fcc2f84422a100d59ec075b68007f"},"audio_is_story_ch5.pack.bin":{"byteLength":882117,"kind":"bin","sha256":"16c52a98dbd44f849e0a74f024efd0092d4498fc6ac1dcde641cd2ade304570c"},"audio_is_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"05da873f3b2e4cb7b29e982629eec43bbd73f567d62deb6967d413c1d19ff4bc"},"audio_packs_manifest.json":{"byteLength":8043,"kind":"manifest","sha256":"790f9f7f1cc53246c39e2af63705d05d792daf9dc8aeccd325bdb25dc7ab2476"},"audio_sfx.pack.bin":{"byteLength":132894,"kind":"bin","sha256":"3182434f1b317e3e28493959ef7a21ce04617cf917e056feeb3e9eaf35bace51"},"audio_sfx.pack.json":{"byteLength":382,"kind":"index","minKeys":7,"sha256":"78971b84fbe414532766b8e667a8f78a918e6bbfe7f76e79189750d360ff4cde"}};
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'
@@ -218,10 +218,12 @@ async function warmSingleAudioUrl(cache, rawUrl) {
   return p;
 }
 
-async function warmAudioUrls(urls) {
-  if (!Array.isArray(urls) || !urls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+async function warmAudioUrls(urls, meta) {
+  const lang = meta && meta.lang ? String(meta.lang) : null;
+  const requestId = meta && meta.requestId !== undefined ? meta.requestId : null;
+  if (!Array.isArray(urls) || !urls.length) return { ok: true, lang, requestId, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
   const validUrls = urls.filter((u) => typeof u === 'string' && AUDIO_ASSET_RE.test(u));
-  if (!validUrls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  if (!validUrls.length) return { ok: true, lang, requestId, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
   const cache = await caches.open(AUDIO_CACHE_NAME);
   let completedCount = 0;
   let quotaExceeded = false;
@@ -237,6 +239,8 @@ async function warmAudioUrls(urls) {
     }
     await notifyClients({
       type: 'OFFLINE_PREP_PROGRESS',
+      lang,
+      requestId,
       url: u,
       completedCount,
       totalCount: validUrls.length,
@@ -246,6 +250,8 @@ async function warmAudioUrls(urls) {
   }
   const summary = {
     type: 'OFFLINE_PREP_RESULT',
+    lang,
+    requestId,
     ok: failedUrls.length === 0,
     completedCount,
     totalCount: validUrls.length,
@@ -256,12 +262,58 @@ async function warmAudioUrls(urls) {
   return summary;
 }
 
+const VERIFIED_AUDIO_CACHE_PATHS = new Set();
+
+async function isValidAppShellResponse(res, pathname) {
+  if (!res || !res.ok) return false;
+  // Reject unexpected cross-origin redirects (e.g., captive portals or SSO sign-in pages)
+  if (res.redirected && res.url && self.location && self.location.origin) {
+    try {
+      const finalUrl = new URL(res.url);
+      if (finalUrl.origin !== self.location.origin) return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  const lowerPath = String(pathname || '').toLowerCase();
+  const isHtmlShell = lowerPath === '/' || lowerPath.endsWith('/') || lowerPath.endsWith('/index.html') || lowerPath === './' || lowerPath === './index.html';
+  if (isHtmlShell) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml')) return false;
+    try {
+      const html = await res.clone().text();
+      if (!html || html.length < 200) return false;
+      const hasMarkers = html.includes('id="mainPlayCard"') && html.includes('id="srLive"');
+      const hasBrand = /hlj[oó][dð]leit|soundseekers/i.test(html);
+      return Boolean(hasMarkers && hasBrand);
+    } catch (_) {
+      return false;
+    }
+  }
+  if (lowerPath.endsWith('/manifest.json') || lowerPath === './manifest.json') {
+    try {
+      const obj = await res.clone().json();
+      return Boolean(obj && typeof obj === 'object' && obj.name && obj.start_url);
+    } catch (_) {
+      return false;
+    }
+  }
+  return true;
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (c) => {
-        // Core app shell MUST succeed before activating; bypass HTTP cache so freshly published releases are never stale.
-        await Promise.all(CORE_ASSETS.map((url) => c.add(typeof Request === 'function' ? new Request(url, { cache: 'reload' }) : url)));
+        // Core app shell MUST succeed AND pass validation before activating (rejects captive portals / truncated HTML).
+        await Promise.all(CORE_ASSETS.map(async (url) => {
+          const req = typeof Request === 'function' ? new Request(url, { cache: 'reload' }) : url;
+          const res = await fetch(req);
+          if (!res || !res.ok) throw new Error('Core asset fetch failed: ' + url);
+          const okShell = await isValidAppShellResponse(res, url);
+          if (!okShell) throw new Error('Invalid core asset response: ' + url);
+          await c.put(url, res);
+        }));
         await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
       })
       .then(() => self.skipWaiting())
@@ -286,7 +338,7 @@ self.addEventListener('message', (e) => {
   if (e.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   } else if (e.data.type === 'WARM_AUDIO' && Array.isArray(e.data.urls)) {
-    const p = warmAudioUrls(e.data.urls).catch(() => {});
+    const p = warmAudioUrls(e.data.urls, { lang: e.data.lang || null, requestId: e.data.requestId }).catch(() => {});
     if (typeof e.waitUntil === 'function') e.waitUntil(p);
   }
 });
@@ -303,15 +355,29 @@ self.addEventListener('fetch', (e) => {
   if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
   // Serve split binary/JSON audio packs cache-first from content-hashed AUDIO_CACHE_NAME;
-  // validate checksum/schema before caching and report storage write failures to clients.
+  // verify cached integrity against manifest checksums once per SW lifetime (detects same-length corruption)
+  // and validate replacements before deleting previous working copies.
   if (AUDIO_ASSET_RE.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) return cached;
+        if (cached) {
+          if (VERIFIED_AUDIO_CACHE_PATHS.has(reqUrl.pathname)) {
+            return cached;
+          }
+          const cachedValid = await isValidAudioPackResponse(cached.clone(), reqUrl.pathname);
+          if (cachedValid) {
+            VERIFIED_AUDIO_CACHE_PATHS.add(reqUrl.pathname);
+            return cached;
+          }
+          // Corrupt cached pack detected: remove it and repair only this pack from network/fallback
+          VERIFIED_AUDIO_CACHE_PATHS.delete(reqUrl.pathname);
+          try { await cache.delete(e.request, { ignoreSearch: true }); } catch (_) {}
+        }
         try {
           const res = await fetch(e.request);
           if (await isValidAudioPackResponse(res, reqUrl.pathname)) {
+            VERIFIED_AUDIO_CACHE_PATHS.add(reqUrl.pathname);
             const writePromise = cache.put(e.request, res.clone())
               .then(() => cleanupReplacedPackInOldCaches(e.request))
               .catch((err) => {
@@ -322,13 +388,17 @@ self.addEventListener('fetch', (e) => {
             else await writePromise;
             return res;
           }
-          // Reject corrupt/malformed network replacement by falling back to the last valid cached pack
+          // Reject corrupt/malformed network replacement: fall back to last valid cached pack, never serve corrupt bytes as 200 OK
           const fallbackInvalid = await matchFallbackOldAudioCache(e.request);
-          if (fallbackInvalid) return fallbackInvalid;
-          return res;
+          if (fallbackInvalid && await isValidAudioPackResponse(fallbackInvalid.clone(), reqUrl.pathname)) {
+            return fallbackInvalid;
+          }
+          return new Response('Corrupt audio pack rejected', { status: 503, statusText: 'Service Unavailable' });
         } catch (_) {
           const fallbackOld = await matchFallbackOldAudioCache(e.request);
-          if (fallbackOld) return fallbackOld;
+          if (fallbackOld && await isValidAudioPackResponse(fallbackOld.clone(), reqUrl.pathname)) {
+            return fallbackOld;
+          }
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         }
       })
@@ -351,14 +421,20 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith((async () => {
     const cached = await matchFromAppCache(e.request).catch(() => null);
-    const networkPromise = fetch(e.request).then((res) => {
+    const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
+    const checkPath = isMainAppNav ? './index.html' : reqUrl.pathname;
+    const networkPromise = fetch(e.request).then(async (res) => {
       if (res && res.ok) {
-        const copy = res.clone();
-        const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
-        const cacheKey = isMainAppNav ? './index.html' : e.request;
-        caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
+        const valid = await isValidAppShellResponse(res, checkPath);
+        if (!valid) return null;
+        // Strip private query parameters when caching main app shell
+        const cacheKey = isMainAppNav ? './index.html' : (reqUrl.search ? reqUrl.pathname : e.request);
+        const writeP = caches.open(CACHE_NAME).then((c) => c.put(cacheKey, res.clone())).catch(() => {});
+        if (typeof e.waitUntil === 'function') e.waitUntil(writeP);
+        else await writeP;
+        return res;
       }
-      return res;
+      return null;
     });
 
     if (cached) {
@@ -384,7 +460,9 @@ self.addEventListener('fetch', (e) => {
     }
 
     try {
-      return await networkPromise;
+      const netRes = await networkPromise;
+      if (netRes) return netRes;
+      return new Response('Offline', { status: 503, statusText: 'Offline' });
     } catch (_) {
       return new Response('Offline', { status: 503, statusText: 'Offline' });
     }

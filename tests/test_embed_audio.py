@@ -139,7 +139,13 @@ class TestEmbedAudioSafety(unittest.TestCase):
         _, real_stats = bsa.build_generation_plan(bank, bundle, portable_manifest, ['is', 'en', 'da'])
         unresolved = sum(
             1 for m in portable_manifest.get('clips', {}).values()
-            if m.get('validation_status') not in ('verified', 'recovered_needs_review')
+            if m.get('validation_status') not in (
+                'verified',
+                'recovered_needs_review',
+                'automatically_validated',
+                'requires_listening_review',
+                'manually_verified',
+            )
         )
         self.assertEqual(real_stats['new_clips'], 0, 'No clips should be classified as missing on clean checkout')
         self.assertEqual(real_stats['changed_clips'], unresolved, 'Only unresolved clips should remain uncached')

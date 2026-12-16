@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 27,
-  "patch": 1,
-  "last_content_hash": "b77c04d8ca771cd3dd2a3fe25e6cd648660d65d01b72e8bda1fb3c346b9712c4",
-  "last_built_sha256": "17717e4cbea902689fb035ffcfe2b9741a4b74fc755034c0e695e9c16492310e",
+  "patch": 8,
+  "last_content_hash": "6e2a9579b9e2722c6ddaf9ec17036cc461ad108c5e074a4e92e5915f3aa60886",
+  "last_built_sha256": "eebbe7f426dd05598421f7ed6ea24b2bbc32656e074138786d17b32f949eeab2",
   "history": [
     {
       "version": "v1.0.0",
@@ -823,7 +823,70 @@
       "sha256": "17717e4cbea902689fb035ffcfe2b9741a4b74fc755034c0e695e9c16492310e",
       "content_hash": "b77c04d8ca771cd3dd2a3fe25e6cd648660d65d01b72e8bda1fb3c346b9712c4",
       "note": "Complete Ch2-Ch5 trilingual story audio (513/513 clips) in binary chapter packs"
+    },
+    {
+      "version": "v1.27.2",
+      "timestamp": "2026-12-15 16:32 UTC",
+      "filename": "soundseekers-poc-v1.27.2.html",
+      "size_kb": 71665.1,
+      "sha256": "321a37ab513f123bc3103f371d3e1d6e6b5a6a8309c57305d2b442651b5f396a",
+      "content_hash": "86587dc7db1d4e58c53bdfa71ef2ba2d53e3dcb7ad47e2bc7823dcc0c56f0b30",
+      "note": "WP1: movement reliability, sensor integrity, calibration & indoor physical safety"
+    },
+    {
+      "version": "v1.27.3",
+      "timestamp": "2026-12-15 16:53 UTC",
+      "filename": "soundseekers-poc-v1.27.3.html",
+      "size_kb": 71692.4,
+      "sha256": "6b988fc393e58eb65cc7f29e1cc4637e0eb80fd374e16984bc5bdcb5396a7bfe",
+      "content_hash": "0c65b5a970f0ebf71aa0c05dd90745c2b04398bd40bbeb99c4de813b55e3ecde",
+      "note": ""
+    },
+    {
+      "version": "v1.27.4",
+      "timestamp": "2026-12-16 07:42 UTC",
+      "filename": "soundseekers-poc-v1.27.4.html",
+      "size_kb": 71705.6,
+      "sha256": "0c5be52a97c40fe036aa7c7c5faf4cf71ad1039aa75b9a10aa0b2d5f96451378",
+      "content_hash": "5c00f78ca860963e96948dec196d73a7f623d54c356978b6a61586e8754fa1ca",
+      "note": ""
+    },
+    {
+      "version": "v1.27.5",
+      "timestamp": "2026-12-16 07:45 UTC",
+      "filename": "soundseekers-poc-v1.27.5.html",
+      "size_kb": 71705.8,
+      "sha256": "af134db56045d2d6d3540395f05a570a120a8eb48b4f6981ce708411abb55c84",
+      "content_hash": "7352a7e726c492e7bbc14ab0819f1bc7f28afd3331b582181dc6d32868bb590c",
+      "note": ""
+    },
+    {
+      "version": "v1.27.6",
+      "timestamp": "2026-12-16 07:46 UTC",
+      "filename": "soundseekers-poc-v1.27.6.html",
+      "size_kb": 71705.8,
+      "sha256": "61be554bb2f92db8cbdde6124a53ac43df0f9e070d8ce12c4f381a41908af276",
+      "content_hash": "300482b7afdc3864f4d93b2a375839b8776befd8155ceb61037aa86b843396cc",
+      "note": ""
+    },
+    {
+      "version": "v1.27.7",
+      "timestamp": "2026-12-16 08:01 UTC",
+      "filename": "soundseekers-poc-v1.27.7.html",
+      "size_kb": 71706.5,
+      "sha256": "ec753c7f5f20a456fc74fc9b3c59e8cf8c76ca1bb6bceb6dca5350be143d4d82",
+      "content_hash": "b0aada549c5015ea8a34d3042dd8b043ce452b0a8af8ebeb2add9bd0f101af6b",
+      "note": ""
+    },
+    {
+      "version": "v1.27.8",
+      "timestamp": "2026-12-16 09:23 UTC",
+      "filename": "soundseekers-poc-v1.27.8.html",
+      "size_kb": 71729.9,
+      "sha256": "eebbe7f426dd05598421f7ed6ea24b2bbc32656e074138786d17b32f949eeab2",
+      "content_hash": "425c31738149b3ac5c3b3e1357e7079d12da082e04f6b647a84977698363e7b4",
+      "note": ""
     }
   ],
-  "last_audio_sha": "decda2ac67"
+  "last_audio_sha": "0229c7fb1e"
 }

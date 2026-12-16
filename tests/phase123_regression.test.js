@@ -407,24 +407,52 @@ describe('Phase 1-3 Mandatory Regression Suite (Sensor, Practice & Offline)', ()
   // OFFLINE & BINARY PACK TESTS (33 - 45)
   // =========================================================================
   describe('Offline Binary Packaging, Verified SW & Memory Bounds (Tests 33-45)', () => {
-    it('43. Byte-for-byte verification of every original MP3 recording after binary repacking', () => {
-      const bundle = JSON.parse(fs.readFileSync(path.join(ROOT, 'audio_cache', 'audio_bundle.json'), 'utf8'));
+    it('43. Public binary pack integrity verification + byte-for-byte master comparison when private audio_cache is present', () => {
       const manifest = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, 'audio_packs_manifest.json'), 'utf8'));
+      assert.ok(Array.isArray(manifest.packs) && manifest.packs.length > 0, 'Manifest must list published binary packs');
+      const bundlePath = path.join(ROOT, 'audio_cache', 'audio_bundle.json');
+      const hasPrivateMaster = fs.existsSync(bundlePath);
+      const bundle = hasPrivateMaster ? JSON.parse(fs.readFileSync(bundlePath, 'utf8')) : null;
+
       let checked = 0;
       for (const p of manifest.packs) {
         const binBuf = fs.readFileSync(path.join(DOCS_DIR, p.binUrl.replace(/^\.\//, '')));
         const idxObj = JSON.parse(fs.readFileSync(path.join(DOCS_DIR, p.indexUrl.replace(/^\.\//, '')), 'utf8'));
         const sha = crypto.createHash('sha256').update(binBuf).digest('hex');
         assert.equal(sha, p.sha256, `Binary pack SHA mismatch for ${p.packId}`);
-        const srcMap = p.kind === 'sfx' ? bundle.sfx : bundle.tts;
-        for (const [cid, [off, len]] of Object.entries(idxObj.entries)) {
-          const expected = Buffer.from(srcMap[cid], 'base64');
+        assert.equal(binBuf.length, p.byteLength, `Binary pack byteLength mismatch for ${p.packId}`);
+        assert.equal(idxObj.format, 'hljodleit-bin-v1', `Index format mismatch for ${p.packId}`);
+        assert.equal(idxObj.packId, p.packId, `Index packId mismatch for ${p.packId}`);
+        const entries = Object.entries(idxObj.entries || {});
+        assert.equal(entries.length, p.clipCount, `Clip count mismatch for ${p.packId}`);
+
+        const spans = [];
+        const srcMap = bundle ? (p.kind === 'sfx' ? bundle.sfx : bundle.tts) : null;
+        for (const [cid, [off, len]] of entries) {
+          assert.ok(Number.isInteger(off) && Number.isInteger(len) && off >= 0 && len > 0 && off + len <= binBuf.length, `Invalid span for ${cid}`);
+          spans.push([off, off + len, cid]);
           const actual = binBuf.subarray(off, off + len);
-          assert.ok(actual.equals(expected), `Byte-for-byte mismatch for ${cid}`);
+          // Verify valid MPEG/ID3/RIFF audio header
+          const isId3 = actual.length >= 3 && actual[0] === 0x49 && actual[1] === 0x44 && actual[2] === 0x33;
+          const isMp3Sync = actual.length >= 2 && actual[0] === 0xff && (actual[1] & 0xe0) === 0xe0;
+          const isRiff = actual.length >= 4 && actual[0] === 0x52 && actual[1] === 0x49 && actual[2] === 0x46 && actual[3] === 0x46;
+          assert.ok(isId3 || isMp3Sync || isRiff, `Invalid audio header for ${cid}`);
+          if (srcMap) {
+            const expected = Buffer.from(srcMap[cid], 'base64');
+            assert.ok(actual.equals(expected), `Byte-for-byte mismatch for ${cid}`);
+          }
           checked++;
         }
+        spans.sort((a, b) => a[0] - b[0]);
+        for (let i = 1; i < spans.length; i++) {
+          assert.ok(spans[i][0] >= spans[i - 1][1], `Overlapping spans in ${p.packId}: ${spans[i - 1][2]} vs ${spans[i][2]}`);
+        }
       }
-      assert.equal(checked, Object.keys(bundle.sfx).length + Object.keys(bundle.tts).length);
+      if (bundle) {
+        assert.equal(checked, Object.keys(bundle.sfx).length + Object.keys(bundle.tts).length);
+      } else {
+        assert.ok(checked >= 1800, `Expected full published clip inventory, checked ${checked}`);
+      }
     });
 
     it('38-39 & 44. Rejects invalid binary index/checksum and enforces combined count + decoded-byte LRU memory budget without evicting playing speech', () => {

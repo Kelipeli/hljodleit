@@ -1,0 +1,24 @@
+Story Audio Screening and Acoustic Quality Report (Work Package 4)
+Total story recordings screened: 513
+Automatically validated (timing/plausibility): 497
+Flagged for listening review or repaired pending human review: 16
+Mean loudness range across all 513 clips: min=-27.8 dBFS, avg=-18.1 dBFS, max=-14.2 dBFS
+Clips with peak >= -0.05 dBFS (true-peak MP3 decode headroom note): 16
+
+Clips requiring human listening review:
+- en|story|intro_granny_01 | status=requires_listening_review | dur=5.34s | max=-1.7dB | mean=-16.8dB | flags=suspected_excess_silence_or_extra_wps=1.12
+- is|story|ch1_pip_05 | status=requires_listening_review | dur=12.55s | max=-1.0dB | mean=-18.0dB | flags=repaired_from_master_or_manual_review
+- is|story|ch1_granny_07 | status=requires_listening_review | dur=17.79s | max=-1.5dB | mean=-17.9dB | flags=repaired_from_master_or_manual_review
+- da|story|ch1_choice_knock_granny | status=requires_listening_review | dur=2.43s | max=-1.9dB | mean=-18.6dB | flags=suspected_truncation_fast_wps=5.35
+- en|story|ch2_p06 | status=requires_listening_review | dur=2.07s | max=-1.0dB | mean=-16.8dB | flags=repaired_from_master_or_manual_review
+- en|story|ch2_p07 | status=requires_listening_review | dur=2.77s | max=-1.8dB | mean=-19.7dB | flags=repaired_from_master_or_manual_review
+- is|story|ch3_p02 | status=requires_listening_review | dur=1.24s | max=-1.8dB | mean=-19.3dB | flags=suspected_truncation_fast_wps=5.65
+- da|story|ch3_p02 | status=requires_listening_review | dur=0.94s | max=-1.9dB | mean=-17.8dB | flags=suspected_truncation_fast_wps=7.45
+- en|story|ch3_p06 | status=requires_listening_review | dur=0.65s | max=-3.5dB | mean=-17.5dB | flags=suspected_truncation_fast_wps=6.15
+- da|story|ch3_p06 | status=requires_listening_review | dur=0.93s | max=-1.9dB | mean=-19.8dB | flags=suspected_truncation_fast_wps=5.38
+- da|story|ch3_g06 | status=requires_listening_review | dur=6.77s | max=-3.0dB | mean=-18.2dB | flags=repaired_from_master_or_manual_review
+- da|story|ch3_g07 | status=requires_listening_review | dur=5.35s | max=-2.2dB | mean=-18.6dB | flags=repaired_from_master_or_manual_review
+- da|story|ch3_p09 | status=requires_listening_review | dur=0.96s | max=-2.9dB | mean=-16.8dB | flags=suspected_truncation_fast_wps=5.21
+- da|story|ch4_b01 | status=requires_listening_review | dur=4.32s | max=-1.6dB | mean=-19.7dB | flags=repaired_from_master_or_manual_review
+- da|story|ch5_b03 | status=requires_listening_review | dur=1.73s | max=-1.6dB | mean=-21.2dB | flags=repaired_from_master_or_manual_review
+- is|story|ch5_n02 | status=requires_listening_review | dur=11.81s | max=-0.9dB | mean=-17.4dB | flags=suspected_excess_silence_or_extra_wps=1.10

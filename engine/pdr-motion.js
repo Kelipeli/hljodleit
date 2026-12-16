@@ -315,7 +315,7 @@
       return drift;
     }
 
-    onOrientationFallback(alphaDeg, webkitCompass, screenAngle = 0) {
+    onOrientationFallback(alphaDeg, webkitCompass, screenAngle = 0, nowMs = null) {
       const safeScreenAngle = finiteNum(screenAngle, 0);
       let raw = null;
       if (typeof webkitCompass === 'number' && Number.isFinite(webkitCompass)) {
@@ -325,9 +325,18 @@
       }
       if (raw === null) return;
       const norm = normalizeDeg(raw);
+      const prevOrient = this.lastOrientDeg;
       this.lastOrientDeg = norm;
-      if (this.hasGyro) return;
-      if (this.orientOriginDeg === null) this.orientOriginDeg = norm;
+      const orientDelta = prevOrient !== null ? Math.abs(((norm - prevOrient + 540) % 360) - 180) : 0;
+      if (this.hasGyro) {
+        if (nowMs !== null && this.shouldUseOrientationFallback({ nowMs, orientDeltaDeg: orientDelta, gyroTimeoutMs: 2500 })) {
+          this.markFallbackToOrientation(nowMs);
+          this.orientOriginDeg = normalizeDeg(norm - this.headingDeg);
+        } else {
+          return;
+        }
+      }
+      if (this.orientOriginDeg === null) this.orientOriginDeg = normalizeDeg(norm - this.headingDeg);
       const rel = normalizeDeg(norm - this.orientOriginDeg);
       const diff = ((rel - this.headingDeg + 540) % 360) - 180;
       this.headingDeg = normalizeDeg(this.headingDeg + diff * 0.30);
@@ -379,6 +388,9 @@
       const hasValidAccel = hasFiniteAccel && (rawAccelMag > 0.25 || (this.lastAccelPacketMs > 0 && nowMs - this.lastAccelPacketMs < 600));
 
       if (!hasValidAccel && !hasRot) {
+        // MOV-007: Invalid/null packets must never establish or preserve free-fall jump flag.
+        this.unloadedStartMs = null;
+        this.unloadedEndMs = null;
         return this._makeResult();
       }
 
@@ -471,6 +483,8 @@
       this.recentYawPeakDegPerSec = Math.max(this.recentYawPeakDegPerSec * rotDecay, Math.abs(yawRateDegPerSec));
 
       if (!hasValidAccel) {
+        this.unloadedStartMs = null;
+        this.unloadedEndMs = null;
         return this._makeResult({ gyroUpdated, hasValidAccel: false, hasValidRot: hasRot, gyroStationary });
       }
 

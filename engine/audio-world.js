@@ -331,12 +331,13 @@
       if (aBest) return aBest;
       var areaWidePath = pickSafeOsmPathFallback(null, null);
       if (areaWidePath) return areaWidePath;
+      if (osm && osm.active && osm.mode === 'paths_only') return null;
     }
 
     // 3. RADIUS MODE (and graceful fallback)
-    // When walking-path-only mode has recorded paths (e.g. offline Rauðavatn / Öskjuhlíð trails),
-    // sample points directly along nearby paths first so creatures reliably stay on trails.
-    if (hasOsmPaths && osm.mode === 'paths_only') {
+    // When walking-path-only mode is selected, footpath restriction is binding: NEVER fall through to off-path spawning.
+    if (osm && osm.active && osm.mode === 'paths_only') {
+      if (!hasOsmPaths) return null;
       var pBest = null;
       var pBestScore = -Infinity;
       var pPts = getOsmPathPts(4.0);
@@ -355,7 +356,7 @@
       var safeTrailPt = enforceRadiusCap
         ? pickSafeOsmPathFallback(homeCenter, playBound)
         : pickSafeOsmPathFallback(null, null);
-      if (safeTrailPt) return safeTrailPt;
+      return safeTrailPt || null;
     }
 
     var rBest = null;
@@ -422,11 +423,14 @@
         : null;
       for (var oi = 0; oi < n; oi++) {
         var sectorCenterDeg = baseRotation + sectors[oi] * sectorSpan;
-        placed.push(pickOutdoorPosition(anchor, placed, Object.assign({}, c, {
+        var candPos = pickOutdoorPosition(anchor, placed, Object.assign({}, c, {
           sectorCenterDeg: sectorCenterDeg,
           sectorSpanDeg: sectorSpan * 0.85,
           preSampledOsmPaths: preSampledOsmPaths
-        })));
+        }));
+        if (candPos && Number.isFinite(candPos.x) && Number.isFinite(candPos.y)) {
+          placed.push(candPos);
+        }
       }
       return placed;
     }
@@ -785,9 +789,11 @@
     if (p.mode === 'indoor') {
       var roomB = normalizeRoom(p.indoorRoom);
       if (roomB) {
-        return !isInsideRectBounds(px, py, homeCenter, roomB.halfW, roomB.halfL, 0.55);
+        // SAF-001: Never pad configured indoor room boundaries outward (0m external tolerance).
+        return !isInsideRectBounds(px, py, homeCenter, roomB.halfW, roomB.halfL, 0);
       }
-      return homeDist > activeR * 1.15;
+      // SAF-001: Treat reaching the configured indoor radius as the safety boundary (no 115% outward enlargement).
+      return homeDist >= activeR;
     }
     if (p.outdoorAreaMode === 'linear') {
       return false;
@@ -805,6 +811,24 @@
     return homeDist > activeR * 1.05;
   }
 
+  function evaluatePlayerNearBoundary(params) {
+    var p = params || {};
+    if (p.mode !== 'indoor') return false;
+    var px = Number.isFinite(p.playerX) ? p.playerX : 0;
+    var py = Number.isFinite(p.playerY) ? p.playerY : 0;
+    var homeCenter = p.homeCenter || { x: 0, y: 0 };
+    var activeR = Number.isFinite(p.activeRadiusM) ? p.activeRadiusM : 5;
+    var marginM = (typeof p.marginM === 'number' && Number.isFinite(p.marginM) && p.marginM > 0) ? p.marginM : 0.55;
+    var roomB = normalizeRoom(p.indoorRoom);
+    if (roomB) {
+      var innerW = Math.max(0.4, roomB.halfW - marginM);
+      var innerL = Math.max(0.4, roomB.halfL - marginM);
+      return !isInsideRectBounds(px, py, homeCenter, innerW, innerL, 0);
+    }
+    var homeDist = Math.hypot(homeCenter.x - px, homeCenter.y - py);
+    return homeDist >= Math.max(0.4, activeR - marginM);
+  }
+
   var api = {
     computeSpreadProtocol: computeSpreadProtocol,
     pickOutdoorPosition: pickOutdoorPosition,
@@ -814,7 +838,8 @@
     evaluateBehindPlayerHop: evaluateBehindPlayerHop,
     computeDynamicCallInterval: computeDynamicCallInterval,
     computeTargetDuckGain: computeTargetDuckGain,
-    evaluatePlayerBoundary: evaluatePlayerBoundary
+    evaluatePlayerBoundary: evaluatePlayerBoundary,
+    evaluatePlayerNearBoundary: evaluatePlayerNearBoundary
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -1301,7 +1301,7 @@
         if (state.sensorsUnavailable || !state.running || state.paused) return;
         const screenAngle = (typeof window !== 'undefined' && window.screen && window.screen.orientation && window.screen.orientation.angle) || 0;
         legTracker.onOrientation(ev.alpha, ev.webkitCompassHeading, screenAngle);
-        expTracker.onOrientationFallback(ev.alpha, ev.webkitCompassHeading, screenAngle);
+        expTracker.onOrientationFallback(ev.alpha, ev.webkitCompassHeading, screenAngle, nowMs());
         renderReadout();
       }
 

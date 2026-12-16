@@ -190,16 +190,74 @@ export default {
       }
     } catch (_) {}
 
+const ALLOWED_CATEGORIES = new Set(['sound', 'movement', 'direction', 'screen_reader', 'gps', 'story', 'offline', 'freeze', 'other']);
+const ALLOWED_PLATFORMS = new Set(['iOS', 'Android', 'Mobile', 'Browser']);
+const ALLOWED_MODES = new Set(['indoor', 'gps', 'sim']);
+const ALLOWED_AGES = new Set(['under6', 'age6to12', 'adult']);
+const ALLOWED_TONES = new Set(['auto', 'kid', 'explorer']);
+const ALLOWED_AUDIO_STATES = new Set(['running', 'suspended', 'interrupted', 'closed', 'idle']);
+const ALLOWED_PERMS = new Set(['granted', 'denied', 'prompt', 'unsupported', 'unknown', 'pending']);
+const ALLOWED_GPS_BUCKETS = new Set(['none', '<=10m', '11-30m', '>30m']);
+const ALLOWED_EVENT_TAGS = new Set([
+  'info', 'error', 'audio', 'gps', 'motion', 'sensor', 'story', 'riddle',
+  'movement', 'boundary', 'storage', 'offline', 'permission', 'practice', 'tutorial', 'portal'
+]);
+
+function sanitizeStructuredDiagnostics(rawDiag) {
+  let parsed = null;
+  if (typeof rawDiag === 'string') {
+    try { parsed = JSON.parse(rawDiag); } catch (_) { parsed = null; }
+  } else if (rawDiag && typeof rawDiag === 'object' && !Array.isArray(rawDiag)) {
+    parsed = rawDiag;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return JSON.stringify({ schema: 'safe-v2', invalidInputRejected: true });
+  }
+  const permsIn = (parsed.perms && typeof parsed.perms === 'object' && !Array.isArray(parsed.perms)) ? parsed.perms : {};
+  const countsIn = (parsed.eventCounts && typeof parsed.eventCounts === 'object' && !Array.isArray(parsed.eventCounts)) ? parsed.eventCounts : {};
+  const safeCounts = {};
+  for (const k of Object.keys(countsIn)) {
+    if (ALLOWED_EVENT_TAGS.has(k)) {
+      const n = Number(countsIn[k]);
+      if (Number.isFinite(n) && n >= 0) safeCounts[k] = Math.min(9999, Math.floor(n));
+    }
+  }
+  return JSON.stringify({
+    schema: 'safe-v2',
+    platform: ALLOWED_PLATFORMS.has(parsed.platform) ? parsed.platform : 'Browser',
+    mode: ALLOWED_MODES.has(parsed.mode) ? parsed.mode : 'indoor',
+    lang: ['is', 'en', 'da'].includes(parsed.lang) ? parsed.lang : 'is',
+    ageProfile: ALLOWED_AGES.has(parsed.ageProfile) ? parsed.ageProfile : 'age6to12',
+    toneStyle: ALLOWED_TONES.has(parsed.toneStyle) ? parsed.toneStyle : 'auto',
+    srMode: Boolean(parsed.srMode),
+    speechOn: Boolean(parsed.speechOn),
+    portalOn: Boolean(parsed.portalOn),
+    audioState: ALLOWED_AUDIO_STATES.has(parsed.audioState) ? parsed.audioState : 'idle',
+    perms: {
+      motion: ALLOWED_PERMS.has(permsIn.motion) ? permsIn.motion : 'unknown',
+      orientation: ALLOWED_PERMS.has(permsIn.orientation) ? permsIn.orientation : 'unknown',
+      geo: ALLOWED_PERMS.has(permsIn.geo) ? permsIn.geo : 'unknown'
+    },
+    gpsAccuracyBucket: ALLOWED_GPS_BUCKETS.has(parsed.gpsAccuracyBucket) ? parsed.gpsAccuracyBucket : 'none',
+    indoorAreaType: parsed.indoorAreaType === 'room' ? 'room' : 'radius',
+    catchesTotal: Number.isFinite(Number(parsed.catchesTotal)) ? Math.max(0, Math.min(99999, Math.floor(Number(parsed.catchesTotal)))) : 0,
+    level: Number.isFinite(Number(parsed.level)) ? Math.max(1, Math.min(10, Math.floor(Number(parsed.level)))) : 1,
+    eventCounts: safeCounts
+  });
+}
+
+    const rawCat = String(payload.category || (typeof payload.note === 'string' && payload.note.startsWith('category:') ? payload.note.slice(9) : '') || 'other').trim().toLowerCase();
+    const safeCategory = ALLOWED_CATEGORIES.has(rawCat) ? rawCat : 'other';
     const report = {
       id,
       createdAt: new Date(nowMs).toISOString(),
-      version: String(payload.version || 'unknown').slice(0, 32),
+      version: String(payload.version || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32) || 'unknown',
       lang: ['is', 'en', 'da'].includes(payload.lang) ? payload.lang : 'is',
-      mode: String(payload.mode || 'indoor').slice(0, 24),
+      mode: ALLOWED_MODES.has(payload.mode) ? payload.mode : 'indoor',
       srMode: Boolean(payload.srMode),
-      device: scrubCoordinates(String(payload.device || request.headers.get('User-Agent') || '').slice(0, 180)),
-      note: scrubCoordinates(String(payload.note || '').trim().slice(0, 600)),
-      diagnostics: scrubCoordinates(String(payload.diagnostics || '').trim().slice(0, 8000))
+      device: ALLOWED_PLATFORMS.has(payload.device) ? payload.device : 'Browser',
+      note: `category:${safeCategory}`,
+      diagnostics: scrubCoordinates(sanitizeStructuredDiagnostics(payload.diagnostics))
     };
 
     if (!report.diagnostics && !report.note) {

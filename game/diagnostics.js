@@ -15,19 +15,27 @@
       ? cfg.nowPerf
       : function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
     var events = [];
+    var tagCounts = {};
 
     function record(tag, detail) {
+      var cleanTag = String(tag || 'info').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24) || 'info';
       var tSec = (nowPerf() / 1000).toFixed(1);
-      events.push('[' + tSec + 's] ' + String(tag || 'info') + ': ' + String(detail || ''));
+      events.push('[' + tSec + 's] ' + cleanTag + ': ' + String(detail || ''));
       if (events.length > maxEntries) events.shift();
+      tagCounts[cleanTag] = (tagCounts[cleanTag] || 0) + 1;
     }
 
     function getEvents() {
       return events.slice();
     }
 
+    function getEventCounts() {
+      return Object.assign({}, tagCounts);
+    }
+
     function clear() {
       events.length = 0;
+      tagCounts = {};
     }
 
     function formatReport(snapshot) {
@@ -66,6 +74,7 @@
     return {
       record: record,
       getEvents: getEvents,
+      getEventCounts: getEventCounts,
       clear: clear,
       formatReport: formatReport
     };

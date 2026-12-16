@@ -26,58 +26,147 @@
 
   var PREFS_SCHEMA_VERSION = 3;
 
-  function createStorage(storageObj) {
+  function createStorage(storageObj, opts) {
+    var cfg = (opts && typeof opts === 'object') ? opts : {};
     var store = null;
     var blocked = false;
+    var usingRealStore = false;
     if (storageObj) {
       store = storageObj;
+      usingRealStore = true;
     } else {
       try {
-        if (typeof localStorage !== 'undefined' && localStorage) store = localStorage;
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          store = localStorage;
+          usingRealStore = true;
+        }
       } catch (_) {
         blocked = true;
         store = null;
       }
     }
-    var memFallback = {};
-    if (!store) {
-      store = {
-        getItem: function (k) { return Object.prototype.hasOwnProperty.call(memFallback, k) ? memFallback[k] : null; },
-        setItem: function (k, v) { memFallback[k] = String(v); },
-        removeItem: function (k) { delete memFallback[k]; }
-      };
+    var memCache = {};
+    var dirtyKeys = {};
+    var storageStatus = blocked ? 'unavailable' : (usingRealStore ? 'durable' : 'session_memory');
+    var warnedSessionOnly = false;
+    var onStatusChange = typeof cfg.onStatusChange === 'function' ? cfg.onStatusChange : null;
+
+    function isQuotaError(err) {
+      if (!err) return false;
+      var name = String(err.name || '');
+      var msg = String(err.message || '');
+      return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+        err.code === 22 || err.code === 1014 || /quota/i.test(msg);
+    }
+
+    function notifyStorageStatus(nextStatus) {
+      var prev = storageStatus;
+      storageStatus = nextStatus;
+      if (nextStatus === 'session_memory' || nextStatus === 'unavailable') {
+        if (!warnedSessionOnly) {
+          warnedSessionOnly = true;
+          if (onStatusChange) {
+            try { onStatusChange(nextStatus, prev); } catch (_) {}
+          }
+        }
+      } else if (nextStatus === 'durable' && warnedSessionOnly) {
+        warnedSessionOnly = false;
+        if (onStatusChange) {
+          try { onStatusChange('recovered', prev); } catch (_) {}
+        }
+      }
+    }
+
+    function flushPendingWrites() {
+      if (!usingRealStore || !store || typeof store.setItem !== 'function') return false;
+      var keys = Object.keys(dirtyKeys);
+      if (!keys.length) return true;
+      var allOk = true;
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (!Object.prototype.hasOwnProperty.call(memCache, k)) {
+          delete dirtyKeys[k];
+          continue;
+        }
+        try {
+          store.setItem(k, memCache[k]);
+          delete dirtyKeys[k];
+        } catch (err) {
+          if (k !== KEYS.OSM_CACHE && isQuotaError(err) && typeof store.removeItem === 'function') {
+            try {
+              store.removeItem(KEYS.OSM_CACHE);
+              delete memCache[KEYS.OSM_CACHE];
+              store.setItem(k, memCache[k]);
+              delete dirtyKeys[k];
+              continue;
+            } catch (__) {}
+          }
+          allOk = false;
+        }
+      }
+      if (allOk && Object.keys(dirtyKeys).length === 0) {
+        notifyStorageStatus('durable');
+      }
+      return allOk;
     }
 
     function safeGet(key, fallbackStr) {
+      if (dirtyKeys[key] || blocked || !usingRealStore) {
+        return Object.prototype.hasOwnProperty.call(memCache, key) ? memCache[key] : fallbackStr;
+      }
       if (!store || typeof store.getItem !== 'function') return fallbackStr;
       try {
         var val = store.getItem(key);
-        return val === null || val === undefined ? fallbackStr : val;
+        if (val === null || val === undefined) return fallbackStr;
+        memCache[key] = val;
+        return val;
       } catch (_) {
-        return fallbackStr;
+        notifyStorageStatus('session_memory');
+        return Object.prototype.hasOwnProperty.call(memCache, key) ? memCache[key] : fallbackStr;
       }
     }
 
     function safeSet(key, valObj) {
-      if (!store || typeof store.setItem !== 'function') return false;
       var payload;
       try {
         payload = JSON.stringify(valObj);
       } catch (_) {
         return false;
       }
+      // Always preserve latest state in memory so subsequent reads stay consistent within the session.
+      memCache[key] = payload;
+      if (!usingRealStore || !store || typeof store.setItem !== 'function') {
+        dirtyKeys[key] = true;
+        notifyStorageStatus(blocked ? 'unavailable' : 'session_memory');
+        return false;
+      }
       try {
         store.setItem(key, payload);
+        delete dirtyKeys[key];
+        if (Object.keys(dirtyKeys).length > 0) {
+          flushPendingWrites();
+        } else if (storageStatus !== 'durable') {
+          notifyStorageStatus('durable');
+        }
         return true;
-      } catch (_) {
-        // Evict regenerable OSM map cache and retry once on QuotaExceededError so player progress still saves
-        if (key !== 'soundseekers_osm_cache_v1' && typeof store.removeItem === 'function') {
+      } catch (err) {
+        // Evict ONLY regenerable OSM map cache on actual quota error — never player progress, routes, or story.
+        if (key !== KEYS.OSM_CACHE && isQuotaError(err) && typeof store.removeItem === 'function') {
           try {
-            store.removeItem('soundseekers_osm_cache_v1');
+            store.removeItem(KEYS.OSM_CACHE);
+            delete memCache[KEYS.OSM_CACHE];
             store.setItem(key, payload);
+            delete dirtyKeys[key];
+            if (Object.keys(dirtyKeys).length > 0) {
+              flushPendingWrites();
+            } else if (storageStatus !== 'durable') {
+              notifyStorageStatus('durable');
+            }
             return true;
           } catch (__) {}
         }
+        dirtyKeys[key] = true;
+        notifyStorageStatus('session_memory');
         return false;
       }
     }
@@ -608,6 +697,19 @@
       return setStoryIntroStatus('completed');
     }
 
+    function pickMostRecentMainCheckpoint(checkpoints) {
+      if (!checkpoints || typeof checkpoints !== 'object') return null;
+      var mainKeys = Object.keys(checkpoints).filter(function (k) { return /^ch\d+$/.test(k) && checkpoints[k]; });
+      if (!mainKeys.length) return null;
+      mainKeys.sort(function (a, b) {
+        var ta = Number(checkpoints[a] && checkpoints[a].updatedAt) || 0;
+        var tb = Number(checkpoints[b] && checkpoints[b].updatedAt) || 0;
+        if (tb !== ta) return tb - ta;
+        return b.localeCompare(a);
+      });
+      return checkpoints[mainKeys[0]] || null;
+    }
+
     function markStoryChapterCompleted(chapterId, branchId) {
       var prog = loadStoryProgress();
       if (chapterId && prog.completedChapters.indexOf(chapterId) === -1) {
@@ -623,8 +725,7 @@
         delete prog.checkpoints[chapterId];
       }
       if (prog.checkpoint && prog.checkpoint.sceneId === chapterId) {
-        var nextMain = Object.keys(prog.checkpoints || {}).find(function (k) { return /^ch\d+$/.test(k); });
-        prog.checkpoint = nextMain ? prog.checkpoints[nextMain] : null;
+        prog.checkpoint = pickMostRecentMainCheckpoint(prog.checkpoints);
       }
       saveStoryProgress(prog);
       return prog;
@@ -634,11 +735,11 @@
       var prog = loadStoryProgress();
       if (!prog.checkpoints || typeof prog.checkpoints !== 'object') prog.checkpoints = {};
       if (!sceneId) {
-        var targetClear = clearSceneId ? String(clearSceneId) : (prog.checkpoint ? prog.checkpoint.sceneId : null);
+        // Require explicit clearSceneId so closing an intro/teaser never accidentally erases an unfinished main chapter bookmark.
+        var targetClear = clearSceneId ? String(clearSceneId) : null;
         if (targetClear && prog.checkpoints[targetClear]) delete prog.checkpoints[targetClear];
-        if (!targetClear || (prog.checkpoint && prog.checkpoint.sceneId === targetClear)) {
-          var nextMain = Object.keys(prog.checkpoints).find(function (k) { return /^ch\d+$/.test(k); });
-          prog.checkpoint = nextMain ? prog.checkpoints[nextMain] : null;
+        if (targetClear && prog.checkpoint && prog.checkpoint.sceneId === targetClear) {
+          prog.checkpoint = pickMostRecentMainCheckpoint(prog.checkpoints);
         }
         saveStoryProgress(prog);
         return prog;
@@ -648,14 +749,17 @@
         sceneId: sid,
         eventIdx: Math.max(0, Math.floor(eventIdx || 0)),
         branchId: branchId ? String(branchId) : null,
-        eventId: eventId ? String(eventId) : null
+        eventId: eventId ? String(eventId) : null,
+        updatedAt: Date.now()
       };
       prog.checkpoints[sid] = entry;
       // Preserve unfinished main chapter bookmark when playing intro or teasers!
       var isMainChapter = /^ch\d+$/.test(sid);
       var curIsMain = Boolean(prog.checkpoint && /^ch\d+$/.test(prog.checkpoint.sceneId));
-      if (isMainChapter || !curIsMain) {
+      if (isMainChapter) {
         prog.checkpoint = entry;
+      } else if (!curIsMain) {
+        prog.checkpoint = pickMostRecentMainCheckpoint(prog.checkpoints) || entry;
       }
       saveStoryProgress(prog);
       return prog;
@@ -665,7 +769,15 @@
       KEYS: KEYS,
       PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
       isBlocked: function () { return blocked; },
-      rawStore: store,
+      getStorageStatus: function () { return storageStatus; },
+      getPendingWriteCount: function () { return Object.keys(dirtyKeys).length; },
+      flushPendingWrites: flushPendingWrites,
+      setOnStatusChange: function (fn) { onStatusChange = typeof fn === 'function' ? fn : null; },
+      rawStore: store || {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(memCache, k) ? memCache[k] : null; },
+        setItem: function (k, v) { memCache[k] = String(v); },
+        removeItem: function (k) { delete memCache[k]; }
+      },
       loadUsedMovementIds: function () { return loadUsedIdMap(KEYS.USED_MOVEMENT); },
       saveUsedMovementIds: function (m) { return saveUsedIdMap(KEYS.USED_MOVEMENT, m); },
       loadUsedRiddleKeys: function () { return loadUsedIdMap(KEYS.USED_RIDDLES); },

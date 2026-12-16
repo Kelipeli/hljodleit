@@ -218,10 +218,12 @@ async function warmSingleAudioUrl(cache, rawUrl) {
   return p;
 }
 
-async function warmAudioUrls(urls) {
-  if (!Array.isArray(urls) || !urls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+async function warmAudioUrls(urls, meta) {
+  const lang = meta && meta.lang ? String(meta.lang) : null;
+  const requestId = meta && meta.requestId !== undefined ? meta.requestId : null;
+  if (!Array.isArray(urls) || !urls.length) return { ok: true, lang, requestId, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
   const validUrls = urls.filter((u) => typeof u === 'string' && AUDIO_ASSET_RE.test(u));
-  if (!validUrls.length) return { ok: true, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
+  if (!validUrls.length) return { ok: true, lang, requestId, completedCount: 0, totalCount: 0, failedUrls: [], quotaExceeded: false };
   const cache = await caches.open(AUDIO_CACHE_NAME);
   let completedCount = 0;
   let quotaExceeded = false;
@@ -237,6 +239,8 @@ async function warmAudioUrls(urls) {
     }
     await notifyClients({
       type: 'OFFLINE_PREP_PROGRESS',
+      lang,
+      requestId,
       url: u,
       completedCount,
       totalCount: validUrls.length,
@@ -246,6 +250,8 @@ async function warmAudioUrls(urls) {
   }
   const summary = {
     type: 'OFFLINE_PREP_RESULT',
+    lang,
+    requestId,
     ok: failedUrls.length === 0,
     completedCount,
     totalCount: validUrls.length,
@@ -256,12 +262,58 @@ async function warmAudioUrls(urls) {
   return summary;
 }
 
+const VERIFIED_AUDIO_CACHE_PATHS = new Set();
+
+async function isValidAppShellResponse(res, pathname) {
+  if (!res || !res.ok) return false;
+  // Reject unexpected cross-origin redirects (e.g., captive portals or SSO sign-in pages)
+  if (res.redirected && res.url && self.location && self.location.origin) {
+    try {
+      const finalUrl = new URL(res.url);
+      if (finalUrl.origin !== self.location.origin) return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  const lowerPath = String(pathname || '').toLowerCase();
+  const isHtmlShell = lowerPath === '/' || lowerPath.endsWith('/') || lowerPath.endsWith('/index.html') || lowerPath === './' || lowerPath === './index.html';
+  if (isHtmlShell) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml')) return false;
+    try {
+      const html = await res.clone().text();
+      if (!html || html.length < 200) return false;
+      const hasMarkers = html.includes('id="mainPlayCard"') && html.includes('id="srLive"');
+      const hasBrand = /hlj[oó][dð]leit|soundseekers/i.test(html);
+      return Boolean(hasMarkers && hasBrand);
+    } catch (_) {
+      return false;
+    }
+  }
+  if (lowerPath.endsWith('/manifest.json') || lowerPath === './manifest.json') {
+    try {
+      const obj = await res.clone().json();
+      return Boolean(obj && typeof obj === 'object' && obj.name && obj.start_url);
+    } catch (_) {
+      return false;
+    }
+  }
+  return true;
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME)
       .then(async (c) => {
-        // Core app shell MUST succeed before activating; bypass HTTP cache so freshly published releases are never stale.
-        await Promise.all(CORE_ASSETS.map((url) => c.add(typeof Request === 'function' ? new Request(url, { cache: 'reload' }) : url)));
+        // Core app shell MUST succeed AND pass validation before activating (rejects captive portals / truncated HTML).
+        await Promise.all(CORE_ASSETS.map(async (url) => {
+          const req = typeof Request === 'function' ? new Request(url, { cache: 'reload' }) : url;
+          const res = await fetch(req);
+          if (!res || !res.ok) throw new Error('Core asset fetch failed: ' + url);
+          const okShell = await isValidAppShellResponse(res, url);
+          if (!okShell) throw new Error('Invalid core asset response: ' + url);
+          await c.put(url, res);
+        }));
         await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
       })
       .then(() => self.skipWaiting())
@@ -286,7 +338,7 @@ self.addEventListener('message', (e) => {
   if (e.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   } else if (e.data.type === 'WARM_AUDIO' && Array.isArray(e.data.urls)) {
-    const p = warmAudioUrls(e.data.urls).catch(() => {});
+    const p = warmAudioUrls(e.data.urls, { lang: e.data.lang || null, requestId: e.data.requestId }).catch(() => {});
     if (typeof e.waitUntil === 'function') e.waitUntil(p);
   }
 });
@@ -303,15 +355,29 @@ self.addEventListener('fetch', (e) => {
   if (reqUrl.searchParams && reqUrl.searchParams.has('online_check')) return;
 
   // Serve split binary/JSON audio packs cache-first from content-hashed AUDIO_CACHE_NAME;
-  // validate checksum/schema before caching and report storage write failures to clients.
+  // verify cached integrity against manifest checksums once per SW lifetime (detects same-length corruption)
+  // and validate replacements before deleting previous working copies.
   if (AUDIO_ASSET_RE.test(reqUrl.pathname)) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(e.request, { ignoreSearch: true });
-        if (cached) return cached;
+        if (cached) {
+          if (VERIFIED_AUDIO_CACHE_PATHS.has(reqUrl.pathname)) {
+            return cached;
+          }
+          const cachedValid = await isValidAudioPackResponse(cached.clone(), reqUrl.pathname);
+          if (cachedValid) {
+            VERIFIED_AUDIO_CACHE_PATHS.add(reqUrl.pathname);
+            return cached;
+          }
+          // Corrupt cached pack detected: remove it and repair only this pack from network/fallback
+          VERIFIED_AUDIO_CACHE_PATHS.delete(reqUrl.pathname);
+          try { await cache.delete(e.request, { ignoreSearch: true }); } catch (_) {}
+        }
         try {
           const res = await fetch(e.request);
           if (await isValidAudioPackResponse(res, reqUrl.pathname)) {
+            VERIFIED_AUDIO_CACHE_PATHS.add(reqUrl.pathname);
             const writePromise = cache.put(e.request, res.clone())
               .then(() => cleanupReplacedPackInOldCaches(e.request))
               .catch((err) => {
@@ -322,13 +388,17 @@ self.addEventListener('fetch', (e) => {
             else await writePromise;
             return res;
           }
-          // Reject corrupt/malformed network replacement by falling back to the last valid cached pack
+          // Reject corrupt/malformed network replacement: fall back to last valid cached pack, never serve corrupt bytes as 200 OK
           const fallbackInvalid = await matchFallbackOldAudioCache(e.request);
-          if (fallbackInvalid) return fallbackInvalid;
-          return res;
+          if (fallbackInvalid && await isValidAudioPackResponse(fallbackInvalid.clone(), reqUrl.pathname)) {
+            return fallbackInvalid;
+          }
+          return new Response('Corrupt audio pack rejected', { status: 503, statusText: 'Service Unavailable' });
         } catch (_) {
           const fallbackOld = await matchFallbackOldAudioCache(e.request);
-          if (fallbackOld) return fallbackOld;
+          if (fallbackOld && await isValidAudioPackResponse(fallbackOld.clone(), reqUrl.pathname)) {
+            return fallbackOld;
+          }
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         }
       })
@@ -351,14 +421,20 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith((async () => {
     const cached = await matchFromAppCache(e.request).catch(() => null);
-    const networkPromise = fetch(e.request).then((res) => {
+    const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
+    const checkPath = isMainAppNav ? './index.html' : reqUrl.pathname;
+    const networkPromise = fetch(e.request).then(async (res) => {
       if (res && res.ok) {
-        const copy = res.clone();
-        const isMainAppNav = e.request.mode === 'navigate' && (reqUrl.pathname.endsWith('/') || reqUrl.pathname.endsWith('/index.html'));
-        const cacheKey = isMainAppNav ? './index.html' : e.request;
-        caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy)).catch(() => {});
+        const valid = await isValidAppShellResponse(res, checkPath);
+        if (!valid) return null;
+        // Strip private query parameters when caching main app shell
+        const cacheKey = isMainAppNav ? './index.html' : (reqUrl.search ? reqUrl.pathname : e.request);
+        const writeP = caches.open(CACHE_NAME).then((c) => c.put(cacheKey, res.clone())).catch(() => {});
+        if (typeof e.waitUntil === 'function') e.waitUntil(writeP);
+        else await writeP;
+        return res;
       }
-      return res;
+      return null;
     });
 
     if (cached) {
@@ -384,7 +460,9 @@ self.addEventListener('fetch', (e) => {
     }
 
     try {
-      return await networkPromise;
+      const netRes = await networkPromise;
+      if (netRes) return netRes;
+      return new Response('Offline', { status: 503, statusText: 'Offline' });
     } catch (_) {
       return new Response('Offline', { status: 503, statusText: 'Offline' });
     }

@@ -46,7 +46,19 @@
   if (!HljodleitStorage) throw new Error('HljodleitStorage must be loaded before game/app.js');
   let _rawLocalStorage = null;
   try { _rawLocalStorage = (typeof localStorage !== 'undefined') ? localStorage : null; } catch (_) { _rawLocalStorage = null; }
-  const storage = HljodleitStorage.createStorage(_rawLocalStorage);
+  const storage = HljodleitStorage.createStorage(_rawLocalStorage, {
+    onStatusChange: (status) => {
+      try {
+        if (typeof t !== 'function' || typeof speakSystem !== 'function') return;
+        const L = t();
+        if (status === 'session_memory' || status === 'unavailable') {
+          if (L.msgStorageSessionOnly) speakSystem(L.msgStorageSessionOnly, false);
+        } else if (status === 'recovered') {
+          if (L.msgStorageRecovered) speakSystem(L.msgStorageRecovered, false);
+        }
+      } catch (_) {}
+    }
+  });
   const safeStore = storage.rawStore;
   const { I18N, HELP_CONTENT } = HljodleitI18N;
   const {
@@ -479,6 +491,7 @@
   const soundHistory = [];
   function recordMeaningfulSound(lessonId) {
     if (!lessonId || (typeof practiceState !== 'undefined' && practiceState && practiceState.open)) return;
+    if (lessonId === 'footstep_tick' && chkStepSounds && !chkStepSounds.checked) return;
     if (soundHistory.length && soundHistory[0].lessonId === lessonId) {
       soundHistory[0].at = nowPerf();
       return;
@@ -581,6 +594,7 @@
   const btnWelcomeSr = $('btnWelcomeSr');
   const btnWelcomeDone = $('btnWelcomeDone');
   const btnWelcomeTutorial = $('btnWelcomeTutorial');
+  const btnWelcomeLearn = $('btnWelcomeLearn');
   const btnWelcomeTestAudio = $('btnWelcomeTestAudio');
   const welcomeAgeHint = $('welcomeAgeHint');
   const btnReopenWelcome = $('btnReopenWelcome');
@@ -1205,9 +1219,11 @@
   function restorePlayFocus() {
     if (state.activeTab !== 'play') return;
     if (riddleCard && !riddleCard.classList.contains('hidden')) {
+      if (!state.running && btnRiddlePause && !btnRiddlePause.disabled) { focusSafely(btnRiddlePause); return; }
       if (riddleTitle) { focusSafely(riddleTitle); return; }
     }
     if (movementCard && !movementCard.classList.contains('hidden')) {
+      if (!state.running && btnMovementPause && !btnMovementPause.disabled) { focusSafely(btnMovementPause); return; }
       if (btnMovementStep && !btnMovementStep.disabled) { focusSafely(btnMovementStep); return; }
       if (movementTitle) { focusSafely(movementTitle); return; }
     }
@@ -1308,17 +1324,18 @@
 
     if (drawerOpen) {
       shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+      if (srLive) shouldIsolate.add(srLive);
     } else if (storyOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
     } else if (learningOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== learningCardEl) shouldIsolate.add(el); });
     } else if (startOpen) {
       [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== startPromptCard) shouldIsolate.add(el); });
     } else if (roomOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== indoorRoomCard) shouldIsolate.add(el); });
     } else if (riddleOpen) {
       playCardSiblings.forEach((el) => { if (el && el !== riddleCard) shouldIsolate.add(el); });
@@ -1333,6 +1350,7 @@
     shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
     tabPanels.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
     playCardSiblings.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
+    if (srLive) setBackgroundInert(srLive, shouldIsolate.has(srLive));
   }
 
   let quickDrawerReturnFocusEl = null;
@@ -1396,6 +1414,7 @@
     setTextIfChanged(btnWelcomeAgeAdult, L.welcomeAgeAdult);
     setTextIfChanged(btnWelcomeDone, L.welcomeDoneBtn);
     setTextIfChanged(btnWelcomeTutorial, L.welcomeTutorialBtn);
+    if (btnWelcomeLearn) setTextIfChanged(btnWelcomeLearn, L.welcomeLearnBtn);
     setTextIfChanged(btnWelcomeTestAudio, L.welcomeTestAudioBtn);
     if (welcomeAgeHint) {
       const sumMap = {
@@ -1572,15 +1591,29 @@
   async function startStrideCalibration() {
     initAudio();
     if (state.running) setGameRunning(false, false);
+    const calSessionId = (state.strideCal && state.strideCal.sessionId ? state.strideCal.sessionId : 0) + 1;
+    state.strideCal = { active: false, pending: true, sessionId: calSessionId, steps: 0, targetDistM: 5.0 };
     const perm = await requestMotionPermissions();
-    await ensureAudioRunning();
-    attachIndoorOrientationListeners();
-    if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
+    if (!state.strideCal || state.strideCal.sessionId !== calSessionId || !state.strideCal.pending) return false;
+    if (typeof document !== 'undefined' && document.hidden) {
+      state.strideCal.pending = false;
+      return false;
+    }
+    if (!perm || perm.motion === 'unsupported') {
+      state.strideCal.pending = false;
+      speakSystem(t().msgMotionUnsupported || t().msgMotionDenied, true, ['motion_denied']);
+      return false;
+    }
+    if (perm.motion === 'denied' || perm.orientation === 'denied') {
+      state.strideCal.pending = false;
       speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       return false;
     }
+    await ensureAudioRunning();
+    if (!state.strideCal || state.strideCal.sessionId !== calSessionId || !state.strideCal.pending || (typeof document !== 'undefined' && document.hidden)) return false;
+    attachIndoorOrientationListeners();
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-    state.strideCal = { active: true, steps: 0, targetDistM: 5.0 };
+    state.strideCal = { active: true, pending: false, sessionId: calSessionId, steps: 0, targetDistM: 5.0 };
     syncStrideCalUI();
     if (btnStrideCalFinish) focusSafely(btnStrideCalFinish);
     speakSystem(t().msgStrideCalStart, true, ['stride_cal_start']);
@@ -1594,7 +1627,15 @@
       speakSystem(t().msgStrideCalNeedSteps, true);
       return false;
     }
-    const measured = Math.min(0.85, Math.max(0.32, Math.round(((state.strideCal.targetDistM || 5.0) / steps) * 100) / 100));
+    const targetDist = state.strideCal.targetDistM || 5.0;
+    const rawMeasured = targetDist / steps;
+    // MOV-011: Reject implausible stride results BEFORE clamping instead of silently saving clamped bounds.
+    if (!Number.isFinite(rawMeasured) || rawMeasured < 0.32 || rawMeasured > 0.85) {
+      recordDiag('stride_cal', `rejected steps=${steps} raw=${rawMeasured.toFixed(2)}m`);
+      speakSystem(t().msgStrideCalImplausible(steps, rawMeasured.toFixed(2)), true);
+      return false;
+    }
+    const measured = Math.round(rawMeasured * 100) / 100;
     state.strideCal.active = false;
     state.strideM = measured;
     state.strideProfile = 'custom';
@@ -1612,7 +1653,9 @@
   }
 
   function cancelStrideCalibration(announce = true) {
-    if (!state.strideCal || !state.strideCal.active) return;
+    if (!state.strideCal || (!state.strideCal.active && !state.strideCal.pending)) return;
+    state.strideCal.sessionId = (state.strideCal.sessionId || 0) + 1;
+    state.strideCal.pending = false;
     state.strideCal.active = false;
     state.strideCal.steps = 0;
     syncStrideCalUI();
@@ -1661,12 +1704,19 @@
   async function startIndoorRoomMapping() {
     initAudio();
     startMediaAnchor();
+    const cameFromQuickDrawer = Boolean(state.quickDrawerOpen);
+    const cameFromStartPrompt = Boolean(!cameFromQuickDrawer && startPromptCard && !startPromptCard.classList.contains('hidden'));
+    state.indoorRoom.returnSurface = cameFromQuickDrawer ? 'quick_drawer' : (cameFromStartPrompt ? 'start_prompt' : 'play');
+    state.indoorRoom.returnTab = state.activeTab;
     closeStartPrompt(false);
     dismissWelcomeCard(false);
     setQuickDrawerOpen(false, 'none');
     switchTab('play', false);
     if (state.running) setGameRunning(false, false);
     state.mode = 'indoor';
+    const mapSessionId = (state.indoorRoom.sessionId || 0) + 1;
+    state.indoorRoom.sessionId = mapSessionId;
+    state.indoorRoom.pending = true;
     state.indoorRoom.phase = 'wall1';
     state.indoorRoom.wall1M = 0;
     state.indoorRoom.wall2M = 0;
@@ -1676,16 +1726,34 @@
     syncIndoorRoomUI();
     if (indoorRoomTitle) focusSafely(indoorRoomTitle);
     const perm = await requestMotionPermissions();
-    await ensureAudioRunning();
-    attachIndoorOrientationListeners();
-    if (perm && (perm.motion === 'denied' || perm.orientation === 'denied')) {
+    // SAF-005: Ignore delayed permission completion if cancelled, superseded, or hidden.
+    if (state.indoorRoom.sessionId !== mapSessionId || !state.indoorRoom.pending || state.indoorRoom.phase !== 'wall1') {
+      return false;
+    }
+    if (typeof document !== 'undefined' && document.hidden) {
+      state.indoorRoom.pending = false;
+      state.indoorRoom.phase = 'idle';
+      syncIndoorRoomUI();
+      return false;
+    }
+    if (!perm || perm.motion === 'unsupported' || perm.motion === 'denied' || perm.orientation === 'denied') {
       const hadFocus = isFocusInside(indoorRoomCard);
+      state.indoorRoom.pending = false;
       state.indoorRoom.phase = 'idle';
       syncIndoorRoomUI();
       if (hadFocus) restorePlayFocus();
-      speakSystem(t().msgRoomMotionDenied || t().msgMotionDenied, true, ['motion_denied']);
+      const msg = (!perm || perm.motion === 'unsupported')
+        ? (t().msgMotionUnsupported || t().msgMotionDenied)
+        : (t().msgRoomMotionDenied || t().msgMotionDenied);
+      speakSystem(msg, true, ['motion_denied']);
       return false;
     }
+    await ensureAudioRunning();
+    if (state.indoorRoom.sessionId !== mapSessionId || !state.indoorRoom.pending || (typeof document !== 'undefined' && document.hidden)) {
+      return false;
+    }
+    state.indoorRoom.pending = false;
+    attachIndoorOrientationListeners();
     requestWakeLock();
     speakSystem(t().msgRoomStart, true, ['room_start']);
     return true;
@@ -1693,11 +1761,13 @@
 
   function markIndoorRoomCorner2() {
     if (!state.indoorRoom || state.indoorRoom.phase !== 'wall1') return false;
-    if ((state.indoorRoom.legDistM || 0) < 1.2) {
-      speakSystem(t().msgRoomTooShort, true);
+    // SAF-004: Conservative downward rounding; never silently enlarge a measured wall below 1.5m.
+    const rawM = state.indoorRoom.legDistM || 0;
+    const w1 = Math.min(25, Math.floor(rawM * 10) / 10);
+    if (w1 < 1.5) {
+      speakSystem(rawM > 0.1 ? t().msgRoomBelowMin(w1.toFixed(1)) : t().msgRoomTooShort, true);
       return false;
     }
-    const w1 = Math.min(25, Math.max(1.5, Math.round(state.indoorRoom.legDistM * 10) / 10));
     state.indoorRoom.wall1M = w1;
     state.indoorRoom.legDistM = 0;
     state.indoorRoom.legSteps = 0;
@@ -1712,12 +1782,18 @@
 
   function finishIndoorRoomMapping() {
     if (!state.indoorRoom || state.indoorRoom.phase !== 'wall2') return false;
-    if ((state.indoorRoom.legDistM || 0) < 1.2) {
-      speakSystem(t().msgRoomTooShort, true);
+    // SAF-004: Conservative downward rounding; never silently enlarge a measured wall below 1.5m.
+    const rawM = state.indoorRoom.legDistM || 0;
+    const w2 = Math.min(25, Math.floor(rawM * 10) / 10);
+    if (w2 < 1.5) {
+      speakSystem(rawM > 0.1 ? t().msgRoomBelowMin(w2.toFixed(1)) : t().msgRoomTooShort, true);
       return false;
     }
-    const w2 = Math.min(25, Math.max(1.5, Math.round(state.indoorRoom.legDistM * 10) / 10));
-    const w1 = state.indoorRoom.wall1M || 3.0;
+    const w1 = state.indoorRoom.wall1M || 0;
+    if (w1 < 1.5) {
+      speakSystem(t().msgRoomBelowMin(w1.toFixed(1)), true);
+      return false;
+    }
     const existingRooms = loadSavedIndoorRooms();
     const rawRoomName = indoorRoomNameInput ? indoorRoomNameInput.value.trim() : '';
     const roomName = rawRoomName || t().indoorRoomDefaultName(existingRooms.length + 1);
@@ -1756,13 +1832,32 @@
   }
 
   function cancelIndoorRoomMapping(restoreFocus = true, announce = true) {
-    if (!isIndoorRoomRecording()) return;
+    if (!isIndoorRoomRecording() && !(state.indoorRoom && state.indoorRoom.pending)) return;
     const hadFocus = isFocusInside(indoorRoomCard);
+    const returnSurface = state.indoorRoom.returnSurface || 'play';
+    state.indoorRoom.returnSurface = null;
+    state.indoorRoom.sessionId = (state.indoorRoom.sessionId || 0) + 1;
+    state.indoorRoom.pending = false;
     state.indoorRoom.phase = 'idle';
     state.indoorRoom.legDistM = 0;
     state.indoorRoom.legSteps = 0;
     syncIndoorRoomUI();
-    if (restoreFocus && hadFocus && btnStart) focusSafely(btnStart);
+    if (restoreFocus && hadFocus) {
+      if (returnSurface === 'quick_drawer') {
+        state.quickDrawerPane = 'indoor';
+        setQuickDrawerOpen(true);
+        const target = $('btnQuickMapRoom') || $('quickDrawerTitle');
+        if (target) focusSafely(target);
+      } else if (returnSurface === 'start_prompt' && startPromptCard) {
+        startPromptCard.classList.remove('hidden');
+        syncStartPromptCard();
+        syncModalIsolation();
+        const target = $('btnStartMapRoom') || $('startPromptTitle');
+        if (target) focusSafely(target);
+      } else {
+        restorePlayFocus();
+      }
+    }
     if (announce) speakSystem(t().msgRoomCancelled, true);
   }
 
@@ -2993,9 +3088,24 @@
     if (!srLive || (!forceLive && (!chkSrMode || !chkSrMode.checked))) return;
     srAnnounceFlip = !srAnnounceFlip;
     const msg = srAnnounceFlip ? `${text}\u00A0` : String(text);
-    // Update the in-modal #learningSrLive region when Learn to Play is open (background #srLive is aria-hidden by modal isolation).
+    // Route modal announcements exclusively to the active dialog's persistent live region (background #srLive is isolated).
+    if (state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden') && $('quickDrawerSrLive')) {
+      $('quickDrawerSrLive').textContent = msg;
+      return;
+    }
+    if (typeof storyState !== 'undefined' && storyState && storyState.open && $('storySrLive')) {
+      $('storySrLive').textContent = msg;
+      return;
+    }
     if (typeof practiceState !== 'undefined' && practiceState && practiceState.open && $('learningSrLive')) {
       $('learningSrLive').textContent = msg;
+      // Background #srLive is aria-hidden="true" during Learn to Play modal isolation (no VoiceOver/TalkBack duplicate).
+      srLive.textContent = msg;
+      return;
+    }
+    if (indoorRoomCard && !indoorRoomCard.classList.contains('hidden') && $('indoorRoomSrLive')) {
+      $('indoorRoomSrLive').textContent = msg;
+      return;
     }
     srLive.textContent = msg;
   }
@@ -3268,8 +3378,10 @@
   }
 
   function hasLiveGpsFixForRecording() {
-    if (state.mode !== 'gps') return true;
+    if (state.mode !== 'gps') return false;
+    const gps = getGpsReadinessState({ forRecording: true });
     return Boolean(
+      gps.ready &&
       state.gpsOrigin &&
       state.gpsLatestLatLon &&
       Number.isFinite(state.gpsLatestLatLon.lat) &&
@@ -3277,10 +3389,29 @@
     );
   }
 
-  function getCurrentEarthLatLon() {
+  function explainRecordingGpsUnavailable() {
+    const L = t();
+    if (state.mode !== 'gps') {
+      speakSystem(L.msgRecordNeedOutdoorGps, true);
+      return;
+    }
+    if (state.permissions && state.permissions.geolocation === 'denied') {
+      speakSystem(L.msgGpsDenied || L.msgGpsWait, true);
+      return;
+    }
+    speakSystem(L.msgGpsWait, true, ['gps_wait']);
+  }
+
+  function getCurrentEarthLatLon(opts = null) {
+    const requireLive = Boolean(opts && opts.requireLiveFix);
+    if (requireLive) {
+      if (!hasLiveGpsFixForRecording()) return null;
+      return { ...state.gpsLatestLatLon };
+    }
     if (state.gpsLatestLatLon && Number.isFinite(state.gpsLatestLatLon.lat) && Number.isFinite(state.gpsLatestLatLon.lon)) {
       return { ...state.gpsLatestLatLon };
     }
+    if (state.mode === 'gps' && !state.gpsOrigin) return null;
     const ref = state.gpsOrigin || OSM_PRESETS.klambratun;
     const ll = metersOffsetToLatLon(state.player.x || 0, state.player.y || 0, ref);
     return { lat: ll.lat, lon: ll.lon, acc: state.gpsAccuracy };
@@ -3450,6 +3581,10 @@
   }
 
   function startCustomZoneRecording() {
+    if (state.mode !== 'gps') {
+      explainRecordingGpsUnavailable();
+      return false;
+    }
     if (state.running) setGameRunning(false, false);
     if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
     if (typeof closeOutdoorImport === 'function') closeOutdoorImport(false);
@@ -3459,8 +3594,9 @@
     state.customZone.announcedLoopClose = false;
     renderCustomZoneUI();
     syncRecordingWakeAndMedia();
-    speakSystem(t().msgZoneStart, true);
+    speakSystem(hasLiveGpsFixForRecording() ? t().msgZoneStart : t().msgGpsWait, true);
     if (btnZoneMarkCorner) focusSafely(btnZoneMarkCorner);
+    return true;
   }
 
   function cancelCustomZoneRecording() {
@@ -3479,11 +3615,11 @@
     const cz = state.customZone;
     if (cz.phase !== 'recording') return false;
     const L = t();
-    if (!hasLiveGpsFixForRecording()) {
-      speakSystem(L.msgGpsWait, true, ['gps_wait']);
+    const pt = getCurrentEarthLatLon({ requireLiveFix: true });
+    if (!pt) {
+      explainRecordingGpsUnavailable();
       return false;
     }
-    const pt = getCurrentEarthLatLon();
     const check = GpsNav.evaluatePolygonCornerAdd(cz.draftCorners, pt);
     if (!check.ok) {
       if (check.reason === 'max_corners') speakSystem(L.msgZoneMaxCorners, true);
@@ -3547,11 +3683,11 @@
     let homeLL;
     let finalHomeMode = homeMode === 'here' ? 'here' : 'center';
     if (finalHomeMode === 'here') {
-      if (!hasLiveGpsFixForRecording()) {
-        speakSystem(L.msgGpsWait, true, ['gps_wait']);
+      const cur = getCurrentEarthLatLon({ requireLiveFix: true });
+      if (!cur) {
+        explainRecordingGpsUnavailable();
         return false;
       }
-      const cur = getCurrentEarthLatLon();
       const hLocal = gpsToMeters(cur.lat, cur.lon, ref);
       if (Geo.pointInPolygon(hLocal.x, hLocal.y, localDraft)) {
         homeLL = { lat: cur.lat, lon: cur.lon };
@@ -3612,11 +3748,11 @@
   function moveCustomZoneHomeHere() {
     const cz = state.customZone;
     if (!hasActiveCustomZone()) return false;
-    if (!hasLiveGpsFixForRecording()) {
-      speakSystem(t().msgGpsWait, true);
+    const cur = getCurrentEarthLatLon({ requireLiveFix: true });
+    if (!cur) {
+      explainRecordingGpsUnavailable();
       return false;
     }
-    const cur = getCurrentEarthLatLon();
     const ref = cz.activeZone.corners[0];
     const localPoly = cz.activeZone.corners.map((c) => gpsToMeters(c.lat, c.lon, ref));
     const hLocal = gpsToMeters(cur.lat, cur.lon, ref);
@@ -3737,8 +3873,8 @@
       setLabelWithIcon(btnLinearUndoPt, L.btnLinearUndoPt);
     }
     if (btnLinearFinish) {
-      const curPt = getCurrentEarthLatLon();
-      const previewPts = lr.draftPoints.length ? [...lr.draftPoints, curPt] : [];
+      const curPt = getCurrentEarthLatLon({ requireLiveFix: true });
+      const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
       const disFinish = computeLatLonPathMeters(previewPts) < 10;
       if (btnLinearFinish.disabled !== disFinish) btnLinearFinish.disabled = disFinish;
       setLabelWithIcon(btnLinearFinish, L.btnLinearFinish);
@@ -3752,8 +3888,8 @@
     if (linearRouteStatus) {
       let txt;
       if (isRec) {
-        const curPt = getCurrentEarthLatLon();
-        const previewPts = lr.draftPoints.length ? [...lr.draftPoints, curPt] : [];
+        const curPt = getCurrentEarthLatLon({ requireLiveFix: true });
+        const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
         const lenM = Math.round(computeLatLonPathMeters(previewPts));
         txt = L.linearRouteRecordingStatus(lr.draftPoints.length, lenM, lr.turnAngleDeg);
       } else if (hasActive) {
@@ -3823,14 +3959,18 @@
   }
 
   function startLinearRouteRecording() {
+    if (state.mode !== 'gps') {
+      explainRecordingGpsUnavailable();
+      return false;
+    }
     if (state.running) setGameRunning(false, false);
     if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
     if (typeof closeOutdoorImport === 'function') closeOutdoorImport(false);
     const lr = state.linearRoute;
     lr.recording = true;
     lr.refBearingDeg = null;
-    if (hasLiveGpsFixForRecording()) {
-      const startPt = getCurrentEarthLatLon();
+    const startPt = getCurrentEarthLatLon({ requireLiveFix: true });
+    if (startPt) {
       lr.draftPoints = [{ lat: startPt.lat, lon: startPt.lon, acc: startPt.acc, auto: false, hasRealGps: true }];
       lr.prevLegPt = { lat: startPt.lat, lon: startPt.lon };
       renderLinearRouteUI();
@@ -3841,9 +3981,10 @@
       lr.prevLegPt = null;
       renderLinearRouteUI();
       syncRecordingWakeAndMedia();
-      speakSystem(t().msgGpsWait, true);
+      explainRecordingGpsUnavailable();
     }
     if (btnLinearMarkPt) focusSafely(btnLinearMarkPt);
+    return true;
   }
 
   function cancelLinearRouteRecording() {
@@ -3863,11 +4004,11 @@
     const lr = state.linearRoute;
     if (!lr.recording) return false;
     const L = t();
-    if (!hasLiveGpsFixForRecording()) {
-      if (isManual) speakSystem(L.msgGpsWait, true, ['gps_wait']);
+    const cur = getCurrentEarthLatLon({ requireLiveFix: true });
+    if (!cur) {
+      if (isManual) explainRecordingGpsUnavailable();
       return false;
     }
-    const cur = getCurrentEarthLatLon();
     if (lr.draftPoints.length > 0) {
       const last = lr.draftPoints[lr.draftPoints.length - 1];
       const delta = gpsToMeters(cur.lat, cur.lon, last);
@@ -3921,8 +4062,8 @@
     const L = t();
     if (!lr.recording) return false;
     const rawPts = lr.draftPoints.map((p) => ({ lat: p.lat, lon: p.lon, auto: p.auto !== false }));
-    if (hasLiveGpsFixForRecording()) {
-      const endPt = getCurrentEarthLatLon();
+    const endPt = getCurrentEarthLatLon({ requireLiveFix: true });
+    if (endPt) {
       if (rawPts.length > 0) {
         const last = rawPts[rawPts.length - 1];
         const dEnd = gpsToMeters(endPt.lat, endPt.lon, last);
@@ -4711,18 +4852,21 @@
       const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : (forceOrigin || OSM_PRESETS[state.osm.preset]);
       return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
     }
-    const namedPresetOrigin = state.osm.preset && OSM_PRESETS[state.osm.preset] ? OSM_PRESETS[state.osm.preset] : null;
-    const queryOrigin = forceOrigin || namedPresetOrigin || state.gpsOrigin || OSM_PRESETS.klambratun;
-    const frameOrigin = ((opts.useGpsFrame || (!forceOrigin && state.mode === 'gps')) && state.gpsOrigin) ? state.gpsOrigin : queryOrigin;
-    const cacheKey = `${queryOrigin.lat.toFixed(3)},${queryOrigin.lon.toFixed(3)}`;
+    const validatedPresetId = (state.osm.preset && Object.prototype.hasOwnProperty.call(OSM_PRESETS, state.osm.preset) && !getOfflinePresetMap(state.osm.preset))
+      ? state.osm.preset
+      : null;
+    const allowedNetworkOrigin = validatedPresetId
+      ? { lat: OSM_PRESETS[validatedPresetId].lat, lon: OSM_PRESETS[validatedPresetId].lon }
+      : null;
+    // Strictly separate local projection frame (may use live GPS) from outbound network query coordinates (public preset allowlist ONLY).
+    const frameOrigin = ((opts.useGpsFrame || (!forceOrigin && state.mode === 'gps')) && state.gpsOrigin)
+      ? state.gpsOrigin
+      : (forceOrigin || allowedNetworkOrigin || state.gpsOrigin || OSM_PRESETS.klambratun);
+    const cacheAnchor = allowedNetworkOrigin || frameOrigin;
+    const cacheKey = validatedPresetId ? `preset:${validatedPresetId}` : `${cacheAnchor.lat.toFixed(3)},${cacheAnchor.lon.toFixed(3)}`;
     const spawnMax = getOutdoorSpawnRange().maxM;
     const baseQ = state.outdoorAreaMode === 'radius' ? state.playRadiusM : Math.max(state.playRadiusM, spawnMax * 2.2, 120);
     const queryRadius = Math.max(85, Math.min(280, Math.round(baseQ + 40)));
-
-    // Privacy invariant: NEVER transmit live player GPS coordinates over the network to Overpass/OSM.
-    // Match bundled regional maps (Rauðavatn/Öskjuhlíð) and local cache entirely on-device;
-    // only allow network download for explicitly chosen named public presets (or dev test mock payloads).
-    const isLiveGpsOrigin = !namedPresetOrigin && (!forceOrigin || (state.gpsOrigin && forceOrigin === state.gpsOrigin));
 
     if (!opts.quiet) {
       state.osm.statusKey = 'osmLoading';
@@ -4738,10 +4882,14 @@
       }
       if (DEV_SIM_ENABLED && devSim.mockOsmPayload) {
         data = devSim.mockOsmPayload;
-      } else if (isLiveGpsOrigin) {
+      } else if (!validatedPresetId || !allowedNetworkOrigin) {
         throw new Error('Live GPS network map queries disabled for privacy');
       } else {
-        data = await GpsNav.fetchOsmMapData(queryOrigin, queryRadius);
+        data = await GpsNav.fetchOsmMapData(allowedNetworkOrigin, queryRadius, {
+          presetId: validatedPresetId,
+          allowedPresets: OSM_PRESETS,
+          requirePresetAllowlist: true
+        });
       }
       if (myFetchSeq !== osmFetchSeq || state.mode !== myMode) return null;
       const parsed = parseOverpassToLocalMap(data, frameOrigin);
@@ -4777,7 +4925,7 @@
         return shifted;
       }
       // Offline zero-setup safety net: if physically inside a bundled 3 km offline trail area (e.g. Rauðavatn or Öskjuhlíð), activate it automatically!
-      const nearbyPack = !state.osm.preset ? detectNearbyOfflinePreset(queryOrigin) : '';
+      const nearbyPack = !state.osm.preset ? detectNearbyOfflinePreset(frameOrigin) : '';
       if (nearbyPack && state.mode === 'gps') {
         state.osm.autoOfflinePack = nearbyPack;
         if (state.osm.mode !== 'paths_only') {
@@ -4984,7 +5132,7 @@
     if (!isBrowsingMenus()) renderUI();
     resetRoundStats();
     if (positions.length === 0 && state.running && !isBrowsingMenus()) {
-      speakSystem(t().msgNoSafeSpawn, true);
+      speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
     } else if (announce && state.running && !isBrowsingMenus()) {
       speakSystem(t().msgStartDyn(state.targets.length, isRiddlesActive()), true, ['start_round']);
     }
@@ -5030,6 +5178,11 @@
     const pos = pickScurryPosition(null, protocol);
     if (!pos) {
       recordDiag('spawn', `no_safe_spot reason=${reason || 'respawn'}`);
+      const nowSp = nowPerf();
+      if (activeTargets.length === 0 && state.running && !isBrowsingMenus() && (nowSp - (state.lastNoSafeSpawnAnnouncedAt || 0) >= 12000)) {
+        state.lastNoSafeSpawnAnnouncedAt = nowSp;
+        speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+      }
       return;
     }
     const tg = createTarget(arch, pos.x, pos.y, rules);
@@ -5223,8 +5376,8 @@
   }
 
   let tutorialStartedFromPausedSession = false;
-  function startTutorial() {
-    if (state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return;
+  function startTutorial(opts = {}) {
+    if (!(opts && opts.skipConfirm) && state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return false;
     tutorialStartedFromPausedSession = state.hasStartedOnce && !state.running;
     initAudio();
     const needsIosPrompt = (
@@ -5839,7 +5992,20 @@
       state.levelBannerOpen = false;
       victoryCard.classList.add('hidden');
     }
-    const challenge = pickNextMovementChallenge(forcedId);
+    let challenge = pickNextMovementChallenge(forcedId);
+    // SAF-002: When indoors without a forced challenge ID, avoid forward-step or jump challenges if remaining clearance is tight.
+    if (!forcedId && state.mode === 'indoor' && challenge && (challenge.action === 'steps' || challenge.action === 'jump')) {
+      const remClearance = getRemainingIndoorClearanceM();
+      const needed = challenge.action === 'steps'
+        ? ((challenge.targetCount || 2) * (state.strideM || 0.52) + Math.max(0.45, (state.strideM || 0.52) * 1.1))
+        : 2.0;
+      if (remClearance < needed) {
+        const turnPool = MOVEMENT_CHALLENGES.filter((c) => c.action === 'turn_left' || c.action === 'turn_right');
+        if (turnPool.length) {
+          challenge = turnPool[Math.floor(rand() * turnPool.length)];
+        }
+      }
+    }
     state.activeMovement = {
       target,
       challenge,
@@ -6051,6 +6217,44 @@
     if (chkHomePortal) chkHomePortal.checked = isHomePortalActive();
   }
 
+  function advanceWalkGoalRescues(count) {
+    if (state.mode !== 'gps' || !(state.walkGoalCount > 0) || !(count > 0)) return 0;
+    state.walkGoalProgress += count;
+    if (state.walkGoalProgress >= state.walkGoalCount) {
+      const completedGoal = state.walkGoalCount;
+      state.walkGoalProgress = state.walkGoalProgress % state.walkGoalCount;
+      return completedGoal;
+    }
+    return 0;
+  }
+
+  function completePendingEscortsWithoutReturn(opts = {}) {
+    if (!state.carriedCreatures || !state.carriedCreatures.length) {
+      releasePortalQueue(Boolean(opts.respawnIfNeeded));
+      return 0;
+    }
+    const carried = state.carriedCreatures.slice();
+    const count = carried.length;
+    state.carriedCreatures = [];
+    state.portalAnnouncedNear = false;
+    state.portalDeliveredTotal += count;
+    recordPortalDelivery(count);
+    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: state.tutorialStep > 0, ageProfile: state.ageProfile });
+    const goalDone = advanceWalkGoalRescues(count);
+    if (portalBanner) portalBanner.classList.add('hidden');
+    releasePortalQueue(opts.respawnIfNeeded !== false);
+    if (opts.announce !== false && !isBrowsingMenus()) {
+      const L = t();
+      const baseMsg = typeof L.msgPortalEscortCompletedOff === 'function' ? L.msgPortalEscortCompletedOff(count) : '';
+      const goalMsg = goalDone && typeof L.msgWalkGoalDone === 'function' ? ` ${L.msgWalkGoalDone(goalDone)}` : '';
+      if (baseMsg) speakSystem(`${baseMsg}${goalMsg}`, true);
+    }
+    renderCollection();
+    updateSummaryBox();
+    renderUI(undefined, true);
+    return count;
+  }
+
   function releasePortalQueue(respawnIfNeeded = true) {
     state.carriedCreatures = [];
     state.portalAnnouncedNear = false;
@@ -6182,6 +6386,12 @@
 
   function deliverCarriedToPortal(opts = {}) {
     if (!state.carriedCreatures.length) return false;
+    // Prevent portal delivery bonuses while paused, inside an unrelated modal, or while outdoor GPS is unreliable.
+    if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus()) return false;
+    if (state.mode === 'gps' && !isGpsReady()) {
+      if (opts && opts.manualCheckIn) speakSystem(t().msgGpsUnreliableStop, true);
+      return false;
+    }
     const hadPortalFocus = isFocusInside(portalBanner);
     const L = t();
     const carried = state.carriedCreatures.slice();
@@ -6237,6 +6447,7 @@
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
     storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false, ageProfile: state.ageProfile });
+    const portalWalkGoalDone = advanceWalkGoalRescues(count);
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
@@ -6268,8 +6479,11 @@
       state.hudFlashType = 'flash';
       state.hudFlashUntil = nowPerf() + 5000;
 
-      const msg = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
-      const expMsg = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
+      const msgBase = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
+      const expBase = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
+      const goalSuffix = (portalWalkGoalDone && typeof L.msgWalkGoalDone === 'function') ? ` ${L.msgWalkGoalDone(portalWalkGoalDone)}` : '';
+      const msg = `${msgBase}${goalSuffix}`;
+      const expMsg = `${expBase}${goalSuffix}`;
 
       const newLevel = getLevelForScore(state.score);
       if (newLevel > state.level) {
@@ -6411,12 +6625,8 @@
       state.level = under6Crowns + 1;
     }
     let walkGoalCompletedNow = 0;
-    if (state.mode === 'gps' && state.walkGoalCount > 0) {
-      state.walkGoalProgress++;
-      if (state.walkGoalProgress >= state.walkGoalCount) {
-        walkGoalCompletedNow = state.walkGoalCount;
-        state.walkGoalProgress = 0;
-      }
+    if (!isHomePortalActive()) {
+      walkGoalCompletedNow = advanceWalkGoalRescues(1);
     }
 
     state.om.events.push({
@@ -6693,6 +6903,10 @@
       speakSystem(t().msgPausedHint, true, ['paused_hint']);
       return;
     }
+    if (state.mode === 'gps' && !isGpsReady()) {
+      speakSystem(t().msgGpsUnreliableStop, true);
+      return;
+    }
     if (state.callHomeActive) {
       const hdx = state.parkCenter.x - state.player.x;
       const hdy = state.parkCenter.y - state.player.y;
@@ -6773,10 +6987,99 @@
   // =========================================================================
   // 8. Main Update Loop (with Moving Creatures on Medium/Hard + Tutorial)
   // =========================================================================
+  function getRemainingIndoorClearanceM() {
+    if (isIndoorRoomActive()) {
+      return Math.max(0, Math.min(
+        state.indoorRoom.halfW - Math.abs(state.player.x - state.parkCenter.x),
+        state.indoorRoom.halfL - Math.abs(state.player.y - state.parkCenter.y)
+      ));
+    }
+    const r = activePlayRadiusM();
+    return Math.max(0, r - Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y));
+  }
+
+  function evaluateAndAnnounceBoundary(now, activeR) {
+    if (state.customZone && state.customZone.phase !== 'idle') return false;
+    if (state.callHomeActive) return false;
+    const hdx = state.parkCenter.x - state.player.x;
+    const hdy = state.parkCenter.y - state.player.y;
+    const homeRel = relativeAngleDeg(hdx, hdy, state.player.heading);
+    const outOfBounds = AudioWorld.evaluatePlayerBoundary({
+      mode: state.mode,
+      outdoorAreaMode: state.outdoorAreaMode,
+      playerX: state.player.x,
+      playerY: state.player.y,
+      homeCenter: state.parkCenter,
+      activeRadiusM: activeR,
+      indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
+      customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
+      osm: state.osm
+    });
+
+    if (outOfBounds) {
+      const boundaryWarnCooldownMs = state.mode === 'indoor' ? 14000 : 8000;
+      // Separate first-warning eligibility from repeat cooldown so crossing immediately after start announces at once.
+      const isFirstCrossing = !state.boundaryOutActive;
+      const cooldownElapsed = !state.lastBoundaryWarnAt || (now - state.lastBoundaryWarnAt > boundaryWarnCooldownMs);
+      if (isFirstCrossing || cooldownElapsed) {
+        state.boundaryOutActive = true;
+        state.boundaryNearWarned = true;
+        state.boundaryPriorityUntil = now + 2600;
+        if (audioCtx) {
+          try { playBoundaryRustle(); } catch (_) {}
+        }
+        haptic([40, 60, 40]);
+        if (state.activeMovement) {
+          closeMovementChallenge();
+        }
+        const msg = state.mode === 'indoor'
+          ? t().msgBoundaryIndoor(directionPhrase(homeRel))
+          : t().msgBoundary(directionPhrase(homeRel));
+        const sysKeys = state.mode === 'indoor'
+          ? ['boundary_indoor', directionSysKey(homeRel)]
+          : ['boundary', directionSysKey(homeRel)];
+        const dispatched = speakSystem(msg, true, sysKeys);
+        if (dispatched !== false) state.lastBoundaryWarnAt = now;
+      }
+      return true;
+    }
+
+    // Returned inside boundary: reset active crossing state so next crossing announces immediately.
+    state.boundaryOutActive = false;
+
+    if (state.mode === 'indoor' && typeof AudioWorld.evaluatePlayerNearBoundary === 'function') {
+      const marginM = Math.max(0.45, (state.strideM || 0.52) * 1.1);
+      const nearEdge = AudioWorld.evaluatePlayerNearBoundary({
+        mode: state.mode,
+        playerX: state.player.x,
+        playerY: state.player.y,
+        homeCenter: state.parkCenter,
+        activeRadiusM: activeR,
+        indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
+        marginM
+      });
+      if (nearEdge && !state.boundaryNearWarned) {
+        state.boundaryNearWarned = true;
+        state.boundaryPriorityUntil = now + 1800;
+        if (audioCtx) {
+          try { playBoundaryRustle(); } catch (_) {}
+        }
+        haptic([25, 35, 25]);
+        speakSystem(t().msgBoundaryNearIndoor, true);
+      } else if (!nearEdge) {
+        state.boundaryNearWarned = false;
+      }
+    }
+    return false;
+  }
+
   function tick() {
     const now = nowPerf();
     const dtSec = Math.min(0.25, Math.max(0.01, (now - state.lastTickAt) / 1000));
     state.lastTickAt = now;
+
+    // Freeze gameplay deadlines, wandering, relocation, and announcements while page is hidden.
+    if (typeof document !== 'undefined' && document.hidden) return;
 
     if (state.levelBannerOpen && now >= state.levelBannerAutoCloseAt) {
       dismissLevelBanner();
@@ -6791,6 +7094,10 @@
     if (isBrowsingMenus()) return;
     const audioReady = !audioCtx || audioCtx.state === 'running';
     const gpsReady = isGpsReady();
+    if (state.mode === 'gps' && state.running && !gpsReady && state.gpsOrigin && !state.gpsUnreliableAnnounced) {
+      state.gpsUnreliableAnnounced = true;
+      speakSystem(t().msgGpsUnreliableStop, false);
+    }
     const timersActive = state.running && audioReady && gpsReady && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
       && !state.settingsOpen && !state.collectionOpen && !state.quickDrawerOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
 
@@ -6843,7 +7150,7 @@
     }
 
     // Move creatures gently while keeping spread-protocol separation (delegated to engine/audio-world.js)
-    if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && wanderSpeed > 0) {
+    if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && wanderSpeed > 0) {
       const activeTargets = state.targets.filter((x) => !x.found);
       const protocol = getSpreadProtocol(activeR, Math.max(2, activeTargets.length));
       const useRoomBound = isIndoorRoomActive();
@@ -6885,7 +7192,7 @@
 
       // In Linear / Trail Mode, debounced behind-player hop (delegated to engine/audio-world.js)
       if (AudioWorld.evaluateBehindPlayerHop(tg, {
-        enabled: state.running && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive,
+        enabled: state.running && gpsReady && state.mode === 'gps' && state.outdoorAreaMode === 'linear' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive,
         dist,
         relDeg,
         linearPassDist,
@@ -6893,38 +7200,12 @@
       })) {
         const others = state.targets.filter((o) => !o.found && o !== tg);
         const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-        const nextDx = nextPos.x - state.player.x;
-        const nextDy = nextPos.y - state.player.y;
-        const nextRel = relativeAngleDeg(nextDx, nextDy, state.player.heading);
-        const movedDist = Math.hypot(nextPos.x - tg.x, nextPos.y - tg.y);
-        if (Math.abs(nextRel) <= 125 && movedDist >= 3) {
-          tg.x = nextPos.x;
-          tg.y = nextPos.y;
-          tg.announcedFar = false;
-          tg.announcedClose = false;
-          tg.announcedNear = false;
-          dx = nextDx;
-          dy = nextDy;
-          dist = Math.hypot(dx, dy);
-          relDeg = nextRel;
-          if (tg.panner && audioCtx) {
-            tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
-            playRespawnChime(tg.panner.input);
-          }
-          recordDiag('respawn', `linear-hop ${tg.arch.id} dist=${dist.toFixed(1)}m`);
-          addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
-        }
-      } else if (state.running && state.mode === 'gps' && state.outdoorAreaMode === 'area' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive) {
-        // In Outdoor Area Mode, relocate stranded creatures into the player's current spawn ring if they drift far away
-        const areaHopDist = Math.max(45, getOutdoorSpawnRange().maxM * 1.5);
-        if (dist > areaHopDist) {
-          if (!tg._areaFarSince) tg._areaFarSince = now;
-          if (now - tg._areaFarSince >= 4000) {
-            tg._areaFarSince = 0;
-            const others = state.targets.filter((o) => !o.found && o !== tg);
-            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
-            const nextDx = nextPos.x - state.player.x;
-            const nextDy = nextPos.y - state.player.y;
+        if (nextPos) {
+          const nextDx = nextPos.x - state.player.x;
+          const nextDy = nextPos.y - state.player.y;
+          const nextRel = relativeAngleDeg(nextDx, nextDy, state.player.heading);
+          const movedDist = Math.hypot(nextPos.x - tg.x, nextPos.y - tg.y);
+          if (Math.abs(nextRel) <= 125 && movedDist >= 3) {
             tg.x = nextPos.x;
             tg.y = nextPos.y;
             tg.announcedFar = false;
@@ -6933,13 +7214,43 @@
             dx = nextDx;
             dy = nextDy;
             dist = Math.hypot(dx, dy);
-            relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+            relDeg = nextRel;
             if (tg.panner && audioCtx) {
               tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
               playRespawnChime(tg.panner.input);
             }
-            recordDiag('respawn', `area-hop ${tg.arch.id} newDist=${dist.toFixed(1)}m`);
+            recordDiag('respawn', `linear-hop ${tg.arch.id} dist=${dist.toFixed(1)}m`);
             addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+          }
+        }
+      } else if (state.running && gpsReady && state.mode === 'gps' && state.outdoorAreaMode === 'area' && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive) {
+        // In Outdoor Area Mode, relocate stranded creatures into the player's current spawn ring if they drift far away
+        const areaHopDist = Math.max(45, getOutdoorSpawnRange().maxM * 1.5);
+        if (dist > areaHopDist) {
+          if (!tg._areaFarSince) tg._areaFarSince = now;
+          if (now - tg._areaFarSince >= 4000) {
+            tg._areaFarSince = 0;
+            const others = state.targets.filter((o) => !o.found && o !== tg);
+            const nextPos = pickOutdoorPosition({ x: state.player.x, y: state.player.y }, others);
+            if (nextPos) {
+              const nextDx = nextPos.x - state.player.x;
+              const nextDy = nextPos.y - state.player.y;
+              tg.x = nextPos.x;
+              tg.y = nextPos.y;
+              tg.announcedFar = false;
+              tg.announcedClose = false;
+              tg.announcedNear = false;
+              dx = nextDx;
+              dy = nextDy;
+              dist = Math.hypot(dx, dy);
+              relDeg = relativeAngleDeg(dx, dy, state.player.heading);
+              if (tg.panner && audioCtx) {
+                tg.panner.update(dist, relDeg, audioRangeM, chkHeadShadow.checked, state.mode === 'indoor');
+                playRespawnChime(tg.panner.input);
+              }
+              recordDiag('respawn', `area-hop ${tg.arch.id} newDist=${dist.toFixed(1)}m`);
+              addLog(t().msgLinearAutoAhead(tg.arch.names[state.lang]));
+            }
           }
         } else {
           tg._areaFarSince = 0;
@@ -6980,7 +7291,8 @@
       }
 
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
-      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
+      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -7003,6 +7315,11 @@
           speakSystem(t().msgDistFar(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey]);
         }
       }
+    }
+
+    // SAF-001: Boundary safety evaluation runs independently of AudioContext availability and without startup grace suppression.
+    if (state.running && !state.activeRiddle && !isBrowsingMenus()) {
+      evaluateAndAnnounceBoundary(now, activeR);
     }
 
     // Home-base audio anchor + Call-Home Beacon + Play-boundary safety cue
@@ -7040,8 +7357,8 @@
         playAmbientBreezePulse(homeBeaconDuck);
       }
 
-      // Fairytale Portal arrival detection, boundary warnings, and linear trail guidance pause while browsing menus so VoiceOver/TalkBack focus never jumps
-      if (!isBrowsingMenus()) {
+      // Fairytale Portal arrival detection, boundary warnings, and linear trail guidance pause while browsing menus or when GPS is unreliable
+      if (!isBrowsingMenus() && gpsReady) {
         if (isHomePortalActive() && state.carriedCreatures.length > 0) {
           const pRad = portalRadiusM();
           const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
@@ -7052,28 +7369,6 @@
             haptic([25, 35, 25]);
             playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
           }
-        }
-
-        const outOfBounds = AudioWorld.evaluatePlayerBoundary({
-          mode: state.mode,
-          outdoorAreaMode: state.outdoorAreaMode,
-          playerX: state.player.x,
-          playerY: state.player.y,
-          homeCenter: state.parkCenter,
-          activeRadiusM: activeR,
-          indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
-          customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
-          osm: state.osm
-        });
-        const indoorBoundaryGrace = state.mode === 'indoor' && now < (state.indoorBoundaryGraceUntil || 0);
-        const boundaryWarnCooldownMs = state.mode === 'indoor' ? 14000 : 8000;
-        if ((!state.customZone || state.customZone.phase === 'idle') && !state.callHomeActive && !indoorBoundaryGrace && outOfBounds && now - state.lastBoundaryWarnAt > boundaryWarnCooldownMs) {
-          playBoundaryRustle();
-          haptic([40, 60, 40]);
-          const dispatched = state.mode === 'indoor'
-            ? speakSystem(t().msgBoundaryIndoor(directionPhrase(homeRel)), true, ['boundary_indoor', directionSysKey(homeRel)])
-            : speakSystem(t().msgBoundary(directionPhrase(homeRel)), true, ['boundary', directionSysKey(homeRel)]);
-          if (dispatched !== false) state.lastBoundaryWarnAt = now;
         }
 
         // Recorded Linear Trail O&M guidance (delegated to engine/gps-navigator.js)
@@ -7217,9 +7512,9 @@
     const isExp = state.toneStyle === 'explorer';
     setTxt('uiTitle', L.title);
     setTxt('uiSubtitle', isExp ? L.explorerSubtitle : L.subtitle);
-    if (tabPlay) setLabelWithIcon(tabPlay, L.tabPlay);
-    if (tabCollection) setLabelWithIcon(tabCollection, L.tabCollection);
-    if (tabSettings) setLabelWithIcon(tabSettings, L.tabSettings);
+    if (tabPlay) { setLabelWithIcon(tabPlay, L.tabPlay); setAttrIfChanged(tabPlay, 'aria-label', stripTrailingIcon(L.tabPlay)); }
+    if (tabCollection) { setLabelWithIcon(tabCollection, L.tabCollection); setAttrIfChanged(tabCollection, 'aria-label', stripTrailingIcon(L.tabCollection)); }
+    if (tabSettings) { setLabelWithIcon(tabSettings, L.tabSettings); setAttrIfChanged(tabSettings, 'aria-label', stripTrailingIcon(L.tabSettings)); }
     setAria('modeRadioGroup', L.modeBarAria);
     setTxt('lblModeChkIndoor', L.modeChkIndoor);
     setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
@@ -7260,6 +7555,30 @@
     setTxt('btnPresetRoom2', L.presetSmallRoom);
     setTxt('btnPresetRoom3', L.presetMedRoom);
     setTxt('btnPresetRoom5', L.presetLargeRoom);
+    setAria('indoorRoomSizeGroup', L.indoorRoomSizeGroupAria);
+    setTxt('lblBugCategory', L.lblReportCategory);
+    setTxt('lblBetaBugCategory', L.lblReportCategory);
+    setTxt('bugReportPrivacyNote', L.reportPrivacyNotice);
+    const catLabels = {
+      other: L.reportCatOther,
+      sound: L.reportCatSound,
+      movement: L.reportCatMovement,
+      direction: L.reportCatDirection,
+      screen_reader: L.reportCatScreenReader,
+      gps: L.reportCatGps,
+      story: L.reportCatStory,
+      offline: L.reportCatOffline,
+      freeze: L.reportCatFreeze
+    };
+    ['bugCategorySelect', 'betaBugCategorySelect'].forEach((selId) => {
+      const sel = $(selId);
+      if (sel && sel.options) {
+        for (let i = 0; i < sel.options.length; i++) {
+          const opt = sel.options[i];
+          if (opt && catLabels[opt.value]) opt.textContent = catLabels[opt.value];
+        }
+      }
+    });
     setTxt('btnLearnToPlay', L.learnToPlayBtn);
     setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
     if (typeof syncLearningLabels === 'function') syncLearningLabels();
@@ -8037,6 +8356,10 @@
 
   function toggleCallHome() {
     initAudio();
+    if (!state.callHomeActive && state.mode === 'gps' && !isGpsReady()) {
+      speakSystem(t().msgGpsUnreliableStop, true);
+      return;
+    }
     state.callHomeActive = !state.callHomeActive;
     state.lastTickAt = nowPerf();
     if (state.callHomeActive) {
@@ -8245,22 +8568,35 @@
     if (state.running && state.headsetMode === 'handsfree' && sourceAction === 'pause') {
       reassertMediaAnchor();
     }
+
+    // Narrowly scoped hands-free recording exception: allow designated single-click marking while
+    // Outdoor Quick Settings is open for an explicitly active boundary or linear route recording session,
+    // without allowing unrelated headset actions or accidental gameplay resume.
+    const outdoorRecordingEligible = Boolean(
+      gesture === 'single' &&
+      state.activeTab === 'play' &&
+      !(typeof storyState !== 'undefined' && storyState && storyState.open) &&
+      !(typeof practiceState !== 'undefined' && practiceState && practiceState.open) &&
+      (!state.quickDrawerOpen || state.quickDrawerPane === 'outdoor') &&
+      (
+        (state.customZone && (state.customZone.phase === 'recording' || state.customZone.phase === 'choose_home')) ||
+        (state.linearRoute && state.linearRoute.recording)
+      )
+    );
+    if (outdoorRecordingEligible) {
+      const nowRec = nowPerf();
+      if (nowRec - state.lastHeadsetActionAt < 450) return false;
+      state.lastHeadsetActionAt = nowRec;
+      if (state.customZone && state.customZone.phase === 'recording') return markCustomZoneCorner();
+      if (state.customZone && state.customZone.phase === 'choose_home') return finalizeCustomZoneHome('here');
+      if (state.linearRoute && state.linearRoute.recording) return markLinearRoutePoint(true);
+    }
+
     if (isBrowsingMenus()) return false;
 
     const now = nowPerf();
     if (now - state.lastHeadsetActionAt < 450) return false;
     state.lastHeadsetActionAt = now;
-
-    // Hands-free eyes-free corner, Home Base & Linear Route waypoint marking!
-    if (state.customZone && state.customZone.phase === 'recording' && gesture === 'single') {
-      return markCustomZoneCorner();
-    }
-    if (state.customZone && state.customZone.phase === 'choose_home' && gesture === 'single') {
-      return finalizeCustomZoneHome('here');
-    }
-    if (state.linearRoute && state.linearRoute.recording && gesture === 'single') {
-      return markLinearRoutePoint(true);
-    }
 
     if (!state.running) {
       if (gesture === 'single' && (state.headsetMode === 'pausesafe' || sourceAction === 'play' || sourceAction === 'key')) {
@@ -8408,6 +8744,12 @@
       if (typeof practiceState !== 'undefined' && practiceState && practiceState.active && !practiceState.paused) {
         pausePracticeSession({ fromHidden: true });
       }
+      // Protect ordinary adventures from hidden-page timeouts, escape penalties, and movement challenge hints.
+      if (state.running) {
+        state.wasHiddenWhileRunning = true;
+        state.lastTickAt = nowPerf();
+        clearMovementHintTimer();
+      }
       if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
         indoorPdr.clearPendingMotion();
       }
@@ -8433,9 +8775,22 @@
       }
     }
     if (state.running || isOutdoorRecordingActive()) {
+      const returningFromHidden = Boolean(state.wasHiddenWhileRunning);
+      state.wasHiddenWhileRunning = false;
+      state.lastTickAt = nowPerf();
       ensureAudioRunning();
       requestWakeLock();
       if (state.headsetMode !== 'off') startMediaAnchor();
+      if (returningFromHidden && state.running) {
+        if (state.activeMovement) {
+          scheduleMovementHintTimer(9000);
+        }
+        if (!isBrowsingMenus() && !state.activeRiddle && !state.activeMovement) {
+          const rem = getCurrentAdventureObjectiveReminder();
+          const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
+          if (msg) speakSystem(msg, false);
+        }
+      }
     }
   }
   document.addEventListener('visibilitychange', recoverForegroundSession);
@@ -8712,10 +9067,67 @@
     return driftM;
   }
 
+  const GPS_THRESHOLDS = {
+    gameplayMaxAgeMs: 18000,
+    recordingMaxAgeMs: 10000,
+    gameplayMaxAccM: 50,
+    recordingMaxAccM: 25
+  };
+
+  function getCurrentAdventureObjectiveReminder() {
+    const L = t();
+    if (state.carriedCreatures && state.carriedCreatures.length > 0) {
+      const firstArch = CREATURES.find((c) => c.id === state.carriedCreatures[0].id);
+      const cName = firstArch ? firstArch.names[state.lang] : '';
+      return state.lang === 'is'
+        ? `Þú ert enn að fylgja ${cName} heim.`
+        : (state.lang === 'da'
+          ? `Du hjælper stadig ${cName} hjem.`
+          : `You are still helping ${cName} get home.`);
+    }
+    const nearest = getNearestUnfound();
+    if (nearest && nearest.target && nearest.target.arch) {
+      const cName = nearest.target.arch.names[state.lang];
+      return state.lang === 'is'
+        ? `Hlustaðu eftir ${cName}.`
+        : (state.lang === 'da'
+          ? `Lyt efter ${cName}.`
+          : `Listen for ${cName}.`);
+    }
+    return '';
+  }
+
   let gpsSessionSeq = 0;
+  function getGpsReadinessState(opts = {}) {
+    if (state.mode !== 'gps') {
+      return { ready: true, status: 'not_applicable', ageMs: 0, acc: null };
+    }
+    const forRecording = Boolean(opts && opts.forRecording);
+    const maxAgeMs = forRecording ? GPS_THRESHOLDS.recordingMaxAgeMs : GPS_THRESHOLDS.gameplayMaxAgeMs;
+    const maxAccM = forRecording ? GPS_THRESHOLDS.recordingMaxAccM : GPS_THRESHOLDS.gameplayMaxAccM;
+    const now = nowPerf();
+    const ageMs = state.lastGpsTrustedObsAt > 0 ? Math.max(0, now - state.lastGpsTrustedObsAt) : Infinity;
+    const acc = state.gpsAccuracy;
+    if (state.gpsSignalLost) {
+      return { ready: false, status: 'signal_lost', ageMs, acc };
+    }
+    if (!state.gpsOrigin || state.lastGpsTrustedObsAt <= 0) {
+      return { ready: false, status: 'waiting_fix', ageMs, acc };
+    }
+    if (state.gpsPendingConfirm && (now - state.gpsPendingConfirm.ts) <= 12000) {
+      return { ready: false, status: 'recovering', ageMs, acc };
+    }
+    if (typeof acc === 'number' && Number.isFinite(acc) && acc > maxAccM) {
+      return { ready: false, status: 'poor_accuracy', ageMs, acc };
+    }
+    if (ageMs > maxAgeMs) {
+      return { ready: false, status: 'stale', ageMs, acc };
+    }
+    return { ready: true, status: 'ready', ageMs, acc };
+  }
+
   function isGpsReady() {
-    if (state.mode !== 'gps') return true;
-    return Boolean(state.gpsOrigin && !state.gpsSignalLost);
+    return getGpsReadinessState({ forRecording: false }).ready;
   }
 
   function clearActiveGpsWatch() {
@@ -8846,6 +9258,8 @@
       state.hasAbsoluteCompass = false;
       state.indoorOriginDeg = null;
       state.gpsSignalLost = false;
+      state.gpsUnreliableAnnounced = false;
+      state.gpsPendingConfirm = null;
       attachIndoorOrientationListeners();
 
       if (state.tutorialStep > 0) {
@@ -8889,8 +9303,24 @@
         const { latitude, longitude, accuracy } = pos.coords;
         if (typeof latitude !== 'number' || !Number.isFinite(latitude) || typeof longitude !== 'number' || !Number.isFinite(longitude)) return;
         state.permissions.geolocation = 'granted';
-        const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         const nowGps = nowPerf();
+        // Reject stale OS-cached fixes (e.g. >18s old on foreground resume) without refreshing trusted timestamp.
+        if (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12 && (nowEpoch() - pos.timestamp) > GPS_THRESHOLDS.gameplayMaxAgeMs) {
+          recordDiag('gps', `stale_os_ts age=${Math.round((nowEpoch() - pos.timestamp) / 1000)}s`);
+          return;
+        }
+        const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
+        let confirmedAfterGap = false;
+        if (state.gpsPendingConfirm) {
+          const pendAge = nowGps - state.gpsPendingConfirm.ts;
+          if (pendAge <= 12000) {
+            const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
+            if (Math.hypot(pendDelta.x, pendDelta.y) <= 20) {
+              confirmedAfterGap = true;
+            }
+          }
+          state.gpsPendingConfirm = null;
+        }
         const filt = GpsNav.filterGpsPosition({
           lat: latitude,
           lon: longitude,
@@ -8903,6 +9333,7 @@
           lastMoveAtMs: state.lastGpsMoveAt,
           lastTrustedObsAtMs: state.lastGpsTrustedObsAt,
           nowMs: nowGps,
+          confirmedAfterGap,
           canRefineOrigin: !anyProgress && state.tutorialStep === 0 && !isOutdoorRecordingActive(),
           gateBySpeed: state.running && !isOutdoorRecordingActive(),
           motionActive: Boolean(state.running && !isOutdoorRecordingActive() && state.outdoorMotionSeenAt > 0 && (nowGps - state.outdoorMotionSeenAt) <= 4000),
@@ -8914,12 +9345,39 @@
         const acc = filt.acc;
         state.gpsAccuracy = Number.isFinite(acc) ? Math.round(acc) : null;
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
+        if (filt.action === 'low_accuracy') {
+          if (state.running && state.gpsOrigin && !state.gpsUnreliableAnnounced && !isBrowsingMenus()) {
+            state.gpsUnreliableAnnounced = true;
+            speakSystem(t().msgGpsUnreliableStop, false);
+          }
+          if (!isBrowsingMenus()) {
+            updateGpsStatusUI();
+            renderUI(undefined, true);
+          }
+          return;
+        }
+        if (filt.action === 'rejected_spike' && filt.needsConfirm) {
+          state.gpsPendingConfirm = { lat: latitude, lon: longitude, ts: nowGps };
+          recordDiag('gps', `gap_confirm_pending jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
+          if (!isBrowsingMenus()) {
+            updateGpsStatusUI();
+            renderUI(undefined, true);
+          }
+          return;
+        }
         if (isAcceptedFix) {
+          const wasInterrupted = Boolean(state.gpsSignalLost || state.gpsUnreliableAnnounced);
           state.lastGpsTrustedObsAt = nowGps;
           state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps };
-          if (state.gpsSignalLost && acc <= 50) {
+          if (wasInterrupted && acc <= GPS_THRESHOLDS.gameplayMaxAccM) {
             state.gpsSignalLost = false;
-            if (!isBrowsingMenus()) speakSystem(t().msgGpsRecovered, false, ['gps_recovered']);
+            state.gpsUnreliableAnnounced = false;
+            if (!isBrowsingMenus()) {
+              const rem = getCurrentAdventureObjectiveReminder();
+              const recMsg = typeof t().msgGpsRecoveredObjective === 'function' ? t().msgGpsRecoveredObjective(rem) : t().msgGpsRecovered;
+              state.boundaryPriorityUntil = Math.max(state.boundaryPriorityUntil || 0, nowGps + 2500);
+              speakSystem(recMsg, false, ['gps_recovered']);
+            }
           }
         }
 
@@ -9059,6 +9517,7 @@
         }
         if (!state.gpsSignalLost) {
           state.gpsSignalLost = true;
+          state.gpsUnreliableAnnounced = true;
           if (!isBrowsingMenus()) speakSystem(t().msgGpsError, false);
         }
       };
@@ -9179,7 +9638,13 @@
   if (btnCalibrateHeadingIndoor) btnCalibrateHeadingIndoor.addEventListener('click', () => { calibrateHeadingForward(); });
   btnVictoryCollection.addEventListener('click', openCollection);
   btnPlayAgain.addEventListener('click', () => {
+    const wasLevelBanner = Boolean(state.levelBannerOpen);
     dismissLevelBanner();
+    // Continue from a level-up banner must preserve player position, carried creatures, deferred respawns, and pending portal delivery.
+    if (wasLevelBanner || state.carriedCreatures.length > 0 || state.deferredPortalRespawn) {
+      renderUI(undefined, true);
+      return;
+    }
     if (state.targets.filter((tg) => !tg.found).length === 0 && state.pendingRespawns.length === 0) {
       if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }
       spawnParkTargets(true);
@@ -9271,33 +9736,90 @@
     return 'Browser';
   }
 
+  const ALLOWED_DIAG_EVENT_TAGS = new Set([
+    'info', 'error', 'audio', 'gps', 'motion', 'sensor', 'story', 'riddle',
+    'movement', 'boundary', 'storage', 'offline', 'permission', 'practice', 'tutorial', 'portal'
+  ]);
+  const ALLOWED_PLATFORMS = new Set(['iOS', 'Android', 'Mobile', 'Browser']);
+  const ALLOWED_MODES = new Set(['indoor', 'gps', 'sim']);
+  const ALLOWED_AGES = new Set(['under6', 'age6to12', 'adult']);
+  const ALLOWED_TONES = new Set(['auto', 'kid', 'explorer']);
+  const ALLOWED_AUDIO_STATES = new Set(['running', 'suspended', 'interrupted', 'closed', 'idle']);
+  const ALLOWED_PERMS = new Set(['granted', 'denied', 'prompt', 'unsupported', 'unknown', 'pending']);
+  const ALLOWED_GPS_BUCKETS = new Set(['none', '<=10m', '11-30m', '>30m']);
+  const MAX_PENDING_BUG_REPORTS = 5;
+
   function inferReportCategory(rawCategory, typedNote) {
-    if (ALLOWED_REPORT_CATEGORIES.has(rawCategory)) return rawCategory;
+    if (ALLOWED_REPORT_CATEGORIES.has(rawCategory) && rawCategory !== 'other') return rawCategory;
     const s = String(typedNote || '').toLowerCase();
-    if (/sound|audio|voice|hljóð|lyd/.test(s)) return 'sound';
-    if (/step|walk|motion|gyro|skref|ganga|skridt/.test(s)) return 'movement';
-    if (/dir|compass|north|stefn|retning/.test(s)) return 'direction';
-    if (/voiceover|talkback|screen\s*reader|skjáles/.test(s)) return 'screen_reader';
+    // Check screen-reader/accessibility keywords BEFORE sound so "VoiceOver lost focus" is never misclassified as sound.
+    if (/voiceover|talkback|screen\s*reader|focus|fókus|skjáles|skærmlæs|a11y|aðgeng|tilgæng/.test(s)) return 'screen_reader';
+    if (/movement|step|walk|motion|gyro|skref|ganga|hreyf|skridt|bevæg/.test(s)) return 'movement';
+    if (/dir|turn|compass|north|heading|stefn|snún|retning|drej/.test(s)) return 'direction';
+    if (/sound|audio|voice|speech|hljóð|tal|lyd/.test(s)) return 'sound';
     if (/gps|outdoor|úti|uden/.test(s)) return 'gps';
-    if (/story|chapter|saga|kapitel/.test(s)) return 'story';
-    if (/offline|cache|netteng/.test(s)) return 'offline';
-    if (/freeze|stuck|crash|fros/.test(s)) return 'freeze';
-    return 'other';
+    if (/story|chapter|saga|kafl|historie|kapitel/.test(s)) return 'story';
+    if (/offline|cache|netteng|án nets/.test(s)) return 'offline';
+    if (/freeze|frozen|stuck|crash|stopp|fros/.test(s)) return 'freeze';
+    return ALLOWED_REPORT_CATEGORIES.has(rawCategory) ? rawCategory : 'other';
+  }
+
+  function sanitizeSafeDiagnosticsObject(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const permsIn = (parsed.perms && typeof parsed.perms === 'object' && !Array.isArray(parsed.perms)) ? parsed.perms : {};
+    const countsIn = (parsed.eventCounts && typeof parsed.eventCounts === 'object' && !Array.isArray(parsed.eventCounts)) ? parsed.eventCounts : {};
+    const safeCounts = {};
+    for (const k of Object.keys(countsIn)) {
+      if (ALLOWED_DIAG_EVENT_TAGS.has(k)) {
+        const n = Number(countsIn[k]);
+        if (Number.isFinite(n) && n >= 0) safeCounts[k] = Math.min(9999, Math.floor(n));
+      }
+    }
+    // Reconstruct strictly from allowlisted fields; discard all unknown or injected properties.
+    return {
+      schema: 'safe-v2',
+      platform: ALLOWED_PLATFORMS.has(parsed.platform) ? parsed.platform : getGeneralPlatformCategory(),
+      mode: ALLOWED_MODES.has(parsed.mode) ? parsed.mode : 'indoor',
+      lang: ['is', 'en', 'da'].includes(parsed.lang) ? parsed.lang : 'is',
+      ageProfile: ALLOWED_AGES.has(parsed.ageProfile) ? parsed.ageProfile : 'age6to12',
+      toneStyle: ALLOWED_TONES.has(parsed.toneStyle) ? parsed.toneStyle : 'auto',
+      srMode: Boolean(parsed.srMode),
+      speechOn: Boolean(parsed.speechOn),
+      portalOn: Boolean(parsed.portalOn),
+      audioState: ALLOWED_AUDIO_STATES.has(parsed.audioState) ? parsed.audioState : 'idle',
+      perms: {
+        motion: ALLOWED_PERMS.has(permsIn.motion) ? permsIn.motion : 'unknown',
+        orientation: ALLOWED_PERMS.has(permsIn.orientation) ? permsIn.orientation : 'unknown',
+        geo: ALLOWED_PERMS.has(permsIn.geo) ? permsIn.geo : 'unknown'
+      },
+      gpsAccuracyBucket: ALLOWED_GPS_BUCKETS.has(parsed.gpsAccuracyBucket) ? parsed.gpsAccuracyBucket : 'none',
+      indoorAreaType: parsed.indoorAreaType === 'room' ? 'room' : 'radius',
+      catchesTotal: Number.isFinite(Number(parsed.catchesTotal)) ? Math.max(0, Math.min(99999, Math.floor(Number(parsed.catchesTotal)))) : 0,
+      level: Number.isFinite(Number(parsed.level)) ? Math.max(1, Math.min(10, Math.floor(Number(parsed.level)))) : 1,
+      eventCounts: safeCounts
+    };
   }
 
   function buildTransmissibleDiagnostics() {
+    const gpsReadiness = (typeof getGpsReadinessState === 'function') ? getGpsReadinessState() : null;
     const gpsAcc = Number(state.gpsAccuracy);
-    const gpsBucket = !state.gpsHasFix || !Number.isFinite(gpsAcc)
+    const hasUsableGpsAcc = Boolean(
+      Number.isFinite(gpsAcc) && gpsAcc > 0 &&
+      (Boolean(gpsReadiness && gpsReadiness.ready) || Boolean(state.gpsOrigin && state.gpsLatestLatLon))
+    );
+    const gpsBucket = !hasUsableGpsAcc
       ? 'none'
       : (gpsAcc <= 10 ? '<=10m' : (gpsAcc <= 30 ? '11-30m' : '>30m'));
     const eventCounts = {};
-    if (diag && typeof diag.getEvents === 'function') {
-      for (const ev of diag.getEvents()) {
-        const code = String((ev && ev.kind) || 'event').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'event';
-        eventCounts[code] = (eventCounts[code] || 0) + 1;
+    if (diag && typeof diag.getEventCounts === 'function') {
+      const rawCounts = diag.getEventCounts();
+      for (const k of Object.keys(rawCounts || {})) {
+        if (ALLOWED_DIAG_EVENT_TAGS.has(k)) {
+          eventCounts[k] = Math.min(9999, Math.floor(Number(rawCounts[k]) || 0));
+        }
       }
     }
-    return JSON.stringify({
+    const safeObj = sanitizeSafeDiagnosticsObject({
       schema: 'safe-v2',
       platform: getGeneralPlatformCategory(),
       mode: state.mode,
@@ -9311,7 +9833,7 @@
       perms: {
         motion: state.permissions.motion || 'unknown',
         orientation: state.permissions.orientation || 'unknown',
-        geo: state.permissions.geo || 'unknown'
+        geo: state.permissions.geolocation || 'unknown'
       },
       gpsAccuracyBucket: gpsBucket,
       indoorAreaType: isIndoorRoomActive() ? 'room' : 'radius',
@@ -9319,6 +9841,7 @@
       level: Number(state.level) || 1,
       eventCounts
     });
+    return JSON.stringify(safeObj);
   }
 
   function scrubReportCoords(str) {
@@ -9350,17 +9873,19 @@
   function sanitizeBugReportPayload(raw) {
     const src = (raw && typeof raw === 'object') ? raw : {};
     const category = inferReportCategory(src.category, src.note);
-    // Strict allowlist: never transmit unrestricted free-text notes, raw URLs, raw user-agent, or private names.
-    let safeDiag = '';
-    if (typeof src.diagnostics === 'string' && src.diagnostics.startsWith('{"schema":"safe-v2"')) {
+    // Strict allowlist: never transmit unrestricted free-text notes, raw URLs, raw user-agent, private names, or unknown fields.
+    let safeDiagObj = null;
+    if (typeof src.diagnostics === 'string' && src.diagnostics.trim().startsWith('{')) {
       try {
         const parsed = JSON.parse(src.diagnostics);
-        if (parsed && parsed.schema === 'safe-v2') safeDiag = JSON.stringify(parsed);
+        if (parsed && parsed.schema === 'safe-v2') {
+          safeDiagObj = sanitizeSafeDiagnosticsObject(parsed);
+        }
       } catch (_) {}
+    } else if (src.diagnostics && typeof src.diagnostics === 'object' && src.diagnostics.schema === 'safe-v2') {
+      safeDiagObj = sanitizeSafeDiagnosticsObject(src.diagnostics);
     }
-    if (!safeDiag) {
-      safeDiag = buildTransmissibleDiagnostics();
-    }
+    const safeDiag = safeDiagObj ? JSON.stringify(safeDiagObj) : buildTransmissibleDiagnostics();
     return {
       clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
       version: String(src.version || 'dev').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32),
@@ -9374,37 +9899,52 @@
     };
   }
 
+  let pendingBugReportsMem = null;
+
   function loadPendingBugReports() {
     try {
       const raw = safeStore.getItem(PENDING_REPORT_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.filter((x) => x && typeof x === 'object').map((x) => sanitizeBugReportPayload(x));
-      if (parsed && typeof parsed === 'object') return [sanitizeBugReportPayload(parsed)];
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const arr = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+        const clean = arr.filter((x) => x && typeof x === 'object').map((x) => sanitizeBugReportPayload(x));
+        pendingBugReportsMem = clean;
+        return clean;
+      }
     } catch (_) {}
-    return [];
+    return Array.isArray(pendingBugReportsMem) ? pendingBugReportsMem.map((x) => sanitizeBugReportPayload(x)) : [];
   }
 
   function savePendingBugReports(list) {
-    const trimmed = Array.isArray(list) ? list.slice(-5).map((x) => sanitizeBugReportPayload(x)) : [];
+    const clean = Array.isArray(list) ? list.slice(0, MAX_PENDING_BUG_REPORTS).map((x) => sanitizeBugReportPayload(x)) : [];
+    pendingBugReportsMem = clean;
     try {
-      if (!trimmed.length) {
+      if (!clean.length) {
         safeStore.removeItem(PENDING_REPORT_KEY);
-        return true;
+        return { ok: true, durable: true };
       }
-      safeStore.setItem(PENDING_REPORT_KEY, JSON.stringify(trimmed));
-      return safeStore.getItem(PENDING_REPORT_KEY) !== null;
+      safeStore.setItem(PENDING_REPORT_KEY, JSON.stringify(clean));
+      const durable = safeStore.getItem(PENDING_REPORT_KEY) !== null;
+      return { ok: true, durable };
     } catch (_) {
-      return false;
+      return { ok: false, durable: false };
     }
   }
 
   function enqueuePendingBugReport(payload) {
     const queue = loadPendingBugReports();
-    const cid = payload && payload.clientId ? String(payload.clientId) : '';
-    if (!cid || !queue.some((item) => item && item.clientId === cid)) {
-      queue.push(payload);
+    const cleanPayload = sanitizeBugReportPayload(payload);
+    const cid = cleanPayload.clientId;
+    const existingIdx = cid ? queue.findIndex((item) => item && item.clientId === cid) : -1;
+    if (existingIdx >= 0) {
+      queue[existingIdx] = cleanPayload;
+      return savePendingBugReports(queue);
     }
+    // Never silently discard the oldest queued report when queue reaches capacity.
+    if (queue.length >= MAX_PENDING_BUG_REPORTS) {
+      return { ok: false, durable: false, reason: 'queue_full' };
+    }
+    queue.push(cleanPayload);
     return savePendingBugReports(queue);
   }
 
@@ -9420,9 +9960,22 @@
 
   function updateBetaBannerLabel() {
     const L = t();
-    const label = hasPendingBugReport() ? (L.betaBannerPending || L.betaBannerSummary) : L.betaBannerSummary;
+    const count = loadPendingBugReports().length;
+    let label = L.betaBannerSummary;
+    if (count > 1 && typeof L.betaBannerPendingCount === 'function') {
+      label = L.betaBannerPendingCount(count);
+    } else if (count === 1) {
+      label = L.betaBannerPending || L.betaBannerSummary;
+    }
     const el = $('betaBannerSummary');
     if (el) setTextIfChanged(el, label);
+  }
+
+  function isValidBugReportAck(res, data) {
+    if (!res || !res.ok) return false;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    if (data.ok !== true) return false;
+    return typeof data.id === 'string' && data.id.trim().length > 0;
   }
 
   function setReportStatus(msg, statusEl, sysKeys = null) {
@@ -9433,9 +9986,10 @@
   }
 
   let bugReportSending = false;
-  async function submitBugReport(noteEl, statusEl) {
+  async function submitBugReport(noteEl, statusEl, categoryEl = null) {
     if (bugReportSending) return;
     const typedNote = noteEl ? String(noteEl.value || '').trim().slice(0, 300) : '';
+    const selectedCategory = categoryEl && categoryEl.value ? String(categoryEl.value) : null;
     if (typedNote) {
       // Retain unrestricted notes strictly locally; only structured category + allowlisted diagnostics are transmitted
       try {
@@ -9446,23 +10000,23 @@
       } catch (_) {}
     }
     let payload = null;
-    if (!typedNote) {
+    if (!typedNote && (!selectedCategory || selectedCategory === 'other')) {
       const queued = loadPendingBugReports();
       if (queued.length) payload = queued[0];
     }
     if (!payload || typeof payload !== 'object') {
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
-      const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
       payload = {
         clientId: `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`,
         version: verStr,
         lang: state.lang,
         mode: state.mode,
         srMode: !!(chkSrMode && chkSrMode.checked),
-        device: scrubReportCoords(ua.slice(0, 180)),
-        note: scrubReportCoords(typedNote),
-        diagnostics: scrubReportCoords(buildDiagnosticsReport().slice(0, 8000))
+        category: inferReportCategory(selectedCategory, typedNote),
+        device: getGeneralPlatformCategory(),
+        note: typedNote,
+        diagnostics: buildTransmissibleDiagnostics()
       };
     } else if (!payload.clientId) {
       payload.clientId = `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -9471,11 +10025,13 @@
     payload = sanitizeBugReportPayload(payload);
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      const stored = enqueuePendingBugReport(payload);
+      const enq = enqueuePendingBugReport(payload);
       updateBetaBannerLabel();
-      if (stored) {
+      if (enq && enq.ok && enq.durable) {
         if (noteEl) noteEl.value = '';
         setReportStatus(t().reportSavedOffline, statusEl, ['report_offline']);
+      } else if (enq && enq.reason === 'queue_full') {
+        setReportStatus(t().reportQueueFull, statusEl);
       } else {
         setReportStatus(t().msgSaveFailed, statusEl);
       }
@@ -9496,22 +10052,31 @@
         signal: ctrl ? ctrl.signal : undefined
       });
       if (res.status === 429) {
+        enqueuePendingBugReport(payload);
+        updateBetaBannerLabel();
         setReportStatus(t().reportRateLimited, statusEl);
         return;
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => null);
+      if (!isValidBugReportAck(res, data)) {
+        throw new Error('Invalid report acknowledgement');
+      }
       removePendingBugReportById(payload.clientId);
       updateBetaBannerLabel();
       if (noteEl) noteEl.value = '';
       haptic([20, 40, 20]);
       if (typeof playHeadsetAck === 'function') playHeadsetAck();
-      const refId = (data && data.id) ? String(data.id) : 'ok';
+      const refId = String(data.id);
       setReportStatus(t().reportSentOk(refId), statusEl, ['report_sent']);
     } catch (_) {
-      const stored = enqueuePendingBugReport(payload);
+      const enq = enqueuePendingBugReport(payload);
       updateBetaBannerLabel();
-      setReportStatus(stored ? t().reportSendFailed : t().msgSaveFailed, statusEl, stored ? ['report_offline'] : null);
+      if (enq && enq.reason === 'queue_full') {
+        setReportStatus(t().reportQueueFull, statusEl);
+      } else {
+        setReportStatus((enq && enq.ok && enq.durable) ? t().reportSendFailed : t().msgSaveFailed, statusEl, (enq && enq.ok && enq.durable) ? ['report_offline'] : null);
+      }
     } finally {
       if (timer) clearTimeout(timer);
       bugReportSending = false;
@@ -9539,11 +10104,18 @@
             body: JSON.stringify(item),
             signal: ctrl ? ctrl.signal : undefined
           });
+          // Permanently invalid 400 report must not block subsequent valid reports indefinitely
+          if (res.status === 400) {
+            removePendingBugReportById(item.clientId);
+            updateBetaBannerLabel();
+            continue;
+          }
           if (!res.ok) break;
-          const data = await res.json().catch(() => ({}));
+          const data = await res.json().catch(() => null);
+          if (!isValidBugReportAck(res, data)) break;
           removePendingBugReportById(item.clientId);
           updateBetaBannerLabel();
-          const refId = (data && data.id) ? String(data.id) : 'ok';
+          const refId = String(data.id);
           const msg = t().reportAutoSent ? t().reportAutoSent(refId) : t().reportSentOk(refId);
           addLog(msg);
           if (!state.running && !isBrowsingMenus()) {
@@ -9570,10 +10142,10 @@
   }
 
   if (btnSendReport) {
-    btnSendReport.addEventListener('click', () => submitBugReport(bugReportNoteInput, reportStatusText));
+    btnSendReport.addEventListener('click', () => submitBugReport(bugReportNoteInput, reportStatusText, $('bugCategorySelect')));
   }
   if (btnBetaSendReport) {
-    btnBetaSendReport.addEventListener('click', () => submitBugReport(betaReportNoteInput, betaReportStatusText));
+    btnBetaSendReport.addEventListener('click', () => submitBugReport(betaReportNoteInput, betaReportStatusText, $('betaBugCategorySelect')));
   }
 
   btnCopyOm.addEventListener('click', async () => {
@@ -9778,6 +10350,13 @@
   let motionEventCount = 0;
   function handleDeviceMotionEvent(ev) {
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
+    // MOV-006: Ignore all movement, scoring, and calibration samples while the app is hidden.
+    if (typeof document !== 'undefined' && document.hidden) {
+      if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
+        indoorPdr.clearPendingMotion();
+      }
+      return;
+    }
     motionEventCount++;
     const roomRec = isIndoorRoomRecording();
     const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
@@ -9788,7 +10367,9 @@
     indoorPdr.headingDeg = prevHeading;
 
     // Practice always uses indoor gyro/orientation fusion regardless of outdoor GPS/course heading settings.
-    const useGyroHeading = practiceActive || (state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading));
+    // MOV-003: Also allow gyro fallback in indoor compass mode if orientation events have stalled (>2.5s).
+    const orientStalled = Boolean(state.lastOrientationAt && (now - state.lastOrientationAt > 2500));
+    const useGyroHeading = practiceActive || (state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading || orientStalled));
     const res = indoorPdr.update({
       nowMs: now,
       accWithGrav: ev.accelerationIncludingGravity,
@@ -9879,7 +10460,22 @@
         return;
       }
       if (res.step) {
+        // SAF-002: Conservatively track physical displacement and check indoor boundaries during sensor-driven step challenges.
+        if (state.mode === 'indoor') {
+          const useH = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : state.player.heading;
+          const headRad = (useH * Math.PI) / 180;
+          const stepLen = res.strideM || state.strideM || 0.52;
+          const prevX = state.player.x;
+          const prevY = state.player.y;
+          state.player.x = prevX + Math.sin(headRad) * stepLen;
+          state.player.y = prevY + Math.cos(headRad) * stepLen;
+          recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
+          if (evaluateAndAnnounceBoundary(now, activePlayRadiusM())) {
+            return;
+          }
+        }
         const mvNow = state.activeMovement;
+        if (!mvNow) return;
         const count = Math.max(1, Math.min(res.stepCount || 1, mvNow.challenge.action === 'steps' ? (mvNow.challenge.targetCount - mvNow.progress) : 1));
         recordDiag('movement', `detect step x${count} expected=${mvNow.challenge.action}`);
         for (let si = 0; si < count && state.activeMovement === mvNow; si++) {
@@ -10380,7 +10976,17 @@
           const fetchOpts = { cache: 'no-store' };
           if (ctrl) fetchOpts.signal = ctrl.signal;
           const res = await fetch(`./manifest.json?online_check=${Date.now()}`, fetchOpts);
-          reachable = Boolean(res && res.ok);
+          if (res && res.ok) {
+            const manifestObj = await res.json().catch(() => null);
+            const manifestValid = Boolean(manifestObj && typeof manifestObj === 'object' && manifestObj.name && manifestObj.start_url);
+            if (manifestValid) {
+              const shellRes = await fetch(`./index.html?online_check=${Date.now()}`, fetchOpts);
+              if (shellRes && shellRes.ok && !shellRes.redirected) {
+                const shellHtml = await shellRes.text().catch(() => '');
+                reachable = Boolean(shellHtml && shellHtml.includes('id="mainPlayCard"') && shellHtml.includes('id="srLive"'));
+              }
+            }
+          }
         } catch (_) {
           reachable = false;
         } finally {
@@ -10513,9 +11119,11 @@
     chkHomePortal.addEventListener('change', (e) => {
       state.homePortalOverride = e.target.checked ? 'on' : 'off';
       if (!isHomePortalActive() && state.carriedCreatures.length > 0) {
-        releasePortalQueue(true);
         if (state.tutorialStep === 5) {
+          completePendingEscortsWithoutReturn({ respawnIfNeeded: false, announce: false });
           endTutorial(true);
+        } else {
+          completePendingEscortsWithoutReturn({ respawnIfNeeded: true, announce: true });
         }
       }
       if (state.tutorialStep > 0) {
@@ -10764,6 +11372,30 @@
     renderUI(undefined, true);
   });
 
+  function syncChallengePauseUI() {
+    const L = t();
+    const encPauseLbl = state.running ? L.pause : L.resume;
+    if (btnRiddlePause) setLabelWithIcon(btnRiddlePause, encPauseLbl);
+    if (btnMovementPause) setLabelWithIcon(btnMovementPause, encPauseLbl);
+    if (state.activeRiddle && riddleChoices && typeof riddleChoices.querySelectorAll === 'function') {
+      const btns = riddleChoices.querySelectorAll('button');
+      for (let i = 0; i < btns.length; i++) {
+        btns[i].disabled = !state.running;
+        setAttrIfChanged(btns[i], 'aria-disabled', state.running ? 'false' : 'true');
+      }
+    }
+    if (state.activeMovement) {
+      if (btnMovementStep) {
+        btnMovementStep.disabled = !state.running;
+        setAttrIfChanged(btnMovementStep, 'aria-disabled', state.running ? 'false' : 'true');
+      }
+      if (btnMovementSkip) {
+        btnMovementSkip.disabled = !state.running;
+        setAttrIfChanged(btnMovementSkip, 'aria-disabled', state.running ? 'false' : 'true');
+      }
+    }
+  }
+
   function setGameRunning(shouldRun, fromHeadset = false) {
     recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
@@ -10852,6 +11484,7 @@
       }
       startTickLoop();
       setLabelWithIcon(btnStart, t().pause);
+      syncChallengePauseUI();
       applyDisplayVisibility();
       renderUI(undefined, true);
       tick();
@@ -10885,6 +11518,7 @@
       if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
       const showResumeOnPause = Boolean(state.hasStartedOnce && state.sessionConfigured);
       setLabelWithIcon(btnStart, showResumeOnPause ? t().resume : (state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start));
+      syncChallengePauseUI();
       applyDisplayVisibility();
       renderUI(undefined, true);
     }
@@ -11132,10 +11766,16 @@
     });
   });
   if ($('btnBackFromCollection')) {
-    $('btnBackFromCollection').addEventListener('click', () => switchTab('play', true));
+    $('btnBackFromCollection').addEventListener('click', () => {
+      switchTab('play', false);
+      restorePlayFocus();
+    });
   }
   if ($('btnBackFromSettings')) {
-    $('btnBackFromSettings').addEventListener('click', () => switchTab('play', true));
+    $('btnBackFromSettings').addEventListener('click', () => {
+      switchTab('play', false);
+      restorePlayFocus();
+    });
   }
   if ($('btnCheckGpsStatus')) {
     $('btnCheckGpsStatus').addEventListener('click', () => {
@@ -11346,6 +11986,12 @@
   if (btnWelcomeDone) {
     btnWelcomeDone.addEventListener('click', () => dismissWelcomeCard(true));
   }
+  if (btnWelcomeLearn) {
+    btnWelcomeLearn.addEventListener('click', () => {
+      dismissWelcomeCard(false);
+      openLearningMenu();
+    });
+  }
   if (btnWelcomeTutorial) {
     btnWelcomeTutorial.addEventListener('click', () => {
       dismissWelcomeCard(false);
@@ -11418,6 +12064,7 @@
     btnRiddlePause.addEventListener('click', () => {
       if (!state.activeRiddle) return;
       setGameRunning(!state.running, false);
+      focusSafely(btnRiddlePause);
     });
   }
 
@@ -11431,6 +12078,7 @@
     btnMovementPause.addEventListener('click', () => {
       if (!state.activeMovement) return;
       setGameRunning(!state.running, false);
+      focusSafely(btnMovementPause);
     });
   }
   if (btnMovementStep) {
@@ -11717,6 +12365,9 @@
         if (state.player.x !== prevX || state.player.y !== prevY) {
           recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
         }
+        if (state.mode === 'gps' && state.gpsOrigin && !state.gpsSignalLost) {
+          state.lastGpsTrustedObsAt = nowPerf();
+        }
         tick();
         renderUI(undefined, true);
         return { ...state.player };
@@ -11798,6 +12449,7 @@
           state.gpsLost = false;
           state.gpsAccuracy = 5;
           state.gpsLastFixAt = nowPerf();
+          state.lastGpsTrustedObsAt = nowPerf();
         }
         clearTargets();
         const arch = CREATURES.find((c) => c.id === creatureId) || CREATURES[0];
@@ -12122,7 +12774,8 @@
         setNetworkMode: (mode = 'online') => {
           devSim.networkMode = mode;
         },
-        isPointSafe: (x, y, forSpawn = true) => isPointSafe(x, y, forSpawn)
+        isPointSafe: (x, y, forSpawn = true) => isPointSafe(x, y, forSpawn),
+        getGpsReadiness: (opts) => getGpsReadinessState(opts)
       },
       lifecycle: {
         setHidden: (hidden) => {
@@ -12269,7 +12922,7 @@
         openSounds: () => openSoundLibrary(),
         playLesson: (id) => playLearningSound(id),
         playCreaturePreview: (id, opts) => playCreatureSpatialPreview(id, opts),
-        startExercise: (id, diff) => startPracticeSession(id, diff),
+        startExercise: (id, diff, opts) => startPracticeSession(id, diff, Object.assign({ skipReadiness: !(opts && opts.runReadinessCheck) }, opts || {})),
         nextAttempt: () => startPracticeAttempt(),
         evaluateAttempt: (input) => evaluatePracticeAttempt(input),
         triggerLoopTick: () => playPracticeLoopSound(),
@@ -12415,6 +13068,14 @@
     physicalPos: { x: 0, y: 0 },
     findHomeOutDistM: 1.4,
     lastSkillExId: null,
+    selectedCreatureId: null,
+    lessonReturnView: 'sound_list',
+    quizItems: [],
+    quizScore: 0,
+    quizSkipped: 0,
+    quizMissedIds: [],
+    quizPlaybackReady: false,
+    quizFinished: false,
     readiness: {
       active: false,
       step: 'idle',
@@ -12424,7 +13085,11 @@
       startHeadingDeg: 0,
       accumTurnDeg: 0,
       steps: 0,
-      pendingExerciseId: null
+      pendingExerciseId: null,
+      stepStartedAt: 0,
+      lastProgressAt: 0,
+      progressHintStage: 0,
+      progressTimerId: null
     },
     sensorStatus: 'idle',
     memoryReady: true,
@@ -12473,6 +13138,43 @@
     return { dist, rel, phrase: directionPhrase(rel) };
   }
 
+  function getPracticeCreatureId() {
+    if (practiceState.selectedCreatureId && CREATURES.some((c) => c.id === practiceState.selectedCreatureId)) {
+      return practiceState.selectedCreatureId;
+    }
+    return 'cricket';
+  }
+
+  function getReadinessHintText() {
+    const LL = Llearn();
+    const step = practiceState.readiness && practiceState.readiness.step;
+    if (step === 'turn_back') return LL.readinessHintTurnBack || LL.readinessTurnBack;
+    if (step === 'walk_steps') return LL.readinessHintWalkSteps || LL.readinessWalkSteps;
+    return LL.readinessHintTurnRight || LL.readinessTurnRight;
+  }
+
+  function isPracticeActionAllowed(action) {
+    if (!practiceState.active) return false;
+    const phase = practiceState.phase;
+    const isActivePlayPhase = phase === 'active' || phase === 'walk_out' || phase === 'return_home' || phase === 'memorize' || phase === 'recall';
+    if (action === 'score' || action === 'answer') {
+      return Boolean(!practiceState.paused && !isPracticeSafetyBlocked() && isActivePlayPhase);
+    }
+    if (action === 'replay') {
+      return Boolean(!practiceState.paused && !isPracticeSafetyBlocked() && isActivePlayPhase);
+    }
+    if (action === 'hint') {
+      return Boolean(!practiceState.paused && !isPracticeSafetyBlocked() && (isActivePlayPhase || phase === 'readiness'));
+    }
+    if (action === 'repeat') {
+      return true;
+    }
+    if (action === 'pause') {
+      return Boolean(!isPracticeSafetyBlocked() && phase !== 'done' && phase !== 'sensor_interrupted');
+    }
+    return false;
+  }
+
   function getCurrentPracticeObjective() {
     const LL = Llearn();
     const exId = practiceState.exerciseId;
@@ -12480,11 +13182,21 @@
     const player = practiceState.practicePlayer;
     const home = practiceState.practiceHome;
     const heading = player.heading;
+    const creatureId = getPracticeCreatureId();
+
+    if (phase === 'readiness') {
+      return {
+        exerciseId: exId, phase, objectiveType: 'readiness', position: null,
+        relDeg: 0, distM: 0, creatureId: null,
+        isClose: false, needsMovement: false, canComplete: false,
+        hintText: getReadinessHintText()
+      };
+    }
 
     if (exId === 'near_far') {
       return {
         exerciseId: exId, phase, objectiveType: 'comparison', position: null,
-        relDeg: 0, distM: practiceState.nearFarDists[0] || 1.5, creatureId: 'cricket',
+        relDeg: 0, distM: practiceState.nearFarDists[0] || 1.5, creatureId,
         isClose: false, needsMovement: false, canComplete: true, hintText: LL.nearExplain
       };
     }
@@ -12507,7 +13219,7 @@
       const isClose = distM <= getPracticeCaptureRadiusM();
       return {
         exerciseId: exId, phase, objectiveType: 'target', position: tg ? { x: tg.x, y: tg.y } : null,
-        relDeg, distM, creatureId: (tg && tg.id) || 'cricket',
+        relDeg, distM, creatureId: (tg && tg.id) || creatureId,
         isClose, needsMovement: !isClose, canComplete: practiceState.stepCount > 0 && isClose,
         hintText: `${directionPhrase(relDeg)}, ${distancePhrase(distM)}.`
       };
@@ -12552,20 +13264,34 @@
       return {
         exerciseId: exId, phase: isClose ? 'greet_creature' : 'approach_creature', objectiveType: 'target',
         position: tg ? { x: tg.x, y: tg.y } : null,
-        relDeg, distM, creatureId: (tg && tg.id) || 'cricket',
+        relDeg, distM, creatureId: (tg && tg.id) || creatureId,
         isClose, needsMovement: !isClose, canComplete: practiceState.stepCount > 0 && isClose,
         hintText: `${directionPhrase(relDeg)}, ${distancePhrase(distM)}.`
       };
     }
     // Directional stationary exercises: find_direction, turn_to_sound, clock_directions, spatial_memory, selective_listening
     const relDeg = HljodleitRules.evaluateAngularErrorDeg(heading, practiceState.targetDirectionDeg).signedDeg;
-    const hintText = (exId === 'spatial_memory' && phase === 'memorize')
-      ? LL.memWaitListen
-      : directionPhrase(relDeg);
+    const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
+    let hintText = directionPhrase(relDeg);
+    if (exId === 'spatial_memory' && phase === 'memorize') {
+      hintText = LL.memWaitListen;
+    } else if (exId === 'turn_to_sound') {
+      if (Math.abs(relDeg) <= cfg.turnTolDeg) {
+        hintText = LL.turnHintHoldStill;
+      } else {
+        const initErr = HljodleitRules.evaluateAngularErrorDeg(practiceState.startingHeadingDeg, practiceState.targetDirectionDeg).signedDeg;
+        const overshot = (initErr > 0 && relDeg < 0) || (initErr < 0 && relDeg > 0);
+        if (overshot) {
+          hintText = relDeg < 0 ? LL.turnHintPassedLeft : LL.turnHintPassedRight;
+        } else {
+          hintText = relDeg > 0 ? LL.turnHintFartherRight : LL.turnHintFartherLeft;
+        }
+      }
+    }
     return {
       exerciseId: exId, phase, objectiveType: 'direction', position: null,
-      relDeg, distM: 2.2, creatureId: practiceState.activeCreatureId || 'cricket',
-      isClose: Math.abs(relDeg) <= 22, needsMovement: false,
+      relDeg, distM: 2.2, creatureId,
+      isClose: Math.abs(relDeg) <= cfg.turnTolDeg, needsMovement: false,
       canComplete: exId === 'spatial_memory' ? Boolean(practiceState.memoryReady && phase === 'recall') : true,
       hintText
     };
@@ -12597,6 +13323,13 @@
     }
   }
 
+  function clearReadinessProgressTimer() {
+    if (practiceState.readiness && practiceState.readiness.progressTimerId !== null) {
+      clearSchedTimeout(practiceState.readiness.progressTimerId);
+      practiceState.readiness.progressTimerId = null;
+    }
+  }
+
   function stopLearningAudioNodesOnly() {
     while (practiceState.activeAudioSources.length) {
       const s = practiceState.activeAudioSources.pop();
@@ -12614,7 +13347,10 @@
   function stopLearningSound(opts = {}) {
     practiceState.attemptToken++;
     clearPracticeHoldTimer();
-    if (opts && opts.clearWatchdog) clearPracticeSensorWatchdog();
+    if (opts && opts.clearWatchdog) {
+      clearPracticeSensorWatchdog();
+      clearReadinessProgressTimer();
+    }
     while (practiceState.scheduledTimers.length) {
       clearSchedTimeout(practiceState.scheduledTimers.pop());
     }
@@ -12858,6 +13594,7 @@
     set('btnLessonPlay', LL.btnPlaySound);
     set('btnLessonMean', LL.btnWhatMeans);
     set('btnLessonWhen', LL.btnWhenHear);
+    set('btnLessonAction', LL.btnWhatShouldIDo);
     set('btnLessonPractise', LL.btnPractiseThis);
     set('btnLessonNext', LL.btnNextSound);
     set('btnLessonBack', LL.btnBackMain);
@@ -12871,6 +13608,7 @@
     set('btnCreaturePractise', LL.cPractiseFind);
     set('btnCreatureFact', LL.cHearFact);
     set('btnCreatureBack', LL.btnBackCategories);
+    set('btnQuizNext', LL.quizNextBtn);
     set('btnQuizReplay', LL.quizReplay);
     set('btnQuizClue', LL.quizClue);
     set('btnQuizExplain', LL.quizExplain);
@@ -12960,46 +13698,122 @@
     showLearningView('learningViewSoundList', LL.catNames[catId] || LL.soundsTitle, '');
   }
 
-  function openSoundLesson(lessonId, catId = null) {
+  function openSoundLesson(lessonId, catId = null, opts = {}) {
     stopLearningSound();
     practiceState.activeLessonId = lessonId;
     if (catId) practiceState.activeCatId = catId;
+    practiceState.lessonReturnView = (opts && opts.fromView) ? opts.fromView : 'sound_list';
     const LL = Llearn();
+    const lesson = SOUND_LESSONS.find((l) => l.id === lessonId);
     const info = LL.lessons[lessonId] || { title: lessonId, mean: '', when: '', action: '' };
-    if ($('learningLessonBody')) setTextIfChanged($('learningLessonBody'), info.mean);
+    const bodyText = (lesson && lesson.isSafety) ? `${info.mean} ${LL.safetyDemoNotice}` : info.mean;
+    if ($('learningLessonBody')) setTextIfChanged($('learningLessonBody'), bodyText);
+    const pracWrap = $('lessonPractiseWrap');
+    if (pracWrap) pracWrap.classList.toggle('hidden', !Boolean(lesson && lesson.relatedSkill));
     showLearningView('learningViewSoundLesson', info.title, '');
   }
 
-  function openCreatureSoundExplorer(creatureId = null) {
+  function openCreatureSoundExplorer(creatureId = null, opts = {}) {
     stopLearningSound();
     if (creatureId) practiceState.activeCreatureId = creatureId;
     const LL = Llearn();
     const picker = $('learningCreaturePicker');
+    let selectedBtn = null;
     if (picker) {
       picker.innerHTML = '';
       CREATURES.forEach((c) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'small' + (c.id === practiceState.activeCreatureId ? ' primary' : '');
-        btn.setAttribute('aria-pressed', c.id === practiceState.activeCreatureId ? 'true' : 'false');
+        btn.id = `btnCreaturePick_${c.id}`;
+        const isSelected = c.id === practiceState.activeCreatureId;
+        btn.className = 'small' + (isSelected ? ' primary' : '');
+        btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
         btn.textContent = c.names[state.lang];
-        btn.addEventListener('click', () => openCreatureSoundExplorer(c.id));
+        btn.addEventListener('click', () => openCreatureSoundExplorer(c.id, { keepFocusOnCreature: true }));
         picker.appendChild(btn);
+        if (isSelected) selectedBtn = btn;
       });
     }
     const activeC = CREATURES.find((c) => c.id === practiceState.activeCreatureId) || CREATURES[0];
     if ($('learningCreatureStatus')) setTextIfChanged($('learningCreatureStatus'), activeC.names[state.lang]);
-    showLearningView('learningViewCreatures', LL.creaturesTitle, LL.creaturesSub);
+    const keepFocus = Boolean(opts && opts.keepFocusOnCreature && selectedBtn);
+    showLearningView('learningViewCreatures', LL.creaturesTitle, LL.creaturesSub, { skipFocus: keepFocus });
+    if (keepFocus && selectedBtn) focusSafely(selectedBtn);
   }
 
-  function openSoundQuiz(idx = 0) {
+  function showSoundQuizSummary() {
     stopLearningSound();
-    practiceState.quizIdx = ((idx % SOUND_QUIZ_ITEMS.length) + SOUND_QUIZ_ITEMS.length) % SOUND_QUIZ_ITEMS.length;
-    practiceState.quizAnswered = false;
+    practiceState.quizFinished = true;
     const LL = Llearn();
-    const item = SOUND_QUIZ_ITEMS[practiceState.quizIdx];
+    const total = practiceState.quizItems.length || SOUND_QUIZ_ITEMS.length;
+    const summaryText = LL.quizSummary(practiceState.quizScore, total, practiceState.quizSkipped);
+    if ($('learningQuizPrompt')) setTextIfChanged($('learningQuizPrompt'), summaryText);
+    if ($('learningQuizChoices')) $('learningQuizChoices').innerHTML = '';
+    if ($('learningQuizFeedback')) setTextIfChanged($('learningQuizFeedback'), '');
+    if ($('quizNextWrap')) $('quizNextWrap').classList.add('hidden');
+    if ($('learningQuizControlsWrap')) $('learningQuizControlsWrap').classList.add('hidden');
+    const sumWrap = $('learningQuizSummaryWrap');
+    if (sumWrap) {
+      sumWrap.innerHTML = '';
+      sumWrap.classList.remove('hidden');
+      const btnAgain = document.createElement('button');
+      btnAgain.type = 'button';
+      btnAgain.id = 'btnQuizPlayAgain';
+      btnAgain.className = 'small primary';
+      btnAgain.textContent = LL.quizPlayAgainBtn;
+      btnAgain.addEventListener('click', () => openSoundQuiz(0, { fresh: true }));
+      sumWrap.appendChild(btnAgain);
+      if (practiceState.quizMissedIds.length > 0) {
+        const missedItems = SOUND_QUIZ_ITEMS.filter((it) => practiceState.quizMissedIds.includes(it.id));
+        if (missedItems.length > 0) {
+          const btnReview = document.createElement('button');
+          btnReview.type = 'button';
+          btnReview.id = 'btnQuizReviewMissed';
+          btnReview.className = 'small';
+          btnReview.textContent = LL.quizReviewMissedBtn;
+          btnReview.addEventListener('click', () => openSoundQuiz(0, { fresh: true, reviewItems: missedItems }));
+          sumWrap.appendChild(btnReview);
+        }
+      }
+      const btnReturn = document.createElement('button');
+      btnReturn.type = 'button';
+      btnReturn.id = 'btnQuizSummaryReturn';
+      btnReturn.className = 'small';
+      btnReturn.textContent = LL.quizReturnLearningBtn;
+      btnReturn.addEventListener('click', () => openSoundLibrary());
+      sumWrap.appendChild(btnReturn);
+      showLearningView('learningViewQuiz', LL.quizTitle, '', { skipFocus: true });
+      focusSafely(btnAgain);
+    } else {
+      showLearningView('learningViewQuiz', LL.quizTitle, '');
+    }
+    speakSystem(summaryText, true);
+  }
+
+  function openSoundQuiz(idx = 0, opts = {}) {
+    stopLearningSound();
+    if (opts.fresh || !practiceState.quizItems.length) {
+      practiceState.quizItems = (opts.reviewItems && opts.reviewItems.length) ? opts.reviewItems.slice() : SOUND_QUIZ_ITEMS.slice();
+      practiceState.quizScore = 0;
+      practiceState.quizSkipped = 0;
+      practiceState.quizMissedIds = [];
+      practiceState.quizFinished = false;
+    }
+    if (idx >= practiceState.quizItems.length) {
+      showSoundQuizSummary();
+      return;
+    }
+    practiceState.quizIdx = Math.max(0, idx);
+    practiceState.quizAnswered = false;
+    practiceState.quizPlaybackReady = false;
+    practiceState.quizFinished = false;
+    const LL = Llearn();
+    const item = practiceState.quizItems[practiceState.quizIdx];
     const choicesIds = [item.lessonId, ...item.distractors].sort((a, b) => a.localeCompare(b));
-    if ($('learningQuizPrompt')) setTextIfChanged($('learningQuizPrompt'), LL.quizPrompt);
+    if ($('learningQuizSummaryWrap')) $('learningQuizSummaryWrap').classList.add('hidden');
+    if ($('learningQuizControlsWrap')) $('learningQuizControlsWrap').classList.remove('hidden');
+    if ($('quizNextWrap')) $('quizNextWrap').classList.add('hidden');
+    if ($('learningQuizPrompt')) setTextIfChanged($('learningQuizPrompt'), `${practiceState.quizIdx + 1}/${practiceState.quizItems.length} — ${LL.quizPrompt}`);
     if ($('learningQuizFeedback')) setTextIfChanged($('learningQuizFeedback'), '');
     const wrap = $('learningQuizChoices');
     if (wrap) {
@@ -13011,25 +13825,42 @@
         btn.className = 'small';
         btn.textContent = info.title;
         btn.addEventListener('click', () => {
+          if (practiceState.quizAnswered || practiceState.quizFinished) return;
+          if (!practiceState.quizPlaybackReady) {
+            speakSystem(LL.quizWaitSound, true);
+            return;
+          }
+          practiceState.quizAnswered = true;
           const correctInfo = LL.lessons[item.lessonId] || { title: item.lessonId, mean: '' };
           if (lid === item.lessonId) {
-            practiceState.quizAnswered = true;
+            practiceState.quizScore++;
             const msg = LL.quizCorrect(correctInfo.title);
             if ($('learningQuizFeedback')) setTextIfChanged($('learningQuizFeedback'), msg);
             speakSystem(msg, true);
-            scheduleLearningTimer(() => openSoundQuiz(practiceState.quizIdx + 1), 1500);
           } else {
+            if (!practiceState.quizMissedIds.includes(item.id)) practiceState.quizMissedIds.push(item.id);
             const msg = LL.quizWrong(correctInfo.title, correctInfo.mean);
             if ($('learningQuizFeedback')) setTextIfChanged($('learningQuizFeedback'), msg);
-            playLearningSound(item.lessonId);
-            scheduleLearningTimer(() => speakSystem(msg, true), 600);
+            speakSystem(msg, true);
           }
+          if ($('quizNextWrap')) $('quizNextWrap').classList.remove('hidden');
         });
         wrap.appendChild(btn);
       });
     }
     showLearningView('learningViewQuiz', LL.quizTitle, '');
-    playLearningSound(item.lessonId);
+    const mySess = practiceState.sessionId;
+    const myIdx = practiceState.quizIdx;
+    const p = playLearningSound(item.lessonId);
+    if (p && typeof p.then === 'function') {
+      p.then((ok) => {
+        if (ok !== false && practiceState.sessionId === mySess && practiceState.quizIdx === myIdx) {
+          practiceState.quizPlaybackReady = true;
+        }
+      });
+    } else {
+      practiceState.quizPlaybackReady = true;
+    }
   }
 
   function openSkillsMenu() {
@@ -13055,7 +13886,7 @@
         btn.textContent = `${info.name}${doneSuffix}`;
         btn.addEventListener('click', () => {
           practiceState.lastSkillExId = ex.id;
-          startPracticeSession(ex.id, practiceState.difficulty, { runReadinessCheck: true });
+          startPracticeSession(ex.id, practiceState.difficulty);
         });
         listEl.appendChild(btn);
       });
@@ -13193,16 +14024,7 @@
           btnRetry.id = 'btnExSensorRetry';
           btnRetry.className = 'small primary';
           btnRetry.textContent = LL.practiceSensorRetryBtn;
-          btnRetry.addEventListener('click', () => {
-            practiceState.lastValidAccelAt = 0;
-            practiceState.lastValidHeadingAt = 0;
-            practiceState.lastSensorPacketAt = 0;
-            practiceState.sensorStatus = 'waiting_data';
-            practiceState.paused = false;
-            practiceState.phase = 'active';
-            attachIndoorOrientationListeners();
-            startPracticeAttempt();
-          });
+          btnRetry.addEventListener('click', () => retryPracticeSensors());
           const btnStat = document.createElement('button');
           btnStat.type = 'button';
           btnStat.id = 'btnExSensorStationary';
@@ -13260,14 +14082,98 @@
     speakSystem(LL.practiceNeedSafeOrigin, true);
   }
 
+  function retryPracticeSensors() {
+    const exId = practiceState.exerciseId || 'turn_to_sound';
+    const preservedCreature = practiceState.selectedCreatureId;
+    stopLearningSound({ clearWatchdog: true });
+    practiceState.lastValidAccelAt = 0;
+    practiceState.lastValidHeadingAt = 0;
+    practiceState.lastSensorPacketAt = 0;
+    practiceState.sensorWaitStartedAt = null;
+    practiceState.readiness.verifiedTurn = false;
+    practiceState.readiness.verifiedWalk = false;
+    practiceState.readiness.active = false;
+    practiceState.readiness.step = 'idle';
+    practiceState.skipReadinessForSession = false;
+    practiceState.sensorStatus = 'waiting_data';
+    practiceState.paused = false;
+    return startPracticeSession(exId, practiceState.difficulty, {
+      preserveCreature: Boolean(preservedCreature),
+      creatureId: preservedCreature || undefined
+    });
+  }
+
+  function scheduleReadinessProgressTimer() {
+    clearReadinessProgressTimer();
+    const rd = practiceState.readiness;
+    if (!rd || !rd.active || practiceState.phase !== 'readiness') return;
+    const mySess = practiceState.sessionId;
+    const myStep = rd.step;
+    rd.stepStartedAt = nowPerf();
+    rd.lastProgressAt = rd.stepStartedAt;
+    rd.progressHintStage = 0;
+    const tickProgress = () => {
+      rd.progressTimerId = null;
+      if (
+        practiceState.sessionId !== mySess ||
+        !practiceState.active ||
+        practiceState.paused ||
+        isPracticeSafetyBlocked() ||
+        practiceState.phase !== 'readiness' ||
+        !rd.active ||
+        rd.step !== myStep
+      ) {
+        return;
+      }
+      const now = nowPerf();
+      const anchor = (rd.lastProgressAt !== null && rd.lastProgressAt !== undefined) ? rd.lastProgressAt : rd.stepStartedAt;
+      const elapsed = now - anchor;
+      const LL = Llearn();
+      if (elapsed >= 6000 && rd.progressHintStage < 1) {
+        rd.progressHintStage = 1;
+        const nudge = myStep === 'walk_steps'
+          ? LL.readinessNoStepsYet
+          : (myStep === 'turn_back' ? LL.readinessNoTurnBackYet : LL.readinessNoTurnYet);
+        practiceState.currentInstruction = nudge;
+        if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), nudge);
+        speakSystem(nudge, true);
+      } else if (elapsed >= 15000 && rd.progressHintStage < 2) {
+        rd.progressHintStage = 2;
+        const msg = myStep === 'walk_steps' ? LL.readinessTroubleshootWalk : LL.readinessTroubleshootTurn;
+        practiceState.currentInstruction = msg;
+        if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), msg);
+        const actionsEl = $('learningExActions');
+        if (actionsEl && !$('btnExReadinessListening')) {
+          const btnListen = document.createElement('button');
+          btnListen.type = 'button';
+          btnListen.id = 'btnExReadinessListening';
+          btnListen.className = 'small';
+          btnListen.textContent = LL.practiceSensorStationaryBtn;
+          btnListen.addEventListener('click', () => startPracticeSession('find_direction', practiceState.difficulty));
+          actionsEl.appendChild(btnListen);
+        }
+        speakSystem(msg, true);
+        return; // Stop automatic nagging after troubleshooting offer
+      }
+      rd.progressTimerId = schedTimeout(tickProgress, 1500);
+    };
+    rd.progressTimerId = schedTimeout(tickProgress, 1500);
+  }
+
   function startMovementReadinessCheck(targetExId, needsWalk) {
     const LL = Llearn();
     const rd = practiceState.readiness;
     const curX = Number.isFinite(practiceState.physicalPos.x) ? practiceState.physicalPos.x : 0;
     const curY = Number.isFinite(practiceState.physicalPos.y) ? practiceState.physicalPos.y : 0;
+    const walkNeedM = 2 * (state.strideM || 0.52) + getPracticeBoundaryMarginM();
     // Never instruct the player to walk before confirming suitable physical clearance.
-    if (needsWalk && Math.hypot(curX, curY) > 0.4 && (getRemainingPracticeSpaceM(curX, curY) < (2 * (state.strideM || 0.52) + getPracticeBoundaryMarginM()) || isPracticeNearBoundary(curX, curY))) {
-      showPracticeSafeOriginPrompt();
+    if (needsWalk && (getRemainingPracticeSpaceM(curX, curY) < walkNeedM || isPracticeNearBoundary(curX, curY) || isPracticeOutOfBounds(curX, curY))) {
+      if (Math.hypot(curX, curY) > 0.4) {
+        showPracticeSafeOriginPrompt();
+      } else {
+        speakSystem(LL.spaceTooSmall, true);
+        startPracticeSession('turn_to_sound', practiceState.difficulty);
+      }
       return false;
     }
     stopLearningSound({ clearWatchdog: true });
@@ -13306,6 +14212,7 @@
     }
     speakSystem(practiceState.currentInstruction, true);
     schedulePracticeSensorWatchdog();
+    scheduleReadinessProgressTimer();
     return true;
   }
 
@@ -13354,6 +14261,12 @@
     practiceState.permissionGrantedWhileHidden = false;
     practiceState.readiness.active = false;
     practiceState.readiness.step = 'idle';
+    practiceState.skipReadinessForSession = Boolean(opts && opts.skipReadiness);
+    if (opts && opts.creatureId && CREATURES.some((c) => c.id === opts.creatureId)) {
+      practiceState.selectedCreatureId = opts.creatureId;
+    } else if (!opts || !opts.preserveCreature) {
+      practiceState.selectedCreatureId = null;
+    }
     practiceState.exerciseId = ex.id;
     practiceState.phase = 'active';
     practiceState.attempts = 0;
@@ -13390,15 +14303,13 @@
     const info = Llearn().skills[ex.id] || { name: ex.id, desc: '' };
     showLearningView('learningViewExercise', info.name, info.desc, { skipFocus: true });
 
-    const shouldRunReadiness = Boolean(
-      opts && opts.runReadinessCheck && needsSensors && (
-        !practiceState.readiness.verifiedTurn ||
-        (ex.requiresWalking && !practiceState.readiness.verifiedWalk)
-      )
-    );
+    const req = getPracticeSensorRequirements(ex.id, practiceState.mvType);
+    const needsTurnReadiness = req.needsHeading && !practiceState.readiness.verifiedTurn;
+    const needsWalkReadiness = req.needsAccel && !practiceState.readiness.verifiedWalk;
+    const shouldRunReadiness = Boolean(!(opts && opts.skipReadiness) && needsSensors && (needsTurnReadiness || needsWalkReadiness));
     const launchReadyOrAttempt = () => {
       if (shouldRunReadiness) {
-        startMovementReadinessCheck(ex.id, Boolean(ex.requiresWalking));
+        startMovementReadinessCheck(ex.id, Boolean(req.needsAccel));
       } else {
         startPracticeAttempt();
       }
@@ -13531,12 +14442,17 @@
           actionsEl.appendChild(btn);
         });
       }
-      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: dirMap[chosen], keepTimers: true, requireActive: true });
+      playCreatureSpatialPreview(getPracticeCreatureId(), { distM: 2.2, relDeg: dirMap[chosen], keepTimers: true, requireActive: true });
     } else if (exId === 'turn_to_sound') {
       const pool = practiceState.difficulty === 'learn' ? [-90, 90] : [-120, -75, 75, 120];
       const offset = pickPracticeChoice('turn_to_sound', pool);
       practiceState.targetDirectionDeg = normalizeDeg(refHeading + offset);
-      practiceState.currentInstruction = LL.skills.turn_to_sound.desc;
+      if (practiceState.selectedCreatureId) {
+        const chosenC = CREATURES.find((c) => c.id === practiceState.selectedCreatureId);
+        practiceState.currentInstruction = chosenC ? LL.creaturePracticeIntro(chosenC.names[state.lang]) : LL.skills.turn_to_sound.desc;
+      } else {
+        practiceState.currentInstruction = LL.skills.turn_to_sound.desc;
+      }
       playPracticeLoopSound();
     } else if (exId === 'clock_directions') {
       const clock = pickPracticeChoice('clock_directions', cfg.clockPool);
@@ -13544,6 +14460,15 @@
       const relDeg = clock === 12 ? 0 : (clock * 30 <= 180 ? clock * 30 : clock * 30 - 360);
       practiceState.targetDirectionDeg = normalizeDeg(refHeading + relDeg);
       practiceState.currentInstruction = `${t().oclock(clock)}. ${LL.skills.clock_directions.desc}`;
+      if (actionsEl) {
+        const btnIntro = document.createElement('button');
+        btnIntro.type = 'button';
+        btnIntro.id = 'btnExClockIntro';
+        btnIntro.className = 'small';
+        btnIntro.textContent = LL.clockIntroBtn;
+        btnIntro.addEventListener('click', () => speakSystem(LL.clockIntroText, true));
+        actionsEl.appendChild(btnIntro);
+      }
       playPracticeLoopSound();
     } else if (exId === 'near_far') {
       const closeFirst = pickPracticeChoice('near_far', [true, false]);
@@ -13699,12 +14624,17 @@
         practiceState.accumTurnDeg = 0;
         practiceState.stepCount = 0;
         practiceState.paused = false;
-        practiceState.phase = 'active';
         practiceState.lastHeadingDeg = practiceState.practicePlayer.heading;
+        if (announceChange && m.requiresWalking && !practiceState.readiness.verifiedWalk) {
+          return startMovementReadinessCheck('movement_practice', true);
+        }
+        if (announceChange && !m.requiresWalking && !practiceState.readiness.verifiedTurn) {
+          return startMovementReadinessCheck('movement_practice', false);
+        }
+        practiceState.phase = 'active';
         practiceState.currentInstruction = `${m.label}. ${LL.skills.movement_practice.desc}`;
         if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), practiceState.currentInstruction);
-        if (m.requiresWalking) schedulePracticeSensorWatchdog();
-        else schedulePracticeSensorWatchdog();
+        schedulePracticeSensorWatchdog();
         if (announceChange) speakSystem(practiceState.currentInstruction, true);
         return true;
       };
@@ -13851,7 +14781,7 @@
     const exId = practiceState.exerciseId;
     const obj = getCurrentPracticeObjective();
     if (exId === 'turn_to_sound' || exId === 'clock_directions') {
-      playCreatureSpatialPreview('cricket', {
+      playCreatureSpatialPreview(getPracticeCreatureId(), {
         distM: 2.2,
         relDeg: obj.relDeg,
         silentFallback: true,
@@ -13861,7 +14791,8 @@
       });
       scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 1800);
     } else if (exId === 'selective_listening') {
-      playCreatureSpatialPreview('cricket', {
+      const targetCreature = getPracticeCreatureId();
+      playCreatureSpatialPreview(targetCreature, {
         distM: 2.2,
         relDeg: obj.relDeg,
         silentFallback: true,
@@ -13871,7 +14802,7 @@
         trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
       });
       const distOffs = practiceState.distractorOffsets && practiceState.distractorOffsets.length ? practiceState.distractorOffsets : [180];
-      const distCreatures = ['frog', 'owl'];
+      const distCreatures = ['frog', 'owl', 'cricket'].filter((cid) => cid !== targetCreature);
       distOffs.forEach((off, di) => {
         scheduleLearningTimer(() => {
           if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || isPracticeSafetyBlocked()) return;
@@ -13966,8 +14897,59 @@
     return false;
   }
 
+  function checkPracticeBoundaryAfterStep() {
+    const LL = Llearn();
+    const homeDir = getDirectionToPracticeHome();
+    if (isPracticeOutOfBounds(practiceState.practicePlayer.x, practiceState.practicePlayer.y)) {
+      learningSounds.playBoundaryRustle();
+      practiceState.boundaryWarned = true;
+      practiceState.boundarySuspended = true;
+      practiceState.paused = true;
+      practiceState.phase = 'boundary_recovery';
+      practiceState.readiness.active = false;
+      practiceState.alignedSinceMs = 0;
+      stopLearningSound({ clearWatchdog: true });
+      syncLearningLabels();
+      const boundaryMsg = LL.practiceBoundaryReached(homeDir.phrase);
+      if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), boundaryMsg);
+      const actionsEl = $('learningExActions');
+      if (actionsEl) {
+        actionsEl.innerHTML = '';
+        const btnSafeRestart = document.createElement('button');
+        btnSafeRestart.type = 'button';
+        btnSafeRestart.id = 'btnExBoundarySafeRestart';
+        btnSafeRestart.className = 'small primary';
+        btnSafeRestart.textContent = LL.practiceSafeRestartBtn;
+        btnSafeRestart.addEventListener('click', () => {
+          practiceState.practiceHome = { x: 0, y: 0 };
+          practiceState.physicalPos = { x: 0, y: 0 };
+          practiceState.practicePlayer.x = 0;
+          practiceState.practicePlayer.y = 0;
+          practiceState.boundarySuspended = false;
+          practiceState.boundaryWarned = false;
+          const req = getPracticeSensorRequirements(practiceState.exerciseId, practiceState.mvType);
+          if ((req.needsHeading && !practiceState.readiness.verifiedTurn) || (req.needsAccel && !practiceState.readiness.verifiedWalk)) {
+            startMovementReadinessCheck(practiceState.exerciseId, Boolean(req.needsAccel));
+          } else {
+            startPracticeAttempt({ originConfirmed: true });
+          }
+        });
+        actionsEl.appendChild(btnSafeRestart);
+        focusSafely(btnSafeRestart);
+      }
+      speakSystem(boundaryMsg, true);
+      return true;
+    }
+    if (isPracticeNearBoundary(practiceState.practicePlayer.x, practiceState.practicePlayer.y) && !practiceState.boundaryWarned) {
+      learningSounds.playBoundaryRustle();
+      practiceState.boundaryWarned = true;
+      speakSystem(LL.practiceBoundaryNear(homeDir.phrase), true);
+    }
+    return false;
+  }
+
   function updatePracticeSession({ headingDeg = null, stepCount = 0, strideM = 0.52, distanceM = null, stepHeadingDeg = null, jump = false, sensorLive = false } = {}) {
-    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission') return;
+    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission' || practiceState.phase === 'sensor_interrupted') return;
     const now = nowPerf();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const exId = practiceState.exerciseId;
@@ -13986,7 +14968,12 @@
       if (practiceState.phase === 'readiness' && practiceState.readiness.active) {
         const rd = practiceState.readiness;
         const LL = Llearn();
-        if (Math.abs(delta) <= 120) rd.accumTurnDeg += delta;
+        if (Math.abs(delta) <= 120) {
+          rd.accumTurnDeg += delta;
+          if (Math.abs(delta) >= 5 && (rd.step === 'turn_right' || rd.step === 'turn_back')) {
+            rd.lastProgressAt = now;
+          }
+        }
         if (rd.step === 'turn_right' && rd.accumTurnDeg >= 35) {
           rd.step = 'turn_back';
           learningSounds.playAlignmentChime();
@@ -13994,6 +14981,7 @@
           practiceState.currentInstruction = msg;
           if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), msg);
           speakSystem(msg, true);
+          scheduleReadinessProgressTimer();
           return;
         }
         if (rd.step === 'turn_back') {
@@ -14003,6 +14991,7 @@
             learningSounds.playAlignmentChime();
             if (!rd.needsWalk) {
               rd.active = false;
+              clearReadinessProgressTimer();
               speakSystem(LL.readinessTurnReady, true);
               startPracticeAttempt();
               return;
@@ -14011,6 +15000,7 @@
             practiceState.currentInstruction = LL.readinessWalkSteps;
             if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), LL.readinessWalkSteps);
             speakSystem(LL.readinessWalkSteps, true);
+            scheduleReadinessProgressTimer();
             return;
           }
         }
@@ -14046,63 +15036,25 @@
       practiceState.physicalPos.y = practiceState.practicePlayer.y;
       updateActivePracticePanners();
 
+      // SAF-003 & SKL-005: Always enforce physical boundary safety on EVERY step, including during readiness walking!
+      if (checkPracticeBoundaryAfterStep()) {
+        return;
+      }
+
       if (practiceState.phase === 'readiness' && practiceState.readiness.active && practiceState.readiness.step === 'walk_steps') {
         const rd = practiceState.readiness;
         const LL = Llearn();
         rd.steps += stepCount;
+        rd.lastProgressAt = now;
         learningSounds.playMovementStepNote(Math.min(2, rd.steps));
         if (rd.steps >= 2) {
           rd.verifiedWalk = true;
           rd.active = false;
+          clearReadinessProgressTimer();
           speakSystem(LL.readinessStepsGood, true);
           startPracticeAttempt();
         }
         return;
-      }
-
-      // Safe practice boundary monitoring on every walking step (including movement_practice steps)
-      if (isPracticeExerciseWalking(exId, practiceState.mvType)) {
-        const LL = Llearn();
-        const homeDir = getDirectionToPracticeHome();
-        if (isPracticeOutOfBounds(practiceState.practicePlayer.x, practiceState.practicePlayer.y)) {
-          learningSounds.playBoundaryRustle();
-          practiceState.boundaryWarned = true;
-          practiceState.boundarySuspended = true;
-          practiceState.paused = true;
-          practiceState.phase = 'boundary_recovery';
-          practiceState.alignedSinceMs = 0;
-          stopLearningSound({ clearWatchdog: true });
-          syncLearningLabels();
-          const boundaryMsg = LL.practiceBoundaryReached(homeDir.phrase);
-          if ($('learningExInstruction')) setTextIfChanged($('learningExInstruction'), boundaryMsg);
-          const actionsEl = $('learningExActions');
-          if (actionsEl) {
-            actionsEl.innerHTML = '';
-            const btnSafeRestart = document.createElement('button');
-            btnSafeRestart.type = 'button';
-            btnSafeRestart.id = 'btnExBoundarySafeRestart';
-            btnSafeRestart.className = 'small primary';
-            btnSafeRestart.textContent = LL.practiceSafeRestartBtn;
-            btnSafeRestart.addEventListener('click', () => {
-              practiceState.practiceHome = { x: 0, y: 0 };
-              practiceState.physicalPos = { x: 0, y: 0 };
-              practiceState.practicePlayer.x = 0;
-              practiceState.practicePlayer.y = 0;
-              practiceState.boundarySuspended = false;
-              practiceState.boundaryWarned = false;
-              startPracticeAttempt({ originConfirmed: true });
-            });
-            actionsEl.appendChild(btnSafeRestart);
-            focusSafely(btnSafeRestart);
-          }
-          speakSystem(boundaryMsg, true);
-          return;
-        }
-        if (isPracticeNearBoundary(practiceState.practicePlayer.x, practiceState.practicePlayer.y) && !practiceState.boundaryWarned) {
-          learningSounds.playBoundaryRustle();
-          practiceState.boundaryWarned = true;
-          speakSystem(LL.practiceBoundaryNear(homeDir.phrase), true);
-        }
       }
 
       if (exId === 'movement_practice' && practiceState.mvType === 'steps') {
@@ -14159,7 +15111,7 @@
   }
 
   function evaluatePracticeAttempt(input = {}) {
-    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done') return false;
+    if (!isPracticeActionAllowed('answer')) return false;
     const LL = Llearn();
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const obj = getCurrentPracticeObjective();
@@ -14170,7 +15122,10 @@
         return true;
       }
       practiceState.hintsUsed++;
-      playCreatureSpatialPreview(practiceState.activeCreatureId || 'cricket', { distM: 2.2, relDeg: obj.relDeg, keepTimers: true, requireActive: true });
+      const labelMap = { left: LL.dirLeft, right: LL.dirRight, ahead: LL.dirAhead, behind: LL.dirBehind, front_left: LL.dirFrontLeft, front_right: LL.dirFrontRight };
+      const chosenLabel = labelMap[input.selectedDir] || input.selectedDir;
+      speakSystem(LL.findDirWrong(chosenLabel, directionPhrase(obj.relDeg)), true);
+      playCreatureSpatialPreview(getPracticeCreatureId(), { distM: 2.2, relDeg: obj.relDeg, keepTimers: true, requireActive: true });
       return false;
     }
     if (practiceState.exerciseId === 'near_far' && typeof input.nearChoiceIdx === 'number') {
@@ -14264,6 +15219,14 @@
       speakSystem(Llearn().practiceNeedSafeOrigin, true);
       return;
     }
+    if (practiceState.phase === 'sensor_interrupted') {
+      speakSystem(Llearn().practiceSensorsInterrupted, true);
+      return;
+    }
+    if (practiceState.phase === 'awaiting_permission') {
+      speakSystem(Llearn().practiceSensorsPending, true);
+      return;
+    }
     if (practiceState.currentInstruction) speakSystem(practiceState.currentInstruction, true);
   }
 
@@ -14281,7 +15244,7 @@
 
   function resumePracticeSession() {
     if (!practiceState.active || !practiceState.paused) return false;
-    // Never bypass boundary or safe-origin safety recovery with Resume
+    // Never bypass boundary, safe-origin, or sensor interruption recovery with Resume
     if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
       speakSystem(Llearn().practiceBoundaryPausedSafety, true);
       if ($('btnExBoundarySafeRestart')) focusSafely($('btnExBoundarySafeRestart'));
@@ -14292,18 +15255,31 @@
       if ($('btnExConfirmSafeOrigin')) focusSafely($('btnExConfirmSafeOrigin'));
       return false;
     }
+    if (practiceState.phase === 'sensor_interrupted') {
+      speakSystem(Llearn().practiceSensorsInterrupted, true);
+      if ($('btnExSensorRetry')) focusSafely($('btnExSensorRetry'));
+      return false;
+    }
     ensureAudioRunning();
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
     }
     practiceState.alignedSinceMs = 0;
+    const launchResumedReadyOrAttempt = () => {
+      const req = getPracticeSensorRequirements(practiceState.exerciseId, practiceState.mvType);
+      if (!practiceState.skipReadinessForSession && ((req.needsHeading && !practiceState.readiness.verifiedTurn) || (req.needsAccel && !practiceState.readiness.verifiedWalk))) {
+        startMovementReadinessCheck(practiceState.exerciseId, Boolean(req.needsAccel));
+      } else {
+        startPracticeAttempt();
+      }
+    };
     // If permission resolved while the app was hidden, complete startup cleanly now.
     if (practiceState.phase === 'paused_after_permission' || practiceState.permissionGrantedWhileHidden) {
       practiceState.permissionGrantedWhileHidden = false;
       practiceState.paused = false;
       practiceState.pausedFromHidden = false;
       attachIndoorOrientationListeners();
-      startPracticeAttempt();
+      launchResumedReadyOrAttempt();
       return true;
     }
     if (practiceState.phase === 'awaiting_permission') {
@@ -14311,7 +15287,7 @@
         practiceState.paused = false;
         practiceState.pausedFromHidden = false;
         attachIndoorOrientationListeners();
-        startPracticeAttempt();
+        launchResumedReadyOrAttempt();
         return true;
       }
       startPracticeSession(practiceState.exerciseId, practiceState.difficulty);
@@ -14325,6 +15301,11 @@
     }
     syncLearningLabels();
     schedulePracticeSensorWatchdog();
+    if (practiceState.phase === 'readiness' && practiceState.readiness.active) {
+      scheduleReadinessProgressTimer();
+      repeatPracticeInstruction();
+      return true;
+    }
     if (practiceState.exerciseId === 'spatial_memory' && practiceState.phase === 'memorize') {
       const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
       const obj = getCurrentPracticeObjective();
@@ -14372,6 +15353,11 @@
     practiceState.paused = false;
     practiceState.open = false;
     practiceState.phase = 'idle';
+    // SAF-003: Conservatively carry physical displacement into main indoor state when exiting Learn to Play if displaced.
+    if (state.mode === 'indoor' && practiceState.physicalPos && Math.hypot(practiceState.physicalPos.x, practiceState.physicalPos.y) > 0.4) {
+      state.player.x = practiceState.physicalPos.x;
+      state.player.y = practiceState.physicalPos.y;
+    }
     practiceState.alignedSinceMs = 0;
     practiceState.physicalPos = { x: 0, y: 0 };
     practiceState.orientOriginDeg = null;
@@ -14379,6 +15365,7 @@
     practiceState.permissionGrantedWhileHidden = false;
     practiceState.readiness.active = false;
     practiceState.readiness.step = 'idle';
+    practiceState.skipReadinessForSession = false;
     practiceState.readiness.verifiedTurn = false;
     practiceState.readiness.verifiedWalk = false;
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
@@ -14412,12 +15399,14 @@
       listEl.innerHTML = '';
       PRACTICE_EXERCISES.forEach((ex) => {
         const rec = map[ex.id];
-        if (!rec) return;
         const row = document.createElement('div');
         row.className = 'summary-box';
         row.style.margin = '0';
         const info = LL.skills[ex.id] || { name: ex.id };
-        row.textContent = `${info.name}: ${rec.completed}/${rec.attempts}`;
+        let statusTxt = LL.progressStatusUntried;
+        if (rec && rec.completed > 0) statusTxt = LL.progressStatusCompleted(rec.completed, rec.attempts || rec.completed);
+        else if (rec && rec.attempts > 0) statusTxt = LL.progressStatusTried(rec.attempts);
+        row.textContent = `${info.name}: ${statusTxt}`;
         listEl.appendChild(row);
       });
     }
@@ -14450,11 +15439,18 @@
   // Wire Learning & Practice UI listeners
   if ($('btnLearnToPlay')) $('btnLearnToPlay').addEventListener('click', () => openLearningMenu());
   if ($('btnWhatDidIHear')) $('btnWhatDidIHear').addEventListener('click', () => openWhatDidIHear(0));
-  if ($('btnLearningGuidedTut')) $('btnLearningGuidedTut').addEventListener('click', () => { exitPracticeSession(false); startTutorial(); });
+  if ($('btnLearningGuidedTut')) $('btnLearningGuidedTut').addEventListener('click', () => {
+    if (state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) {
+      focusSafely($('btnLearningGuidedTut'));
+      return;
+    }
+    exitPracticeSession(false);
+    startTutorial({ skipConfirm: true });
+  });
   if ($('btnLearningOpenSounds')) $('btnLearningOpenSounds').addEventListener('click', () => openSoundLibrary());
   if ($('btnLearningOpenSkills')) $('btnLearningOpenSkills').addEventListener('click', () => openSkillsMenu());
   if ($('btnLearningClose')) $('btnLearningClose').addEventListener('click', () => exitPracticeSession(true));
-  if ($('btnLearningOpenQuiz')) $('btnLearningOpenQuiz').addEventListener('click', () => openSoundQuiz(0));
+  if ($('btnLearningOpenQuiz')) $('btnLearningOpenQuiz').addEventListener('click', () => openSoundQuiz(0, { fresh: true }));
   if ($('btnLearningSoundCatsBack')) $('btnLearningSoundCatsBack').addEventListener('click', () => openLearningMenu());
   if ($('btnLearningSoundListBack')) $('btnLearningSoundListBack').addEventListener('click', () => openSoundLibrary());
   if ($('btnLessonPlay')) $('btnLessonPlay').addEventListener('click', () => playLearningSound(practiceState.activeLessonId));
@@ -14466,9 +15462,15 @@
     const info = Llearn().lessons[practiceState.activeLessonId];
     if (info && info.when) speakSystem(info.when, true);
   });
+  if ($('btnLessonAction')) $('btnLessonAction').addEventListener('click', () => {
+    const info = Llearn().lessons[practiceState.activeLessonId];
+    if (info && info.action) speakSystem(info.action, true);
+  });
   if ($('btnLessonPractise')) $('btnLessonPractise').addEventListener('click', () => {
     const lesson = SOUND_LESSONS.find((l) => l.id === practiceState.activeLessonId);
-    startPracticeSession((lesson && lesson.relatedSkill) || 'turn_to_sound', practiceState.difficulty);
+    if (lesson && lesson.relatedSkill) {
+      startPracticeSession(lesson.relatedSkill, practiceState.difficulty);
+    }
   });
   if ($('btnLessonNext')) $('btnLessonNext').addEventListener('click', () => {
     const cat = SOUND_CATEGORIES.find((c) => c.id === practiceState.activeCatId) || SOUND_CATEGORIES[0];
@@ -14476,7 +15478,13 @@
     const nextIdx = (ids.indexOf(practiceState.activeLessonId) + 1) % Math.max(1, ids.length);
     if (ids[nextIdx]) openSoundLesson(ids[nextIdx], cat.id);
   });
-  if ($('btnLessonBack')) $('btnLessonBack').addEventListener('click', () => openSoundCategoryList(practiceState.activeCatId));
+  if ($('btnLessonBack')) $('btnLessonBack').addEventListener('click', () => {
+    if (practiceState.lessonReturnView === 'what_heard') {
+      openWhatDidIHear(practiceState.whatIdx);
+    } else {
+      openSoundCategoryList(practiceState.activeCatId);
+    }
+  });
   if ($('btnCreatureHearCall')) $('btnCreatureHearCall').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 2.2, relDeg: 0 }));
   if ($('btnCreatureHearNear')) $('btnCreatureHearNear').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 1.2, relDeg: 0 }));
   if ($('btnCreatureHearFar')) $('btnCreatureHearFar').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 8.5, relDeg: 0 }));
@@ -14484,28 +15492,56 @@
   if ($('btnCreatureHearRight')) $('btnCreatureHearRight').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 2.2, relDeg: 90 }));
   if ($('btnCreatureHearAhead')) $('btnCreatureHearAhead').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 2.2, relDeg: 0 }));
   if ($('btnCreatureHearBehind')) $('btnCreatureHearBehind').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 2.2, relDeg: 180 }));
-  if ($('btnCreaturePractise')) $('btnCreaturePractise').addEventListener('click', () => startPracticeSession('turn_to_sound', practiceState.difficulty));
+  if ($('btnCreaturePractise')) $('btnCreaturePractise').addEventListener('click', () => startPracticeSession('turn_to_sound', practiceState.difficulty, { creatureId: practiceState.activeCreatureId }));
   if ($('btnCreatureFact')) $('btnCreatureFact').addEventListener('click', () => {
     const facts = CREATURE_FACTS[practiceState.activeCreatureId];
     const txt = facts && facts[state.lang] ? facts[state.lang] : '';
     if (txt) speakSystem(txt, true);
   });
   if ($('btnCreatureBack')) $('btnCreatureBack').addEventListener('click', () => openSoundLibrary());
+  if ($('btnQuizNext')) $('btnQuizNext').addEventListener('click', () => {
+    openSoundQuiz(practiceState.quizIdx + 1);
+  });
   if ($('btnQuizReplay')) $('btnQuizReplay').addEventListener('click', () => {
-    const item = SOUND_QUIZ_ITEMS[practiceState.quizIdx];
-    if (item) playLearningSound(item.lessonId);
+    const item = practiceState.quizItems[practiceState.quizIdx] || SOUND_QUIZ_ITEMS[practiceState.quizIdx];
+    if (item) {
+      const mySess = practiceState.sessionId;
+      const myIdx = practiceState.quizIdx;
+      const p = playLearningSound(item.lessonId);
+      if (p && typeof p.then === 'function') {
+        p.then((ok) => {
+          if (ok !== false && practiceState.sessionId === mySess && practiceState.quizIdx === myIdx) {
+            practiceState.quizPlaybackReady = true;
+          }
+        });
+      } else {
+        practiceState.quizPlaybackReady = true;
+      }
+    }
   });
   if ($('btnQuizClue')) $('btnQuizClue').addEventListener('click', () => {
-    const item = SOUND_QUIZ_ITEMS[practiceState.quizIdx];
+    const item = practiceState.quizItems[practiceState.quizIdx] || SOUND_QUIZ_ITEMS[practiceState.quizIdx];
     const info = item && Llearn().lessons[item.lessonId];
     if (info && info.when) speakSystem(info.when, true);
   });
   if ($('btnQuizExplain')) $('btnQuizExplain').addEventListener('click', () => {
-    const item = SOUND_QUIZ_ITEMS[practiceState.quizIdx];
+    const item = practiceState.quizItems[practiceState.quizIdx] || SOUND_QUIZ_ITEMS[practiceState.quizIdx];
     const info = item && Llearn().lessons[item.lessonId];
     if (info) speakSystem(`${info.title}. ${info.mean}`, true);
   });
-  if ($('btnQuizSkip')) $('btnQuizSkip').addEventListener('click', () => openSoundQuiz(practiceState.quizIdx + 1));
+  if ($('btnQuizSkip')) $('btnQuizSkip').addEventListener('click', () => {
+    if (practiceState.quizFinished) return;
+    if (!practiceState.quizAnswered) {
+      practiceState.quizSkipped++;
+      practiceState.quizAnswered = true;
+      const msg = Llearn().quizSkipped;
+      if ($('learningQuizFeedback')) setTextIfChanged($('learningQuizFeedback'), msg);
+      if ($('quizNextWrap')) $('quizNextWrap').classList.remove('hidden');
+      speakSystem(msg, true);
+    } else {
+      openSoundQuiz(practiceState.quizIdx + 1);
+    }
+  });
   if ($('btnQuizFinish')) $('btnQuizFinish').addEventListener('click', () => openSoundLibrary());
   if ($('learningDiffSelect')) $('learningDiffSelect').addEventListener('change', (e) => {
     const v = e.target.value;
@@ -14516,11 +15552,14 @@
   if ($('btnExRepeat')) $('btnExRepeat').addEventListener('click', () => repeatPracticeInstruction());
   if ($('btnExReplay')) $('btnExReplay').addEventListener('click', () => {
     if (!practiceState.active) return;
-    if (isPracticeSafetyBlocked()) {
-      speakSystem(practiceState.phase === 'need_safe_origin' ? Llearn().practiceNeedSafeOrigin : Llearn().practiceBoundaryPausedSafety, true);
+    if (practiceState.phase === 'readiness') {
+      repeatPracticeInstruction();
       return;
     }
-    if (practiceState.paused) return;
+    if (!isPracticeActionAllowed('replay')) {
+      repeatPracticeInstruction();
+      return;
+    }
     const obj = getCurrentPracticeObjective();
     if (practiceState.exerciseId === 'near_far') {
       playNearFarComparison();
@@ -14534,13 +15573,17 @@
     } else if (obj.objectiveType === 'movement') {
       repeatPracticeInstruction();
     } else {
-      playCreatureSpatialPreview(obj.creatureId || 'cricket', { distM: Math.max(0.5, obj.distM || 2.2), relDeg: obj.relDeg, keepTimers: true, requireActive: true });
+      playCreatureSpatialPreview(obj.creatureId || getPracticeCreatureId(), { distM: Math.max(0.5, obj.distM || 2.2), relDeg: obj.relDeg, keepTimers: true, requireActive: true });
     }
   });
   if ($('btnExHint')) $('btnExHint').addEventListener('click', () => {
     if (!practiceState.active) return;
-    if (isPracticeSafetyBlocked()) {
-      speakSystem(practiceState.phase === 'need_safe_origin' ? Llearn().practiceNeedSafeOrigin : Llearn().practiceBoundaryPausedSafety, true);
+    if (practiceState.phase === 'readiness') {
+      speakSystem(getReadinessHintText(), true);
+      return;
+    }
+    if (!isPracticeActionAllowed('hint')) {
+      repeatPracticeInstruction();
       return;
     }
     practiceState.hintsUsed++;
@@ -14552,7 +15595,14 @@
     else pausePracticeSession();
   });
   if ($('btnExFinish')) $('btnExFinish').addEventListener('click', () => openSkillsMenu());
-  if ($('btnExDoneAgain')) $('btnExDoneAgain').addEventListener('click', () => startPracticeAttempt());
+  if ($('btnExDoneAgain')) $('btnExDoneAgain').addEventListener('click', () => {
+    const req = getPracticeSensorRequirements(practiceState.exerciseId, practiceState.mvType);
+    if ((req.needsHeading && !practiceState.readiness.verifiedTurn) || (req.needsAccel && !practiceState.readiness.verifiedWalk)) {
+      startMovementReadinessCheck(practiceState.exerciseId, Boolean(req.needsAccel));
+    } else {
+      startPracticeAttempt();
+    }
+  });
   if ($('btnExDoneNext')) $('btnExDoneNext').addEventListener('click', () => {
     const nextId = HljodleitRules.pickNextRecommendedSkill(storage.loadPracticeProgress(), PRACTICE_EXERCISES);
     startPracticeSession(nextId || 'turn_to_sound', practiceState.difficulty);
@@ -14584,7 +15634,7 @@
   });
   if ($('btnWhatLearnMore')) $('btnWhatLearnMore').addEventListener('click', () => {
     const entry = soundHistory[practiceState.whatIdx];
-    if (entry) openSoundLesson(entry.lessonId);
+    if (entry) openSoundLesson(entry.lessonId, null, { fromView: 'what_heard' });
     else openSoundLibrary();
   });
   if ($('btnWhatReturn')) $('btnWhatReturn').addEventListener('click', () => exitPracticeSession(true));
@@ -14857,16 +15907,40 @@
     clearStoryTimers();
     if ($('storyMissingWrap')) $('storyMissingWrap').classList.remove('hidden');
     syncStoryPlayerLocale(false);
+    const sUi = getStoryUi();
+    if (sUi && sUi.missingAudio) announceSR(sUi.missingAudio, true);
     if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
   }
 
-  function retryMissingStoryClip() {
+  async function retryMissingStoryClip() {
     if (!storyState.open || !storyState.missingAudio) return false;
+    const mySid = ++storyState.sessionId;
+    const ev = storyState.events[storyState.idx];
+    const LL = Llearn();
+    if (LL.storyRetryLoading) announceSR(LL.storyRetryLoading, true);
+    const clipId = ev && ev.clip ? `${state.lang}|story|${ev.clip}` : null;
+    let packOk = true;
+    if (clipId && voice && typeof voice.ensurePackLoaded === 'function') {
+      try {
+        packOk = await voice.ensurePackLoaded({ lang: state.lang, clipId });
+      } catch (_) {
+        packOk = false;
+      }
+    }
+    if (!storyState.open || storyState.sessionId !== mySid) return false;
+    if (!packOk || (clipId && voice && typeof voice.hasClipData === 'function' && !voice.hasClipData(clipId))) {
+      if (LL.storyRetryFailed) announceSR(LL.storyRetryFailed, true);
+      if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
+      return false;
+    }
     storyState.missingAudio = false;
+    // Relocate focus away from the hidden recovery button before hiding #storyMissingWrap
+    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
     if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     storyState.playing = true;
     storyState.paused = false;
     syncStoryPlayerLocale(false);
+    if (LL.storyRetrySuccess) announceSR(LL.storyRetrySuccess, true);
     playStoryEventAt(storyState.idx);
     return true;
   }
@@ -14877,17 +15951,16 @@
     const clip = ev && StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
     if (!clip) return continueMissingStoryLine();
     const lineText = getStoryClipText(clip);
-    const mySid = ++storyState.sessionId;
-    if (chkSrMode && chkSrMode.checked) {
-      announceSR(`${getStorySpeakerName(clip.speaker)}: ${lineText}`);
+    const fullSpoken = `${getStorySpeakerName(clip.speaker)}: ${lineText}`;
+    ++storyState.sessionId;
+    // Always route fallback dialogue through the in-modal #storySrLive region when SR mode is on (or speech is off)
+    // and keep the player on the current line until they deliberately choose Continue.
+    if ((chkSrMode && chkSrMode.checked) || !chkSpeech || !chkSpeech.checked) {
+      announceSR(fullSpoken, true);
       return true;
     }
     if (chkSpeech && chkSpeech.checked) {
-      speakSystem(lineText, true, null, true, () => {
-        if (storyState.open && storyState.sessionId === mySid && storyState.missingAudio) {
-          continueMissingStoryLine();
-        }
-      });
+      speakSystem(fullSpoken, true, null, true);
       return true;
     }
     return false;
@@ -15191,7 +16264,7 @@
     if (wasIntro && !wasCompleted) {
       if (opts.skipped || closedIdx === 0) {
         storage.setStoryIntroStatus('skipped');
-        storage.saveStoryCheckpoint(null, 0, null, null);
+        storage.saveStoryCheckpoint(null, 0, null, null, 'intro');
       } else {
         storage.setStoryIntroStatus('in_progress');
       }
@@ -15342,10 +16415,14 @@
   if ($('btnStoryReturnBook')) $('btnStoryReturnBook').addEventListener('click', () => closeStoryPlayer({ returnTab: 'collection' }));
   if ($('btnStoryReturnPlay')) $('btnStoryReturnPlay').addEventListener('click', () => closeStoryPlayer({ returnTab: 'play' }));
 
+  let activeOfflinePrepReqId = 0;
+  let activeOfflinePrepLang = null;
+
   async function prepareOfflineAudioForLang(targetLang = state.lang) {
     const LL = Llearn();
     const statusEl = $('offlinePrepStatus');
-    const langNames = { is: state.lang === 'is' ? 'íslenski' : (state.lang === 'da' ? 'islandsk' : 'Icelandic'), en: state.lang === 'is' ? 'enski' : (state.lang === 'da' ? 'engelsk' : 'English'), da: state.lang === 'is' ? 'danski' : (state.lang === 'da' ? 'dansk' : 'Danish') };
+    const reqId = ++activeOfflinePrepReqId;
+    activeOfflinePrepLang = targetLang;
     // Request persistent storage & advisory estimate where supported without hardcoding storage caps.
     try {
       if (navigator.storage && typeof navigator.storage.persist === 'function') {
@@ -15355,6 +16432,14 @@
         await navigator.storage.estimate().catch(() => null);
       }
     } catch (_) {}
+
+    if (reqId !== activeOfflinePrepReqId) return false;
+
+    const hasSw = ('serviceWorker' in navigator) && navigator.serviceWorker && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function';
+    if (!hasSw) {
+      if (statusEl && LL.offlineUnavailable) setTextIfChanged(statusEl, LL.offlineUnavailable);
+      return false;
+    }
 
     let urls = ['./audio_sfx.json', `./audio_${targetLang}.json`];
     let missingChapters = 0;
@@ -15377,21 +16462,25 @@
       }
     } catch (_) {}
 
-    if ('serviceWorker' in navigator && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function') {
-      try {
-        const reg = await navigator.serviceWorker.ready;
-        const worker = (reg && reg.active) || navigator.serviceWorker.controller;
-        if (worker && typeof worker.postMessage === 'function') {
-          worker.postMessage({ type: 'WARM_AUDIO', urls });
-          if (statusEl && missingChapters > 0 && LL.offlinePartial) {
-            setTextIfChanged(statusEl, LL.offlinePartial(missingChapters));
-          }
-          return true;
+    if (reqId !== activeOfflinePrepReqId) return false;
+
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const worker = (reg && reg.active) || navigator.serviceWorker.controller;
+      if (worker && typeof worker.postMessage === 'function') {
+        if (statusEl && LL.offlineDownloading) {
+          setTextIfChanged(statusEl, LL.offlineDownloading(0, urls.length));
         }
-      } catch (_) {}
-    }
-    if (statusEl && LL.offlineReady) {
-      setTextIfChanged(statusEl, missingChapters > 0 ? LL.offlinePartial(missingChapters) : LL.offlineReady(langNames[targetLang] || targetLang));
+        worker.postMessage({ type: 'WARM_AUDIO', urls, lang: targetLang, requestId: reqId });
+        if (statusEl && missingChapters > 0 && LL.offlinePartial) {
+          setTextIfChanged(statusEl, LL.offlinePartial(missingChapters));
+        }
+        return true;
+      }
+    } catch (_) {}
+
+    if (statusEl && LL.offlineUnavailable) {
+      setTextIfChanged(statusEl, LL.offlineUnavailable);
     }
     return false;
   }
@@ -15408,6 +16497,9 @@
       navigator.serviceWorker.addEventListener('message', (ev) => {
         const msg = ev && ev.data;
         if (!msg || typeof msg !== 'object') return;
+        // Ignore stale progress/result messages from an earlier language or superseded request
+        if (msg.requestId !== undefined && msg.requestId !== null && msg.requestId !== activeOfflinePrepReqId) return;
+        if (msg.lang && msg.lang !== state.lang) return;
         const LL = Llearn();
         const statusEl = $('offlinePrepStatus');
         if (!statusEl) return;

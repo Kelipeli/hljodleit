@@ -143,34 +143,94 @@ def inspect_story_clip(bundle_key, b64, expected_fp, prev_meta):
     if stored_mp3_sha != mp3_sha:
         return "mismatched", mp3_sha
     val_status = prev_meta.get("validation_status")
-    if val_status == "verified":
+    if val_status in ("verified", "manually_verified", "automatically_validated"):
         return "verified", mp3_sha
-    if val_status == "recovered_needs_review":
+    if val_status in ("recovered_needs_review", "requires_listening_review"):
         return "needs_review", mp3_sha
+    if val_status == "failed_validation":
+        return "failed_validation", mp3_sha
     return "uncertain", mp3_sha
 
 
+def load_bundle_from_published_packs(docs_dir=DOCS_DIR, verify_sha256=True):
+    """Reconstruct {sfx, tts} directly from published docs/audio_packs_manifest.json + *.pack.bin/json."""
+    manifest_path = os.path.join(docs_dir, "audio_packs_manifest.json")
+    if not os.path.exists(manifest_path):
+        return None
+    with open(manifest_path, "r", encoding="utf-8") as mf:
+        manifest = json.load(mf)
+    packs = manifest.get("packs")
+    if not isinstance(packs, list) or not packs:
+        return None
+    bundle = {"sfx": {}, "tts": {}}
+    for p in packs:
+        idx_rel = p.get("indexUrl", "").lstrip("./")
+        bin_rel = p.get("binUrl", "").lstrip("./")
+        idx_path = os.path.join(docs_dir, idx_rel)
+        bin_path = os.path.join(docs_dir, bin_rel)
+        if not os.path.exists(idx_path) or not os.path.exists(bin_path):
+            raise FileNotFoundError(f"Missing published binary pack file: {idx_path} or {bin_path}")
+        with open(idx_path, "r", encoding="utf-8") as ixf:
+            idx_obj = json.load(ixf)
+        with open(bin_path, "rb") as bf:
+            bin_bytes = bf.read()
+        if verify_sha256 and p.get("sha256"):
+            actual_sha = hashlib.sha256(bin_bytes).hexdigest()
+            if actual_sha != p["sha256"]:
+                raise ValueError(f"SHA-256 mismatch for {p.get('packId')}: expected {p['sha256']} got {actual_sha}")
+        bucket = "sfx" if p.get("kind") == "sfx" else "tts"
+        entries = idx_obj.get("entries") or {}
+        for clip_key, span in entries.items():
+            off, length = int(span[0]), int(span[1])
+            bundle[bucket][clip_key] = base64.b64encode(bin_bytes[off:off + length]).decode("ascii")
+    return bundle
+
+
 def ensure_master_bundle(bundle_path=BUNDLE_PATH):
-    """Load existing audio_bundle.json, or reconstruct it safely from docs/audio_*.json."""
+    """Load existing audio_bundle.json, or read from published binary packs / legacy JSON packs."""
     if os.path.exists(bundle_path):
         with open(bundle_path, "r", encoding="utf-8") as f:
             return json.load(f)
+    bin_bundle = load_bundle_from_published_packs(DOCS_DIR, verify_sha256=True)
+    if bin_bundle is not None:
+        return bin_bundle
     pack_names = ("audio_sfx.json", "audio_is.json", "audio_en.json", "audio_da.json")
     bundle = {"sfx": {}, "tts": {}}
     for pname in pack_names:
         ppath = os.path.join(DOCS_DIR, pname)
         if not os.path.exists(ppath):
-            raise FileNotFoundError(f"Cannot load existing audio bundle: missing {bundle_path} and {ppath}")
+            raise FileNotFoundError(f"Cannot load existing audio bundle: missing {bundle_path}, published binary packs, and {ppath}")
         with open(ppath, "r", encoding="utf-8") as pf:
             part = json.load(pf)
         bundle["sfx"].update(part.get("sfx") or {})
         bundle["tts"].update(part.get("tts") or {})
-    os.makedirs(os.path.dirname(bundle_path), exist_ok=True)
-    tmp = bundle_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(bundle, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp, bundle_path)
     return bundle
+
+
+def evaluate_story_clip_heuristics(expected_text, duration_sec, max_vol_db=None, mean_vol_db=None):
+    """Post-extraction screening heuristics returning (status, flags) without rejecting valid non-English speech."""
+    words = len([w for w in str(expected_text or "").strip().split() if w])
+    dur = float(duration_sec or 0.0)
+    flags = []
+    if dur <= 0.15:
+        flags.append("too_short_or_empty")
+    elif words >= 1:
+        wps = words / dur
+        if words >= 4 and wps > 5.2:
+            flags.append(f"suspected_truncation_fast_wps={wps:.2f}")
+        if words <= 4 and dur > 3.8:
+            flags.append(f"suspected_extra_dialogue_long_dur={dur:.2f}s")
+        elif words >= 5 and wps < 1.15:
+            flags.append(f"suspected_excess_silence_or_extra_wps={wps:.2f}")
+    if max_vol_db is not None and max_vol_db >= -0.05:
+        flags.append(f"peak_near_0dBFS={max_vol_db:.1f}dB")
+    if mean_vol_db is not None and mean_vol_db < -34.0:
+        flags.append(f"very_quiet_mean={mean_vol_db:.1f}dB")
+    if "too_short_or_empty" in flags:
+        return "failed_validation", flags
+    if any(f.startswith("suspected_") for f in flags):
+        return "requires_listening_review", flags
+    return "automatically_validated", flags
 
 
 def export_story_js(bank, out_path=STORY_JS_OUT):
@@ -242,8 +302,8 @@ LANG_NAMES = {"is": "Icelandic", "en": "English", "da": "Danish"}
 
 def _build_speech_chunks(wav_path, total_dur, min_clips):
     """Split master WAV on silence gaps into exact millisecond speech chunks."""
-    for min_gap in (0.45, 0.30, 0.20, 0.14):
-        silences = detect_silences(wav_path, -40, min_gap)
+    for min_gap in (0.25, 0.20, 0.14):
+        silences = detect_silences(wav_path, -38, min_gap)
         chunks = []
         cur = 0.0
         for (s, e, _d) in silences:
