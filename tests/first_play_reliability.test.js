@@ -201,10 +201,14 @@ describe('SoundSeekers 2.0 — Assignment 4.1: First-Play Reliability & Calibrat
       doc.getElementById('btnInteract').click();
       assert.equal(env.dev.getState().catchesTotal, 1, 'Capture must work once required audio is restored');
 
-      // Interrupted AudioContext while attempting playback must also block progression until resumed
+      // Interrupted AudioContext while attempting delivery must block gameplay progression until resumed
       env.dev.lifecycle.interruptAudio();
-      env.dev.advanceTime(3000, 250);
+      env.dev.advanceTime(50, 50);
       assert.equal(env.dev.audio.inspect().ctxState, 'interrupted');
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      doc.getElementById('btnInteract').click();
+      assert.equal(env.dev.getState().carriedCreatures.length, 1, 'Interrupted AudioContext must block portal delivery');
+      assert.equal(env.dev.getState().audioRecoveryOpen, true, 'Interrupted AudioContext during gameplay must activate audio recovery');
     } finally {
       env.cleanup();
     }

@@ -1050,6 +1050,12 @@
       })
     ).finally(() => {
       sfxLoadInFlight = false;
+      if (state.running && !isBrowsingMenus() && state.introHunt && state.introHunt.active && audioCtx && audioCtx.state === 'running') {
+        const activeIntro = state.targets.find((tg) => tg && !tg.found);
+        if (activeIntro && !activeIntro._audioPlayedSuccessfully && getCreatureSfxBuffer(activeIntro.arch)) {
+          playCreatureSfx(activeIntro, 1.0);
+        }
+      }
     });
     return sfxLoadPromise;
   }
@@ -1194,6 +1200,27 @@
     return Boolean(state.audioRecoveryOpen);
   }
 
+  function checkAudioReadinessForGameplayAction(target) {
+    if (isAudioRecoveryBlocking()) return false;
+    if (audioCtx && audioCtx.state === 'interrupted') {
+      if (state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
+      return false;
+    }
+    if (state.introHunt && state.introHunt.active) {
+      if (!audioCtx || audioCtx.state !== 'running') return false;
+      if (target) {
+        if (!getCreatureSfxBuffer(target.arch)) {
+          if (!sfxLoadInFlight && state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
+          return false;
+        }
+        if (!target._audioPlayedSuccessfully) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function playCreatureSfx(tg, duckGain = 1.0) {
     if (!tg || !tg.panner) return false;
     if (!audioCtx || audioCtx.state !== 'running') {
@@ -1224,6 +1251,10 @@
           if (tg._activeSfxSource === src) tg._activeSfxSource = null;
         };
         src.start();
+        tg._audioPlayedSuccessfully = true;
+        if (state.introHunt && state.introHunt.active) {
+          state.introHunt.audioVerified = true;
+        }
         if (state.audioRecoveryOpen) hideAudioRecoveryBanner();
         return true;
       } catch (_) {
@@ -2543,7 +2574,11 @@
   function loadPrefs() {
     try {
       const p = storage.loadPrefsRaw();
-      if (!p) { applyThemeFlags(); return; }
+      if (!p) {
+        if ((loadCollection().total || 0) > 0) state.introHuntCompleted = true;
+        applyThemeFlags();
+        return;
+      }
       const needsV2Migration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 2;
       const needsV3GyroMigration = !Number.isFinite(p.prefsVersion) || p.prefsVersion < 3;
       if (typeof p.lang === 'string' && Object.prototype.hasOwnProperty.call(I18N, p.lang)) { state.lang = p.lang; langSelect.value = p.lang; }
@@ -6868,6 +6903,13 @@
     if (!state.carriedCreatures.length) return false;
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, waiting for intro choice, audio recovery, or while outdoor GPS is unreliable.
     if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) return false;
+    if (audioCtx && audioCtx.state === 'interrupted') {
+      showAudioRecoveryBanner();
+      return false;
+    }
+    if (state.introHunt && state.introHunt.active && (!audioCtx || audioCtx.state !== 'running' || !state.introHunt.audioVerified)) {
+      return false;
+    }
     if (state.mode === 'gps' && !isGpsReady()) {
       if (opts && opts.manualCheckIn) speakSystem(t().msgGpsUnreliableStop, true);
       return false;
@@ -7022,6 +7064,7 @@
 
   function interactWithNearest() {
     if (!state.running || state.activeRiddle || state.activeMovement || isAudioRecoveryBlocking() || state.introAwaitingChoice) return;
+    if (!checkAudioReadinessForGameplayAction(null)) return;
     if (!isGpsReady()) return;
     if (isPortalDeliveryPending()) {
       const homeDist = Math.hypot(state.parkCenter.x - state.player.x, state.parkCenter.y - state.player.y);
@@ -7038,6 +7081,7 @@
     }
     const nearest = getNearestUnfound();
     if (nearest && nearest.dist <= captureRadius()) {
+      if (!checkAudioReadinessForGameplayAction(nearest.target)) return;
       if (shouldTriggerMovementChallenge(nearest.target)) startMovementChallenge(nearest.target);
       else if (isRiddlesActive()) startRiddle(nearest.target);
       else completeCreatureCatch(nearest.target);
@@ -7649,6 +7693,19 @@
     // Suspend creature wandering, calls, and gameplay announcements while the player is reading Settings, Collection, or Quick Settings,
     // or while waiting on audio recovery or introductory completion choice.
     if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) return;
+    if (
+      state.tutorialStep === 0 &&
+      !isPortalDeliveryPending() &&
+      !state.activeRiddle &&
+      !state.activeMovement &&
+      !state.levelBannerOpen &&
+      state.targets.length > 0 &&
+      state.targets.every((tg) => tg.found) &&
+      state.pendingRespawns.length === 0 &&
+      !state.deferredPortalRespawn
+    ) {
+      spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+    }
     const audioReady = !audioCtx || audioCtx.state === 'running';
     const gpsReady = isGpsReady();
     if (state.mode === 'gps' && gpsReady !== state.lastDisplayedReady) {
@@ -9754,7 +9811,6 @@
     return Boolean(
       state.tutorialStep === 0 &&
       !state.introHuntCompleted &&
-      (loadCollection().total || 0) === 0 &&
       state.riddlesUserOverride !== 'on' &&
       state.toneStyle !== 'explorer'
     );
@@ -12237,9 +12293,12 @@
         } else {
           repeatTutorialInstruction();
         }
-      } else if (state.targets.length === 0) {
+      } else if (
+        state.targets.length === 0 ||
+        (!state.introAwaitingChoice && !isPortalDeliveryPending() && state.pendingRespawns.length === 0 && state.targets.every((tg) => tg.found))
+      ) {
         state.hasStartedOnce = true;
-        spawnParkTargets(true);
+        spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
       } else if (!state.hasStartedOnce) {
         state.hasStartedOnce = true;
         state.om.walkedSinceCatch = 0;
