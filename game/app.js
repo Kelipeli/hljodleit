@@ -5952,32 +5952,38 @@
     }, true);
   }
 
-  function scheduleMovementHintTimer(delayMs = 9000) {
+  function scheduleMovementHintTimer(delayMs) {
     clearMovementHintTimer();
     const mv = state.activeMovement;
     if (!mv || !state.running || isBrowsingMenus()) return;
-    if (mv.hintsUsed >= mv.maxHints) return;
+    const maxAuto = typeof mv.maxAutoReminders === 'number' ? mv.maxAutoReminders : 2;
+    if ((mv.autoRemindersUsed || 0) >= maxAuto) return;
+    const waitMs = typeof delayMs === 'number' && Number.isFinite(delayMs)
+      ? delayMs
+      : (state.ageProfile === 'under6' ? 14000 : 12000);
     state.movementHintTimerId = schedTimeout(() => {
       state.movementHintTimerId = null;
       if (!state.activeMovement || state.activeMovement !== mv || !state.running || isBrowsingMenus()) return;
-      if (mv.hintsUsed >= mv.maxHints) return;
-      mv.hintsUsed++;
+      if ((mv.autoRemindersUsed || 0) >= maxAuto) return;
+      // Automatic reminders never consume a player's wrong-attempt allowance!
+      mv.autoRemindersUsed = (mv.autoRemindersUsed || 0) + 1;
       const hintId = getStallHintId(mv);
       renderMovementCard();
       playMovementHintClip(hintId);
-    }, delayMs);
+    }, waitMs);
   }
 
   function playActiveMovementAudio(scheduleHint = true) {
     const mv = state.activeMovement;
     if (!mv) return;
     clearMovementHintTimer();
-    if (scheduleHint) scheduleMovementHintTimer(11500);
+    // Generous safety fallback only if spoken audio never fires onEnded; primary timer starts after instructions finish.
+    if (scheduleHint) scheduleMovementHintTimer(18000);
     const promptText = (mv.challenge.langs && mv.challenge.langs[state.lang]) || mv.challenge.langs.en;
     announceSR(promptText);
     playPiperClip('mv', mv.challenge.id, promptText, () => {
       if (scheduleHint && state.activeMovement === mv && state.running) {
-        scheduleMovementHintTimer(9000);
+        scheduleMovementHintTimer();
       }
     }, true);
   }
@@ -6006,15 +6012,21 @@
         }
       }
     }
+    const maxWrong = getMovementMaxHintsForProfile();
     state.activeMovement = {
       target,
       challenge,
       progress: 0,
       hintsUsed: 0,
-      maxHints: getMovementMaxHintsForProfile(),
+      maxHints: maxWrong,
+      wrongAttempts: 0,
+      maxWrongAttempts: maxWrong,
+      autoRemindersUsed: 0,
+      maxAutoReminders: 2,
       turnAccumDeg: 0,
       lastHeadingDeg: state.player.heading,
       lastTurnAt: 0,
+      lastWrongTurnAt: 0,
       straySteps: 0
     };
     state.movementOpenedAt = nowPerf();
@@ -6099,14 +6111,15 @@
     renderUI(undefined, true);
   }
 
-  function recordMovementAction(actionType, fromAccessibleBtn = false) {
+  function recordMovementAction(actionType, fromAccessibleBtn = false, opts = null) {
     const mv = state.activeMovement;
     if (!mv || !state.running) return false;
     const expected = mv.challenge.action;
+    const preserveTurnAccum = Boolean(opts && opts.preserveTurnAccum);
 
     if (actionType === expected) {
       mv.progress++;
-      mv.turnAccumDeg = 0;
+      if (!preserveTurnAccum) mv.turnAccumDeg = 0;
       mv.straySteps = 0;
       playMovementStepNote(mv.progress);
       haptic(25);
@@ -6136,8 +6149,11 @@
     }
 
     clearMovementHintTimer();
-    if (mv.hintsUsed < mv.maxHints) {
-      mv.hintsUsed++;
+    const maxWrong = typeof mv.maxWrongAttempts === 'number' ? mv.maxWrongAttempts : mv.maxHints;
+    const wrongCount = typeof mv.wrongAttempts === 'number' ? mv.wrongAttempts : mv.hintsUsed;
+    if (wrongCount < maxWrong) {
+      mv.wrongAttempts = wrongCount + 1;
+      mv.hintsUsed = mv.wrongAttempts;
       playMovementMismatchTone();
       haptic(35);
       renderMovementCard();
@@ -6153,38 +6169,58 @@
   function feedMovementHeading(newHeadingDeg) {
     const mv = state.activeMovement;
     if (!mv || !state.running || isBrowsingMenus()) return;
+    const wantLeft = mv.challenge.action === 'turn_left';
+    const wantRight = mv.challenge.action === 'turn_right';
+    // Ignore unrelated heading changes during stepping or jumping challenges
+    if (!wantLeft && !wantRight) {
+      mv.lastHeadingDeg = newHeadingDeg;
+      return;
+    }
     const now = nowPerf();
     const prev = typeof mv.lastHeadingDeg === 'number' ? mv.lastHeadingDeg : newHeadingDeg;
     const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
     // Ignore tiny sub-1.5° compass jitter WITHOUT advancing lastHeadingDeg so smooth 60 Hz turns still accumulate!
     if (Math.abs(delta) < 1.5) return;
     mv.lastHeadingDeg = newHeadingDeg;
-    if (Math.abs(delta) > 120) return;
-    // Adult cane-wobble grace: require a deliberate 82° wrong turn AND ignore wrong-turn wobble during the first 2.5s settle window
+    if (Math.abs(delta) > 150) return;
+    // Adult cane-wobble grace: ignore wrong-turn wobble during the first 2.5s settle window
     const isAdult = state.ageProfile === 'adult';
-    const wantLeft = mv.challenge.action === 'turn_left';
-    const wantRight = mv.challenge.action === 'turn_right';
     const inAdultSettleGrace = isAdult && (now - (state.movementOpenedAt || 0) < 2500);
     if (inAdultSettleGrace && ((wantLeft && delta > 0) || (wantRight && delta < 0))) return;
     mv.turnAccumDeg = (mv.turnAccumDeg || 0) + delta;
-    if (now - (mv.lastTurnAt || 0) < 450) return;
 
-    // Require 72° for simple single-turn prompts (rejecting 65° while accepting smooth 75°–78° turns)
-    // and 82° per quarter-turn for multi-turn 180°/360° exercises (rejecting 125° for 180°), preserving overshoot.
+    // Require 72° for simple single-turn prompts and 82° per quarter-turn for multi-turn 180°/270°/360° exercises,
+    // preserving legitimate rotational overshoot across continuous turns without artificial cooldown blocks.
     const baseTurnThresh = (mv.challenge.targetCount >= 2) ? 82 : 72;
     const leftThresh = (isAdult && wantRight) ? 78 : (wantLeft ? baseTurnThresh : 72);
     const rightThresh = (isAdult && wantLeft) ? 78 : (wantRight ? baseTurnThresh : 72);
 
-    if (mv.turnAccumDeg <= -leftThresh) {
-      mv.turnAccumDeg += leftThresh;
-      mv.lastTurnAt = now;
-      recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
-      recordMovementAction('turn_left', false);
-    } else if (mv.turnAccumDeg >= rightThresh) {
-      mv.turnAccumDeg -= rightThresh;
-      mv.lastTurnAt = now;
-      recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
-      recordMovementAction('turn_right', false);
+    if (wantLeft) {
+      while (state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh) {
+        mv.turnAccumDeg += leftThresh;
+        mv.lastTurnAt = now;
+        recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
+        recordMovementAction('turn_left', false, { preserveTurnAccum: true });
+      }
+      if (state.activeMovement === mv && mv.turnAccumDeg >= rightThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
+        mv.turnAccumDeg -= rightThresh;
+        mv.lastWrongTurnAt = now;
+        recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
+        recordMovementAction('turn_right', false, { preserveTurnAccum: true });
+      }
+    } else if (wantRight) {
+      while (state.activeMovement === mv && mv.turnAccumDeg >= rightThresh) {
+        mv.turnAccumDeg -= rightThresh;
+        mv.lastTurnAt = now;
+        recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
+        recordMovementAction('turn_right', false, { preserveTurnAccum: true });
+      }
+      if (state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
+        mv.turnAccumDeg += leftThresh;
+        mv.lastWrongTurnAt = now;
+        recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
+        recordMovementAction('turn_left', false, { preserveTurnAccum: true });
+      }
     }
   }
 
@@ -6293,6 +6329,29 @@
     playPiperClip('portal', clipKey, fairytaleMsg, onDone, true);
   }
 
+  function buildPortalCarryGuidance(name) {
+    const L = t();
+    const hdx = state.parkCenter.x - state.player.x;
+    const hdy = state.parkCenter.y - state.player.y;
+    const dist = Math.hypot(hdx, hdy);
+    const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
+    const dirText = directionPhrase(rel);
+    const distText = distancePhrase(dist);
+    if (dist <= portalRadiusM()) {
+      return typeof L.msgPortalCarryAtHome === 'function' ? L.msgPortalCarryAtHome(name) : L.msgPortalNear;
+    }
+    if (Math.abs(rel) <= 30 && typeof L.msgPortalCarryAhead === 'function') {
+      return L.msgPortalCarryAhead(name, distText);
+    }
+    if (Math.abs(rel) >= 150 && typeof L.msgPortalCarryBehind === 'function') {
+      return L.msgPortalCarryBehind(name, distText);
+    }
+    if (typeof L.msgPortalCarryDir === 'function') {
+      return L.msgPortalCarryDir(name, dirText, distText);
+    }
+    return L.msgPortalCarryShort(name);
+  }
+
   function announcePortalDirection() {
     const L = t();
     const hdx = state.parkCenter.x - state.player.x;
@@ -6384,6 +6443,38 @@
     return playLevelUpVoice;
   }
 
+  function recordAndAnnounceStoryHomecoming(creatureIds, opts = {}) {
+    const beforeProg = storage.loadStoryProgress(state.ageProfile);
+    const beforeSet = new Set(beforeProg.unlockedChapters || []);
+    const afterProg = storage.recordStoryHomecoming(creatureIds, {
+      fromTutorial: Boolean(opts && opts.fromTutorial),
+      ageProfile: state.ageProfile
+    });
+    const newlyUnlocked = (afterProg.unlockedChapters || []).filter((id) => !beforeSet.has(id));
+    if (!state.announcedChapterUnlocks) state.announcedChapterUnlocks = new Set();
+    const L = t();
+    const unlockMsgs = [];
+    for (const chId of newlyUnlocked) {
+      if (state.announcedChapterUnlocks.has(chId)) continue;
+      state.announcedChapterUnlocks.add(chId);
+      const scene = StoryBank && StoryBank.scenes ? StoryBank.scenes[chId] : null;
+      const title = (scene && scene.title && (scene.title[state.lang] || scene.title.en)) || chId;
+      const numMatch = /^ch(\d+)$/.exec(chId);
+      const num = numMatch ? Number(numMatch[1]) : 1;
+      if (chId === 'ch1' && typeof L.msgStoryChapterUnlockedFirst === 'function') {
+        unlockMsgs.push(L.msgStoryChapterUnlockedFirst(title));
+      } else if (typeof L.msgStoryChapterUnlocked === 'function') {
+        unlockMsgs.push(L.msgStoryChapterUnlocked(num, title));
+      }
+    }
+    const unlockText = unlockMsgs.join(' ');
+    if (unlockText) {
+      state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 3000);
+      addLog(unlockText);
+    }
+    return { progress: afterProg, newlyUnlocked, unlockText };
+  }
+
   function deliverCarriedToPortal(opts = {}) {
     if (!state.carriedCreatures.length) return false;
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, or while outdoor GPS is unreliable.
@@ -6419,10 +6510,10 @@
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     const firstDeliveredId = carried[0] ? carried[0].id : null;
     if (state.tutorialStep > 0) {
-      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true, ageProfile: state.ageProfile });
+      const tutHomeRes = recordAndAnnounceStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      const doneMsg = getTutorialDoneText();
+      const doneMsg = tutHomeRes.unlockText ? `${getTutorialDoneText()} ${tutHomeRes.unlockText}` : getTutorialDoneText();
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
       const finishTutNow = () => {
@@ -6446,7 +6537,8 @@
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
-    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false, ageProfile: state.ageProfile });
+    const portalHomeRes = recordAndAnnounceStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
+    state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 2600);
     const portalWalkGoalDone = advanceWalkGoalRescues(count);
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
@@ -6482,8 +6574,9 @@
       const msgBase = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
       const expBase = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
       const goalSuffix = (portalWalkGoalDone && typeof L.msgWalkGoalDone === 'function') ? ` ${L.msgWalkGoalDone(portalWalkGoalDone)}` : '';
-      const msg = `${msgBase}${goalSuffix}`;
-      const expMsg = `${expBase}${goalSuffix}`;
+      const unlockSuffix = portalHomeRes.unlockText ? ` ${portalHomeRes.unlockText}` : '';
+      const msg = `${msgBase}${unlockSuffix}${goalSuffix}`;
+      const expMsg = `${expBase}${unlockSuffix}${goalSuffix}`;
 
       const newLevel = getLevelForScore(state.score);
       if (newLevel > state.level) {
@@ -6590,12 +6683,19 @@
     }
 
     const rules = getActiveLevelRules();
-    const walkedSinceCatch = Math.max(0.5, state.om.walkedSinceCatch || 0);
+    const rawWalkedM = Math.max(0, state.om.walkedSinceCatch || 0);
     const straightStart = target.startDist || 1;
-    const effRatio = state.om.walkedSinceCatch > 0.5 ? Math.min(1.0, Math.max(0.2, straightStart / walkedSinceCatch)) : 1.0;
-    const effPct = Math.round(effRatio * 100);
-    state.om.efficiencies.push(effRatio);
-    if (state.om.efficiencies.length > 500) state.om.efficiencies.shift();
+    const navigationType = target.assisted
+      ? 'assisted'
+      : ((rawWalkedM < 0.8 || straightStart < 1.0) ? 'insufficient_movement' : 'independent');
+    const effRatio = navigationType === 'independent'
+      ? Math.min(1.0, Math.max(0.2, straightStart / Math.max(0.5, rawWalkedM)))
+      : null;
+    const effPct = effRatio !== null ? Math.round(effRatio * 100) : null;
+    if (navigationType === 'independent' && effRatio !== null) {
+      state.om.efficiencies.push(effRatio);
+      if (state.om.efficiencies.length > 500) state.om.efficiencies.shift();
+    }
     if (target.startSide === 'left') {
       state.om.leftCatches++;
       state.om.leftSecSum += (target.elapsedSec || 0);
@@ -6615,9 +6715,10 @@
     state.levelCatches++;
     state.hintsSinceLastCatch = 0;
     state.om.walkedSinceCatch = 0;
+    state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 2600);
     const avgEffPct = state.om.efficiencies.length
       ? Math.round((state.om.efficiencies.reduce((a, b) => a + b, 0) / state.om.efficiencies.length) * 100)
-      : effPct;
+      : (effPct !== null ? effPct : 0);
     const under6Crowns = Math.floor((state.starTokens || 0) / 3);
     const under6InCrown = (state.starTokens || 0) % 3;
     const under6GotCrown = res.ageMode === 'under6' && under6InCrown === 0 && (state.starTokens || 0) > 0;
@@ -6636,7 +6737,8 @@
       creature: name,
       side: target.startSide || 'center',
       distStart: Math.round(straightStart),
-      walkedM: Math.round(walkedSinceCatch),
+      walkedM: Math.round(rawWalkedM),
+      navigationType,
       efficiencyPct: effPct,
       elapsedSec: Math.round((target.elapsedSec || 0) * 10) / 10,
       points: res.total,
@@ -6645,9 +6747,14 @@
     if (state.om.events.length > 500) state.om.events.shift();
     saveScoreRecord(state.score, state.level);
 
+    const adultToast = navigationType === 'assisted'
+      ? (L.adultCatchToastAssisted || L.adultCatchToast(effPct || 0, res.noHint))
+      : (navigationType === 'insufficient_movement'
+        ? (L.adultCatchToastShort || L.adultCatchToast(effPct || 0, res.noHint))
+        : L.adultCatchToast(effPct, res.noHint));
     const catchToastText = res.ageMode === 'under6'
       ? L.under6CatchToast(under6GotCrown ? 3 : under6InCrown, under6GotCrown)
-      : (res.ageMode === 'adult' ? L.adultCatchToast(effPct, res.noHint) : L.catchToast(res));
+      : (res.ageMode === 'adult' ? adultToast : L.catchToast(res));
     state.hudFlashText = catchToastText;
     state.hudFlashType = 'flash';
     state.hudFlashUntil = nowPerf() + 5500;
@@ -6656,6 +6763,7 @@
       state.indoorBoundaryGraceUntil = nowPerf() + 2500;
     }
     let portalBagFull = false;
+    let catchUnlockText = '';
     if (isHomePortalActive()) {
       const homeDistNow = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
       state.carriedCreatures.push({
@@ -6668,11 +6776,13 @@
       state.portalBeaconHoldUntil = nowPerf() + 1800;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
     } else {
-      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false, ageProfile: state.ageProfile });
+      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming (not a portal delivery)
+      const homeRes = recordAndAnnounceStoryHomecoming([target.arch.id], { fromTutorial: false });
+      catchUnlockText = homeRes.unlockText || '';
       renderCollection();
     }
 
+    const portalGuidanceText = portalBagFull ? buildPortalCarryGuidance(name) : '';
     const newLevel = res.ageMode === 'under6' ? state.level : getLevelForScore(state.score);
     if (res.ageMode !== 'under6' && newLevel > state.level) {
       const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
@@ -6682,17 +6792,18 @@
       const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
         speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), true);
       } : null;
-      const portalSrHint = portalBagFull && L.msgPortalCarryShort ? ` ${L.msgPortalCarryShort(name)}` : '';
+      const portalSrHint = portalGuidanceText ? ` ${portalGuidanceText}` : '';
+      const unlockSrHint = catchUnlockText ? ` ${catchUnlockText}` : '';
       const playLvlVoice = triggerLevelUp(newLevel, {
         deferSpawn: portalBagFull,
         waitForExternalChain: true,
-        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + portalSrHint,
+        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + unlockSrHint + portalSrHint,
         afterLevelVoice: portalBagFull ? () => {
           if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
           const carriedCount = state.carriedCreatures.length;
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
-          const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-          const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
+          const pMsg = portalGuidanceText || (carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name));
+          const eMsg = portalGuidanceText || (carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name));
           const afterEscortLvl = () => {
             const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
             if (!played && speakWalkGoalDone) speakWalkGoalDone();
@@ -6723,15 +6834,21 @@
     }
 
     const curCfg = getLevelConfig(state.level);
+    const adultWinMsg = navigationType === 'assisted' && typeof L.msgAdultCatchAssisted === 'function'
+      ? L.msgAdultCatchAssisted(name, state.streak)
+      : (navigationType === 'insufficient_movement' && typeof L.msgAdultCatchShort === 'function'
+        ? L.msgAdultCatchShort(name, state.streak)
+        : L.msgAdultCatch(name, effPct || 0, res.noHint, state.streak, avgEffPct));
     const winMsg = res.ageMode === 'under6'
       ? (under6GotCrown ? L.msgUnder6Crown(name, under6Crowns) : L.msgUnder6Star(name, under6InCrown))
       : (res.ageMode === 'adult'
-        ? L.msgAdultCatch(name, effPct, res.noHint, state.streak, avgEffPct)
+        ? adultWinMsg
         : (rules.riddlesActive
           ? L.msgWinScore(name, res.total, state.score, curCfg.nextPoints)
           : L.msgCaughtNoRiddle(name, res.total, state.score, curCfg.nextPoints)));
-    const portalCarrySr = portalBagFull && L.msgPortalCarryShort ? ` ${L.msgPortalCarryShort(name)}` : '';
-    announceSR(`${winMsg}${portalCarrySr}`);
+    const portalCarrySr = portalGuidanceText ? ` ${portalGuidanceText}` : '';
+    const unlockCarrySr = catchUnlockText ? ` ${catchUnlockText}` : '';
+    announceSR(`${winMsg}${unlockCarrySr}${portalCarrySr}`);
     const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
     const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
       speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
@@ -6784,17 +6901,22 @@
     } else {
       haptic(60);
       closeRiddle();
+
+      // In tutorial, keep cricket right where it is and give honest retry feedback without saying it moved!
+      if (state.tutorialStep > 0) {
+        const retryMsg = typeof t().msgTutorialRiddleRetry === 'function'
+          ? t().msgTutorialRiddleRetry(name)
+          : t().msgScurry(name);
+        speakSystem(retryMsg, true);
+        renderUI();
+        return;
+      }
+
       if (audioCtx && target.panner) playScurrySound(audioCtx, target.panner.input);
       const scurryMsg = t().msgScurry(name);
       announceSR(scurryMsg);
       const wrongKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|wrong2`]) ? 'wrong2' : 'wrong';
       playPiperClip(target.arch.id, wrongKey, scurryMsg);
-
-      // In tutorial, keep cricket close so the kid can immediately try again
-      if (state.tutorialStep > 0) {
-        setTutorialStep(4);
-        return;
-      }
 
       state.streak = 0;
       target.wrongTries = (target.wrongTries || 0) + 1;
@@ -6864,6 +6986,7 @@
     const uy = nearest.dy / Math.max(0.01, nearest.dist);
     tg.x -= ux * stepCloser;
     tg.y -= uy * stepCloser;
+    tg.assisted = true;
 
     playBeckonChime();
     haptic(25);
@@ -6973,15 +7096,20 @@
       speakSystem(t().msgNearPrompt(name) + othersSuffix, true, ['near'], false, onHintDone);
     } else {
       const rules = getActiveLevelRules();
-      const hasDeadline = rules.latePolicy !== 'full' && !rules.calmMode && !nearest.target.noTimeout;
-      if (state.tutorialStep === 0 && hasDeadline && rules.level >= 2) {
-        const totalLimit = (nearest.target.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (nearest.target.graceSec || 0) : 0);
-        const rem = Math.max(1, Math.ceil(totalLimit - (nearest.target.elapsedSec || 0)));
+      const remSec = getTargetRemainingDeadlineSec(nearest.target, rules);
+      if (state.tutorialStep === 0 && remSec !== null && rules.level >= 2) {
+        const rem = Math.max(1, Math.ceil(remSec));
         speakSystem(t().msgHintTimed(name, dirText, distText, rem) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
       } else {
         speakSystem(t().msgHint(name, dirText, distText) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
       }
     }
+  }
+
+  function getTargetRemainingDeadlineSec(target, rules) {
+    if (!target || target.noTimeout || !rules || rules.calmMode || rules.latePolicy === 'full') return null;
+    const totalLimit = (target.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (target.graceSec || 0) : 0);
+    return Math.max(0, totalLimit - (target.elapsedSec || 0));
   }
 
   // =========================================================================
@@ -7122,23 +7250,24 @@
         tg.elapsedSec += isFocusedOutdoors ? dtSec : dtSec * 0.25;
 
         if (!rules.calmMode && nearestNow && nearestNow.target === tg && rules.latePolicy !== 'full') {
-          const remSec = tg.timeLimitSec - tg.elapsedSec;
-          if (!tg.warnedHalf && tg.elapsedSec >= tg.timeLimitSec * 0.5) {
+          const remSec = getTargetRemainingDeadlineSec(tg, rules);
+          const totalLimit = (tg.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
+          if (!tg.warnedHalf && totalLimit > 0 && tg.elapsedSec >= totalLimit * 0.5) {
             tg.warnedHalf = true;
             playTimerTick(false);
           }
-          if (!tg.warnedUrgent && remSec <= 8 && remSec > 0) {
+          if (!tg.warnedUrgent && remSec !== null && remSec <= 8 && remSec > 0) {
             tg.warnedUrgent = true;
             playTimerTick(true);
-            if (chkAutoAnnounce.checked) {
+            if (chkAutoAnnounce.checked && now >= (state.accomplishmentHoldUntil || 0)) {
               speakSystem(t().msgHurry(tg.arch.names[state.lang], Math.ceil(remSec)), false, ['hurry']);
             }
           }
         }
 
         if (canEscape && !escapedTarget) {
-          const totalDeadline = tg.timeLimitSec + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
-          if (tg.elapsedSec >= totalDeadline) {
+          const remEscape = getTargetRemainingDeadlineSec(tg, rules);
+          if (remEscape !== null && remEscape <= 0) {
             escapedTarget = tg;
           }
         }
@@ -7292,7 +7421,8 @@
 
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
       const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
-      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      const accomplishmentHoldActive = now < (state.accomplishmentHoldUntil || 0);
+      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -12280,6 +12410,8 @@
         portalDeliveredTotal: state.portalDeliveredTotal,
         ttsBufferCount: voice.getTtsBufferCount(),
         carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
+        omEfficiencyCount: state.om.efficiencies.length,
+        omLastNavigationType: state.om.events.length ? state.om.events[state.om.events.length - 1].navigationType : null,
         activeMovement: state.activeMovement ? {
           creatureId: state.activeMovement.target.arch.id,
           id: state.activeMovement.challenge.id,
@@ -12289,6 +12421,8 @@
           calmSafe: state.activeMovement.challenge.calmSafe,
           progress: state.activeMovement.progress,
           hintsUsed: state.activeMovement.hintsUsed,
+          autoRemindersUsed: state.activeMovement.autoRemindersUsed || 0,
+          wrongAttempts: state.activeMovement.wrongAttempts || 0,
           maxHints: state.activeMovement.maxHints
         } : null,
         tutorialStep: state.tutorialStep,

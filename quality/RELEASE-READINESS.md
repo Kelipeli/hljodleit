@@ -1,7 +1,7 @@
 # Release Readiness Assessment
 
-Current version: 1.27.8 (published to GitHub Pages; Cloudflare Worker not yet deployed).
-Overall readiness status: Engineering corrections complete for Work Packages 1 through 5. Awaiting human listening review of 8 flagged story clips and physical-device acceptance testing before production release sign-off.
+Current version: 1.27.9 (published to GitHub Pages; Cloudflare Worker live at hljodleit-bug-report).
+Overall readiness status: Engineering corrections complete for Work Packages 1 through 6. Awaiting human listening review of 8 flagged story clips and physical-device acceptance testing before unsupervised release sign-off.
 
 ## Automated Quality Gates
 - Complete JavaScript test suite across all 18 test files (including WP1 through WP5 suites): Passing.

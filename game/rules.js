@@ -47,31 +47,43 @@
     return lvl;
   }
 
+  // Provisional beta difficulty profiles — centralized for easy post-testing balancing.
+  var DIFFICULTY_PROFILES = {
+    easy:   { wanderSpeed: 0,    maxActiveCap: 2, allowEscape: false, timeScale: 1.0  },
+    medium: { wanderFloor: 0.55, maxActiveCap: 5, allowEscape: true,  timeScale: 0.90 },
+    hard:   { wanderFloor: 1.05, maxActiveCap: 5, allowEscape: true,  timeScale: 0.80, captureCap: 0.80, forceEscape: true }
+  };
+
   function computeActiveLevelRules(opts) {
     var o = opts || {};
     var cfg = getLevelConfig(o.level);
     var tierRank = { easy: 0, medium: 1, hard: 2 };
+    var diff = (o.difficulty === 'medium' || o.difficulty === 'hard') ? o.difficulty : 'easy';
+    var profile = DIFFICULTY_PROFILES[diff];
     var riddleTier = cfg.riddleTier;
     var wanderSpeed = cfg.wanderSpeed;
     var captureScale = cfg.captureScale;
     var latePolicy = cfg.latePolicy;
     var graceSec = cfg.graceSec;
-    var timeScale = 1.0;
+    var timeScale = profile.timeScale;
 
-    if (o.difficulty === 'medium') {
+    if (diff === 'easy') {
+      // Easy beta rules: stationary creatures, no time-based escapes, and max 2 simultaneous unless overridden.
+      wanderSpeed = 0;
+      latePolicy = 'full';
+      graceSec = 0;
+    } else if (diff === 'medium') {
       if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
-      wanderSpeed = Math.max(wanderSpeed, 0.55);
-      timeScale = 0.90;
-    } else if (o.difficulty === 'hard') {
+      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
+    } else if (diff === 'hard') {
       riddleTier = 'hard';
-      wanderSpeed = Math.max(wanderSpeed, 1.05);
-      captureScale = Math.min(captureScale, 0.80);
-      timeScale = 0.80;
+      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
+      captureScale = Math.min(captureScale, profile.captureCap);
       latePolicy = 'escape';
       graceSec = 0;
     }
 
-    if (o.ageProfile === 'adult' && o.difficulty !== 'hard') {
+    if (o.ageProfile === 'adult' && diff !== 'hard') {
       latePolicy = 'full';
       graceSec = 0;
     }
@@ -82,7 +94,7 @@
     }
 
     var fixedCount = (o.activeCountPref && o.activeCountPref !== 'auto') ? parseInt(o.activeCountPref, 10) : 0;
-    var maxActive = (fixedCount >= 1 && fixedCount <= 5) ? fixedCount : cfg.maxActive;
+    var maxActive = (fixedCount >= 1 && fixedCount <= 5) ? fixedCount : Math.min(cfg.maxActive, profile.maxActiveCap);
     var riddlesActive = Boolean(o.riddlesActive);
 
     return Object.assign({}, cfg, {
@@ -111,8 +123,8 @@
     var target = p.target || {};
     var rules = p.rules || getLevelConfig(1);
     var isFirstSpeciesDiscovery = Boolean(p.isFirstSpeciesDiscovery);
-    var effRatio = p.effRatio === undefined ? 1.0 : p.effRatio;
-    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio || 1.0)) * 100);
+    var effRatio = p.effRatio === undefined ? 1.0 : (p.effRatio === null ? 0.5 : p.effRatio);
+    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio)) * 100);
     var noHint = (p.hintsSinceLastCatch || 0) === 0;
     var firstTry = (target.wrongTries || 0) === 0;
     var ageProfile = p.ageProfile || 'age6to12';
@@ -164,7 +176,7 @@
 
     var ratio = target.timeLimitSec > 0 ? (target.elapsedSec || 0) / target.timeLimitSec : 0;
     var onTime = rules.calmMode ? true : (ratio <= 1.0);
-    var effFrac = Math.max(0, Math.min(1, ((effRatio || 1.0) - 0.5) / 0.45));
+    var effFrac = Math.max(0, Math.min(1, (effRatio - 0.5) / 0.45));
 
     var earnedBase = 0;
     var speedBonus = 0;
@@ -352,6 +364,7 @@
 
   var api = {
     LEVEL_CONFIGS: LEVEL_CONFIGS,
+    DIFFICULTY_PROFILES: DIFFICULTY_PROFILES,
     getLevelConfig: getLevelConfig,
     getLevelForScore: getLevelForScore,
     computeActiveLevelRules: computeActiveLevelRules,

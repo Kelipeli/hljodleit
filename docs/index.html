@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.27.8" />
+  <meta name="app-version" content="v1.27.9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -2621,7 +2621,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.8</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.9</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
               <div class="btn-row" style="margin-top:8px;">
@@ -8852,6 +8852,17 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportQueueFull: 'Biðröð skýrslna er full (5 biðskýrslur). Sendu eldri skýrslur þegar netsamband kemur aftur.',
           betaBannerPendingCount: (n) => `Prófunarútgáfa: ${n} skýrslur bíða sendingar`,
           indoorRoomSizeGroupAria: 'Stærð rýmis',
+          msgPortalCarryAhead: (name, distText) => `${name} er í lófa þínum. Ævintýrahliðið er beint fram undan, ${distText}. Fylgdu hljóðinu heim.`,
+          msgPortalCarryBehind: (name, distText) => `${name} er í lófa þínum. Snúðu við, Ævintýrahliðið er ${distText} fyrir aftan þig.`,
+          msgPortalCarryDir: (name, dirText, distText) => `${name} er í lófa þínum. Ævintýrahliðið er ${dirText}, ${distText}. Fylgdu hljóðinu heim.`,
+          msgPortalCarryAtHome: (name) => `${name} er í lófa þínum og þú ert nú þegar við Ævintýrahliðið. Ýttu á Skila veru til að senda heim.`,
+          msgTutorialRiddleRetry: (name) => `Næstum því! ${name} er enn hér hjá þér. Segðu hæ og reyndu aftur.`,
+          msgStoryChapterUnlockedFirst: (title) => `Þú hjálpaðir fyrsta vininum þínum heim! 1. kafli, ${title}, er tilbúinn í Hljóðsafninu.`,
+          msgStoryChapterUnlocked: (num, title) => `Nýr sögukafli opnaðist! ${num}. kafli, ${title}, er tilbúinn í Hljóðsafninu.`,
+          msgAdultCatchAssisted: (name, streak) => `Þú fannst ${name} með aðstoð. Röð: ${streak}.`,
+          msgAdultCatchShort: (name, streak) => `Þú fannst ${name}. Röð: ${streak}.`,
+          adultCatchToastAssisted: 'Með aðstoð',
+          adultCatchToastShort: 'Bjargað',
           msgNoSafeSpawnRecover: 'Enginn öruggur staður fannst innan valinna marka. Reyndu aftur, breyttu leiksvæðinu í Stillingum, eða farðu heim.',
           msgForegroundResumeReminder: (obj) => obj ? `Velkomin aftur. ${obj}` : 'Velkomin aftur. Ævintýrið heldur áfram.',
           msgMotionDenied: 'Hreyfiskynjurum var hafnað. Hreyfihnappar eru nú sýnilegir á skjánum svo þú getir samt gengið og snúið þér innanhúss.',
@@ -9865,6 +9876,17 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportQueueFull: 'The offline report queue is full (5 pending reports). Please reconnect so queued reports can be sent first.',
           betaBannerPendingCount: (n) => `Beta: ${n} reports waiting to send`,
           indoorRoomSizeGroupAria: 'Room size',
+          msgPortalCarryAhead: (name, distText) => `You are carrying ${name}. The Fairytale Portal is straight ahead, ${distText}. Follow the chime home.`,
+          msgPortalCarryBehind: (name, distText) => `You are carrying ${name}. Turn around, the Fairytale Portal is ${distText} behind you.`,
+          msgPortalCarryDir: (name, dirText, distText) => `You are carrying ${name}. The Fairytale Portal is ${dirText}, ${distText}. Follow the chime home.`,
+          msgPortalCarryAtHome: (name) => `You are carrying ${name} and you are already at the Fairytale Portal. Tap Send Home to complete delivery.`,
+          msgTutorialRiddleRetry: (name) => `Almost! ${name} is still here. Say hello and try again.`,
+          msgStoryChapterUnlockedFirst: (title) => `You helped your first friend get home! Chapter one, ${title}, is ready in your Collection.`,
+          msgStoryChapterUnlocked: (num, title) => `New story chapter unlocked! Chapter ${num}, ${title}, is ready in your Collection.`,
+          msgAdultCatchAssisted: (name, streak) => `You found ${name} with assistance. Streak: ${streak}.`,
+          msgAdultCatchShort: (name, streak) => `You found ${name}. Streak: ${streak}.`,
+          adultCatchToastAssisted: 'Assisted rescue',
+          adultCatchToastShort: 'Rescued',
           msgNoSafeSpawnRecover: 'No safe spot was found inside your selected boundaries. Retry, adjust your play area in Settings, or return Home.',
           msgForegroundResumeReminder: (obj) => obj ? `Welcome back. ${obj}` : 'Welcome back. Your adventure continues.',
           msgMotionDenied: 'Motion sensor access was denied. On-screen step and turn buttons are now enabled so you can still play indoors.',
@@ -10878,6 +10900,17 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportQueueFull: 'Køen til rapporter er fuld (5 afventende rapporter). Opret forbindelse igen for at sende dem først.',
           betaBannerPendingCount: (n) => `Beta: ${n} rapporter afventer afsendelse`,
           indoorRoomSizeGroupAria: 'Rumstørrelse',
+          msgPortalCarryAhead: (name, distText) => `Du bærer ${name}. Eventyrportalen er lige fremme, ${distText}. Følg klokken hjem.`,
+          msgPortalCarryBehind: (name, distText) => `Du bærer ${name}. Vend dig om, Eventyrportalen er ${distText} bag dig.`,
+          msgPortalCarryDir: (name, dirText, distText) => `Du bærer ${name}. Eventyrportalen er ${dirText}, ${distText}. Følg klokken hjem.`,
+          msgPortalCarryAtHome: (name) => `Du bærer ${name}, og du er allerede ved Eventyrportalen. Tryk på Send hjem for at aflevere.`,
+          msgTutorialRiddleRetry: (name) => `Næsten! ${name} er her stadig. Sig hej og prøv igen.`,
+          msgStoryChapterUnlockedFirst: (title) => `Du hjalp din første ven hjem! Kapitel 1, ${title}, er klar i din Samling.`,
+          msgStoryChapterUnlocked: (num, title) => `Nyt historiekapitel låst op! Kapitel ${num}, ${title}, er klar i din Samling.`,
+          msgAdultCatchAssisted: (name, streak) => `Du fandt ${name} med hjælp. Stime: ${streak}.`,
+          msgAdultCatchShort: (name, streak) => `Du fandt ${name}. Stime: ${streak}.`,
+          adultCatchToastAssisted: 'Hjulpne redning',
+          adultCatchToastShort: 'Reddet',
           msgNoSafeSpawnRecover: 'Ingen sikker placering blev fundet inden for dine valgte grænser. Prøv igen, skift legeområde i Indstillinger, eller gå hjem.',
           msgForegroundResumeReminder: (obj) => obj ? `Velkommen tilbage. ${obj}` : 'Velkommen tilbage. Dit eventyr fortsætter.',
           msgMotionDenied: 'Adgang til bevægelsessensorer blev afvist. Knapper på skærmen er nu slået til, så du stadig kan spille indendørs.',
@@ -15329,31 +15362,43 @@ globalThis.HljodleitStoryScore = Object.freeze({
     return lvl;
   }
 
+  // Provisional beta difficulty profiles — centralized for easy post-testing balancing.
+  var DIFFICULTY_PROFILES = {
+    easy:   { wanderSpeed: 0,    maxActiveCap: 2, allowEscape: false, timeScale: 1.0  },
+    medium: { wanderFloor: 0.55, maxActiveCap: 5, allowEscape: true,  timeScale: 0.90 },
+    hard:   { wanderFloor: 1.05, maxActiveCap: 5, allowEscape: true,  timeScale: 0.80, captureCap: 0.80, forceEscape: true }
+  };
+
   function computeActiveLevelRules(opts) {
     var o = opts || {};
     var cfg = getLevelConfig(o.level);
     var tierRank = { easy: 0, medium: 1, hard: 2 };
+    var diff = (o.difficulty === 'medium' || o.difficulty === 'hard') ? o.difficulty : 'easy';
+    var profile = DIFFICULTY_PROFILES[diff];
     var riddleTier = cfg.riddleTier;
     var wanderSpeed = cfg.wanderSpeed;
     var captureScale = cfg.captureScale;
     var latePolicy = cfg.latePolicy;
     var graceSec = cfg.graceSec;
-    var timeScale = 1.0;
+    var timeScale = profile.timeScale;
 
-    if (o.difficulty === 'medium') {
+    if (diff === 'easy') {
+      // Easy beta rules: stationary creatures, no time-based escapes, and max 2 simultaneous unless overridden.
+      wanderSpeed = 0;
+      latePolicy = 'full';
+      graceSec = 0;
+    } else if (diff === 'medium') {
       if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
-      wanderSpeed = Math.max(wanderSpeed, 0.55);
-      timeScale = 0.90;
-    } else if (o.difficulty === 'hard') {
+      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
+    } else if (diff === 'hard') {
       riddleTier = 'hard';
-      wanderSpeed = Math.max(wanderSpeed, 1.05);
-      captureScale = Math.min(captureScale, 0.80);
-      timeScale = 0.80;
+      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
+      captureScale = Math.min(captureScale, profile.captureCap);
       latePolicy = 'escape';
       graceSec = 0;
     }
 
-    if (o.ageProfile === 'adult' && o.difficulty !== 'hard') {
+    if (o.ageProfile === 'adult' && diff !== 'hard') {
       latePolicy = 'full';
       graceSec = 0;
     }
@@ -15364,7 +15409,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }
 
     var fixedCount = (o.activeCountPref && o.activeCountPref !== 'auto') ? parseInt(o.activeCountPref, 10) : 0;
-    var maxActive = (fixedCount >= 1 && fixedCount <= 5) ? fixedCount : cfg.maxActive;
+    var maxActive = (fixedCount >= 1 && fixedCount <= 5) ? fixedCount : Math.min(cfg.maxActive, profile.maxActiveCap);
     var riddlesActive = Boolean(o.riddlesActive);
 
     return Object.assign({}, cfg, {
@@ -15393,8 +15438,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
     var target = p.target || {};
     var rules = p.rules || getLevelConfig(1);
     var isFirstSpeciesDiscovery = Boolean(p.isFirstSpeciesDiscovery);
-    var effRatio = p.effRatio === undefined ? 1.0 : p.effRatio;
-    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio || 1.0)) * 100);
+    var effRatio = p.effRatio === undefined ? 1.0 : (p.effRatio === null ? 0.5 : p.effRatio);
+    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio)) * 100);
     var noHint = (p.hintsSinceLastCatch || 0) === 0;
     var firstTry = (target.wrongTries || 0) === 0;
     var ageProfile = p.ageProfile || 'age6to12';
@@ -15446,7 +15491,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
 
     var ratio = target.timeLimitSec > 0 ? (target.elapsedSec || 0) / target.timeLimitSec : 0;
     var onTime = rules.calmMode ? true : (ratio <= 1.0);
-    var effFrac = Math.max(0, Math.min(1, ((effRatio || 1.0) - 0.5) / 0.45));
+    var effFrac = Math.max(0, Math.min(1, (effRatio - 0.5) / 0.45));
 
     var earnedBase = 0;
     var speedBonus = 0;
@@ -15634,6 +15679,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
 
   var api = {
     LEVEL_CONFIGS: LEVEL_CONFIGS,
+    DIFFICULTY_PROFILES: DIFFICULTY_PROFILES,
     getLevelConfig: getLevelConfig,
     getLevelForScore: getLevelForScore,
     computeActiveLevelRules: computeActiveLevelRules,
@@ -22879,32 +22925,38 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }, true);
   }
 
-  function scheduleMovementHintTimer(delayMs = 9000) {
+  function scheduleMovementHintTimer(delayMs) {
     clearMovementHintTimer();
     const mv = state.activeMovement;
     if (!mv || !state.running || isBrowsingMenus()) return;
-    if (mv.hintsUsed >= mv.maxHints) return;
+    const maxAuto = typeof mv.maxAutoReminders === 'number' ? mv.maxAutoReminders : 2;
+    if ((mv.autoRemindersUsed || 0) >= maxAuto) return;
+    const waitMs = typeof delayMs === 'number' && Number.isFinite(delayMs)
+      ? delayMs
+      : (state.ageProfile === 'under6' ? 14000 : 12000);
     state.movementHintTimerId = schedTimeout(() => {
       state.movementHintTimerId = null;
       if (!state.activeMovement || state.activeMovement !== mv || !state.running || isBrowsingMenus()) return;
-      if (mv.hintsUsed >= mv.maxHints) return;
-      mv.hintsUsed++;
+      if ((mv.autoRemindersUsed || 0) >= maxAuto) return;
+      // Automatic reminders never consume a player's wrong-attempt allowance!
+      mv.autoRemindersUsed = (mv.autoRemindersUsed || 0) + 1;
       const hintId = getStallHintId(mv);
       renderMovementCard();
       playMovementHintClip(hintId);
-    }, delayMs);
+    }, waitMs);
   }
 
   function playActiveMovementAudio(scheduleHint = true) {
     const mv = state.activeMovement;
     if (!mv) return;
     clearMovementHintTimer();
-    if (scheduleHint) scheduleMovementHintTimer(11500);
+    // Generous safety fallback only if spoken audio never fires onEnded; primary timer starts after instructions finish.
+    if (scheduleHint) scheduleMovementHintTimer(18000);
     const promptText = (mv.challenge.langs && mv.challenge.langs[state.lang]) || mv.challenge.langs.en;
     announceSR(promptText);
     playPiperClip('mv', mv.challenge.id, promptText, () => {
       if (scheduleHint && state.activeMovement === mv && state.running) {
-        scheduleMovementHintTimer(9000);
+        scheduleMovementHintTimer();
       }
     }, true);
   }
@@ -22933,15 +22985,21 @@ globalThis.HljodleitStoryScore = Object.freeze({
         }
       }
     }
+    const maxWrong = getMovementMaxHintsForProfile();
     state.activeMovement = {
       target,
       challenge,
       progress: 0,
       hintsUsed: 0,
-      maxHints: getMovementMaxHintsForProfile(),
+      maxHints: maxWrong,
+      wrongAttempts: 0,
+      maxWrongAttempts: maxWrong,
+      autoRemindersUsed: 0,
+      maxAutoReminders: 2,
       turnAccumDeg: 0,
       lastHeadingDeg: state.player.heading,
       lastTurnAt: 0,
+      lastWrongTurnAt: 0,
       straySteps: 0
     };
     state.movementOpenedAt = nowPerf();
@@ -23026,14 +23084,15 @@ globalThis.HljodleitStoryScore = Object.freeze({
     renderUI(undefined, true);
   }
 
-  function recordMovementAction(actionType, fromAccessibleBtn = false) {
+  function recordMovementAction(actionType, fromAccessibleBtn = false, opts = null) {
     const mv = state.activeMovement;
     if (!mv || !state.running) return false;
     const expected = mv.challenge.action;
+    const preserveTurnAccum = Boolean(opts && opts.preserveTurnAccum);
 
     if (actionType === expected) {
       mv.progress++;
-      mv.turnAccumDeg = 0;
+      if (!preserveTurnAccum) mv.turnAccumDeg = 0;
       mv.straySteps = 0;
       playMovementStepNote(mv.progress);
       haptic(25);
@@ -23063,8 +23122,11 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }
 
     clearMovementHintTimer();
-    if (mv.hintsUsed < mv.maxHints) {
-      mv.hintsUsed++;
+    const maxWrong = typeof mv.maxWrongAttempts === 'number' ? mv.maxWrongAttempts : mv.maxHints;
+    const wrongCount = typeof mv.wrongAttempts === 'number' ? mv.wrongAttempts : mv.hintsUsed;
+    if (wrongCount < maxWrong) {
+      mv.wrongAttempts = wrongCount + 1;
+      mv.hintsUsed = mv.wrongAttempts;
       playMovementMismatchTone();
       haptic(35);
       renderMovementCard();
@@ -23080,38 +23142,58 @@ globalThis.HljodleitStoryScore = Object.freeze({
   function feedMovementHeading(newHeadingDeg) {
     const mv = state.activeMovement;
     if (!mv || !state.running || isBrowsingMenus()) return;
+    const wantLeft = mv.challenge.action === 'turn_left';
+    const wantRight = mv.challenge.action === 'turn_right';
+    // Ignore unrelated heading changes during stepping or jumping challenges
+    if (!wantLeft && !wantRight) {
+      mv.lastHeadingDeg = newHeadingDeg;
+      return;
+    }
     const now = nowPerf();
     const prev = typeof mv.lastHeadingDeg === 'number' ? mv.lastHeadingDeg : newHeadingDeg;
     const delta = ((newHeadingDeg - prev + 540) % 360) - 180;
     // Ignore tiny sub-1.5° compass jitter WITHOUT advancing lastHeadingDeg so smooth 60 Hz turns still accumulate!
     if (Math.abs(delta) < 1.5) return;
     mv.lastHeadingDeg = newHeadingDeg;
-    if (Math.abs(delta) > 120) return;
-    // Adult cane-wobble grace: require a deliberate 82° wrong turn AND ignore wrong-turn wobble during the first 2.5s settle window
+    if (Math.abs(delta) > 150) return;
+    // Adult cane-wobble grace: ignore wrong-turn wobble during the first 2.5s settle window
     const isAdult = state.ageProfile === 'adult';
-    const wantLeft = mv.challenge.action === 'turn_left';
-    const wantRight = mv.challenge.action === 'turn_right';
     const inAdultSettleGrace = isAdult && (now - (state.movementOpenedAt || 0) < 2500);
     if (inAdultSettleGrace && ((wantLeft && delta > 0) || (wantRight && delta < 0))) return;
     mv.turnAccumDeg = (mv.turnAccumDeg || 0) + delta;
-    if (now - (mv.lastTurnAt || 0) < 450) return;
 
-    // Require 72° for simple single-turn prompts (rejecting 65° while accepting smooth 75°–78° turns)
-    // and 82° per quarter-turn for multi-turn 180°/360° exercises (rejecting 125° for 180°), preserving overshoot.
+    // Require 72° for simple single-turn prompts and 82° per quarter-turn for multi-turn 180°/270°/360° exercises,
+    // preserving legitimate rotational overshoot across continuous turns without artificial cooldown blocks.
     const baseTurnThresh = (mv.challenge.targetCount >= 2) ? 82 : 72;
     const leftThresh = (isAdult && wantRight) ? 78 : (wantLeft ? baseTurnThresh : 72);
     const rightThresh = (isAdult && wantLeft) ? 78 : (wantRight ? baseTurnThresh : 72);
 
-    if (mv.turnAccumDeg <= -leftThresh) {
-      mv.turnAccumDeg += leftThresh;
-      mv.lastTurnAt = now;
-      recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
-      recordMovementAction('turn_left', false);
-    } else if (mv.turnAccumDeg >= rightThresh) {
-      mv.turnAccumDeg -= rightThresh;
-      mv.lastTurnAt = now;
-      recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
-      recordMovementAction('turn_right', false);
+    if (wantLeft) {
+      while (state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh) {
+        mv.turnAccumDeg += leftThresh;
+        mv.lastTurnAt = now;
+        recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
+        recordMovementAction('turn_left', false, { preserveTurnAccum: true });
+      }
+      if (state.activeMovement === mv && mv.turnAccumDeg >= rightThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
+        mv.turnAccumDeg -= rightThresh;
+        mv.lastWrongTurnAt = now;
+        recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
+        recordMovementAction('turn_right', false, { preserveTurnAccum: true });
+      }
+    } else if (wantRight) {
+      while (state.activeMovement === mv && mv.turnAccumDeg >= rightThresh) {
+        mv.turnAccumDeg -= rightThresh;
+        mv.lastTurnAt = now;
+        recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
+        recordMovementAction('turn_right', false, { preserveTurnAccum: true });
+      }
+      if (state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
+        mv.turnAccumDeg += leftThresh;
+        mv.lastWrongTurnAt = now;
+        recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
+        recordMovementAction('turn_left', false, { preserveTurnAccum: true });
+      }
     }
   }
 
@@ -23220,6 +23302,29 @@ globalThis.HljodleitStoryScore = Object.freeze({
     playPiperClip('portal', clipKey, fairytaleMsg, onDone, true);
   }
 
+  function buildPortalCarryGuidance(name) {
+    const L = t();
+    const hdx = state.parkCenter.x - state.player.x;
+    const hdy = state.parkCenter.y - state.player.y;
+    const dist = Math.hypot(hdx, hdy);
+    const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
+    const dirText = directionPhrase(rel);
+    const distText = distancePhrase(dist);
+    if (dist <= portalRadiusM()) {
+      return typeof L.msgPortalCarryAtHome === 'function' ? L.msgPortalCarryAtHome(name) : L.msgPortalNear;
+    }
+    if (Math.abs(rel) <= 30 && typeof L.msgPortalCarryAhead === 'function') {
+      return L.msgPortalCarryAhead(name, distText);
+    }
+    if (Math.abs(rel) >= 150 && typeof L.msgPortalCarryBehind === 'function') {
+      return L.msgPortalCarryBehind(name, distText);
+    }
+    if (typeof L.msgPortalCarryDir === 'function') {
+      return L.msgPortalCarryDir(name, dirText, distText);
+    }
+    return L.msgPortalCarryShort(name);
+  }
+
   function announcePortalDirection() {
     const L = t();
     const hdx = state.parkCenter.x - state.player.x;
@@ -23311,6 +23416,38 @@ globalThis.HljodleitStoryScore = Object.freeze({
     return playLevelUpVoice;
   }
 
+  function recordAndAnnounceStoryHomecoming(creatureIds, opts = {}) {
+    const beforeProg = storage.loadStoryProgress(state.ageProfile);
+    const beforeSet = new Set(beforeProg.unlockedChapters || []);
+    const afterProg = storage.recordStoryHomecoming(creatureIds, {
+      fromTutorial: Boolean(opts && opts.fromTutorial),
+      ageProfile: state.ageProfile
+    });
+    const newlyUnlocked = (afterProg.unlockedChapters || []).filter((id) => !beforeSet.has(id));
+    if (!state.announcedChapterUnlocks) state.announcedChapterUnlocks = new Set();
+    const L = t();
+    const unlockMsgs = [];
+    for (const chId of newlyUnlocked) {
+      if (state.announcedChapterUnlocks.has(chId)) continue;
+      state.announcedChapterUnlocks.add(chId);
+      const scene = StoryBank && StoryBank.scenes ? StoryBank.scenes[chId] : null;
+      const title = (scene && scene.title && (scene.title[state.lang] || scene.title.en)) || chId;
+      const numMatch = /^ch(\d+)$/.exec(chId);
+      const num = numMatch ? Number(numMatch[1]) : 1;
+      if (chId === 'ch1' && typeof L.msgStoryChapterUnlockedFirst === 'function') {
+        unlockMsgs.push(L.msgStoryChapterUnlockedFirst(title));
+      } else if (typeof L.msgStoryChapterUnlocked === 'function') {
+        unlockMsgs.push(L.msgStoryChapterUnlocked(num, title));
+      }
+    }
+    const unlockText = unlockMsgs.join(' ');
+    if (unlockText) {
+      state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 3000);
+      addLog(unlockText);
+    }
+    return { progress: afterProg, newlyUnlocked, unlockText };
+  }
+
   function deliverCarriedToPortal(opts = {}) {
     if (!state.carriedCreatures.length) return false;
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, or while outdoor GPS is unreliable.
@@ -23346,10 +23483,10 @@ globalThis.HljodleitStoryScore = Object.freeze({
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     const firstDeliveredId = carried[0] ? carried[0].id : null;
     if (state.tutorialStep > 0) {
-      storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true, ageProfile: state.ageProfile });
+      const tutHomeRes = recordAndAnnounceStoryHomecoming(carried.map((c) => c.id), { fromTutorial: true });
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
-      const doneMsg = getTutorialDoneText();
+      const doneMsg = tutHomeRes.unlockText ? `${getTutorialDoneText()} ${tutHomeRes.unlockText}` : getTutorialDoneText();
       if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
       state.tutorialPendingAction = 'finish';
       const finishTutNow = () => {
@@ -23373,7 +23510,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
 
     state.portalDeliveredTotal += count;
     recordPortalDelivery(count);
-    storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false, ageProfile: state.ageProfile });
+    const portalHomeRes = recordAndAnnounceStoryHomecoming(carried.map((c) => c.id), { fromTutorial: false });
+    state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 2600);
     const portalWalkGoalDone = advanceWalkGoalRescues(count);
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
@@ -23409,8 +23547,9 @@ globalThis.HljodleitStoryScore = Object.freeze({
       const msgBase = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
       const expBase = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
       const goalSuffix = (portalWalkGoalDone && typeof L.msgWalkGoalDone === 'function') ? ` ${L.msgWalkGoalDone(portalWalkGoalDone)}` : '';
-      const msg = `${msgBase}${goalSuffix}`;
-      const expMsg = `${expBase}${goalSuffix}`;
+      const unlockSuffix = portalHomeRes.unlockText ? ` ${portalHomeRes.unlockText}` : '';
+      const msg = `${msgBase}${unlockSuffix}${goalSuffix}`;
+      const expMsg = `${expBase}${unlockSuffix}${goalSuffix}`;
 
       const newLevel = getLevelForScore(state.score);
       if (newLevel > state.level) {
@@ -23517,12 +23656,19 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }
 
     const rules = getActiveLevelRules();
-    const walkedSinceCatch = Math.max(0.5, state.om.walkedSinceCatch || 0);
+    const rawWalkedM = Math.max(0, state.om.walkedSinceCatch || 0);
     const straightStart = target.startDist || 1;
-    const effRatio = state.om.walkedSinceCatch > 0.5 ? Math.min(1.0, Math.max(0.2, straightStart / walkedSinceCatch)) : 1.0;
-    const effPct = Math.round(effRatio * 100);
-    state.om.efficiencies.push(effRatio);
-    if (state.om.efficiencies.length > 500) state.om.efficiencies.shift();
+    const navigationType = target.assisted
+      ? 'assisted'
+      : ((rawWalkedM < 0.8 || straightStart < 1.0) ? 'insufficient_movement' : 'independent');
+    const effRatio = navigationType === 'independent'
+      ? Math.min(1.0, Math.max(0.2, straightStart / Math.max(0.5, rawWalkedM)))
+      : null;
+    const effPct = effRatio !== null ? Math.round(effRatio * 100) : null;
+    if (navigationType === 'independent' && effRatio !== null) {
+      state.om.efficiencies.push(effRatio);
+      if (state.om.efficiencies.length > 500) state.om.efficiencies.shift();
+    }
     if (target.startSide === 'left') {
       state.om.leftCatches++;
       state.om.leftSecSum += (target.elapsedSec || 0);
@@ -23542,9 +23688,10 @@ globalThis.HljodleitStoryScore = Object.freeze({
     state.levelCatches++;
     state.hintsSinceLastCatch = 0;
     state.om.walkedSinceCatch = 0;
+    state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 2600);
     const avgEffPct = state.om.efficiencies.length
       ? Math.round((state.om.efficiencies.reduce((a, b) => a + b, 0) / state.om.efficiencies.length) * 100)
-      : effPct;
+      : (effPct !== null ? effPct : 0);
     const under6Crowns = Math.floor((state.starTokens || 0) / 3);
     const under6InCrown = (state.starTokens || 0) % 3;
     const under6GotCrown = res.ageMode === 'under6' && under6InCrown === 0 && (state.starTokens || 0) > 0;
@@ -23563,7 +23710,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
       creature: name,
       side: target.startSide || 'center',
       distStart: Math.round(straightStart),
-      walkedM: Math.round(walkedSinceCatch),
+      walkedM: Math.round(rawWalkedM),
+      navigationType,
       efficiencyPct: effPct,
       elapsedSec: Math.round((target.elapsedSec || 0) * 10) / 10,
       points: res.total,
@@ -23572,9 +23720,14 @@ globalThis.HljodleitStoryScore = Object.freeze({
     if (state.om.events.length > 500) state.om.events.shift();
     saveScoreRecord(state.score, state.level);
 
+    const adultToast = navigationType === 'assisted'
+      ? (L.adultCatchToastAssisted || L.adultCatchToast(effPct || 0, res.noHint))
+      : (navigationType === 'insufficient_movement'
+        ? (L.adultCatchToastShort || L.adultCatchToast(effPct || 0, res.noHint))
+        : L.adultCatchToast(effPct, res.noHint));
     const catchToastText = res.ageMode === 'under6'
       ? L.under6CatchToast(under6GotCrown ? 3 : under6InCrown, under6GotCrown)
-      : (res.ageMode === 'adult' ? L.adultCatchToast(effPct, res.noHint) : L.catchToast(res));
+      : (res.ageMode === 'adult' ? adultToast : L.catchToast(res));
     state.hudFlashText = catchToastText;
     state.hudFlashType = 'flash';
     state.hudFlashUntil = nowPerf() + 5500;
@@ -23583,6 +23736,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
       state.indoorBoundaryGraceUntil = nowPerf() + 2500;
     }
     let portalBagFull = false;
+    let catchUnlockText = '';
     if (isHomePortalActive()) {
       const homeDistNow = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
       state.carriedCreatures.push({
@@ -23595,11 +23749,13 @@ globalThis.HljodleitStoryScore = Object.freeze({
       state.portalBeaconHoldUntil = nowPerf() + 1800;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
     } else {
-      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming
-      storage.recordStoryHomecoming([target.arch.id], { fromTutorial: false, ageProfile: state.ageProfile });
+      // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming (not a portal delivery)
+      const homeRes = recordAndAnnounceStoryHomecoming([target.arch.id], { fromTutorial: false });
+      catchUnlockText = homeRes.unlockText || '';
       renderCollection();
     }
 
+    const portalGuidanceText = portalBagFull ? buildPortalCarryGuidance(name) : '';
     const newLevel = res.ageMode === 'under6' ? state.level : getLevelForScore(state.score);
     if (res.ageMode !== 'under6' && newLevel > state.level) {
       const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
@@ -23609,17 +23765,18 @@ globalThis.HljodleitStoryScore = Object.freeze({
       const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
         speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), true);
       } : null;
-      const portalSrHint = portalBagFull && L.msgPortalCarryShort ? ` ${L.msgPortalCarryShort(name)}` : '';
+      const portalSrHint = portalGuidanceText ? ` ${portalGuidanceText}` : '';
+      const unlockSrHint = catchUnlockText ? ` ${catchUnlockText}` : '';
       const playLvlVoice = triggerLevelUp(newLevel, {
         deferSpawn: portalBagFull,
         waitForExternalChain: true,
-        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + portalSrHint,
+        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + unlockSrHint + portalSrHint,
         afterLevelVoice: portalBagFull ? () => {
           if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
           const carriedCount = state.carriedCreatures.length;
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
-          const pMsg = carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name);
-          const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
+          const pMsg = portalGuidanceText || (carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name));
+          const eMsg = portalGuidanceText || (carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name));
           const afterEscortLvl = () => {
             const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
             if (!played && speakWalkGoalDone) speakWalkGoalDone();
@@ -23650,15 +23807,21 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }
 
     const curCfg = getLevelConfig(state.level);
+    const adultWinMsg = navigationType === 'assisted' && typeof L.msgAdultCatchAssisted === 'function'
+      ? L.msgAdultCatchAssisted(name, state.streak)
+      : (navigationType === 'insufficient_movement' && typeof L.msgAdultCatchShort === 'function'
+        ? L.msgAdultCatchShort(name, state.streak)
+        : L.msgAdultCatch(name, effPct || 0, res.noHint, state.streak, avgEffPct));
     const winMsg = res.ageMode === 'under6'
       ? (under6GotCrown ? L.msgUnder6Crown(name, under6Crowns) : L.msgUnder6Star(name, under6InCrown))
       : (res.ageMode === 'adult'
-        ? L.msgAdultCatch(name, effPct, res.noHint, state.streak, avgEffPct)
+        ? adultWinMsg
         : (rules.riddlesActive
           ? L.msgWinScore(name, res.total, state.score, curCfg.nextPoints)
           : L.msgCaughtNoRiddle(name, res.total, state.score, curCfg.nextPoints)));
-    const portalCarrySr = portalBagFull && L.msgPortalCarryShort ? ` ${L.msgPortalCarryShort(name)}` : '';
-    announceSR(`${winMsg}${portalCarrySr}`);
+    const portalCarrySr = portalGuidanceText ? ` ${portalGuidanceText}` : '';
+    const unlockCarrySr = catchUnlockText ? ` ${catchUnlockText}` : '';
+    announceSR(`${winMsg}${unlockCarrySr}${portalCarrySr}`);
     const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
     const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
       speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
@@ -23711,17 +23874,22 @@ globalThis.HljodleitStoryScore = Object.freeze({
     } else {
       haptic(60);
       closeRiddle();
+
+      // In tutorial, keep cricket right where it is and give honest retry feedback without saying it moved!
+      if (state.tutorialStep > 0) {
+        const retryMsg = typeof t().msgTutorialRiddleRetry === 'function'
+          ? t().msgTutorialRiddleRetry(name)
+          : t().msgScurry(name);
+        speakSystem(retryMsg, true);
+        renderUI();
+        return;
+      }
+
       if (audioCtx && target.panner) playScurrySound(audioCtx, target.panner.input);
       const scurryMsg = t().msgScurry(name);
       announceSR(scurryMsg);
       const wrongKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|wrong2`]) ? 'wrong2' : 'wrong';
       playPiperClip(target.arch.id, wrongKey, scurryMsg);
-
-      // In tutorial, keep cricket close so the kid can immediately try again
-      if (state.tutorialStep > 0) {
-        setTutorialStep(4);
-        return;
-      }
 
       state.streak = 0;
       target.wrongTries = (target.wrongTries || 0) + 1;
@@ -23791,6 +23959,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
     const uy = nearest.dy / Math.max(0.01, nearest.dist);
     tg.x -= ux * stepCloser;
     tg.y -= uy * stepCloser;
+    tg.assisted = true;
 
     playBeckonChime();
     haptic(25);
@@ -23900,15 +24069,20 @@ globalThis.HljodleitStoryScore = Object.freeze({
       speakSystem(t().msgNearPrompt(name) + othersSuffix, true, ['near'], false, onHintDone);
     } else {
       const rules = getActiveLevelRules();
-      const hasDeadline = rules.latePolicy !== 'full' && !rules.calmMode && !nearest.target.noTimeout;
-      if (state.tutorialStep === 0 && hasDeadline && rules.level >= 2) {
-        const totalLimit = (nearest.target.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (nearest.target.graceSec || 0) : 0);
-        const rem = Math.max(1, Math.ceil(totalLimit - (nearest.target.elapsedSec || 0)));
+      const remSec = getTargetRemainingDeadlineSec(nearest.target, rules);
+      if (state.tutorialStep === 0 && remSec !== null && rules.level >= 2) {
+        const rem = Math.max(1, Math.ceil(remSec));
         speakSystem(t().msgHintTimed(name, dirText, distText, rem) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
       } else {
         speakSystem(t().msgHint(name, dirText, distText) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
       }
     }
+  }
+
+  function getTargetRemainingDeadlineSec(target, rules) {
+    if (!target || target.noTimeout || !rules || rules.calmMode || rules.latePolicy === 'full') return null;
+    const totalLimit = (target.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (target.graceSec || 0) : 0);
+    return Math.max(0, totalLimit - (target.elapsedSec || 0));
   }
 
   // =========================================================================
@@ -24049,23 +24223,24 @@ globalThis.HljodleitStoryScore = Object.freeze({
         tg.elapsedSec += isFocusedOutdoors ? dtSec : dtSec * 0.25;
 
         if (!rules.calmMode && nearestNow && nearestNow.target === tg && rules.latePolicy !== 'full') {
-          const remSec = tg.timeLimitSec - tg.elapsedSec;
-          if (!tg.warnedHalf && tg.elapsedSec >= tg.timeLimitSec * 0.5) {
+          const remSec = getTargetRemainingDeadlineSec(tg, rules);
+          const totalLimit = (tg.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
+          if (!tg.warnedHalf && totalLimit > 0 && tg.elapsedSec >= totalLimit * 0.5) {
             tg.warnedHalf = true;
             playTimerTick(false);
           }
-          if (!tg.warnedUrgent && remSec <= 8 && remSec > 0) {
+          if (!tg.warnedUrgent && remSec !== null && remSec <= 8 && remSec > 0) {
             tg.warnedUrgent = true;
             playTimerTick(true);
-            if (chkAutoAnnounce.checked) {
+            if (chkAutoAnnounce.checked && now >= (state.accomplishmentHoldUntil || 0)) {
               speakSystem(t().msgHurry(tg.arch.names[state.lang], Math.ceil(remSec)), false, ['hurry']);
             }
           }
         }
 
         if (canEscape && !escapedTarget) {
-          const totalDeadline = tg.timeLimitSec + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
-          if (tg.elapsedSec >= totalDeadline) {
+          const remEscape = getTargetRemainingDeadlineSec(tg, rules);
+          if (remEscape !== null && remEscape <= 0) {
             escapedTarget = tg;
           }
         }
@@ -24219,7 +24394,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
 
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
       const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
-      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      const accomplishmentHoldActive = now < (state.accomplishmentHoldUntil || 0);
+      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -29207,6 +29383,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
         portalDeliveredTotal: state.portalDeliveredTotal,
         ttsBufferCount: voice.getTtsBufferCount(),
         carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
+        omEfficiencyCount: state.om.efficiencies.length,
+        omLastNavigationType: state.om.events.length ? state.om.events[state.om.events.length - 1].navigationType : null,
         activeMovement: state.activeMovement ? {
           creatureId: state.activeMovement.target.arch.id,
           id: state.activeMovement.challenge.id,
@@ -29216,6 +29394,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
           calmSafe: state.activeMovement.challenge.calmSafe,
           progress: state.activeMovement.progress,
           hintsUsed: state.activeMovement.hintsUsed,
+          autoRemindersUsed: state.activeMovement.autoRemindersUsed || 0,
+          wrongAttempts: state.activeMovement.wrongAttempts || 0,
           maxHints: state.activeMovement.maxHints
         } : null,
         tutorialStep: state.tutorialStep,

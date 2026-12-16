@@ -2561,14 +2561,15 @@ describe('14. Movement Challenges (Gemini Audio, Age-Profile Hints 3/1/0, Calm F
     env.dev.sensors.setCompass(300); // +75 from 225 -> 300
     assert.equal(env.dev.getState().activeMovement, null, '4th wrong turn after 3 hints must scurry');
 
-    // 6-12: 1 retry hint -> stall timer fires gentle hint after 9s
+    // 6-12: 1 retry hint -> stall timer fires gentle automatic reminder without consuming wrong-attempt allowance (WP6 Section 3)
     ageSel.value = 'age6to12';
     ageSel.dispatchEvent({ type: 'change', target: ageSel });
     env.dev.spawnEncounter({ creatureId: 'puffin', distM: 0.4, bearingRelDeg: 0 });
     env.dev.actions.startMovementChallenge('mv_m_s1');
     assert.equal(env.dev.getState().activeMovement.maxHints, 1);
-    env.dev.advanceTime(12000, 200);
-    assert.equal(env.dev.getState().activeMovement.hintsUsed, 1, 'Stall timer must fire 1 retry hint for 6-12');
+    env.dev.advanceTime(19000, 200);
+    assert.equal(env.dev.getState().activeMovement.autoRemindersUsed, 1, 'Stall timer must fire 1 automatic reminder for 6-12');
+    assert.equal(env.dev.getState().activeMovement.hintsUsed, 0, 'Automatic reminder must NOT consume wrong-attempt retry allowance');
 
     // Mid-challenge language switch updates card text immediately; accessible button completes & restores focus
     const qIs = doc.getElementById('movementQuestion').textContent;
@@ -4506,10 +4507,13 @@ describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery',
       ageSel.dispatchEvent({ type: 'change', target: ageSel });
       doc.getElementById('chkRiddlesEnabled').checked = false;
       doc.getElementById('chkRiddlesEnabled').dispatchEvent({ type: 'change', target: doc.getElementById('chkRiddlesEnabled') });
-      env.dev.spawnEncounter({ creatureId: 'owl', distM: 0.5, bearingRelDeg: 0, noTimeout: false });
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      env.dev.spawnEncounter({ creatureId: 'owl', distM: 2.0, bearingRelDeg: 0, noTimeout: false });
       // Wait well past normal timer on Medium -> Adult must NOT lose creature to rush escape
       env.dev.advanceTime(90000, 1000);
       assert.equal(env.dev.getState().roundEscapes, 0, 'Adult on Medium must never lose creature to a rush escape timer');
+      // Walk independently to Melody Owl so O&M directness % is genuinely measured
+      env.dev.sensors.walkIndoorSteps(4, { vertAmp: 2.5, intervalMs: 500 });
       const owlPos = env.dev.getState().targets[0];
       env.dev.setPlayer({ x: owlPos.x, y: owlPos.y, heading: 0 });
       env.dev.actions.interact();
