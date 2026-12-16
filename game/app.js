@@ -6927,12 +6927,10 @@
     const firstArch = CREATURES.find((c) => c.id === carried[0].id);
     const firstName = firstArch ? firstArch.names[state.lang] : '';
 
-    // RouteCraft Reset Point: stepping through the Fairytale Portal indoors silently zeroes PDR step drift!
-    if (state.mode === 'indoor') {
-      state.player.x = 0;
-      state.player.y = 0;
-      state.parkCenter = { x: 0, y: 0 };
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.clearPendingMotion();
+    // Preserve estimated indoor player coordinates, heading, and calibrated room center on delivery;
+    // only clear transient motion buffers (explicit recentering remains available via recenterIndoorHome).
+    if (state.mode === 'indoor' && typeof indoorPdr !== 'undefined' && indoorPdr) {
+      indoorPdr.clearPendingMotion();
     }
 
     if (portalBanner) portalBanner.classList.add('hidden');
@@ -7600,7 +7598,7 @@
 
   function evaluateAndAnnounceBoundary(now, activeR) {
     if (state.customZone && state.customZone.phase !== 'idle') return false;
-    if (state.callHomeActive) return false;
+    if (state.callHomeActive && state.mode !== 'indoor') return false;
     const hdx = state.parkCenter.x - state.player.x;
     const hdy = state.parkCenter.y - state.player.y;
     const homeRel = relativeAngleDeg(hdx, hdy, state.player.heading);
@@ -7625,7 +7623,7 @@
         state.boundaryOutActive = true;
         state.boundaryNearWarned = true;
         state.boundaryPriorityUntil = now + 2600;
-        if (audioCtx) {
+        if (audioCtx && audioCtx.state === 'running') {
           try { playBoundaryRustle(); } catch (_) {}
         }
         haptic([40, 60, 40]);
@@ -7661,7 +7659,7 @@
       if (nearEdge && !state.boundaryNearWarned) {
         state.boundaryNearWarned = true;
         state.boundaryPriorityUntil = now + 1800;
-        if (audioCtx) {
+        if (audioCtx && audioCtx.state === 'running') {
           try { playBoundaryRustle(); } catch (_) {}
         }
         haptic([25, 35, 25]);
@@ -7690,9 +7688,17 @@
     const maxParkR = activeR * 0.92;
     const portalEscortFull = isPortalDeliveryPending();
     updateContinuousSpeechDucking();
-    // Suspend creature wandering, calls, and gameplay announcements while the player is reading Settings, Collection, or Quick Settings,
-    // or while waiting on audio recovery or introductory completion choice.
-    if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) return;
+    // Keep indoor boundary monitoring operational whenever live indoor displacement is tracked,
+    // even while audio recovery, introductory completion choices, or menus are open.
+    if (state.mode === 'indoor' && state.running) {
+      evaluateAndAnnounceBoundary(now, activeR);
+      if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
+        renderUI();
+        return;
+      }
+    } else if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
+      return;
+    }
     if (
       state.tutorialStep === 0 &&
       !isPortalDeliveryPending() &&
@@ -8639,7 +8645,7 @@
     if (portalBannerVisChanged) {
       portalBanner.classList.toggle('hidden', !showPortalBanner);
     }
-    const showIndoorBoundaryBanner = !showCviCard && state.mode === 'indoor' && state.running && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && isPlayerOutsideIndoorBounds();
+    const showIndoorBoundaryBanner = !showCviCard && state.mode === 'indoor' && state.running && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && isPlayerOutsideIndoorBounds();
     const boundaryBannerVisChanged = Boolean(indoorBoundaryBanner && indoorBoundaryBanner.classList.contains('hidden') === showIndoorBoundaryBanner);
     if (boundaryBannerVisChanged) {
       const hadBoundaryFocus = !showIndoorBoundaryBanner && isFocusInside(indoorBoundaryBanner);
@@ -9669,19 +9675,12 @@
   // Non-destructive Home-Base Check-In: clears accumulated position drift at (0, 0) while keeping active creatures in place!
   function recenterIndoorHome(silent = false, resetHeadingToo = false) {
     const driftM = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
-    if (isHomePortalActive() && state.carriedCreatures.length > 0) {
-      if (resetHeadingToo) {
-        state.indoorOriginDeg = state.lastRawCompassDeg || null;
-        state.player.heading = 0;
-        if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = 0;
-      }
-      deliverCarriedToPortal({ manualCheckIn: true });
-      return driftM;
-    }
     state.player.x = 0;
     state.player.y = 0;
     state.parkCenter = { x: 0, y: 0 };
     state.lastBoundaryWarnAt = 0;
+    state.boundaryOutActive = false;
+    state.boundaryNearWarned = false;
     state.indoorBoundaryGraceUntil = nowPerf() + 2500;
     if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
     if (resetHeadingToo) {
@@ -9692,6 +9691,10 @@
       if (resetHeadingToo) indoorPdr.recenterPositionAndHeading();
       else indoorPdr.recenterPositionOnly();
       indoorPdr.clearPendingMotion();
+    }
+    if (isHomePortalActive() && state.carriedCreatures.length > 0) {
+      deliverCarriedToPortal({ manualCheckIn: true });
+      return driftM;
     }
     const activeLeft = state.targets.filter((tg) => !tg.found).length;
     if (activeLeft === 0 && state.pendingRespawns.length === 0) {
@@ -10465,11 +10468,11 @@
       chkRiddlesEnabled.checked = false;
     }
     dismissLevelBanner();
-    if (state.mode === 'sim' || state.mode === 'indoor') {
+    if (state.mode === 'sim') {
       state.player.x = 0;
       state.player.y = 0;
     }
-    spawnParkTargets(false);
+    spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
     renderLevelRules();
     applyLanguage();
     if (announce) speakSystem(t().msgScoreReset);
@@ -10488,8 +10491,8 @@
       return;
     }
     if (state.targets.filter((tg) => !tg.found).length === 0 && state.pendingRespawns.length === 0) {
-      if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }
-      spawnParkTargets(true);
+      if (state.mode === 'sim') { state.player.x = 0; state.player.y = 0; }
+      spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
     } else {
       renderUI(undefined, true);
     }
@@ -11368,6 +11371,7 @@
       recordPlayerMovement(prevX, prevY, nx, ny);
       state.player.x = nx;
       state.player.y = ny;
+      evaluateAndAnnounceBoundary(now, activePlayRadiusM());
       if (state.indoorStepTick) playFootstepSound();
       dismissLevelBanner();
       tick();
@@ -12927,8 +12931,8 @@
     btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true, useGpsFrame: state.mode === 'gps' }));
   }
   btnRespawn.addEventListener('click', () => {
-    if (state.mode === 'sim' || state.mode === 'indoor') { state.player.x = 0; state.player.y = 0; }
-    spawnParkTargets(true);
+    if (state.mode === 'sim') { state.player.x = 0; state.player.y = 0; }
+    spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
     closeSettings();
   });
   btnDropHere.addEventListener('click', () => { dropCustomTargetHere(); closeSettings(); });

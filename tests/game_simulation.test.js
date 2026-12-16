@@ -2664,15 +2664,15 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     env.dev.actions.hint();
     assert.ok(env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('ævintýrahlið') || env.dev.audio.inspect().lastSpokenText.toLowerCase().includes('portal'));
 
-    // Walk back into Home Base portal radius -> auto-delivers, awards +50 bonus, AND zeroes indoor drift to (0, 0)!
+    // Walk back into Home Base portal radius -> auto-delivers, awards +50 bonus, and preserves estimated indoor coordinates!
     env.dev.setPlayer({ x: 0.35, y: 0.45, heading: 180 });
     env.dev.advanceTime(200);
     const st2 = env.dev.getState();
     assert.equal(st2.carriedCreatures.length, 0, 'Walking back to Home Base must auto-deliver carried creature through portal');
     assert.equal(st2.portalDeliveredTotal, 1);
     assert.equal(st2.score, scoreBeforeDelivery + 50, 'Delivering 1 creature must award +50 Portal Bonus');
-    assert.equal(st2.player.x, 0, 'Indoor Portal delivery must reset X drift to 0');
-    assert.equal(st2.player.y, 0, 'Indoor Portal delivery must reset Y drift to 0');
+    assert.ok(Math.abs(st2.player.x - 0.35) < 0.01, 'Indoor Portal delivery must preserve estimated X coordinate');
+    assert.ok(Math.abs(st2.player.y - 0.45) < 0.01, 'Indoor Portal delivery must preserve estimated Y coordinate');
     assert.equal(doc.getElementById('portalBanner').classList.contains('hidden'), true);
 
     // Manual Home Check-In while drifted 3m away delivers carried friend AND resets drift!
