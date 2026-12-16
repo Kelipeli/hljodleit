@@ -3,18 +3,21 @@
 
 Default operation is read-only preview. Applying a replacement requires BOTH
 --apply and an explicit disposable --stage-dir outside docs/ and audio_cache/.
-Original master recordings and published docs/ files are never modified.
+Multiple replacements into the same --stage-dir accumulate cleanly while preserving
+original backups and replacement history. Original master recordings and published
+docs/ files are never modified.
 """
 
 import argparse
 import base64
+import datetime
 import hashlib
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
@@ -26,34 +29,18 @@ from scripts import validate_audio_catalog as vac  # noqa: E402
 
 MIN_VALID_AUDIO_BYTES = 64
 VALID_AUDIO_FORMATS = ("mp3_id3", "mp3_frame", "wav", "ogg")
+STAGING_STATE_FILENAME = "staging_state.json"
+STAGING_FORMAT_VERSION = "hljodleit-audio-stage-v1"
 
 
 def probe_duration_seconds(file_path):
-    """Return audio duration in seconds via ffprobe if available, else None."""
-    if not shutil.which("ffprobe") or not os.path.isfile(file_path):
-        return None
-    try:
-        res = subprocess.run(
-            [
-                "ffprobe",
-                "-v", "error",
-                "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1",
-                file_path,
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=10,
-        )
-        val = float(res.stdout.strip())
-        return round(val, 3) if val > 0 else None
-    except Exception:
-        return None
+    """Return verified audio duration in seconds via ffprobe/ffmpeg if available, else None."""
+    probe = vac.probe_and_decode_audio(file_path)
+    return probe.get("durationSeconds") if probe.get("verified") else None
 
 
 def lookup_clip(clip_id, docs_dir):
-    """Locate an existing clip across published binary packages by its stable identifier."""
+    """Locate an existing clip across binary packages by its stable identifier."""
     manifest_path = os.path.join(docs_dir, embed_audio.AUDIO_PACKS_MANIFEST)
     if not os.path.isfile(manifest_path):
         raise FileNotFoundError(f"Missing published audio manifest: {manifest_path}")
@@ -116,8 +103,8 @@ def lookup_clip(clip_id, docs_dir):
     return None
 
 
-def validate_replacement_file(input_path, max_pack_mib=25.0):
-    """Validate a proposed replacement audio file before staging."""
+def validate_replacement_file(input_path, max_pack_mib=25.0, require_verified=True):
+    """Validate a proposed replacement audio file structurally and via full decoding."""
     if not input_path or not os.path.isfile(input_path):
         raise ValueError(f"Replacement file does not exist: {input_path}")
     with open(input_path, "rb") as rf:
@@ -136,12 +123,28 @@ def validate_replacement_file(input_path, max_pack_mib=25.0):
         raise ValueError(
             f"Unsupported or invalid audio file format ({fmt}). Expected valid MP3, WAV, or OGG bytes."
         )
+
+    probe = vac.probe_and_decode_audio(input_path)
+    if probe["toolsAvailable"] and not probe["verified"]:
+        raise ValueError(f"Invalid or unplayable audio file: {probe['error']}")
+    if not probe["toolsAvailable"] and require_verified:
+        raise ValueError(
+            "Audio decoding validation could not be executed because ffmpeg/ffprobe are unavailable. "
+            "Cannot apply an unverified replacement."
+        )
+
     return {
         "path": os.path.abspath(input_path),
         "byteLength": len(raw),
         "sha256": hashlib.sha256(raw).hexdigest(),
         "format": fmt,
-        "durationSeconds": probe_duration_seconds(input_path),
+        "verified": bool(probe["verified"]),
+        "verificationTool": probe["tool"],
+        "verificationNote": None if probe["verified"] else probe.get("error"),
+        "codec": probe.get("codec"),
+        "sampleRate": probe.get("sampleRate"),
+        "channels": probe.get("channels"),
+        "durationSeconds": probe.get("durationSeconds"),
         "rawBytes": raw,
     }
 
@@ -164,53 +167,116 @@ def _assert_safe_stage_dir(stage_dir, docs_dir, repo_root):
             )
 
 
+def _load_or_init_staging_context(docs_dir, stage_dir):
+    """Inspect stage_dir and either initialize from docs_dir or validate and resume an existing stage."""
+    with open(os.path.join(docs_dir, embed_audio.AUDIO_PACKS_MANIFEST), "r", encoding="utf-8") as mf:
+        source_manifest = json.load(mf)
+    source_audio_sha = str(source_manifest.get("audioSha") or "")
+
+    packs_dir = os.path.join(stage_dir, "packs")
+    state_path = os.path.join(stage_dir, STAGING_STATE_FILENAME)
+
+    stage_exists_nonempty = os.path.isdir(stage_dir) and any(
+        not name.startswith(".tmp_tx_") for name in os.listdir(stage_dir)
+    )
+    if not stage_exists_nonempty:
+        return {
+            "resumed": False,
+            "activePacksDir": docs_dir,
+            "activeManifest": source_manifest,
+            "state": {
+                "format": STAGING_FORMAT_VERSION,
+                "baseAudioSha": source_audio_sha,
+                "sourceDocsDir": os.path.abspath(docs_dir),
+                "currentAudioSha": source_audio_sha,
+                "replacements": {},
+                "history": [],
+            },
+        }
+
+    # Existing non-empty staging directory MUST be complete, intact, and compatible with docs_dir
+    if not os.path.isfile(state_path) or not os.path.isfile(os.path.join(packs_dir, embed_audio.AUDIO_PACKS_MANIFEST)):
+        raise ValueError(
+            f"Incomplete or incompatible staging directory ({stage_dir}): "
+            f"missing {STAGING_STATE_FILENAME} or packs/{embed_audio.AUDIO_PACKS_MANIFEST}."
+        )
+
+    try:
+        with open(state_path, "r", encoding="utf-8") as sf:
+            stage_state = json.load(sf)
+    except Exception as exc:
+        raise ValueError(f"Corrupted {STAGING_STATE_FILENAME} in staging directory ({stage_dir}): {exc}")
+
+    if not isinstance(stage_state, dict) or stage_state.get("format") != STAGING_FORMAT_VERSION:
+        raise ValueError(f"Incompatible staging directory format in {stage_dir}: {stage_state.get('format')!r}")
+
+    if str(stage_state.get("baseAudioSha") or "") != source_audio_sha:
+        raise ValueError(
+            f"Staging directory ({stage_dir}) belongs to a different source audio catalog "
+            f"(stage baseAudioSha={stage_state.get('baseAudioSha')!r}, source audioSha={source_audio_sha!r})."
+        )
+
+    # Validate staged packs integrity BEFORE resuming from them
+    embed_audio.reconstruct_bundle_from_published_packs(packs_dir)
+    with open(os.path.join(packs_dir, embed_audio.AUDIO_PACKS_MANIFEST), "r", encoding="utf-8") as pmf:
+        staged_manifest = json.load(pmf)
+
+    return {
+        "resumed": True,
+        "activePacksDir": packs_dir,
+        "activeManifest": staged_manifest,
+        "state": stage_state,
+    }
+
+
 def stage_replacement(clip_id, input_path, docs_dir, stage_dir, repo_root=REPO_ROOT, max_pack_mib=25.0):
-    """Stage a reversible single-clip replacement in a disposable staging directory."""
+    """Stage a reversible single-clip replacement in a disposable staging directory.
+
+    Accumulates multiple replacements cleanly when stage_dir already holds a valid stage,
+    never overwrites original clip backups, and writes atomically so failures never corrupt
+    an existing valid stage.
+    """
     _assert_safe_stage_dir(stage_dir, docs_dir, repo_root)
-    existing = lookup_clip(clip_id, docs_dir)
+
+    # 1. Validate replacement file thoroughly BEFORE touching or initializing stage_dir
+    replacement = validate_replacement_file(input_path, max_pack_mib=max_pack_mib, require_verified=True)
+
+    # 2. Load/validate existing stage or initialize from published docs_dir
+    ctx = _load_or_init_staging_context(docs_dir, stage_dir)
+    active_packs_dir = ctx["activePacksDir"]
+    active_manifest = ctx["activeManifest"]
+    stage_state = ctx["state"]
+
+    # 3. Look up target clip in the active pack directory (reflects prior staged replacements)
+    existing = lookup_clip(clip_id, active_packs_dir)
     if not existing:
-        raise ValueError(f"Clip identifier not found in published packages: {clip_id}")
+        raise ValueError(f"Clip identifier not found in audio packages: {clip_id}")
 
-    replacement = validate_replacement_file(input_path, max_pack_mib=max_pack_mib)
-
-    # Reconstruct full bundle from verified published packs (works without private audio_cache/)
-    bundle = embed_audio.reconstruct_bundle_from_published_packs(docs_dir)
+    # 4. Reconstruct full active bundle (works without private audio_cache/)
+    bundle = embed_audio.reconstruct_bundle_from_published_packs(active_packs_dir)
     bucket = existing["kind"]
     target_key = existing["clipId"]
     if target_key not in bundle[bucket]:
         raise ValueError(f"Reconstructed bundle missing expected key {target_key}")
 
-    # Load original manifest to preserve untouched pack metadata and order
-    with open(os.path.join(docs_dir, embed_audio.AUDIO_PACKS_MANIFEST), "r", encoding="utf-8") as mf:
-        orig_manifest = json.load(mf)
-
-    packs_out_dir = os.path.join(stage_dir, "packs")
-    backup_dir = os.path.join(stage_dir, "backup")
-    os.makedirs(packs_out_dir, exist_ok=True)
-    os.makedirs(backup_dir, exist_ok=True)
-
-    safe_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", existing["displayId"])
-    backup_path = os.path.join(backup_dir, f"{safe_name}.orig.bin")
-    with open(backup_path, "wb") as bf:
-        bf.write(existing["rawBytes"])
-
     # Replace ONLY the target clip in memory
     bundle[bucket][target_key] = base64.b64encode(replacement["rawBytes"]).decode("ascii")
 
-    # Rebuild ONLY the owning package; copy all unrelated packages byte-for-byte
+    # 5. Build updated affected pack in memory & verify size budget before writing anything
+    affected_pack_id = existing["packId"]
     new_manifest_packs = []
     clip_pack_map = {}
-    affected_pack_id = existing["packId"]
+    rebuilt_files = {}  # filename -> bytes
     new_pack_byte_length = existing["packByteLength"]
     new_pack_sha = ""
 
-    for item in orig_manifest.get("packs") or []:
+    for item in active_manifest.get("packs") or []:
         pid = item["packId"]
         bin_name = os.path.basename(item["binUrl"])
         idx_name = os.path.basename(item["indexUrl"])
 
         if pid == affected_pack_id:
-            with open(os.path.join(docs_dir, item["indexUrl"]), "r", encoding="utf-8") as f_idx:
+            with open(os.path.join(active_packs_dir, item["indexUrl"]), "r", encoding="utf-8") as f_idx:
                 orig_idx = json.load(f_idx)
             pack_clip_map = {k: bundle[bucket][k] for k in orig_idx["entries"].keys()}
             bin_bytes, bin_sha, idx_bytes, idx_sha, idx_obj = embed_audio.build_binary_pack_bytes(
@@ -224,10 +290,8 @@ def stage_replacement(clip_id, input_path, docs_dir, stage_dir, repo_root=REPO_R
                 raise ValueError(
                     f"Rebuilt pack {pid} ({len(bin_bytes)} bytes) exceeds {max_pack_mib:.1f} MiB budget."
                 )
-            with open(os.path.join(packs_out_dir, bin_name), "wb") as wf:
-                wf.write(bin_bytes)
-            with open(os.path.join(packs_out_dir, idx_name), "wb") as wf:
-                wf.write(idx_bytes)
+            rebuilt_files[bin_name] = bin_bytes
+            rebuilt_files[idx_name] = idx_bytes
             new_pack_byte_length = len(bin_bytes)
             new_pack_sha = bin_sha
             updated_item = dict(item)
@@ -240,11 +304,9 @@ def stage_replacement(clip_id, input_path, docs_dir, stage_dir, repo_root=REPO_R
                 for ck in sorted(idx_obj["entries"].keys()):
                     clip_pack_map[ck] = pid
         else:
-            shutil.copy2(os.path.join(docs_dir, item["binUrl"]), os.path.join(packs_out_dir, bin_name))
-            shutil.copy2(os.path.join(docs_dir, item["indexUrl"]), os.path.join(packs_out_dir, idx_name))
             new_manifest_packs.append(dict(item))
             if item.get("chapter") is not None:
-                with open(os.path.join(docs_dir, item["indexUrl"]), "r", encoding="utf-8") as f_idx:
+                with open(os.path.join(active_packs_dir, item["indexUrl"]), "r", encoding="utf-8") as f_idx:
                     other_idx = json.load(f_idx)
                 for ck in sorted((other_idx.get("entries") or {}).keys()):
                     clip_pack_map[ck] = pid
@@ -256,17 +318,92 @@ def stage_replacement(clip_id, input_path, docs_dir, stage_dir, repo_root=REPO_R
         separators=(",", ":"),
     )
     new_audio_sha = hashlib.sha256(canonical_audio_str.encode("utf-8")).hexdigest()[:10]
-    new_manifest = dict(orig_manifest)
+    new_manifest = dict(active_manifest)
     new_manifest["audioSha"] = new_audio_sha
     new_manifest["packs"] = new_manifest_packs
     new_manifest["clipPackMap"] = clip_pack_map
+    new_manifest_bytes = json.dumps(new_manifest, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
-    manifest_out = os.path.join(packs_out_dir, embed_audio.AUDIO_PACKS_MANIFEST)
-    with open(manifest_out, "wb") as mf:
-        mf.write(json.dumps(new_manifest, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    # 6. Prepare transactional staging directory so partial failures never corrupt an existing stage
+    os.makedirs(stage_dir, exist_ok=True)
+    packs_out_dir = os.path.join(stage_dir, "packs")
+    backup_dir = os.path.join(stage_dir, "backup")
+    tx_dir = tempfile.mkdtemp(prefix=".tmp_tx_", dir=stage_dir)
+    try:
+        tx_packs = os.path.join(tx_dir, "packs")
+        os.makedirs(tx_packs, exist_ok=True)
+
+        if not ctx["resumed"]:
+            for item in active_manifest.get("packs") or []:
+                if item["packId"] == affected_pack_id:
+                    continue
+                shutil.copy2(os.path.join(docs_dir, item["binUrl"]), os.path.join(tx_packs, os.path.basename(item["binUrl"])))
+                shutil.copy2(os.path.join(docs_dir, item["indexUrl"]), os.path.join(tx_packs, os.path.basename(item["indexUrl"])))
+
+        for fname, fbytes in rebuilt_files.items():
+            with open(os.path.join(tx_packs, fname), "wb") as wf:
+                wf.write(fbytes)
+        with open(os.path.join(tx_packs, embed_audio.AUDIO_PACKS_MANIFEST), "wb") as mf:
+            mf.write(new_manifest_bytes)
+
+        # Preserve original clip backup (never overwrite if this clip was already replaced earlier in this stage)
+        os.makedirs(backup_dir, exist_ok=True)
+        safe_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", existing["displayId"])
+        rel_backup = os.path.join("backup", f"{safe_name}.orig.bin")
+        backup_path = os.path.join(stage_dir, rel_backup)
+        if not os.path.exists(backup_path):
+            with open(backup_path, "wb") as bf:
+                bf.write(existing["rawBytes"])
+
+        # Commit files into stage_dir/packs/
+        os.makedirs(packs_out_dir, exist_ok=True)
+        for fname in os.listdir(tx_packs):
+            os.replace(os.path.join(tx_packs, fname), os.path.join(packs_out_dir, fname))
+
+        # Update cumulative staging state & replacement history
+        replacements_map = stage_state.setdefault("replacements", {})
+        prev_entry = replacements_map.get(existing["displayId"])
+        if prev_entry:
+            prev_entry["currentSha256"] = replacement["sha256"]
+            prev_entry["currentByteLength"] = replacement["byteLength"]
+            prev_entry["replaceCount"] = int(prev_entry.get("replaceCount", 1)) + 1
+        else:
+            replacements_map[existing["displayId"]] = {
+                "clipId": existing["displayId"],
+                "packId": affected_pack_id,
+                "originalSha256": existing["sha256"],
+                "originalByteLength": existing["byteLength"],
+                "backupPath": rel_backup.replace("\\", "/"),
+                "currentSha256": replacement["sha256"],
+                "currentByteLength": replacement["byteLength"],
+                "replaceCount": 1,
+            }
+
+        history = stage_state.setdefault("history", [])
+        history.append({
+            "step": len(history) + 1,
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "clipId": existing["displayId"],
+            "packId": affected_pack_id,
+            "previousSha256": existing["sha256"],
+            "newSha256": replacement["sha256"],
+            "sourcePath": replacement["path"],
+        })
+        stage_state["currentAudioSha"] = new_audio_sha
+
+        state_tmp = os.path.join(tx_dir, STAGING_STATE_FILENAME)
+        with open(state_tmp, "w", encoding="utf-8") as sf:
+            json.dump(stage_state, sf, indent=2, ensure_ascii=False)
+            sf.write("\n")
+        os.replace(state_tmp, os.path.join(stage_dir, STAGING_STATE_FILENAME))
+    finally:
+        shutil.rmtree(tx_dir, ignore_errors=True)
 
     change_report = {
         "mode": "staged_apply",
+        "resumedStage": ctx["resumed"],
+        "stagedReplacementCount": len(stage_state["replacements"]),
+        "historyLength": len(stage_state["history"]),
         "clipId": existing["displayId"],
         "kind": existing["kind"],
         "lang": existing["lang"],
@@ -283,6 +420,11 @@ def stage_replacement(clip_id, input_path, docs_dir, stage_dir, repo_root=REPO_R
             "byteLength": replacement["byteLength"],
             "sha256": replacement["sha256"],
             "format": replacement["format"],
+            "verified": replacement["verified"],
+            "verificationTool": replacement["verificationTool"],
+            "codec": replacement["codec"],
+            "sampleRate": replacement["sampleRate"],
+            "channels": replacement["channels"],
             "durationSeconds": replacement["durationSeconds"],
             "packByteLength": new_pack_byte_length,
             "packSha256": new_pack_sha,
@@ -314,15 +456,18 @@ def format_report_text(rep):
     ]
     if "replacement" in rep and rep["replacement"]:
         r = rep["replacement"]
-        dur = f"{r['durationSeconds']} s" if r.get("durationSeconds") is not None else "unavailable (ffprobe not installed)"
+        dur = f"{r['durationSeconds']} s" if r.get("durationSeconds") is not None else "unavailable"
+        status = f"verified ({r.get('verificationTool')})" if r.get("verified") else f"UNVERIFIED ({r.get('verificationNote') or 'decoder unavailable'})"
         lines.extend([
             f"- Proposed file: {r['sourcePath']}",
             f"- Proposed size: {r['byteLength']} bytes ({r['format']}, delta {rep['deltaBytes']:+d} bytes)",
-            f"- Proposed duration: {dur}",
+            f"- Validation status: {status}",
+            f"- Audio stream: codec={r.get('codec') or 'unknown'}, sampleRate={r.get('sampleRate') or 'unknown'} Hz, channels={r.get('channels') or 'unknown'}, duration={dur}",
             f"- Proposed SHA-256: {r['sha256']}",
         ])
     if rep["mode"] == "staged_apply":
         lines.extend([
+            f"- Resumed existing stage: {rep.get('resumedStage', False)} (active staged clips: {rep.get('stagedReplacementCount', 1)}, history steps: {rep.get('historyLength', 1)})",
             f"- Staged packages directory: {rep['stagedPacksDir']}",
             f"- Original clip backup: {rep['backupOriginalPath']}",
             "- Published docs/ and audio_cache/ were NOT modified.",
@@ -377,12 +522,18 @@ def main(argv=None):
                 },
             }
             if args.input:
-                replacement = validate_replacement_file(args.input, max_pack_mib=args.max_pack_mib)
+                replacement = validate_replacement_file(args.input, max_pack_mib=args.max_pack_mib, require_verified=False)
                 rep["replacement"] = {
                     "sourcePath": replacement["path"],
                     "byteLength": replacement["byteLength"],
                     "sha256": replacement["sha256"],
                     "format": replacement["format"],
+                    "verified": replacement["verified"],
+                    "verificationTool": replacement["verificationTool"],
+                    "verificationNote": replacement["verificationNote"],
+                    "codec": replacement["codec"],
+                    "sampleRate": replacement["sampleRate"],
+                    "channels": replacement["channels"],
                     "durationSeconds": replacement["durationSeconds"],
                 }
                 rep["deltaBytes"] = replacement["byteLength"] - existing["byteLength"]

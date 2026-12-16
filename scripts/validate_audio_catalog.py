@@ -25,6 +25,19 @@ DEFAULT_MAX_PACK_MIB = 25.0
 DEFAULT_WARN_PACK_MIB = 20.0
 BYTES_PER_MIB = 1024 * 1024
 
+ALLOWED_PLAYBACK_CODECS = {
+    "mp3",
+    "mp3float",
+    "pcm_s16le",
+    "pcm_s24le",
+    "pcm_s32le",
+    "pcm_f32le",
+    "pcm_u8",
+    "vorbis",
+    "opus",
+    "aac",
+}
+
 
 def detect_audio_format(raw_bytes):
     """Inspect leading bytes to identify audio container/frame header structurally."""
@@ -41,6 +54,204 @@ def detect_audio_format(raw_bytes):
     if len(raw_bytes) >= 8 and raw_bytes[4:8] == b"ftyp":
         return "mp4_m4a"
     return "unknown"
+
+
+def probe_and_decode_audio(file_path, require_tools=True):
+    """Validate playable audio using ffprobe + ffmpeg full decode.
+
+    Distinguishes unavailable tools (verified=False, toolsAvailable=False)
+    from decode/format failures (verified=False, toolsAvailable=True, error=...).
+    """
+    ffprobe_bin = shutil.which("ffprobe")
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffprobe_bin or not ffmpeg_bin:
+        return {
+            "verified": False,
+            "toolsAvailable": False,
+            "tool": "unavailable",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": "ffmpeg and/or ffprobe not available on PATH; audio decoding could not be verified.",
+        }
+
+    if not file_path or not os.path.isfile(file_path):
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": f"Audio file does not exist: {file_path}",
+        }
+
+    try:
+        probe_res = subprocess.run(
+            [
+                ffprobe_bin,
+                "-v", "error",
+                "-print_format", "json",
+                "-show_format",
+                "-show_streams",
+                file_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except Exception as exc:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": f"ffprobe execution failed: {exc}",
+        }
+
+    if probe_res.returncode != 0:
+        detail = (probe_res.stderr or "").strip() or f"exit code {probe_res.returncode}"
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": f"ffprobe rejected audio file: {detail}",
+        }
+
+    try:
+        meta = json.loads(probe_res.stdout or "{}")
+    except Exception as exc:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": f"ffprobe returned invalid JSON: {exc}",
+        }
+
+    streams = [s for s in (meta.get("streams") or []) if s.get("codec_type") == "audio"]
+    if not streams:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": None,
+            "sampleRate": None,
+            "channels": None,
+            "durationSeconds": None,
+            "error": "No playable audio stream found in file.",
+        }
+
+    st = streams[0]
+    codec = str(st.get("codec_name") or "").lower()
+    try:
+        sample_rate = int(st.get("sample_rate") or 0)
+    except Exception:
+        sample_rate = 0
+    try:
+        channels = int(st.get("channels") or 0)
+    except Exception:
+        channels = 0
+
+    raw_dur = st.get("duration")
+    if raw_dur is None:
+        raw_dur = (meta.get("format") or {}).get("duration")
+    try:
+        duration_s = float(raw_dur) if raw_dur is not None else 0.0
+    except Exception:
+        duration_s = 0.0
+
+    if codec not in ALLOWED_PLAYBACK_CODECS:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": codec or None,
+            "sampleRate": sample_rate or None,
+            "channels": channels or None,
+            "durationSeconds": round(duration_s, 3) if duration_s > 0 else 0.0,
+            "error": f"Unsupported audio codec for production playback: {codec!r}",
+        }
+
+    if sample_rate <= 0 or channels <= 0:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": codec,
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "durationSeconds": round(duration_s, 3) if duration_s > 0 else 0.0,
+            "error": f"Invalid audio stream parameters (sample_rate={sample_rate}, channels={channels}).",
+        }
+
+    if duration_s <= 0.0:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": codec,
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "durationSeconds": 0.0,
+            "error": "Audio file has zero or missing playable duration.",
+        }
+
+    # Full decode check with ffmpeg to catch header-only, truncated, or corrupt frames
+    try:
+        dec_res = subprocess.run(
+            [ffmpeg_bin, "-v", "error", "-i", file_path, "-f", "null", "-"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except Exception as exc:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": codec,
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "durationSeconds": round(duration_s, 3),
+            "error": f"ffmpeg decode check failed: {exc}",
+        }
+
+    dec_err = (dec_res.stderr or "").strip()
+    if dec_res.returncode != 0 or dec_err:
+        return {
+            "verified": False,
+            "toolsAvailable": True,
+            "tool": "ffmpeg+ffprobe",
+            "codec": codec,
+            "sampleRate": sample_rate,
+            "channels": channels,
+            "durationSeconds": round(duration_s, 3),
+            "error": f"ffmpeg decoding failed: {dec_err or ('exit code ' + str(dec_res.returncode))}",
+        }
+
+    return {
+        "verified": True,
+        "toolsAvailable": True,
+        "tool": "ffmpeg+ffprobe",
+        "codec": codec,
+        "sampleRate": sample_rate,
+        "channels": channels,
+        "durationSeconds": round(duration_s, 3),
+        "error": None,
+    }
 
 
 def _load_game_content_references(repo_root):
@@ -105,6 +316,7 @@ def validate_catalog(
     max_pack_mib=DEFAULT_MAX_PACK_MIB,
     warn_pack_mib=DEFAULT_WARN_PACK_MIB,
     top_n=10,
+    decode_audio=False,
 ):
     """Validate published binary audio packs and content references in read-only mode."""
     errors = []
@@ -147,10 +359,18 @@ def validate_catalog(
         "info": info,
     }
 
-    info.append(
-        "Audio format check used structural binary header inspection only (MP3 ID3/MPEG sync, WAV, OGG); "
-        "full PCM audio decoding via an external decoder was not executed."
-    )
+    if decode_audio:
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            errors.append("Thorough decode mode (--decode) requested, but ffmpeg/ffprobe are not available on PATH.")
+        else:
+            report["decoderCheckExecuted"] = True
+            report["formatInspectionMethod"] = "ffmpeg_full_decode"
+            info.append("Thorough audio decoding validation enabled using local ffmpeg/ffprobe.")
+    else:
+        info.append(
+            "Audio format check used structural binary header inspection only (MP3 ID3/MPEG sync, WAV, OGG); "
+            "full PCM audio decoding via an external decoder was not executed. Pass --decode for full decode validation."
+        )
 
     if not os.path.isfile(manifest_path):
         errors.append(f"Missing audio packs manifest: {manifest_path}")
@@ -316,6 +536,21 @@ def validate_catalog(
             fmt = detect_audio_format(raw_clip)
             if fmt not in ("mp3_id3", "mp3_frame", "wav", "ogg"):
                 errors.append(f"Unsupported or unrecognized audio header ({fmt}) for {clip_id} in {pack_id}")
+            elif report["decoderCheckExecuted"]:
+                import tempfile
+                ext = ".wav" if fmt == "wav" else (".ogg" if fmt == "ogg" else ".mp3")
+                with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
+                    tf.write(raw_clip)
+                    tmp_clip_path = tf.name
+                try:
+                    dec = probe_and_decode_audio(tmp_clip_path)
+                    if not dec["verified"]:
+                        errors.append(f"Decode check failed for {clip_id} in {pack_id}: {dec['error']}")
+                finally:
+                    try:
+                        os.remove(tmp_clip_path)
+                    except OSError:
+                        pass
 
             all_recordings.append({"clipId": clip_id, "packId": pack_id, "byteLength": length, "format": fmt})
 
@@ -549,6 +784,7 @@ def main(argv=None):
     parser.add_argument("--max-pack-mib", type=float, default=DEFAULT_MAX_PACK_MIB, help="Maximum allowed single-pack size in MiB (default: 25.0)")
     parser.add_argument("--warn-pack-mib", type=float, default=DEFAULT_WARN_PACK_MIB, help="Warning threshold for single-pack size in MiB (default: 20.0)")
     parser.add_argument("--top", type=int, default=10, help="Number of largest recordings to report (default: 10)")
+    parser.add_argument("--decode", action="store_true", help="Run thorough ffmpeg/ffprobe audio decoding check on every clip")
     parser.add_argument("--json", action="store_true", dest="json_stdout", help="Output machine-readable JSON to stdout instead of plain text")
     parser.add_argument("--json-out", default="", help="Optional path to write machine-readable JSON report")
     args = parser.parse_args(argv)
@@ -560,6 +796,7 @@ def main(argv=None):
             max_pack_mib=args.max_pack_mib,
             warn_pack_mib=args.warn_pack_mib,
             top_n=max(1, args.top),
+            decode_audio=args.decode,
         )
     except Exception as exc:
         print(f"FATAL: {exc}", file=sys.stderr)

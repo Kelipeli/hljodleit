@@ -1036,9 +1036,40 @@
         { id: 'practice_adventure', order: 10, requiresWalking: true, relatedSound: 'portal_beacon' }
       ];
 
+  const DEFAULT_COLLECTION_ID = 'core';
+
+  function getCreatureById(id, catalog) {
+    const list = Array.isArray(catalog) ? catalog : CREATURES;
+    if (!id) return null;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  function getEligibleCreatures(catalog, opts) {
+    const list = Array.isArray(catalog) ? catalog : CREATURES;
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const enabled = Array.isArray(cfg.enabledCollections) && cfg.enabledCollections.length
+      ? new Set(cfg.enabledCollections)
+      : null;
+    return list.filter((c) => {
+      if (!c || !c.id) return false;
+      if (c.status === 'draft' && !cfg.includeDrafts) return false;
+      if (enabled) {
+        const colId = c.collection || DEFAULT_COLLECTION_ID;
+        if (!enabled.has(colId)) return false;
+      }
+      return true;
+    });
+  }
+
   var api = {
     CREATURES: CREATURES,
     CREATURE_FACTS: CREATURE_FACTS,
+    DEFAULT_COLLECTION_ID: DEFAULT_COLLECTION_ID,
+    getCreatureById: getCreatureById,
+    getEligibleCreatures: getEligibleCreatures,
     MOVEMENT_HINTS: MOVEMENT_HINTS,
     MOVEMENT_CHALLENGES: MOVEMENT_CHALLENGES,
     STORYBOOK_CHAPTERS: STORYBOOK_CHAPTERS,

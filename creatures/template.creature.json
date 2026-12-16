@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "status": "draft",
+  "id": "replace_with_permanent_id",
+  "collection": "core",
+  "sfxId": "replace_with_permanent_id",
+  "intervalMs": 2200,
+  "icon": "●",
+  "color": "#60a5fa",
+  "personality": {
+    "traits": ["friendly", "curious"],
+    "tone": "warm and encouraging",
+    "voiceNotes": "Describe the desired character voice style for future recordings."
+  },
+  "names": {
+    "is": "Íslenskt nafn veru",
+    "en": "English creature name",
+    "da": "Dansk væsensnavn"
+  },
+  "descriptions": {
+    "is": "Stutt lýsing á verunni á íslensku.",
+    "en": "Short description of the creature in English.",
+    "da": "Kort beskrivelse af væsnet på dansk."
+  },
+  "facts": {
+    "is": "Fræðandi staðreynd um veruna á íslensku.",
+    "en": "Educational fact about the creature in English.",
+    "da": "Lærerigt fakta om væsnet på dansk."
+  },
+  "factsMetadata": {
+    "needsContentVerification": true,
+    "notes": "Verify educational accuracy before marking status as release."
+  },
+  "audio": {
+    "sfx": "sfx|replace_with_permanent_id",
+    "speechKeys": ["fact", "win", "win2", "wrong", "wrong2"],
+    "audioStatus": "placeholder"
+  },
+  "riddles": {
+    "is": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "Einföld gáta á íslensku?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 0
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "Miðlungsgáta á íslensku?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "Erfiðari gáta á íslensku?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 2
+        }
+      ]
+    },
+    "en": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "Simple riddle in English?",
+          "choices": ["Answer A", "Answer B", "Answer C"],
+          "correct": 0
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "Medium riddle in English?",
+          "choices": ["Answer A", "Answer B", "Answer C"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "Harder riddle in English?",
+          "choices": ["Answer A", "Answer B", "Answer C"],
+          "correct": 2
+        }
+      ]
+    },
+    "da": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "Enkel gåde på dansk?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 0
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "Mellemsvær gåde på dansk?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "Sværere gåde på dansk?",
+          "choices": ["Svar A", "Svar B", "Svar C"],
+          "correct": 2
+        }
+      ]
+    }
+  }
+}

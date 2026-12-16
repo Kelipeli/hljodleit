@@ -225,6 +225,26 @@
   // 3 & 4. Binaural Spatializer (engine/spatial-audio.js) & Sound Pack (game/sounds.js)
   // =========================================================================
   // CREATURE_FACTS loaded from game/content.js
+  function getCreatureById(id, fallbackFirst = true) {
+    const found = id ? CREATURES.find((c) => c && c.id === id) : null;
+    return found || (fallbackFirst ? (CREATURES[0] || null) : null);
+  }
+
+  function getCreatureSfxId(creatureOrId) {
+    const c = typeof creatureOrId === 'string' ? getCreatureById(creatureOrId, false) : creatureOrId;
+    if (c && c.sfxId) return c.sfxId;
+    if (c && c.id) return c.id;
+    return typeof creatureOrId === 'string' ? creatureOrId : 'cricket';
+  }
+
+  function getCreatureFact(creatureOrId, lang = state.lang) {
+    const c = typeof creatureOrId === 'string' ? getCreatureById(creatureOrId, false) : creatureOrId;
+    const id = typeof creatureOrId === 'string' ? creatureOrId : (c && c.id);
+    const fromObj = c && c.facts && (c.facts[lang] || c.facts.en || c.facts.is);
+    if (fromObj) return fromObj;
+    const fromMap = id && CREATURE_FACTS && CREATURE_FACTS[id] && (CREATURE_FACTS[id][lang] || CREATURE_FACTS[id].en || CREATURE_FACTS[id].is);
+    return fromMap || '';
+  }
 
   // =========================================================================
   // 5. Game State & Embedded Piper/SFX Audio Engine
@@ -2964,7 +2984,7 @@
           <strong>${c.names[state.lang]} <span aria-hidden="true" style="color:${c.color}">${c.icon || '●'}</span></strong>
           <span class="badge ${unlocked ? 'found' : ''}">${badgeHtml}</span>
         </div>
-        <div style="font-size:0.86rem; color:var(--muted);">${unlocked ? CREATURE_FACTS[c.id][state.lang] : L.collectionLocked}</div>
+        <div style="font-size:0.86rem; color:var(--muted);">${unlocked ? getCreatureFact(c, state.lang) : L.collectionLocked}</div>
       `;
       if (unlocked) {
         const btn = document.createElement('button');
@@ -2977,14 +2997,14 @@
           initAudio();
           await loadEmbeddedSfx();
           if (!state.collectionOpen) return;
-          const buf = sfxBuffers[c.id];
+          const buf = sfxBuffers[getCreatureSfxId(c)];
           if (buf && audioCtx) {
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
             src.connect(sfxBus || masterGain);
             src.start();
           }
-          const factText = CREATURE_FACTS[c.id][state.lang];
+          const factText = getCreatureFact(c, state.lang);
           announceSR(factText);
           const delayMs = buf ? 900 : 0;
           if (state.collectionPreviewTimerId) clearSchedTimeout(state.collectionPreviewTimerId);
@@ -5674,7 +5694,7 @@
     const rightRad = (normalizeDeg(initialHeading + 90) * Math.PI) / 180;
     const tutX = Math.sin(rightRad) * tutDist;
     const tutY = Math.cos(rightRad) * tutDist;
-    const arch = CREATURES[0];
+    const arch = getCreatureById('cricket');
     state.targets.push(createTarget(arch, tutX, tutY, getActiveLevelRules(), {
       uid: `tutorial-cricket-${nowEpoch()}`,
       moveAngle: 0,
@@ -15171,7 +15191,9 @@
         trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
       });
       const distOffs = practiceState.distractorOffsets && practiceState.distractorOffsets.length ? practiceState.distractorOffsets : [180];
-      const distCreatures = ['frog', 'owl', 'cricket'].filter((cid) => cid !== targetCreature);
+      const preferredDistractors = ['frog', 'owl', 'cricket'].filter((cid) => cid !== targetCreature && CREATURES.some((c) => c.id === cid));
+      const fallbackDistractors = CREATURES.map((c) => c.id).filter((cid) => cid !== targetCreature && !preferredDistractors.includes(cid));
+      const distCreatures = preferredDistractors.length ? preferredDistractors : (fallbackDistractors.length ? fallbackDistractors : [targetCreature]);
       distOffs.forEach((off, di) => {
         scheduleLearningTimer(() => {
           if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || isPracticeSafetyBlocked()) return;
@@ -15863,8 +15885,7 @@
   if ($('btnCreatureHearBehind')) $('btnCreatureHearBehind').addEventListener('click', () => playCreatureSpatialPreview(practiceState.activeCreatureId, { distM: 2.2, relDeg: 180 }));
   if ($('btnCreaturePractise')) $('btnCreaturePractise').addEventListener('click', () => startPracticeSession('turn_to_sound', practiceState.difficulty, { creatureId: practiceState.activeCreatureId }));
   if ($('btnCreatureFact')) $('btnCreatureFact').addEventListener('click', () => {
-    const facts = CREATURE_FACTS[practiceState.activeCreatureId];
-    const txt = facts && facts[state.lang] ? facts[state.lang] : '';
+    const txt = getCreatureFact(practiceState.activeCreatureId, state.lang);
     if (txt) speakSystem(txt, true);
   });
   if ($('btnCreatureBack')) $('btnCreatureBack').addEventListener('click', () => openSoundLibrary());

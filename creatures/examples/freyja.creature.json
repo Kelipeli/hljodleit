@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "status": "draft",
+  "id": "freyja_arctic_fox",
+  "collection": "icelandic_wildlife",
+  "sfxId": "freyja_arctic_fox",
+  "intervalMs": 2300,
+  "icon": "❄",
+  "color": "#93c5fd",
+  "personality": {
+    "traits": ["curious", "friendly", "encouraging"],
+    "tone": "gentle, playful, and reassuring for young listeners",
+    "voiceNotes": "Bright, curious, encouraging voice; distinct from the core Clever Fox."
+  },
+  "names": {
+    "is": "Freyja heimskautarefur",
+    "en": "Freyja the Arctic Fox",
+    "da": "Freyja polarræven"
+  },
+  "descriptions": {
+    "is": "Forvitinn og vingjarnlegur heimskautarefur sem hlustar vel á hljóðin í snjónum.",
+    "en": "A curious and friendly Arctic fox who listens closely to sounds across the snow.",
+    "da": "En nysgerrig og venlig polarræv, der lytter godt til lydene i sneen."
+  },
+  "facts": {
+    "is": "Heimskautarefurinn er eina upprunalega landspendýrið á Íslandi og skiptir um feld á milli vetrar og sumars.",
+    "en": "The Arctic fox is Iceland's only native land mammal and changes its coat between winter and summer.",
+    "da": "Polarræven er Islands eneste oprindelige landpattedyr og skifter pels mellem vinter og sommer."
+  },
+  "factsMetadata": {
+    "needsContentVerification": true,
+    "notes": "Example draft fact — review with an educator or biologist before release."
+  },
+  "audio": {
+    "sfx": "sfx|freyja_arctic_fox",
+    "speechKeys": ["fact", "win", "win2", "wrong", "wrong2"],
+    "audioStatus": "placeholder"
+  },
+  "riddles": {
+    "is": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "Ég er hvítur og mjúkur, fell hljóðlega af himninum á veturna og bráðna í lófanum. Hvað er ég?",
+          "choices": ["Snjór", "Sandur", "Steinn"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "Ég held höfðinu þínu hlýju þegar kalt er úti og þú dregur mig yfir eyrun. Hvað er ég?",
+          "choices": ["Skór", "Húfa", "Bók"],
+          "correct": 1
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "Ég er hlýr og þykkur eins og teppi og vernda dýr í kuldanum á veturna. Hvað er ég?",
+          "choices": ["Feldur", "Gler", "Lykill"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "Ég held höfðinu þínu hlýju þegar kalt er úti og þú dregur mig yfir eyrun. Hvað er ég?",
+          "choices": ["Skór", "Húfa", "Bók"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "Ég skil eftir spor þegar þú gengur yfir mig, en hverf alveg þegar sólin vermir vorið. Hvað er ég?",
+          "choices": ["Vindur", "Skuggi", "Snjór"],
+          "correct": 2
+        }
+      ]
+    },
+    "en": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "I am white and soft, fall quietly from the winter sky, and melt in your hand. What am I?",
+          "choices": ["Snow", "Sand", "Stone"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "I keep your head warm when it is cold outside and pull right down over your ears. What am I?",
+          "choices": ["A shoe", "A winter hat", "A book"],
+          "correct": 1
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "I am warm and thick like a cozy blanket and protect northern animals in winter. What am I?",
+          "choices": ["A winter coat of fur", "Glass", "A key"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "I keep your head warm when it is cold outside and pull right down over your ears. What am I?",
+          "choices": ["A shoe", "A winter hat", "A book"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "I hold your footprints when you walk across me, then vanish completely when spring sun warms the ground. What am I?",
+          "choices": ["Wind", "A shadow", "Snow"],
+          "correct": 2
+        }
+      ]
+    },
+    "da": {
+      "easy": [
+        {
+          "key": "r0",
+          "q": "Jeg er hvid og blød, falder stille ned fra vinterhimlen og smelter i din hånd. Hvad er jeg?",
+          "choices": ["Sne", "Sand", "Sten"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "Jeg holder dit hoved varmt, når det er koldt ude, og trækkes ned over ørerne. Hvad er jeg?",
+          "choices": ["En sko", "En hue", "En bog"],
+          "correct": 1
+        }
+      ],
+      "medium": [
+        {
+          "key": "m0",
+          "q": "Jeg er varm og tyk som et tæppe og beskytter nordiske dyr om vinteren. Hvad er jeg?",
+          "choices": ["En vinterpels", "Glas", "En nøgle"],
+          "correct": 0
+        },
+        {
+          "key": "r1",
+          "q": "Jeg holder dit hoved varmt, når det er koldt ude, og trækkes ned over ørerne. Hvad er jeg?",
+          "choices": ["En sko", "En hue", "En bog"],
+          "correct": 1
+        }
+      ],
+      "hard": [
+        {
+          "key": "h0",
+          "q": "Jeg gemmer dine fodspor, når du går over mig, men forsvinder helt, når forårssolen varmer. Hvad er jeg?",
+          "choices": ["Vind", "En skygge", "Sne"],
+          "correct": 2
+        }
+      ]
+    }
+  }
+}
