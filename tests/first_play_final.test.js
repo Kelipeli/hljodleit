@@ -143,13 +143,81 @@ describe('SoundSeekers 2.0 — Assignment 4.2: Final First-Play Corrections', ()
       assert.equal(envInt.dev.getState().carriedCreatures.length, 1);
 
       // Second interruption during portal return must block delivery until recovered
+      const ctx = envInt.audioContexts[envInt.audioContexts.length - 1];
+      const origResume = ctx.resume.bind(ctx);
+      ctx.resume = async () => { /* simulate persistent audio interruption */ };
       envInt.dev.lifecycle.interruptAudio();
       envInt.dev.advanceTime(50, 50);
       envInt.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       doc.getElementById('btnInteract').click();
       assert.equal(envInt.dev.getState().carriedCreatures.length, 1, 'Portal delivery must be blocked while AudioContext is interrupted');
+      assert.equal(envInt.dev.getState().audioRecoveryOpen, true, 'Interrupted portal delivery must open audio recovery');
+
+      // Repeated unsuccessful retries while AudioContext remains interrupted must keep recovery open with Retry/Restart/Exit
+      doc.getElementById('btnAudioRecoveryRetry').click();
+      await new Promise((r) => setTimeout(r, 20));
+      doc.getElementById('btnAudioRecoveryRetry').click();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(envInt.dev.getState().audioRecoveryOpen, true, 'Repeated unsuccessful retries during portal return must keep recovery open');
+      assert.equal(doc.getElementById('audioRecoveryBanner').classList.contains('hidden'), false);
+      assert.ok(doc.getElementById('btnAudioRecoveryRetry') && doc.getElementById('btnAudioRecoveryRestart') && doc.getElementById('btnAudioRecoveryExit'));
+      assert.equal(envInt.dev.getState().carriedCreatures.length, 1, 'Failed retry must preserve carried Pip');
+      assert.equal(envInt.dev.getState().targets.filter((tg) => !tg.found).length, 0, 'Failed retry must not spawn another creature');
+
+      // Restore AudioContext resume capability and activate Retry -> recovery must close, preserving Pip and delivery objective
+      ctx.resume = origResume;
+      doc.getElementById('btnAudioRecoveryRetry').click();
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(envInt.dev.getState().audioRecoveryOpen, false, 'Retry during portal return must clear audio recovery once AudioContext is restored');
+      assert.equal(doc.getElementById('audioRecoveryBanner').classList.contains('hidden'), true);
+      assert.equal(envInt.dev.getState().carriedCreatures.length, 1, 'Retry during portal return must preserve carried Pip');
+      assert.equal(envInt.dev.getState().targets.filter((tg) => !tg.found).length, 0, 'Retry during portal return must not spawn a new creature');
+
+      // Deliver Pip -> verify exactly one completion reward, completion choices appear, and next hunt begins normally
+      const scoreBeforeDelivery = envInt.dev.getState().score;
+      doc.getElementById('btnInteract').click();
+      assert.equal(envInt.dev.getState().carriedCreatures.length, 0, 'Pip must be delivered cleanly after portal audio recovery');
+      assert.equal(envInt.dev.getState().introHuntCompleted, true);
+      assert.equal(envInt.dev.getState().introNextActionOpen, true, 'Introductory completion choices must appear after delivery');
+      assert.equal(envInt.dev.getState().score, scoreBeforeDelivery + 50, 'Exactly one portal delivery reward must be awarded');
+
+      // Verify another hunt can begin normally
+      doc.getElementById('btnIntroNextHunt').click();
+      assert.equal(envInt.dev.getState().introNextActionOpen, false);
+      assert.equal(envInt.dev.getState().running, true);
+      assert.ok(envInt.dev.getState().targets.filter((tg) => !tg.found).length >= 1, 'Next hunt must start normally after recovered intro delivery');
     } finally {
       envInt.cleanup();
+    }
+
+    // 2c. Background/foreground recovery during Portal return clears audio recovery cleanly and allows delivery
+    const envFg = createGameEnv({ devSim: true });
+    try {
+      const doc = envFg.document;
+      await startIntroCircle(envFg, { lang: 'en', portal: true });
+      envFg.dev.advanceTime(500, 100);
+      const pip = envFg.dev.getState().targets[0];
+      envFg.dev.setPlayer({ x: pip.x, y: pip.y, heading: 0 });
+      doc.getElementById('btnInteract').click();
+      assert.equal(envFg.dev.getState().carriedCreatures.length, 1);
+
+      envFg.dev.lifecycle.interruptAudio();
+      envFg.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      doc.getElementById('btnInteract').click();
+      assert.equal(envFg.dev.getState().audioRecoveryOpen, true);
+      assert.equal(envFg.dev.getState().carriedCreatures.length, 1);
+
+      // Background then foreground -> AudioContext resumes and recovery clears cleanly
+      envFg.dev.lifecycle.setHidden(true);
+      envFg.dev.lifecycle.setHidden(false);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(envFg.dev.getState().audioRecoveryOpen, false, 'Background/foreground recovery during portal return must clear audio recovery');
+      assert.equal(envFg.dev.getState().carriedCreatures.length, 1);
+      doc.getElementById('btnInteract').click();
+      assert.equal(envFg.dev.getState().carriedCreatures.length, 0, 'Delivery must succeed after background/foreground recovery');
+      assert.equal(envFg.dev.getState().introNextActionOpen, true);
+    } finally {
+      envFg.cleanup();
     }
   });
 

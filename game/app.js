@@ -9419,6 +9419,9 @@
       requestWakeLock();
       if (state.headsetMode !== 'off') startMediaAnchor();
       if (returningFromHidden && state.running) {
+        if (state.audioRecoveryOpen) {
+          attemptAudioRecovery({ fromForeground: true });
+        }
         if (state.activeMovement) {
           scheduleMovementHintTimer(9000);
         }
@@ -12646,24 +12649,68 @@
       }
     });
   }
-  if (btnAudioRecoveryRetry) {
-    btnAudioRecoveryRetry.addEventListener('click', async () => {
+  async function attemptAudioRecovery(opts = {}) {
+    const fromForeground = Boolean(opts && opts.fromForeground);
+    if (!fromForeground) {
       initAudio();
-      await ensureAudioRunning();
-      sfxLoadPromise = null;
-      await loadEmbeddedSfx();
-      const nearest = getNearestUnfound();
-      const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
-      const activeTargets = state.targets.filter((tg) => !tg.found);
-      const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
-      if (audioReady && allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
-        hideAudioRecoveryBanner();
-        state.lastTickAt = nowPerf();
-        if (btnAnnounce) focusSafely(btnAnnounce);
-      } else {
+    }
+    await ensureAudioRunning();
+    const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
+    if (!audioReady) {
+      if (!fromForeground) {
         state.audioRecoveryOpen = true;
         speakSystem(t().audioRecoveryDesc, true);
       }
+      return false;
+    }
+
+    // Carrying creature(s) home via Fairytale Portal: restore home guidance audio without requiring unfound targets
+    if (isPortalDeliveryPending()) {
+      const hdx = state.parkCenter.x - state.player.x;
+      const hdy = state.parkCenter.y - state.player.y;
+      const homeDist = Math.hypot(hdx, hdy);
+      try {
+        if (homePanner && typeof playFairytalePortalBeacon === 'function' && homeDist > 0.35) {
+          state.lastPortalBeaconAt = nowPerf();
+          state.portalBeaconHoldUntil = 0;
+          playFairytalePortalBeacon(homePanner.input, 1.0);
+        }
+        announcePortalDirection();
+      } catch (_) {
+        if (!fromForeground) {
+          state.audioRecoveryOpen = true;
+          speakSystem(t().audioRecoveryDesc, true);
+        }
+        return false;
+      }
+      hideAudioRecoveryBanner();
+      state.lastTickAt = nowPerf();
+      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+      return true;
+    }
+
+    // Active hunting: verify required creature audio buffer and playback
+    sfxLoadPromise = null;
+    await loadEmbeddedSfx();
+    const nearest = getNearestUnfound();
+    const activeTargets = state.targets.filter((tg) => !tg.found);
+    const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
+    if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
+      hideAudioRecoveryBanner();
+      state.lastTickAt = nowPerf();
+      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+      return true;
+    }
+    if (!fromForeground) {
+      state.audioRecoveryOpen = true;
+      speakSystem(t().audioRecoveryDesc, true);
+    }
+    return false;
+  }
+
+  if (btnAudioRecoveryRetry) {
+    btnAudioRecoveryRetry.addEventListener('click', async () => {
+      await attemptAudioRecovery({ fromForeground: false });
     });
   }
   if (btnAudioRecoveryRestart) {
