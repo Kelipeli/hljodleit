@@ -69,11 +69,18 @@
     function inferChapterFromClipId(clipId) {
       if (!clipId || typeof clipId !== 'string') return 'core';
       var parts = clipId.split('|');
-      if (parts.length >= 3 && parts[1] === 'story') {
+      if (parts.length < 3 || !parts[1] || !parts[2]) return null;
+      if (parts[1] === 'story') {
         var cid = parts[2];
-        var m = /^ch([2-5])_(?!teaser)/.exec(cid);
-        if (m) return 'ch' + m[1];
-        return 'ch1';
+        var m = /^ch(\d+)t?_/.exec(cid);
+        if (m) {
+          var chNum = parseInt(m[1], 10);
+          if (Number.isFinite(chNum) && chNum >= 1) return 'ch' + chNum;
+        }
+        if (/^(?:ch[1-5]|(?:intro|meadow|pip|bubbles)_.+)$/.test(cid)) {
+          return 'ch1';
+        }
+        return null;
       }
       return 'core';
     }
@@ -362,30 +369,72 @@
       return externalLegacyPromise;
     }
 
+    function resolvePacksForRequest(manifest, opts) {
+      if (!manifest || !Array.isArray(manifest.packs)) return [];
+      var lang = opts.lang || getLang() || supportedLangs[0];
+      var wantPackId = opts.packId || null;
+      var clipId = opts.clipId || null;
+      var explicitChapter = opts.chapter || null;
+      var matched = [];
+
+      // 1. Explicit packId always takes highest priority
+      if (wantPackId) {
+        for (var i = 0; i < manifest.packs.length; i++) {
+          if (manifest.packs[i].packId === wantPackId) matched.push(manifest.packs[i]);
+        }
+        return matched;
+      }
+
+      // 2. Authoritative manifest clipPackMap lookup when present
+      if (clipId && manifest.clipPackMap && typeof manifest.clipPackMap === 'object' && !Array.isArray(manifest.clipPackMap)) {
+        if (Object.prototype.hasOwnProperty.call(manifest.clipPackMap, clipId)) {
+          var authPackId = manifest.clipPackMap[clipId];
+          if (typeof authPackId === 'string' && authPackId) {
+            for (var a = 0; a < manifest.packs.length; a++) {
+              if (manifest.packs[a].packId === authPackId) {
+                matched.push(manifest.packs[a]);
+                break;
+              }
+            }
+          }
+          return matched;
+        }
+        // If manifest provides an authoritative story clipPackMap and a story clip is absent, do not guess ch1
+        var cParts = String(clipId).split('|');
+        if (cParts.length >= 3 && cParts[1] === 'story' && Object.keys(manifest.clipPackMap).length > 0) {
+          return [];
+        }
+      }
+
+      // 3. Fallback to explicit chapter or legacy clipId inference
+      var chapter = explicitChapter || (clipId ? inferChapterFromClipId(clipId) : null);
+      if (clipId && chapter === null) return [];
+      for (var j = 0; j < manifest.packs.length; j++) {
+        var p = manifest.packs[j];
+        if (chapter === 'sfx') {
+          if (p.kind === 'sfx') matched.push(p);
+        } else if (p.kind === 'tts' && p.lang === lang && (!chapter || (p.chapter || 'core') === chapter)) {
+          matched.push(p);
+        }
+      }
+      return matched;
+    }
+
     function ensurePackLoaded(req) {
       var opts = (req && typeof req === 'object') ? req : {};
-      var lang = opts.lang || getLang() || supportedLangs[0];
-      var chapter = opts.chapter || (opts.clipId ? inferChapterFromClipId(opts.clipId) : null);
       var wantPackId = opts.packId || null;
       if (opts.clipId && hasClipData(opts.clipId)) return Promise.resolve(true);
       if (wantPackId && binaryPacks[wantPackId]) return Promise.resolve(true);
       if (!fetchFn || !isHttpEnv()) return Promise.resolve(false);
       return loadBinaryManifest().then(function (manifest) {
         if (!manifest || !Array.isArray(manifest.packs)) return false;
-        var matched = [];
-        for (var i = 0; i < manifest.packs.length; i++) {
-          var p = manifest.packs[i];
-          if (wantPackId) {
-            if (p.packId === wantPackId) matched.push(p);
-          } else if (chapter === 'sfx') {
-            if (p.kind === 'sfx') matched.push(p);
-          } else if (p.kind === 'tts' && p.lang === lang && (!chapter || (p.chapter || 'core') === chapter)) {
-            matched.push(p);
-          }
-        }
+        var matched = resolvePacksForRequest(manifest, opts);
         if (!matched.length) return false;
         return Promise.all(matched.map(function (p) { return loadBinaryPack(p); })).then(function (results) {
-          return results.length > 0 && results.every(Boolean);
+          var packsOk = results.length > 0 && results.every(Boolean);
+          if (!packsOk) return false;
+          if (opts.clipId) return hasClipData(opts.clipId);
+          return true;
         });
       });
     }

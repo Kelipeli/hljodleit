@@ -91,13 +91,28 @@ def load_version_state():
     }, True
 
 
+_STORY_CHAPTER_PREFIX_RE = re.compile(r"^ch(\d+)t?_")
+
+
 def _classify_story_chapter(clip_id, scene_map):
-    """Map a story clip_id to its chapter bucket (ch1..ch5) deterministically."""
+    """Map a story clip_id to its chapter bucket (ch1, ch2, ..., chN) deterministically."""
     sc = str(scene_map.get(clip_id, "") or "")
-    for ch in ("ch2", "ch3", "ch4", "ch5"):
-        if clip_id.startswith(ch + "_") or sc.startswith(ch):
-            return ch
+    m_sc = _STORY_CHAPTER_PREFIX_RE.match(sc)
+    if m_sc:
+        ch_num = int(m_sc.group(1))
+        if ch_num >= 1:
+            return f"ch{ch_num}"
+    m_cid = _STORY_CHAPTER_PREFIX_RE.match(str(clip_id or ""))
+    if m_cid:
+        ch_num = int(m_cid.group(1))
+        if ch_num >= 1:
+            return f"ch{ch_num}"
     return "ch1"
+
+
+def _chapter_sort_key(ch_name):
+    m = re.match(r"^ch(\d+)$", str(ch_name or ""))
+    return (0, int(m.group(1))) if m else (1, str(ch_name or ""))
 
 
 def build_binary_pack_bytes(pack_id, kind, clip_b64_map, lang=None, chapter=None):
@@ -156,7 +171,7 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
             if cid:
                 story_scene_map[cid] = c.get("scene", "")
                 ch = _classify_story_chapter(cid, story_scene_map)
-                story_chapter_expected[ch].append(cid)
+                story_chapter_expected.setdefault(ch, []).append(cid)
 
     # Build compact binary packs: shared SFX, per-language core speech, and per-language story chapter packs
     pack_jobs = []
@@ -165,24 +180,33 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
         pack_jobs.append(("audio_sfx", "sfx", None, None, sfx_map))
 
     tts_all = bundle_obj.get("tts", {}) or {}
+    discovered_langs = []
+    for base_lang in ("is", "en", "da"):
+        discovered_langs.append(base_lang)
+    for k in sorted(tts_all.keys()):
+        if "|" in k:
+            lk = k.split("|", 1)[0]
+            if lk and lk not in discovered_langs:
+                discovered_langs.append(lk)
+
     chapter_coverage = {}
-    for lang in ("is", "en", "da"):
+    for lang in discovered_langs:
         prefix = f"{lang}|"
         core_map = {}
-        ch_maps = {"ch1": {}, "ch2": {}, "ch3": {}, "ch4": {}, "ch5": {}}
+        ch_maps = {ch: {} for ch in story_chapter_expected.keys()}
         for k, v in tts_all.items():
             if not k.startswith(prefix):
                 continue
             parts = k.split("|", 2)
             if len(parts) == 3 and parts[1] == "story":
                 ch = _classify_story_chapter(parts[2], story_scene_map)
-                ch_maps[ch][k] = v
+                ch_maps.setdefault(ch, {})[k] = v
             else:
                 core_map[k] = v
         if core_map:
             pack_jobs.append((f"audio_{lang}_core", "tts", lang, None, core_map))
         chapter_coverage[lang] = {}
-        for ch in ("ch1", "ch2", "ch3", "ch4", "ch5"):
+        for ch in sorted(ch_maps.keys(), key=_chapter_sort_key):
             exp_ids = story_chapter_expected.get(ch, [])
             present_ids = [cid for cid in exp_ids if f"{lang}|story|{cid}" in ch_maps[ch]]
             missing_ids = [cid for cid in exp_ids if f"{lang}|story|{cid}" not in ch_maps[ch]]
@@ -198,6 +222,7 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
     split_summary = []
     pack_meta = {}
     manifest_packs = []
+    clip_pack_map = {}
     written_files = set()
     reused_count = 0
 
@@ -205,6 +230,10 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
         bin_bytes, bin_sha, idx_bytes, idx_sha, idx_obj = build_binary_pack_bytes(
             pack_id, kind, clip_map, lang=lang, chapter=chapter
         )
+        # Derive authoritative clip-to-pack ownership directly from final packed entries
+        if chapter is not None:
+            for packed_clip_id in sorted(idx_obj.get("entries", {}).keys()):
+                clip_pack_map[packed_clip_id] = pack_id
         bin_name = f"{pack_id}.pack.bin"
         idx_name = f"{pack_id}.pack.json"
         written_files.add(bin_name)
@@ -238,6 +267,7 @@ def build_docs_site(version_str, audio_sha, prev_audio_sha, web_html, bundle_obj
         "audioSha": audio_sha,
         "packs": manifest_packs,
         "chapterCoverage": chapter_coverage,
+        "clipPackMap": clip_pack_map,
     }
     manifest_bytes = json.dumps(manifest_obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
