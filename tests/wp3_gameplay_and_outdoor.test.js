@@ -338,6 +338,9 @@ describe('Work Package 3 — Gameplay Reliability, Outdoor GPS Safety & Privacy'
         env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
         env.dev.advanceTime(2000);
         assert.equal(env.dev.getState().carriedCreatures.length, 0);
+        if (env.dev.getState().introNextActionOpen) {
+          doc.getElementById('btnIntroNextHunt').click();
+        }
 
         const t2 = env.dev.getState().targets.find((tg) => !tg.found);
         assert.ok(t2, 'Second target must exist');

@@ -324,6 +324,8 @@
     outdoorAreaMode: 'radius', // 'radius' | 'area' | 'custom' | 'linear'
     indoorPlayMode: 'radius', // 'radius' | 'room'
     hasPlayedIndoorBefore: false,
+    introHuntCompleted: false,
+    introAwaitingChoice: false,
     hasPlayedOutdoorBefore: false,
     sessionConfigured: false,
     indoorStarting: false,
@@ -485,6 +487,7 @@
     }
   }
   let sfxLoadPromise = null;
+  let sfxLoadInFlight = false;
   const sfxBuffers = {};
   const sfxNormGains = {};
   const MAX_TTS_BUFFER_CACHE = 40;
@@ -889,6 +892,7 @@
   const audioRecoveryDesc = $('audioRecoveryDesc');
   const btnAudioRecoveryRetry = $('btnAudioRecoveryRetry');
   const btnAudioRecoveryRestart = $('btnAudioRecoveryRestart');
+  const btnAudioRecoveryExit = $('btnAudioRecoveryExit');
   const introNextActionCard = $('introNextActionCard');
   const introNextTitle = $('introNextTitle');
   const introNextDesc = $('introNextDesc');
@@ -1029,6 +1033,7 @@
       loadExternalAudioBundle(state.lang);
     }
     if (sfxLoadPromise) return sfxLoadPromise;
+    sfxLoadInFlight = true;
     sfxLoadPromise = Promise.all(
       Object.entries(EMBEDDED_AUDIO.sfx).map(async ([cid, b64]) => {
         if (sfxBuffers[cid] || !b64) return;
@@ -1043,7 +1048,9 @@
           console.warn('SFX decode failed:', cid, err);
         }
       })
-    );
+    ).finally(() => {
+      sfxLoadInFlight = false;
+    });
     return sfxLoadPromise;
   }
 
@@ -1183,8 +1190,18 @@
     updateContinuousSpeechDucking();
   }
 
+  function isAudioRecoveryBlocking() {
+    return Boolean(state.audioRecoveryOpen);
+  }
+
   function playCreatureSfx(tg, duckGain = 1.0) {
-    if (!audioCtx || audioCtx.state !== 'running' || !tg.panner) return;
+    if (!tg || !tg.panner) return false;
+    if (!audioCtx || audioCtx.state !== 'running') {
+      if (audioCtx && audioCtx.state === 'interrupted' && state.running && !isBrowsingMenus()) {
+        showAudioRecoveryBanner();
+      }
+      return false;
+    }
     if (tg._activeSfxSource) {
       try { tg._activeSfxSource.stop(); } catch (_) {}
       tg._activeSfxSource = null;
@@ -1194,24 +1211,35 @@
     tg.lastDuckGain = duckGain;
     const buf = getCreatureSfxBuffer(tg && tg.arch);
     if (buf) {
-      if (state.audioRecoveryOpen) hideAudioRecoveryBanner();
-      const src = audioCtx.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = 0.96 + rand() * 0.08;
-      const g = audioCtx.createGain();
-      const normGain = getCreatureSfxNormGain(tg && tg.arch, 1.0);
-      g.gain.value = 0.92 * normGain * duckGain;
-      src.connect(g).connect(tg.panner.input);
-      tg._activeSfxSource = src;
-      src.onended = () => {
-        if (tg._activeSfxSource === src) tg._activeSfxSource = null;
-      };
-      src.start();
+      try {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = 0.96 + rand() * 0.08;
+        const g = audioCtx.createGain();
+        const normGain = getCreatureSfxNormGain(tg && tg.arch, 1.0);
+        g.gain.value = 0.92 * normGain * duckGain;
+        src.connect(g).connect(tg.panner.input);
+        tg._activeSfxSource = src;
+        src.onended = () => {
+          if (tg._activeSfxSource === src) tg._activeSfxSource = null;
+        };
+        src.start();
+        if (state.audioRecoveryOpen) hideAudioRecoveryBanner();
+        return true;
+      } catch (_) {
+        if (state.running && !isBrowsingMenus()) {
+          showAudioRecoveryBanner();
+        }
+        return false;
+      }
     } else {
-      playFallbackCreatureNote(tg.panner.input, duckGain);
+      if (sfxLoadInFlight) return false;
       if (state.running && !isBrowsingMenus()) {
         showAudioRecoveryBanner();
+      } else {
+        playFallbackCreatureNote(tg.panner.input, duckGain);
       }
+      return false;
     }
   }
 
@@ -2446,6 +2474,7 @@
         outdoorAreaMode: state.outdoorAreaMode,
         indoorPlayMode: state.indoorPlayMode,
         hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
+        introHuntCompleted: !!state.introHuntCompleted,
         savedIndoorRoom: hasActiveIndoorRoom()
           ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
           : null,
@@ -2529,6 +2558,11 @@
       }
       if (typeof p.hasPlayedIndoorBefore === 'boolean') {
         state.hasPlayedIndoorBefore = p.hasPlayedIndoorBefore;
+      }
+      if (typeof p.introHuntCompleted === 'boolean') {
+        state.introHuntCompleted = p.introHuntCompleted;
+      } else if (state.hasPlayedIndoorBefore || (loadCollection().total || 0) > 0) {
+        state.introHuntCompleted = true;
       }
       if (p.savedIndoorRoom && typeof p.savedIndoorRoom === 'object') {
         const w = Number(p.savedIndoorRoom.widthM);
@@ -5328,13 +5362,113 @@
     return AudioWorld.pickScurryPosition(others, protocol, buildWorldContext());
   }
 
+  function computeIntroductoryIndoorPosition() {
+    const center = state.parkCenter || { x: 0, y: 0 };
+    const px = Number.isFinite(state.player.x) ? state.player.x : center.x;
+    const py = Number.isFinite(state.player.y) ? state.player.y : center.y;
+    const capR = captureRadius();
+    const baseHeading = Number.isFinite(state.player.heading) ? state.player.heading : 0;
+
+    if (isIndoorRoomActive()) {
+      const safeHalfW = Math.max(0, state.indoorRoom.halfW * 0.90);
+      const safeHalfL = Math.max(0, state.indoorRoom.halfL * 0.90);
+      if (safeHalfW <= 0 || safeHalfL <= 0) return null;
+
+      const candidates = [];
+      const bearings = [
+        baseHeading + 35,
+        baseHeading - 35,
+        baseHeading + 120,
+        baseHeading - 120,
+        45, 135, 225, 315, 0, 90, 180, 270
+      ];
+      for (const b of bearings) {
+        const rad = (normalizeDeg(b) * Math.PI) / 180;
+        const dx = Math.sin(rad);
+        const dy = Math.cos(rad);
+        const tX = Math.abs(dx) > 1e-6 ? safeHalfW / Math.abs(dx) : Infinity;
+        const tY = Math.abs(dy) > 1e-6 ? safeHalfL / Math.abs(dy) : Infinity;
+        const tMax = Math.min(tX, tY);
+        if (!Number.isFinite(tMax) || tMax <= 0) continue;
+        const desiredD = Math.min(tMax, Math.max(capR + 0.35, tMax * 0.72));
+        for (const d of [desiredD, tMax]) {
+          const cx = center.x + Math.max(-safeHalfW, Math.min(safeHalfW, dx * d));
+          const cy = center.y + Math.max(-safeHalfL, Math.min(safeHalfL, dy * d));
+          candidates.push({ x: cx, y: cy });
+        }
+      }
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          candidates.push({ x: center.x + sx * safeHalfW, y: center.y + sy * safeHalfL });
+        }
+      }
+
+      let best = null;
+      let bestDistFromPlayer = -1;
+      for (const pt of candidates) {
+        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
+        if (dPlayer > capR + 0.01) {
+          return pt;
+        }
+        if (dPlayer > bestDistFromPlayer) {
+          bestDistFromPlayer = dPlayer;
+          best = pt;
+        }
+      }
+      return bestDistFromPlayer > capR ? best : null;
+    }
+
+    const r = Number(state.indoorRadiusM);
+    if (!Number.isFinite(r) || r < 2 || r > 20) return null;
+    const maxSafeR = r * 0.90;
+    const desiredR = Math.min(maxSafeR, Math.max(capR + 0.35, r * 0.65));
+    const bearings = [
+      baseHeading + 35,
+      baseHeading - 35,
+      baseHeading + 145,
+      baseHeading - 145,
+      0, 90, 180, 270
+    ];
+    // If player is away from center (e.g., near a wall during Restart), also include opposite bearing from center
+    const offX = px - center.x;
+    const offY = py - center.y;
+    if (Math.hypot(offX, offY) > 0.15) {
+      const oppDeg = (Math.atan2(-offX, -offY) * 180) / Math.PI;
+      bearings.unshift(oppDeg);
+    }
+
+    let best = null;
+    let bestDistFromPlayer = -1;
+    for (const b of bearings) {
+      const rad = (normalizeDeg(b) * Math.PI) / 180;
+      for (const d of [desiredR, maxSafeR]) {
+        const clampedD = Math.min(maxSafeR, d);
+        const pt = {
+          x: center.x + Math.sin(rad) * clampedD,
+          y: center.y + Math.cos(rad) * clampedD
+        };
+        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
+        if (dPlayer > capR + 0.01) {
+          return pt;
+        }
+        if (dPlayer > bestDistFromPlayer) {
+          bestDistFromPlayer = dPlayer;
+          best = pt;
+        }
+      }
+    }
+    return bestDistFromPlayer > capR ? best : null;
+  }
+
   function spawnParkTargets(announce = true, opts = {}) {
     clearTargets();
     if (!opts.keepBanner) {
       dismissLevelBanner();
     }
     if (state.mode === 'indoor') {
-      state.parkCenter = { x: 0, y: 0 };
+      if (!opts.keepParkCenter) {
+        state.parkCenter = { x: 0, y: 0 };
+      }
     } else if (!opts.keepParkCenter && !(state.outdoorAreaMode === 'custom' && hasActiveCustomZone())) {
       state.parkCenter = { x: state.player.x, y: state.player.y };
     }
@@ -5343,14 +5477,14 @@
     if (state.introHunt && state.introHunt.active && state.mode === 'indoor' && state.tutorialStep === 0) {
       const pipArch = getCreatureById('cricket');
       if (pipArch) {
-        const capR = captureRadius();
-        let introDist = Math.max(capR + 0.55, Math.min(activePlayRadiusM() * 0.65, activePlayRadiusM() - 0.35));
-        if (isIndoorRoomActive()) {
-          const maxRoomDist = Math.max(capR + 0.3, Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL) - 0.3);
-          introDist = Math.min(introDist, maxRoomDist);
+        const pos = computeIntroductoryIndoorPosition();
+        if (!pos) {
+          state.running = false;
+          stopTickLoop();
+          speakSystem(t().msgInvalidIndoorCalibration, true);
+          if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+          return;
         }
-        const rad = (normalizeDeg(state.player.heading + 35) * Math.PI) / 180;
-        const pos = { x: Math.sin(rad) * introDist, y: Math.cos(rad) * introDist };
         state.targets.push(createTarget(pipArch, pos.x, pos.y, rules, {
           uid: `intro-${pipArch.id}-${nowEpoch()}`,
           lastPlayedAt: nowPerf() - pipArch.intervalMs + 250,
@@ -6732,8 +6866,8 @@
 
   function deliverCarriedToPortal(opts = {}) {
     if (!state.carriedCreatures.length) return false;
-    // Prevent portal delivery bonuses while paused, inside an unrelated modal, or while outdoor GPS is unreliable.
-    if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus()) return false;
+    // Prevent portal delivery bonuses while paused, inside an unrelated modal, waiting for intro choice, audio recovery, or while outdoor GPS is unreliable.
+    if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) return false;
     if (state.mode === 'gps' && !isGpsReady()) {
       if (opts && opts.manualCheckIn) speakSystem(t().msgGpsUnreliableStop, true);
       return false;
@@ -6801,17 +6935,18 @@
     if (state.introHunt && state.introHunt.active) {
       state.introHunt.active = false;
       state.introHunt.completed = true;
+      state.introHuntCompleted = true;
       if (state.ageProfile === 'under6') {
         state.starTokens = (state.starTokens || 0) + 1;
       } else {
         state.score += count * 50;
       }
       saveScoreRecord(state.score, state.level);
+      savePrefs();
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       renderCollection();
       showIntroNextActionCard(firstName || (firstArch && firstArch.id) || '');
-      scheduleRespawn(1.2, 'catch', firstDeliveredId || 'cricket');
       renderUI(undefined, true);
       return true;
     }
@@ -6886,7 +7021,7 @@
   }
 
   function interactWithNearest() {
-    if (!state.running || state.activeRiddle || state.activeMovement) return;
+    if (!state.running || state.activeRiddle || state.activeMovement || isAudioRecoveryBlocking() || state.introAwaitingChoice) return;
     if (!isGpsReady()) return;
     if (isPortalDeliveryPending()) {
       const homeDist = Math.hypot(state.parkCenter.x - state.player.x, state.parkCenter.y - state.player.y);
@@ -7065,6 +7200,8 @@
       if (state.introHunt && state.introHunt.active) {
         state.introHunt.active = false;
         state.introHunt.completed = true;
+        state.introHuntCompleted = true;
+        savePrefs();
         playCelebrationFanfare();
         haptic([40, 50, 80]);
         showIntroNextActionCard(name);
@@ -7509,8 +7646,9 @@
     const maxParkR = activeR * 0.92;
     const portalEscortFull = isPortalDeliveryPending();
     updateContinuousSpeechDucking();
-    // Suspend creature wandering, calls, and gameplay announcements while the player is reading Settings, Collection, or Quick Settings
-    if (isBrowsingMenus()) return;
+    // Suspend creature wandering, calls, and gameplay announcements while the player is reading Settings, Collection, or Quick Settings,
+    // or while waiting on audio recovery or introductory completion choice.
+    if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) return;
     const audioReady = !audioCtx || audioCtx.state === 'running';
     const gpsReady = isGpsReady();
     if (state.mode === 'gps' && gpsReady !== state.lastDisplayedReady) {
@@ -8017,6 +8155,7 @@
     setTxt('audioRecoveryDesc', L.audioRecoveryDesc);
     setTxt('btnAudioRecoveryRetry', L.audioRecoveryRetryBtn);
     setTxt('btnAudioRecoveryRestart', L.restartHuntBtn);
+    setTxt('btnAudioRecoveryExit', L.exitHuntBtn);
     setTxt('btnIntroNextHunt', L.introNextHuntBtn);
     setTxt('btnIntroOpenCollection', stripTrailingIcon(L.tabCollection));
     setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
@@ -9591,29 +9730,58 @@
   }
 
   function validateIndoorCalibration() {
+    const capR = captureRadius();
     if (state.indoorPlayMode === 'room') {
       const w = Number(state.indoorRoom && state.indoorRoom.widthM);
       const l = Number(state.indoorRoom && state.indoorRoom.lengthM);
       if (!Number.isFinite(w) || !Number.isFinite(l) || w < 1.5 || l < 1.5 || w > 25 || l > 25) {
         return { valid: false, reason: 'invalid_room_dimensions' };
       }
+      const maxSafeCorner = Math.hypot((w / 2) * 0.90, (l / 2) * 0.90);
+      if (maxSafeCorner <= capR) {
+        return { valid: false, reason: 'space_too_small_for_capture_radius' };
+      }
       return { valid: true, reason: null };
     }
     const r = Number(state.indoorRadiusM);
-    if (!Number.isFinite(r) || r < 2 || r > 20 || captureRadius() >= r) {
+    if (!Number.isFinite(r) || r < 2 || r > 20 || (r * 0.90) <= capR) {
       return { valid: false, reason: 'invalid_radius' };
     }
     return { valid: true, reason: null };
   }
 
+  function isEligibleForIntroHunt() {
+    return Boolean(
+      state.tutorialStep === 0 &&
+      !state.introHuntCompleted &&
+      (loadCollection().total || 0) === 0 &&
+      state.riddlesUserOverride !== 'on' &&
+      state.toneStyle !== 'explorer'
+    );
+  }
+
   function showAudioRecoveryBanner() {
+    const wasOpen = Boolean(state.audioRecoveryOpen);
     state.audioRecoveryOpen = true;
     const L = t();
     if (audioRecoveryTitle) setTextIfChanged(audioRecoveryTitle, L.audioRecoveryTitle);
     if (audioRecoveryDesc) setTextIfChanged(audioRecoveryDesc, L.audioRecoveryDesc);
     if (btnAudioRecoveryRetry) setTextIfChanged(btnAudioRecoveryRetry, L.audioRecoveryRetryBtn);
     if (btnAudioRecoveryRestart) setTextIfChanged(btnAudioRecoveryRestart, L.restartHuntBtn);
+    if (btnAudioRecoveryExit) setTextIfChanged(btnAudioRecoveryExit, L.exitHuntBtn);
     if (audioRecoveryBanner) audioRecoveryBanner.classList.remove('hidden');
+    if (Array.isArray(state.targets)) {
+      for (const tg of state.targets) {
+        if (tg && tg._activeSfxSource) {
+          try { tg._activeSfxSource.stop(); } catch (_) {}
+          tg._activeSfxSource = null;
+        }
+      }
+    }
+    if (!wasOpen) {
+      if (audioRecoveryTitle) focusSafely(audioRecoveryTitle);
+      speakSystem(`${L.audioRecoveryTitle}. ${L.audioRecoveryDesc}`, true);
+    }
   }
 
   function hideAudioRecoveryBanner() {
@@ -9622,6 +9790,17 @@
   }
 
   function showIntroNextActionCard(creatureName) {
+    state.introAwaitingChoice = true;
+    state.pendingRespawns = [];
+    state.deferredPortalRespawn = null;
+    if (Array.isArray(state.targets)) {
+      for (const tg of state.targets) {
+        if (tg && tg._activeSfxSource) {
+          try { tg._activeSfxSource.stop(); } catch (_) {}
+          tg._activeSfxSource = null;
+        }
+      }
+    }
     const L = t();
     if (introNextTitle) setTextIfChanged(introNextTitle, L.introNextTitle(creatureName));
     if (introNextDesc) setTextIfChanged(introNextDesc, L.introNextDesc(creatureName));
@@ -9633,6 +9812,7 @@
   }
 
   function hideIntroNextActionCard() {
+    state.introAwaitingChoice = false;
     if (introNextActionCard) introNextActionCard.classList.add('hidden');
   }
 
@@ -9645,18 +9825,28 @@
 
   function restartCurrentHunt() {
     stopAllVoice();
+    const wasAudioRecovery = Boolean(state.audioRecoveryOpen);
     hideAudioRecoveryBanner();
     hideIntroNextActionCard();
     closeRiddle();
     closeMovementChallenge();
     releasePortalQueue(false);
+    state.pendingRespawns = [];
+    state.deferredPortalRespawn = null;
+
     if (state.mode === 'indoor') {
-      state.player.x = 0;
-      state.player.y = 0;
-      state.player.heading = 0;
-      state.parkCenter = { x: 0, y: 0 };
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+      const calCheck = validateIndoorCalibration();
+      const hasValidCoords = Number.isFinite(state.player.x) && Number.isFinite(state.player.y) && Number.isFinite(state.player.heading);
+      if (!calCheck.valid || !hasValidCoords) {
+        state.running = false;
+        stopTickLoop();
+        speakSystem(t().msgInvalidIndoorCalibration, true);
+        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        return;
+      }
+      // Preserve current physical position, heading, calibrated parkCenter, and room dimensions.
     }
+
     state.sessionConfigured = true;
     state.running = true;
     state.lastTickAt = nowPerf();
@@ -9665,10 +9855,17 @@
     btnAnnounce.disabled = false;
     setLabelWithIcon(btnStart, t().pause);
     startTickLoop();
-    spawnParkTargets(false);
+    spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
     syncSessionControlRow();
     renderUI(undefined, true);
-    tick();
+    if (wasAudioRecovery) {
+      sfxLoadPromise = null;
+      loadEmbeddedSfx().then(() => {
+        if (state.running) tick();
+      });
+    } else {
+      tick();
+    }
     speakSystem(t().msgHuntRestarted, true);
   }
 
@@ -9745,15 +9942,9 @@
       state.player.heading = 0;
       state.parkCenter = { x: 0, y: 0 };
       if (autoStart) {
-        const wasFirstIndoor = Boolean(opts && opts.isFirstIndoorPlay === true);
-        const isFirstIntroHunt = Boolean(
-          state.tutorialStep === 0 &&
-          wasFirstIndoor &&
-          (loadCollection().total || 0) === 0 &&
-          state.riddlesUserOverride !== 'on' &&
-          state.toneStyle !== 'explorer'
-        );
-        state.introHunt = { active: isFirstIntroHunt, completed: false, creatureId: 'cricket' };
+        const allowIntro = Boolean(opts && (opts.allowIntroHunt === true || opts.isFirstIndoorPlay === true));
+        const isFirstIntroHunt = Boolean(allowIntro && isEligibleForIntroHunt());
+        state.introHunt = { active: isFirstIntroHunt, completed: !!state.introHuntCompleted, creatureId: 'cricket' };
         closeStartPrompt(false);
         state.sessionConfigured = true;
         state.hasPlayedIndoorBefore = true;
@@ -12179,21 +12370,34 @@
     btnStartPromptIndoorSame.addEventListener('click', () => {
       if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
       restoreIndoorFromSnapshot();
+      if (!validateIndoorCalibration().valid) {
+        speakSystem(t().msgInvalidIndoorCalibration, true);
+        startPromptIndoorView = 'configure';
+        syncStartPromptCard();
+        if (startPromptTitle) focusSafely(startPromptTitle);
+        return;
+      }
       state.sessionConfigured = true;
-      startIndoorFromCenter();
+      startIndoorFromCenter({ allowIntroHunt: true });
       closeStartPrompt(true);
     });
   }
   if (btnStartPromptIndoorGo) {
     btnStartPromptIndoorGo.addEventListener('click', () => {
       if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
-      const wasFirstIndoorPlay = !state.hasPlayedIndoorBefore;
       state.indoorRadiusM = startPromptDraftRadiusM;
       state.indoorPlayMode = 'radius';
+      if (!validateIndoorCalibration().valid) {
+        speakSystem(t().msgInvalidIndoorCalibration, true);
+        startPromptIndoorView = 'configure';
+        syncStartPromptCard();
+        if (startPromptTitle) focusSafely(startPromptTitle);
+        return;
+      }
       state.sessionConfigured = true;
       state.hasPlayedIndoorBefore = true;
       syncIndoorRadiusControls(state.indoorRadiusM);
-      startIndoorFromCenter({ isFirstIndoorPlay: wasFirstIndoorPlay });
+      startIndoorFromCenter({ allowIntroHunt: true });
       savePrefs();
       closeStartPrompt(true);
     });
@@ -12390,10 +12594,15 @@
       sfxLoadPromise = null;
       await loadEmbeddedSfx();
       const nearest = getNearestUnfound();
-      if (nearest && nearest.target && getCreatureSfxBuffer(nearest.target.arch)) {
+      const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
+      const activeTargets = state.targets.filter((tg) => !tg.found);
+      const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
+      if (audioReady && allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
         hideAudioRecoveryBanner();
-        playCreatureSfx(nearest.target, 1.0);
+        state.lastTickAt = nowPerf();
+        if (btnAnnounce) focusSafely(btnAnnounce);
       } else {
+        state.audioRecoveryOpen = true;
         speakSystem(t().audioRecoveryDesc, true);
       }
     });
@@ -12401,19 +12610,29 @@
   if (btnAudioRecoveryRestart) {
     btnAudioRecoveryRestart.addEventListener('click', () => restartCurrentHunt());
   }
+  if (btnAudioRecoveryExit) {
+    btnAudioRecoveryExit.addEventListener('click', () => exitCurrentHunt());
+  }
   if (btnIntroNextHunt) {
     btnIntroNextHunt.addEventListener('click', () => {
+      if (!state.introAwaitingChoice && introNextActionCard && introNextActionCard.classList.contains('hidden')) return;
       hideIntroNextActionCard();
       state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
-      spawnParkTargets(false);
+      state.introHuntCompleted = true;
+      savePrefs();
+      spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
       if (!state.running) setGameRunning(true, false);
-      else tick();
+      else {
+        state.lastTickAt = nowPerf();
+        tick();
+      }
       if (btnAnnounce) focusSafely(btnAnnounce);
     });
   }
   if (btnIntroOpenCollection) {
     btnIntroOpenCollection.addEventListener('click', () => {
       hideIntroNextActionCard();
+      if (state.running) setGameRunning(false, true);
       switchTab('collection', true);
     });
   }
@@ -12909,6 +13128,8 @@
         starCrowns: Math.floor((state.starTokens || 0) / 3),
         startPromptOpen: Boolean(startPromptCard && !startPromptCard.classList.contains('hidden')),
         introHunt: state.introHunt ? { ...state.introHunt } : { active: false, completed: false, creatureId: 'cricket' },
+        introHuntCompleted: Boolean(state.introHuntCompleted),
+        introAwaitingChoice: Boolean(state.introAwaitingChoice),
         audioRecoveryOpen: Boolean(state.audioRecoveryOpen),
         introNextActionOpen: Boolean(introNextActionCard && !introNextActionCard.classList.contains('hidden')),
         streak: state.streak,
