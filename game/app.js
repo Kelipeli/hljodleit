@@ -202,6 +202,8 @@
   // 2b. Point-Based Level Progression, Speed-Catch & Respawn Rules (game/rules.js)
   // =========================================================================
   function isRiddlesActive() {
+    if (state.riddlesUserOverride === 'on' && chkRiddlesEnabled && chkRiddlesEnabled.checked) return true;
+    if (state.introHunt && state.introHunt.active) return false;
     if (state.riddlesUserOverride === 'off' && !chkRiddlesEnabled.checked) return false;
     if (state.tutorialStep > 0) {
       if (state.ageProfile === 'under6' && !chkRiddlesEnabled.checked) return false;
@@ -879,6 +881,22 @@
   const btnStartPromptLinear = $('btnStartPromptLinear');
   const btnStartPromptCustomize = $('btnStartPromptCustomize');
   const btnStartPromptCancel = $('btnStartPromptCancel');
+  const btnNavLearn = $('btnNavLearn');
+  const btnWelcomePlayNow = $('btnWelcomePlayNow');
+  const sumWelcomeOptions = $('sumWelcomeOptions');
+  const audioRecoveryBanner = $('audioRecoveryBanner');
+  const audioRecoveryTitle = $('audioRecoveryTitle');
+  const audioRecoveryDesc = $('audioRecoveryDesc');
+  const btnAudioRecoveryRetry = $('btnAudioRecoveryRetry');
+  const btnAudioRecoveryRestart = $('btnAudioRecoveryRestart');
+  const introNextActionCard = $('introNextActionCard');
+  const introNextTitle = $('introNextTitle');
+  const introNextDesc = $('introNextDesc');
+  const btnIntroNextHunt = $('btnIntroNextHunt');
+  const btnIntroOpenCollection = $('btnIntroOpenCollection');
+  const sessionControlRowWrap = $('sessionControlRowWrap');
+  const btnRestartHunt = $('btnRestartHunt');
+  const btnExitHunt = $('btnExitHunt');
   const indoorRoomCard = $('indoorRoomCard');
   const indoorRoomTitle = $('indoorRoomTitle');
   const indoorRoomStatus = $('indoorRoomStatus');
@@ -1176,6 +1194,7 @@
     tg.lastDuckGain = duckGain;
     const buf = getCreatureSfxBuffer(tg && tg.arch);
     if (buf) {
+      if (state.audioRecoveryOpen) hideAudioRecoveryBanner();
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = 0.96 + rand() * 0.08;
@@ -1190,6 +1209,9 @@
       src.start();
     } else {
       playFallbackCreatureNote(tg.panner.input, duckGain);
+      if (state.running && !isBrowsingMenus()) {
+        showAudioRecoveryBanner();
+      }
     }
   }
 
@@ -5318,6 +5340,27 @@
     }
 
     const rules = getActiveLevelRules();
+    if (state.introHunt && state.introHunt.active && state.mode === 'indoor' && state.tutorialStep === 0) {
+      const pipArch = getCreatureById('cricket');
+      if (pipArch) {
+        const capR = captureRadius();
+        let introDist = Math.max(capR + 0.55, Math.min(activePlayRadiusM() * 0.65, activePlayRadiusM() - 0.35));
+        if (isIndoorRoomActive()) {
+          const maxRoomDist = Math.max(capR + 0.3, Math.min(state.indoorRoom.halfW, state.indoorRoom.halfL) - 0.3);
+          introDist = Math.min(introDist, maxRoomDist);
+        }
+        const rad = (normalizeDeg(state.player.heading + 35) * Math.PI) / 180;
+        const pos = { x: Math.sin(rad) * introDist, y: Math.cos(rad) * introDist };
+        state.targets.push(createTarget(pipArch, pos.x, pos.y, rules, {
+          uid: `intro-${pipArch.id}-${nowEpoch()}`,
+          lastPlayedAt: nowPerf() - pipArch.intervalMs + 250,
+          noTimeout: true
+        }));
+        if (!isBrowsingMenus()) renderUI();
+        resetRoundStats();
+        return;
+      }
+    }
     const ROUND_SIZE = Math.min(rules.maxActive, CREATURES.length);
     const col = loadCollection();
     const undiscovered = CREATURES.filter((c) => !(col.counts[c.id] > 0)).sort(() => rand() - 0.5);
@@ -6075,6 +6118,7 @@
   }
 
   function shouldTriggerMovementChallenge(target) {
+    if (state.introHunt && state.introHunt.active) return false;
     if (!isMovementChallengesActive() || !target || target._mvDone) return false;
     if (!isRiddlesActive()) {
       return state.catchesTotal >= 1 && (state.catchesTotal % 2 === 1);
@@ -6754,6 +6798,24 @@
     const def = state.deferredPortalRespawn;
     state.deferredPortalRespawn = null;
 
+    if (state.introHunt && state.introHunt.active) {
+      state.introHunt.active = false;
+      state.introHunt.completed = true;
+      if (state.ageProfile === 'under6') {
+        state.starTokens = (state.starTokens || 0) + 1;
+      } else {
+        state.score += count * 50;
+      }
+      saveScoreRecord(state.score, state.level);
+      playFairytalePortalOpenFanfare();
+      haptic([40, 35, 60, 35, 90]);
+      renderCollection();
+      showIntroNextActionCard(firstName || (firstArch && firstArch.id) || '');
+      scheduleRespawn(1.2, 'catch', firstDeliveredId || 'cricket');
+      renderUI(undefined, true);
+      return true;
+    }
+
     // Under-6: reward Fairytale Portal delivery with a joyful Star Token / Star Crown (zero point numbers!)
     if (state.ageProfile === 'under6') {
       state.starTokens = (state.starTokens || 0) + 1;
@@ -6986,11 +7048,29 @@
       state.portalAnnouncedNear = false;
       state.portalBeaconHoldUntil = nowPerf() + 1800;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
+      if (state.introHunt && state.introHunt.active) {
+        playCelebrationFanfare();
+        haptic([40, 50, 80]);
+        state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec };
+        speakSystem(L.msgIntroHuntPortalReturn(name, state.toneStyle === 'explorer'), true);
+        renderCollection();
+        renderUI(undefined, true);
+        return;
+      }
     } else {
       // When Fairytale Portal is disabled, completing a catch counts as a completed rescue/homecoming (not a portal delivery)
       const homeRes = recordAndAnnounceStoryHomecoming([target.arch.id], { fromTutorial: false });
       catchUnlockText = homeRes.unlockText || '';
       renderCollection();
+      if (state.introHunt && state.introHunt.active) {
+        state.introHunt.active = false;
+        state.introHunt.completed = true;
+        playCelebrationFanfare();
+        haptic([40, 50, 80]);
+        showIntroNextActionCard(name);
+        renderUI(undefined, true);
+        return;
+      }
     }
 
     const portalGuidanceText = portalBagFull ? buildPortalCarryGuidance(name) : '';
@@ -7928,6 +8008,17 @@
       }
     });
     setTxt('btnLearnToPlay', L.learnToPlayBtn);
+    setTxt('btnNavLearn', L.learnToPlayBtn);
+    setTxt('btnWelcomePlayNow', L.welcomePlayNowBtn);
+    setTxt('sumWelcomeOptions', L.welcomeMoreOptionsSummary);
+    setTxt('btnRestartHunt', L.restartHuntBtn);
+    setTxt('btnExitHunt', L.exitHuntBtn);
+    setTxt('audioRecoveryTitle', L.audioRecoveryTitle);
+    setTxt('audioRecoveryDesc', L.audioRecoveryDesc);
+    setTxt('btnAudioRecoveryRetry', L.audioRecoveryRetryBtn);
+    setTxt('btnAudioRecoveryRestart', L.restartHuntBtn);
+    setTxt('btnIntroNextHunt', L.introNextHuntBtn);
+    setTxt('btnIntroOpenCollection', stripTrailingIcon(L.tabCollection));
     setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
     if (typeof syncLearningLabels === 'function') syncLearningLabels();
     updateAgeProfileSummary();
@@ -9499,12 +9590,123 @@
     }
   }
 
+  function validateIndoorCalibration() {
+    if (state.indoorPlayMode === 'room') {
+      const w = Number(state.indoorRoom && state.indoorRoom.widthM);
+      const l = Number(state.indoorRoom && state.indoorRoom.lengthM);
+      if (!Number.isFinite(w) || !Number.isFinite(l) || w < 1.5 || l < 1.5 || w > 25 || l > 25) {
+        return { valid: false, reason: 'invalid_room_dimensions' };
+      }
+      return { valid: true, reason: null };
+    }
+    const r = Number(state.indoorRadiusM);
+    if (!Number.isFinite(r) || r < 2 || r > 20 || captureRadius() >= r) {
+      return { valid: false, reason: 'invalid_radius' };
+    }
+    return { valid: true, reason: null };
+  }
+
+  function showAudioRecoveryBanner() {
+    state.audioRecoveryOpen = true;
+    const L = t();
+    if (audioRecoveryTitle) setTextIfChanged(audioRecoveryTitle, L.audioRecoveryTitle);
+    if (audioRecoveryDesc) setTextIfChanged(audioRecoveryDesc, L.audioRecoveryDesc);
+    if (btnAudioRecoveryRetry) setTextIfChanged(btnAudioRecoveryRetry, L.audioRecoveryRetryBtn);
+    if (btnAudioRecoveryRestart) setTextIfChanged(btnAudioRecoveryRestart, L.restartHuntBtn);
+    if (audioRecoveryBanner) audioRecoveryBanner.classList.remove('hidden');
+  }
+
+  function hideAudioRecoveryBanner() {
+    state.audioRecoveryOpen = false;
+    if (audioRecoveryBanner) audioRecoveryBanner.classList.add('hidden');
+  }
+
+  function showIntroNextActionCard(creatureName) {
+    const L = t();
+    if (introNextTitle) setTextIfChanged(introNextTitle, L.introNextTitle(creatureName));
+    if (introNextDesc) setTextIfChanged(introNextDesc, L.introNextDesc(creatureName));
+    if (btnIntroNextHunt) setTextIfChanged(btnIntroNextHunt, L.introNextHuntBtn);
+    if (btnIntroOpenCollection) setTextIfChanged(btnIntroOpenCollection, stripTrailingIcon(L.tabCollection));
+    if (introNextActionCard) introNextActionCard.classList.remove('hidden');
+    if (introNextTitle) focusSafely(introNextTitle);
+    speakSystem(`${L.introNextTitle(creatureName)} ${L.introNextDesc(creatureName)}`, true);
+  }
+
+  function hideIntroNextActionCard() {
+    if (introNextActionCard) introNextActionCard.classList.add('hidden');
+  }
+
+  function syncSessionControlRow() {
+    if (sessionControlRowWrap) {
+      const showControls = Boolean((state.running || state.sessionConfigured) && state.tutorialStep === 0);
+      sessionControlRowWrap.classList.toggle('hidden', !showControls);
+    }
+  }
+
+  function restartCurrentHunt() {
+    stopAllVoice();
+    hideAudioRecoveryBanner();
+    hideIntroNextActionCard();
+    closeRiddle();
+    closeMovementChallenge();
+    releasePortalQueue(false);
+    if (state.mode === 'indoor') {
+      state.player.x = 0;
+      state.player.y = 0;
+      state.player.heading = 0;
+      state.parkCenter = { x: 0, y: 0 };
+      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    }
+    state.sessionConfigured = true;
+    state.running = true;
+    state.lastTickAt = nowPerf();
+    btnStart.classList.remove('primary');
+    btnStart.classList.add('warn');
+    btnAnnounce.disabled = false;
+    setLabelWithIcon(btnStart, t().pause);
+    startTickLoop();
+    spawnParkTargets(false);
+    syncSessionControlRow();
+    renderUI(undefined, true);
+    tick();
+    speakSystem(t().msgHuntRestarted, true);
+  }
+
+  function exitCurrentHunt() {
+    hideAudioRecoveryBanner();
+    hideIntroNextActionCard();
+    closeRiddle();
+    closeMovementChallenge();
+    releasePortalQueue(false);
+    if (state.introHunt) state.introHunt.active = false;
+    if (state.running) setGameRunning(false, false);
+    else stopAllVoice();
+    state.sessionConfigured = false;
+    clearTargets();
+    setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+    syncSessionControlRow();
+    renderUI(undefined, true);
+    if (btnStart) focusSafely(btnStart);
+    speakSystem(t().msgHuntExited, true);
+  }
+
   async function enableIndoorMode(autoStart = false, opts = {}) {
     if (state.indoorStarting) return;
+    if (autoStart) {
+      const calCheck = validateIndoorCalibration();
+      if (!calCheck.valid) {
+        state.running = false;
+        speakSystem(t().msgInvalidIndoorCalibration, true);
+        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        return;
+      }
+    }
     state.indoorStarting = true;
     try {
       cancelStrideCalibration(false);
       if (autoStart) cancelIndoorRoomMapping(false, false);
+      hideAudioRecoveryBanner();
+      hideIntroNextActionCard();
       // Unlock Web Audio and kick off iOS Motion & Orientation permission synchronously BEFORE mediaAnchor/DOM churn!
       initAudio();
       const permPromise = requestMotionPermissions();
@@ -9543,6 +9745,15 @@
       state.player.heading = 0;
       state.parkCenter = { x: 0, y: 0 };
       if (autoStart) {
+        const wasFirstIndoor = Boolean(opts && opts.isFirstIndoorPlay === true);
+        const isFirstIntroHunt = Boolean(
+          state.tutorialStep === 0 &&
+          wasFirstIndoor &&
+          (loadCollection().total || 0) === 0 &&
+          state.riddlesUserOverride !== 'on' &&
+          state.toneStyle !== 'explorer'
+        );
+        state.introHunt = { active: isFirstIntroHunt, completed: false, creatureId: 'cricket' };
         closeStartPrompt(false);
         state.sessionConfigured = true;
         state.hasPlayedIndoorBefore = true;
@@ -9562,6 +9773,7 @@
       if (modeChanged || autoStart || state.targets.length === 0) {
         spawnParkTargets(false);
       }
+      syncSessionControlRow();
       if (!(opts && opts.keepTab)) switchTab('play');
       if (autoStart) setQuickDrawerOpen(false, 'play');
       applyLanguage();
@@ -9572,7 +9784,11 @@
       } else {
         const L = t();
         let msg;
-        if (autoStart && isIndoorRoomActive()) {
+        if (autoStart && state.introHunt && state.introHunt.active) {
+          const pip = getCreatureById('cricket');
+          const pipName = pip && pip.names ? (pip.names[state.lang] || pip.names.en) : 'Pip';
+          msg = L.msgIntroHuntStart(pipName);
+        } else if (autoStart && isIndoorRoomActive()) {
           const w = Number(state.indoorRoom.widthM || 3).toFixed(1);
           const l = Number(state.indoorRoom.lengthM || 3).toFixed(1);
           msg = `${L.lastIndoorRoom(w, l)} — ${L.msgIndoorStart}`;
@@ -9588,8 +9804,8 @@
     }
   }
 
-  async function startIndoorFromCenter() {
-    return enableIndoorMode(true);
+  async function startIndoorFromCenter(opts = {}) {
+    return enableIndoorMode(true, opts);
   }
 
   async function enableGpsMode(opts = {}) {
@@ -11477,6 +11693,9 @@
   chkRiddlesEnabled.addEventListener('change', (e) => {
     state.riddlesExplicitUserSet = true;
     state.riddlesUserOverride = e.target.checked ? 'on' : 'off';
+    if (e.target.checked && state.introHunt && state.introHunt.active) {
+      state.introHunt.active = false;
+    }
     if (!e.target.checked && state.activeRiddle) closeRiddle();
     renderUI();
     savePrefs();
@@ -11968,12 +12187,13 @@
   if (btnStartPromptIndoorGo) {
     btnStartPromptIndoorGo.addEventListener('click', () => {
       if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
+      const wasFirstIndoorPlay = !state.hasPlayedIndoorBefore;
       state.indoorRadiusM = startPromptDraftRadiusM;
       state.indoorPlayMode = 'radius';
       state.sessionConfigured = true;
       state.hasPlayedIndoorBefore = true;
       syncIndoorRadiusControls(state.indoorRadiusM);
-      startIndoorFromCenter();
+      startIndoorFromCenter({ isFirstIndoorPlay: wasFirstIndoorPlay });
       savePrefs();
       closeStartPrompt(true);
     });
@@ -12146,6 +12366,62 @@
   }
   if (btnStartPromptCancel) {
     btnStartPromptCancel.addEventListener('click', () => closeStartPrompt(true, { cancelled: true }));
+  }
+  if (btnNavLearn) {
+    btnNavLearn.addEventListener('click', () => {
+      dismissWelcomeCard(false);
+      if (typeof openLearningMenu === 'function') openLearningMenu();
+    });
+  }
+  if (btnWelcomePlayNow) {
+    btnWelcomePlayNow.addEventListener('click', () => {
+      dismissWelcomeCard(false);
+      if (state.mode === 'indoor' || state.mode === 'gps') {
+        openStartPrompt();
+      } else {
+        setGameRunning(true, false);
+      }
+    });
+  }
+  if (btnAudioRecoveryRetry) {
+    btnAudioRecoveryRetry.addEventListener('click', async () => {
+      initAudio();
+      await ensureAudioRunning();
+      sfxLoadPromise = null;
+      await loadEmbeddedSfx();
+      const nearest = getNearestUnfound();
+      if (nearest && nearest.target && getCreatureSfxBuffer(nearest.target.arch)) {
+        hideAudioRecoveryBanner();
+        playCreatureSfx(nearest.target, 1.0);
+      } else {
+        speakSystem(t().audioRecoveryDesc, true);
+      }
+    });
+  }
+  if (btnAudioRecoveryRestart) {
+    btnAudioRecoveryRestart.addEventListener('click', () => restartCurrentHunt());
+  }
+  if (btnIntroNextHunt) {
+    btnIntroNextHunt.addEventListener('click', () => {
+      hideIntroNextActionCard();
+      state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
+      spawnParkTargets(false);
+      if (!state.running) setGameRunning(true, false);
+      else tick();
+      if (btnAnnounce) focusSafely(btnAnnounce);
+    });
+  }
+  if (btnIntroOpenCollection) {
+    btnIntroOpenCollection.addEventListener('click', () => {
+      hideIntroNextActionCard();
+      switchTab('collection', true);
+    });
+  }
+  if (btnRestartHunt) {
+    btnRestartHunt.addEventListener('click', () => restartCurrentHunt());
+  }
+  if (btnExitHunt) {
+    btnExitHunt.addEventListener('click', () => exitCurrentHunt());
   }
   [
     ['btnPresetRoom2', 2],
@@ -12632,6 +12908,9 @@
         starTokens: state.starTokens || 0,
         starCrowns: Math.floor((state.starTokens || 0) / 3),
         startPromptOpen: Boolean(startPromptCard && !startPromptCard.classList.contains('hidden')),
+        introHunt: state.introHunt ? { ...state.introHunt } : { active: false, completed: false, creatureId: 'cricket' },
+        audioRecoveryOpen: Boolean(state.audioRecoveryOpen),
+        introNextActionOpen: Boolean(introNextActionCard && !introNextActionCard.classList.contains('hidden')),
         streak: state.streak,
         catchesTotal: state.catchesTotal,
         roundEscapes: state.roundEscapes,

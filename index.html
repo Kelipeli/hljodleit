@@ -1824,12 +1824,15 @@
       </div>
     </section>
 
-    <!-- Accessible Top-Level Navigation Landmark + Tabs -->
+    <!-- Accessible Top-Level Navigation Landmark + 4 Primary Menu Choices -->
     <nav id="mainNav" aria-label="Aðalvalmynd">
       <div class="top-tabs" id="mainTabList" role="tablist" aria-label="Aðalvalmynd">
         <button id="tabPlay" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelPlay" type="button">Spila <span aria-hidden="true">▶️</span></button>
         <button id="tabCollection" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelCollection" tabindex="-1" type="button">Hljóðsafn <span aria-hidden="true">📚</span></button>
         <button id="tabSettings" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelSettings" tabindex="-1" type="button">Stillingar <span aria-hidden="true">⚙️</span></button>
+      </div>
+      <div id="navLearnWrap" style="margin-top:6px;">
+        <button id="btnNavLearn" class="tab-btn" type="button" style="width:100%;">Læra að spila</button>
       </div>
     </nav>
 
@@ -1887,39 +1890,47 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
-        <!-- First-Run Welcome Setup Card (non-blocking; hides automatically once started or dismissed) -->
+        <!-- First-Run Welcome Setup Card (streamlined 1-tap path to Play; optional setup collapsed) -->
         <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Veldu tungumál, skjálesara og aldurshóp.</p>
-          <div class="welcome-row">
-            <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
-            <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
-              <button id="btnWelcomeLangIs" class="welcome-pill" type="button" lang="is" aria-pressed="true">Íslenska</button>
-              <button id="btnWelcomeLangEn" class="welcome-pill" type="button" lang="en" aria-pressed="false">English</button>
-              <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Ýttu á Spila til að byrja fyrstu leitina innanhúss.</p>
+          <div class="btn-row" style="margin-top:4px;">
+            <button id="btnWelcomePlayNow" class="big-action primary" type="button">Spila</button>
+          </div>
+          <details class="settings-section" id="secWelcomeOptions" style="margin-top:6px;">
+            <summary id="sumWelcomeOptions">Fleiri valkostir (tungumál, skjálesari, kennsla)</summary>
+            <div class="settings-body" style="display:flex; flex-direction:column; gap:8px; padding-top:8px;">
+              <div class="welcome-row">
+                <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
+                <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
+                  <button id="btnWelcomeLangIs" class="welcome-pill" type="button" lang="is" aria-pressed="true">Íslenska</button>
+                  <button id="btnWelcomeLangEn" class="welcome-pill" type="button" lang="en" aria-pressed="false">English</button>
+                  <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
+                </div>
+              </div>
+              <div class="welcome-row">
+                <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
+              </div>
+              <div class="welcome-row">
+                <span class="welcome-row-label" id="lblWelcomeAge">Hver er að spila?</span>
+                <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeAge">
+                  <button id="btnWelcomeAgeUnder6" class="welcome-pill" type="button" aria-pressed="false">Yngri en 6</button>
+                  <button id="btnWelcomeAge6to12" class="welcome-pill" type="button" aria-pressed="true">6–12 ára</button>
+                  <button id="btnWelcomeAgeAdult" class="welcome-pill" type="button" aria-pressed="false">Fullorðinn</button>
+                </div>
+                <p id="welcomeAgeHint" class="hint-text" style="text-align:left; margin:2px 0 0; color:#bae6fd;"></p>
+              </div>
+              <div class="btn-row">
+                <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
+                <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
+                <button id="btnWelcomeLearn" class="small" type="button">Læra að spila</button>
+                <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
+                <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
+              </div>
             </div>
-          </div>
-          <div class="welcome-row">
-            <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
-          </div>
-          <div class="welcome-row">
-            <span class="welcome-row-label" id="lblWelcomeAge">Hver er að spila?</span>
-            <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeAge">
-              <button id="btnWelcomeAgeUnder6" class="welcome-pill" type="button" aria-pressed="false">Yngri en 6</button>
-              <button id="btnWelcomeAge6to12" class="welcome-pill" type="button" aria-pressed="true">6–12 ára</button>
-              <button id="btnWelcomeAgeAdult" class="welcome-pill" type="button" aria-pressed="false">Fullorðinn</button>
-            </div>
-            <p id="welcomeAgeHint" class="hint-text" style="text-align:left; margin:2px 0 0; color:#bae6fd;"></p>
-          </div>
-          <div class="btn-row">
-            <button id="btnWelcomeTestAudio" class="small" type="button">Prófa 3D hljóð</button>
-            <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
-            <button id="btnWelcomeLearn" class="small" type="button">Læra að spila</button>
-            <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
-            <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
-          </div>
+          </details>
         </section>
 
         <!-- Playable Guided Tutorial Card -->
@@ -1996,6 +2007,26 @@
             <button id="btnResetCenterNow" class="small primary" type="button">Ég er í herberginu — endurstilla miðju hér</button>
           </div>
           <p class="portal-banner-sub" id="indoorBoundarySub"></p>
+        </section>
+
+        <!-- Accessible Audio Failure Recovery Banner (prevents hunting an inaudible target) -->
+        <section class="card indoor-boundary-banner hidden" id="audioRecoveryBanner" role="region" aria-labelledby="audioRecoveryTitle" style="margin-bottom: 14px;">
+          <h2 id="audioRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Hljóð verunnar vantar</h2>
+          <p id="audioRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
+          <div class="btn-row">
+            <button id="btnAudioRecoveryRetry" class="small primary" type="button">Reyna hljóð aftur</button>
+            <button id="btnAudioRecoveryRestart" class="small" type="button">Byrja aftur</button>
+          </div>
+        </section>
+
+        <!-- First-Capture Next Action Banner (clear reward and next step after first hunt) -->
+        <section class="card victory-card hidden" id="introNextActionCard" role="region" aria-labelledby="introNextTitle" style="margin-bottom: 14px;">
+          <h2 id="introNextTitle" tabindex="-1" style="margin:0 0 6px; font-size:1.08rem; color:#dcfce7;">Frábært! Þú fannst fyrstu veruna!</h2>
+          <p id="introNextDesc" style="margin:0 0 10px; font-size:0.94rem; color:#e2e8f0;"></p>
+          <div class="btn-row">
+            <button id="btnIntroNextHunt" class="small primary" type="button">Finna næstu veru</button>
+            <button id="btnIntroOpenCollection" class="small" type="button">Hljóðsafn</button>
+          </div>
         </section>
 
         <!-- Learning Hub Dialog: Learn to Play, Learn the Sounds, Practise a Skill, Practice Progress & What Did I Just Hear -->
@@ -2272,6 +2303,11 @@
             <button id="btnStart" class="big-action primary" type="button">Byrja hljóðævintýri ▶️</button>
             <button id="btnInteract" class="big-action success" type="button" disabled>Gakktu nær til að segja hæ</button>
             <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
+          </div>
+
+          <div id="sessionControlRowWrap" class="btn-row hidden" style="margin-top:8px;">
+            <button id="btnRestartHunt" class="small" type="button">Byrja aftur</button>
+            <button id="btnExitHunt" class="small" type="button">Hætta í leik</button>
           </div>
 
           <!-- Seated Mode Controls: VoiceOver-friendly D-pad buttons + Touch Swipe Pad -->
