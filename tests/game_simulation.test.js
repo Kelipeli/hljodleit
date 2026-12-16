@@ -17,33 +17,37 @@ function loadAudioBundle() {
   // Support published compact binary audio pack format (audio_packs_manifest.json + *.pack.json + *.pack.bin)
   const manifestPath = path.join(docsDir, 'audio_packs_manifest.json');
   if (fs.existsSync(manifestPath)) {
+    const crypto = require('node:crypto');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     const bundle = { sfx: {}, tts: {} };
-    const packFiles = [];
-    if (manifest.sfx && manifest.sfx.index) packFiles.push({ idx: manifest.sfx.index, bin: manifest.sfx.bin, bucket: 'sfx' });
-    if (manifest.langs && typeof manifest.langs === 'object') {
-      for (const lang of Object.keys(manifest.langs)) {
-        const entry = manifest.langs[lang];
-        if (entry && entry.core && entry.core.index) packFiles.push({ idx: entry.core.index, bin: entry.core.bin, bucket: 'tts' });
-        if (entry && entry.chapters && typeof entry.chapters === 'object') {
-          for (const ch of Object.keys(entry.chapters)) {
-            const c = entry.chapters[ch];
-            if (c && c.index) packFiles.push({ idx: c.index, bin: c.bin, bucket: 'tts' });
-          }
-        }
-      }
-    }
+    const packFiles = (manifest.packs || []).map((p) => ({
+      id: p.id,
+      idx: p.indexUrl,
+      bin: p.binUrl,
+      bucket: p.kind,
+      expectedBinSha: p.sha256,
+      expectedIdxSha: p.indexSha256
+    }));
     for (const pf of packFiles) {
       const idxPath = path.join(docsDir, pf.idx);
       const binPath = path.join(docsDir, pf.bin);
-      if (!fs.existsSync(idxPath) || !fs.existsSync(binPath)) continue;
-      const idxData = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+      if (!fs.existsSync(idxPath)) throw new Error(`Missing pack index ${pf.idx}`);
+      if (!fs.existsSync(binPath)) throw new Error(`Missing pack binary ${pf.bin}`);
+      const idxRaw = fs.readFileSync(idxPath);
+      if (pf.expectedIdxSha) {
+        assert.equal(crypto.createHash('sha256').update(idxRaw).digest('hex'), pf.expectedIdxSha, `Index SHA-256 mismatch for ${pf.idx}`);
+      }
+      const idxData = JSON.parse(idxRaw.toString('utf8'));
       const binBuf = fs.readFileSync(binPath);
-      const clips = idxData.clips || {};
-      for (const [k, meta] of Object.entries(clips)) {
-        if (!meta || !Number.isFinite(meta.offset) || !Number.isFinite(meta.length)) continue;
-        const slice = binBuf.subarray(meta.offset, meta.offset + meta.length);
-        bundle[pf.bucket][k] = slice.toString('base64');
+      const binSha = crypto.createHash('sha256').update(binBuf).digest('hex');
+      assert.equal(binSha, idxData.sha256, `Binary SHA-256 mismatch against index for ${pf.bin}`);
+      if (pf.expectedBinSha) {
+        assert.equal(binSha, pf.expectedBinSha, `Binary SHA-256 mismatch against manifest for ${pf.bin}`);
+      }
+      for (const [k, [start, size]] of Object.entries(idxData.entries || {})) {
+        assert.ok(Number.isInteger(start) && Number.isInteger(size) && start >= 0 && size > 0 && start + size <= binBuf.length,
+          `Invalid clip bounds for ${k} in ${pf.bin}`);
+        bundle[pf.bucket][k] = binBuf.subarray(start, start + size).toString('base64');
       }
     }
     if (Object.keys(bundle.sfx).length > 0 || Object.keys(bundle.tts).length > 0) {
@@ -4144,16 +4148,25 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
       const nearTg = env.dev.getState().targets[0];
       assert.ok(nearTg.timeLimitSec >= 50, `32m outdoor creature needs >=50s travel+orientation time, got ${nearTg.timeLimitSec}s`);
 
-      // Spawn 2 real outdoor targets and confirm nearest ticks ~4x faster than distant background target outdoors
+      // Spawn 2 real outdoor targets and confirm nearest ticks 4x faster (0.20s vs 0.05s per 200ms step) even if leader changes
       doc.getElementById('activeCountSelect').value = '2';
       doc.getElementById('activeCountSelect').dispatchEvent({ type: 'change', target: doc.getElementById('activeCountSelect') });
       doc.getElementById('btnRespawn').click();
-      env.dev.advanceTime(4000, 200);
-      const tgs = env.dev.getState().targets.filter((t) => !t.found);
-      assert.equal(tgs.length, 2, 'Expected 2 active outdoor targets');
-      tgs.sort((a, b) => Math.hypot(a.x - env.dev.getState().player.x, a.y - env.dev.getState().player.y) - Math.hypot(b.x - env.dev.getState().player.x, b.y - env.dev.getState().player.y));
-      assert.ok(tgs[0].elapsedSec >= 3.0 && tgs[1].elapsedSec <= 1.8,
-        `Outdoor distant creature timer must tick at 0.25x (near=${tgs[0].elapsedSec.toFixed(2)}s, far=${tgs[1].elapsedSec.toFixed(2)}s)`);
+      for (let step = 0; step < 20; step++) {
+        const before = env.dev.getState().targets
+          .filter((t) => !t.found)
+          .sort((a, b) => a.dist - b.dist);
+        assert.equal(before.length, 2, 'Expected 2 active outdoor targets');
+        env.dev.advanceTime(200, 200);
+        const after = env.dev.getState().targets;
+        before.forEach((t, rank) => {
+          const updated = after.find((x) => x.uid === t.uid);
+          const diff = updated.elapsedSec - t.elapsedSec;
+          const expected = rank === 0 ? 0.2 : 0.05;
+          assert.ok(Math.abs(diff - expected) < 1e-6,
+            `Outdoor timer step ${step} rank ${rank} expected +${expected}s, got +${diff.toFixed(4)}s`);
+        });
+      }
 
       // 4. Smooth Level 5+ progression curve (widening per-level point gaps & capped basePoints <= 250)
       const c5 = env.dev.getLevelConfig(5);

@@ -319,6 +319,8 @@
     gpsOriginAccuracy: Infinity,
     gpsAccuracy: null,
     gpsLatestLatLon: null,
+    gpsReceiptLagMs: 0,
+    lastDisplayedReady: null,
     lastGpsMoveAt: 0,
     lastOutdoorStepAt: 0,
     outdoorMotionSeenAt: 0,
@@ -1026,6 +1028,33 @@
 
   let audioResumePromise = null;
   let lastAudioResumeAttemptAt = 0;
+  let audioResumeRejectedUntilGesture = false;
+  let audioResumeRejectCount = 0;
+  function safeResumeAudioContext(fromGesture = false) {
+    if (!audioCtx || audioCtx.state === 'running') return null;
+    if (fromGesture) {
+      audioResumeRejectedUntilGesture = false;
+    } else if (audioResumeRejectedUntilGesture) {
+      return null;
+    }
+    if (audioResumePromise) return audioResumePromise;
+    try {
+      const p = Promise.resolve(audioCtx.resume()).then(() => {
+        audioResumeRejectedUntilGesture = false;
+        audioResumeRejectCount = 0;
+      }).catch(() => {
+        audioResumeRejectCount++;
+        if (!fromGesture) audioResumeRejectedUntilGesture = true;
+        recordDiag('audio', 'resume_rejected');
+      });
+      return p;
+    } catch (_) {
+      audioResumeRejectCount++;
+      if (!fromGesture) audioResumeRejectedUntilGesture = true;
+      recordDiag('audio', 'resume_rejected');
+      return null;
+    }
+  }
   async function ensureAudioRunning() {
     initAudio();
     if (!audioCtx || audioCtx.state === 'running') return;
@@ -1037,7 +1066,13 @@
     audioResumePromise = (async () => {
       try {
         await Promise.race([
-          Promise.resolve(audioCtx.resume()).catch(() => {}),
+          Promise.resolve(audioCtx.resume()).then(() => {
+            audioResumeRejectedUntilGesture = false;
+            audioResumeRejectCount = 0;
+          }).catch(() => {
+            audioResumeRejectCount++;
+            recordDiag('audio', 'resume_rejected');
+          }),
           new Promise((resolve) => { timerId = setTimeout(resolve, 250); })
         ]);
       } catch (_) {
@@ -1053,17 +1088,45 @@
 
   function updateContinuousSpeechDucking() {
     if (!audioCtx || !sfxBus) return;
-    const targetGain = isVoiceSpeaking() ? 0.28 : 1.0;
+    const gpsMuted = Boolean(state.mode === 'gps' && state.running && !isGpsReady());
+    const targetGain = gpsMuted ? 0 : (isVoiceSpeaking() ? 0.28 : 1.0);
+    const reverbTarget = gpsMuted ? 0 : 1.0;
     const nowT = Number.isFinite(audioCtx.currentTime) ? audioCtx.currentTime : 0;
+    const tau = gpsMuted ? 0.025 : 0.04;
     try {
       if (typeof sfxBus.gain.setTargetAtTime === 'function') {
-        sfxBus.gain.setTargetAtTime(targetGain, nowT, 0.04);
+        sfxBus.gain.setTargetAtTime(targetGain, nowT, tau);
       } else {
         sfxBus.gain.value = targetGain;
       }
+      if (gpsMuted) sfxBus.gain.value = 0;
     } catch (_) {
       try { sfxBus.gain.value = targetGain; } catch (__) {}
     }
+    if (reverbBus && reverbBus.gain) {
+      try {
+        if (typeof reverbBus.gain.setTargetAtTime === 'function') {
+          reverbBus.gain.setTargetAtTime(reverbTarget, nowT, tau);
+        } else {
+          reverbBus.gain.value = reverbTarget;
+        }
+        if (gpsMuted) reverbBus.gain.value = 0;
+      } catch (_) {
+        try { reverbBus.gain.value = reverbTarget; } catch (__) {}
+      }
+    }
+  }
+
+  function silenceDirectionalAudioForGpsLoss() {
+    if (Array.isArray(state.targets)) {
+      for (const tg of state.targets) {
+        if (tg && tg._activeSfxSource) {
+          try { tg._activeSfxSource.stop(); } catch (_) {}
+          tg._activeSfxSource = null;
+        }
+      }
+    }
+    updateContinuousSpeechDucking();
   }
 
   function playCreatureSfx(tg, duckGain = 1.0) {
@@ -2183,6 +2246,7 @@
       if (typeof renderRoutes === 'function') renderRoutes();
       if (typeof renderSafeSpots === 'function') renderSafeSpots();
       if (typeof updateOsmStatusUI === 'function') updateOsmStatusUI();
+      if (typeof updateGpsStatusUI === 'function') updateGpsStatusUI();
       if (typeof updateIndoorSensorStatus === 'function') updateIndoorSensorStatus(true);
     } else {
       if (typeof renderUI === 'function') renderUI(undefined, true);
@@ -4757,8 +4821,8 @@
     } else {
       zone = L.gpsZoneRadius(state.playRadiusM);
     }
-    const nextText = (typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
-      ? L.gpsStatusLocked(state.gpsAccuracy, zone)
+    const nextText = (isGpsReady() && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
+      ? L.gpsStatusLocked(Math.round(state.gpsAccuracy), zone)
       : `${L.gpsStatusWaiting} • ${zone}`;
     setTextIfChanged(gpsStatusText, nextText);
   }
@@ -7222,9 +7286,16 @@
     if (isBrowsingMenus()) return;
     const audioReady = !audioCtx || audioCtx.state === 'running';
     const gpsReady = isGpsReady();
-    if (state.mode === 'gps' && state.running && !gpsReady && state.gpsOrigin && !state.gpsUnreliableAnnounced) {
-      state.gpsUnreliableAnnounced = true;
-      speakSystem(t().msgGpsUnreliableStop, false);
+    if (state.mode === 'gps' && gpsReady !== state.lastDisplayedReady) {
+      state.lastDisplayedReady = gpsReady;
+      updateGpsStatusUI();
+    }
+    if (state.mode === 'gps' && state.running && !gpsReady) {
+      silenceDirectionalAudioForGpsLoss();
+      if (state.gpsOrigin && !state.gpsUnreliableAnnounced) {
+        state.gpsUnreliableAnnounced = true;
+        speakSystem(t().msgGpsUnreliableStop, true);
+      }
     }
     const timersActive = state.running && audioReady && gpsReady && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
       && !state.settingsOpen && !state.collectionOpen && !state.quickDrawerOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
@@ -7395,16 +7466,16 @@
       // Subtle distance-reactive "almost there!" 3D sparkle when nearing catch range
       if (tg.playedNearChirp && dist > capR * 2.2) {
         tg.playedNearChirp = false;
-      } else if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && tg.panner && audioCtx && dist <= capR * 1.45 && dist > capR && !tg.playedNearChirp) {
+      } else if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && state.tutorialStep === 0 && tg.panner && audioCtx && dist <= capR * 1.45 && dist > capR && !tg.playedNearChirp) {
         tg.playedNearChirp = true;
         playNearExcitementChirp(tg.panner.input, isVoiceSpeaking() ? 0.25 : 1.0);
       }
 
       const dynamicInterval = AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, state.mode === 'indoor');
 
-      if (state.running && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
+      if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
         if (audioCtx.state !== 'running') {
-          try { audioCtx.resume(); } catch (_) {}
+          safeResumeAudioContext(false);
         } else {
           tg.lastPlayedAt = now;
           const duckGain = AudioWorld.computeTargetDuckGain({
@@ -7422,7 +7493,7 @@
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
       const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
       const accomplishmentHoldActive = now < (state.accomplishmentHoldUntil || 0);
-      if (isNearestTarget && state.running && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      if (isNearestTarget && state.running && gpsReady && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -7448,12 +7519,12 @@
     }
 
     // SAF-001: Boundary safety evaluation runs independently of AudioContext availability and without startup grace suppression.
-    if (state.running && !state.activeRiddle && !isBrowsingMenus()) {
+    if (state.running && gpsReady && !state.activeRiddle && !isBrowsingMenus()) {
       evaluateAndAnnounceBoundary(now, activeR);
     }
 
     // Home-base audio anchor + Call-Home Beacon + Play-boundary safety cue
-    if (state.running && !state.activeRiddle && !state.activeMovement && audioCtx) {
+    if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && audioCtx) {
       const hdx = state.parkCenter.x - state.player.x;
       const hdy = state.parkCenter.y - state.player.y;
       const homeDist = Math.hypot(hdx, hdy);
@@ -8090,7 +8161,9 @@
 
   function formatModeLabel(L) {
     if (state.mode === 'gps') {
-      return state.gpsAccuracy !== null ? `${L.modeGps} (±${state.gpsAccuracy}m)` : L.modeGps;
+      return (isGpsReady() && state.gpsAccuracy !== null && Number.isFinite(state.gpsAccuracy))
+        ? `${L.modeGps} (±${Math.round(state.gpsAccuracy)}m)`
+        : L.modeGps;
     }
     if (state.mode === 'indoor') {
       return stripTrailingIcon(L.modeIndoor);
@@ -9228,6 +9301,7 @@
   }
 
   let gpsSessionSeq = 0;
+  let gpsRecoveryAnnounceSeq = 0;
   function getGpsReadinessState(opts = {}) {
     if (state.mode !== 'gps') {
       return { ready: true, status: 'not_applicable', ageMs: 0, acc: null };
@@ -9236,7 +9310,9 @@
     const maxAgeMs = forRecording ? GPS_THRESHOLDS.recordingMaxAgeMs : GPS_THRESHOLDS.gameplayMaxAgeMs;
     const maxAccM = forRecording ? GPS_THRESHOLDS.recordingMaxAccM : GPS_THRESHOLDS.gameplayMaxAccM;
     const now = nowPerf();
-    const ageMs = state.lastGpsTrustedObsAt > 0 ? Math.max(0, now - state.lastGpsTrustedObsAt) : Infinity;
+    const ageMs = state.lastGpsTrustedObsAt > 0
+      ? Math.max(0, now - state.lastGpsTrustedObsAt + (state.gpsReceiptLagMs || 0))
+      : Infinity;
     const acc = state.gpsAccuracy;
     if (state.gpsSignalLost) {
       return { ready: false, status: 'signal_lost', ageMs, acc };
@@ -9262,6 +9338,9 @@
 
   function clearActiveGpsWatch() {
     gpsSessionSeq++;
+    gpsRecoveryAnnounceSeq++;
+    state.gpsReceiptLagMs = 0;
+    state.lastDisplayedReady = null;
     if (state.gpsWatchId !== null) {
       if (!state.gpsWatchIsSim && navigator.geolocation && typeof navigator.geolocation.clearWatch === 'function') {
         try { navigator.geolocation.clearWatch(state.gpsWatchId); } catch (_) {}
@@ -9412,6 +9491,8 @@
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
       state.lastGpsTrustedObsAt = 0;
+      state.gpsReceiptLagMs = 0;
+      state.lastDisplayedReady = null;
       state.lastOutdoorStepAt = 0;
       state.outdoorMotionSeenAt = 0;
       state.player.x = 0;
@@ -9434,9 +9515,12 @@
         if (typeof latitude !== 'number' || !Number.isFinite(latitude) || typeof longitude !== 'number' || !Number.isFinite(longitude)) return;
         state.permissions.geolocation = 'granted';
         const nowGps = nowPerf();
+        const fixAge = (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12)
+          ? Math.max(0, nowEpoch() - pos.timestamp)
+          : 0;
         // Reject stale OS-cached fixes (e.g. >18s old on foreground resume) without refreshing trusted timestamp.
-        if (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12 && (nowEpoch() - pos.timestamp) > GPS_THRESHOLDS.gameplayMaxAgeMs) {
-          recordDiag('gps', `stale_os_ts age=${Math.round((nowEpoch() - pos.timestamp) / 1000)}s`);
+        if (fixAge > GPS_THRESHOLDS.gameplayMaxAgeMs) {
+          recordDiag('gps', `stale_os_ts age=${Math.round(fixAge / 1000)}s`);
           return;
         }
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
@@ -9473,12 +9557,13 @@
         });
         if (filt.action === 'ignore') return;
         const acc = filt.acc;
-        state.gpsAccuracy = Number.isFinite(acc) ? Math.round(acc) : null;
+        state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
         if (filt.action === 'low_accuracy') {
+          if (state.running && state.gpsOrigin) silenceDirectionalAudioForGpsLoss();
           if (state.running && state.gpsOrigin && !state.gpsUnreliableAnnounced && !isBrowsingMenus()) {
             state.gpsUnreliableAnnounced = true;
-            speakSystem(t().msgGpsUnreliableStop, false);
+            speakSystem(t().msgGpsUnreliableStop, true);
           }
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
@@ -9498,15 +9583,24 @@
         if (isAcceptedFix) {
           const wasInterrupted = Boolean(state.gpsSignalLost || state.gpsUnreliableAnnounced);
           state.lastGpsTrustedObsAt = nowGps;
-          state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps };
+          state.gpsReceiptLagMs = fixAge;
+          state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps - fixAge, lagMs: fixAge };
           if (wasInterrupted && acc <= GPS_THRESHOLDS.gameplayMaxAccM) {
             state.gpsSignalLost = false;
             state.gpsUnreliableAnnounced = false;
+            updateContinuousSpeechDucking();
             if (!isBrowsingMenus()) {
+              const myRecSeq = ++gpsRecoveryAnnounceSeq;
               const rem = getCurrentAdventureObjectiveReminder();
               const recMsg = typeof t().msgGpsRecoveredObjective === 'function' ? t().msgGpsRecoveredObjective(rem) : t().msgGpsRecovered;
               state.boundaryPriorityUntil = Math.max(state.boundaryPriorityUntil || 0, nowGps + 2500);
-              speakSystem(recMsg, false, ['gps_recovered']);
+              const hasRecordedRecoveryClip = Boolean(!chkSrMode.checked && chkSpeech.checked && audioCtx && voiceBus && EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|gps_recovered`]);
+              const onRecoveredClipEnd = (hasRecordedRecoveryClip && rem) ? () => {
+                if (myRecSeq !== gpsRecoveryAnnounceSeq || !state.running || state.mode !== 'gps' || !isGpsReady() || isBrowsingMenus() || state.activeRiddle || state.activeMovement || chkSrMode.checked) return;
+                const liveRem = getCurrentAdventureObjectiveReminder();
+                if (liveRem) speakSystem(liveRem, false, null, true);
+              } : null;
+              speakSystem(recMsg, true, ['gps_recovered'], false, onRecoveredClipEnd);
             }
           }
         }
@@ -9647,8 +9741,13 @@
         }
         if (!state.gpsSignalLost) {
           state.gpsSignalLost = true;
-          state.gpsUnreliableAnnounced = true;
-          if (!isBrowsingMenus()) speakSystem(t().msgGpsError, false);
+          silenceDirectionalAudioForGpsLoss();
+          if (!isBrowsingMenus()) {
+            state.lastDisplayedReady = false;
+            updateGpsStatusUI();
+            state.gpsUnreliableAnnounced = Boolean(state.running && state.gpsOrigin);
+            speakSystem(state.gpsUnreliableAnnounced ? t().msgGpsUnreliableStop : t().msgGpsError, true);
+          }
         }
       };
 
@@ -11658,7 +11757,7 @@
   // any user touch/click while running or recording immediately revives both inside a fresh gesture.
   function resumeAudioOnGesture() {
     if ((state.running || isOutdoorRecordingActive()) && audioCtx && audioCtx.state !== 'running') {
-      try { audioCtx.resume(); } catch (_) {}
+      safeResumeAudioContext(true);
       playSilentUnlockBuffer();
     }
     if ((state.running || isOutdoorRecordingActive()) && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
@@ -12483,9 +12582,13 @@
             relDeg: relativeAngleDeg(dx, dy, state.player.heading),
             elapsedSec: tg.elapsedSec,
             timeLimitSec: tg.timeLimitSec,
-            wrongTries: tg.wrongTries
+            wrongTries: tg.wrongTries,
+            lastPlayedAt: tg.lastPlayedAt
           };
-        })
+        }),
+        lastCallHomePulseAt: state.lastCallHomePulseAt,
+        sfxBusGain: sfxBus && sfxBus.gain ? sfxBus.gain.value : null,
+        lastSpokenText: devSim.lastSpokenText
       }),
       setPlayer: ({ x, y, heading } = {}) => {
         const prevX = state.player.x;
@@ -12601,9 +12704,11 @@
       },
       gps: {
         start: () => enableGpsMode(),
-        emitFix: ({ lat, lon, accuracy = 8 } = {}) => {
+        emitFix: ({ lat, lon, accuracy = 8, timestamp = undefined } = {}) => {
           if (typeof devSim.geoWatchSuccess === 'function') {
-            devSim.geoWatchSuccess({ coords: { latitude: lat, longitude: lon, accuracy } });
+            const payload = { coords: { latitude: lat, longitude: lon, accuracy } };
+            if (timestamp !== undefined) payload.timestamp = timestamp;
+            devSim.geoWatchSuccess(payload);
             return true;
           }
           return false;

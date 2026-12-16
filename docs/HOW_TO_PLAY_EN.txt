@@ -242,12 +242,15 @@ A. Yes. Once the game and your language's audio pack have loaded on your
 
 Q17. Something acted strangely during testing. How do I send a diagnostics log?
 A. Tap the Beta testing — report an issue banner at the top of the Play tab
-   (or open Settings → Advanced & Teacher Tools), add a short optional
-   description, and tap Send error report. The report includes app version,
-   audio and sensor status, and recent events with zero GPS coordinates
-   shared; if you are offline, it saves locally and sends automatically once
-   back online. You can also tap Copy diagnostics to copy the log to your
-   clipboard instead.
+   (or open Settings → Advanced & Teacher Tools), choose an issue category,
+   and tap Send error report. For privacy, any typed note stays strictly
+   local on your phone and is never transmitted. The automatic report sends
+   only the selected category, app version, and coarse audio, sensor, and
+   permission status with zero GPS coordinates, names, or free-text notes;
+   if you are offline, it queues locally and sends automatically once back
+   online. If an adult tester wants to share detailed reproduction steps,
+   tap Copy diagnostics and send them directly to the testing contact
+   without names or precise locations.
 
 Q18. How do I adjust creature spawn distance and outdoor OpenStreetMap settings?
 A. All outdoor controls live together in Setup on the Play tab (or via Open

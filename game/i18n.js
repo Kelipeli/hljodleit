@@ -3148,7 +3148,7 @@
       ],
       [
         "Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?",
-        "Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða opnaðu Stillingar → Ítarlegar stillingar og kennaratól), skrifaðu stutta lýsingu ef þú vilt og ýttu á Senda villuskýrslu. Skýrslan inniheldur útgáfunúmer, hljóð- og skynjarastöðu og síðustu atburði en aldrei nein GPS hnit, og ef þú ert án nets vistast hún og sendist sjálfkrafa þegar netsamband kemur aftur. Þú getur einnig notað Afrita greiningarskrá ef þú vilt afrita skýrsluna á klemmuspjald."
+        "Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða opnaðu Stillingar → Ítarlegar stillingar og kennaratól), veldu villuflokk og ýttu á Senda villuskýrslu. Til að vernda friðhelgi einkalífsins eru skrifaðar athugasemdir aðeins geymdar staðbundið í símanum þínum og aldrei sendar yfir netið. Sjálfvirka skýrslan sendir aðeins villuflokk, útgáfunúmer og grófa hljóð-, skynjara- og heimildastöðu en aldrei GPS hnit, nöfn eða frjálsan texta; ef þú ert án nets vistast hún í biðröð og sendist sjálfkrafa þegar netsamband kemur aftur. Ef fullorðinn prófari vill deila ítarlegum skrefum til að endurtaka villu skaltu nota Afrita greiningarskrá og senda tengilið prófunar beint án persónu- eða staðsetningarupplýsinga."
       ],
       [
         "Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?",
@@ -3227,7 +3227,7 @@
       ],
       [
         "Something acted strangely during testing. How do I send a diagnostics log?",
-        "Tap the Beta testing — report an issue banner at the top of the Play tab (or open Settings → Advanced & Teacher Tools), add a short optional description, and tap Send error report. The report includes app version, audio and sensor status, and recent events with zero GPS coordinates shared; if you are offline, it saves locally and sends automatically once back online. You can also tap Copy diagnostics to copy the log to your clipboard instead."
+        "Tap the Beta testing — report an issue banner at the top of the Play tab (or open Settings → Advanced & Teacher Tools), choose an issue category, and tap Send error report. For privacy, any typed note stays strictly local on your phone and is never transmitted. The automatic report sends only the selected category, app version, and coarse audio, sensor, and permission status with zero GPS coordinates, names, or free-text notes; if you are offline, it queues locally and sends automatically once back online. If an adult tester wants to share detailed reproduction steps, tap Copy diagnostics and send them directly to the testing contact without names or precise locations."
       ],
       [
         "How do I adjust creature spawn distance and outdoor OpenStreetMap settings?",
@@ -3306,7 +3306,7 @@
       ],
       [
         "Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?",
-        "Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), skriv evt. en kort beskrivelse, og tryk på Send fejlrapport. Rapporten indeholder version, lyd- og sensorstatus samt seneste hændelser uden GPS-koordinater; hvis du er offline, gemmes den lokalt og sendes automatisk, når du er online igen. Du kan også vælge Kopiér diagnostik for at kopiere loggen til udklipsholderen."
+        "Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), vælg en fejlkategori, og tryk på Send fejlrapport. Af hensyn til privatlivet gemmes skrevne noter kun lokalt på din telefon og sendes aldrig over nettet. Den automatiske rapport sender kun den valgte kategori, appversion samt grov lyd-, sensor- og tilladelsesstatus uden GPS-koordinater, navne eller fritekst; hvis du er offline, sættes den i kø lokalt og sendes automatisk, når du er online igen. Hvis en voksen tester vil dele detaljerede trin til at genskabe en fejl, kan du bruge Kopiér diagnostik og sende det direkte til testkontakten uden navne eller præcis placering."
       ],
       [
         "Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?",

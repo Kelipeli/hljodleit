@@ -317,6 +317,61 @@ def write_gdrive_manifest(history, manifest_path):
         f.write("\n".join(lines) + "\n")
 
 
+AUDIO_PACKS_MANIFEST = "audio_packs_manifest.json"
+
+
+def reconstruct_bundle_from_published_packs(docs_dir=DOCS_DIR):
+    """Reconstruct the full {"sfx": ..., "tts": ...} bundle from published docs/*.pack.{json,bin}."""
+    manifest_path = os.path.join(docs_dir, AUDIO_PACKS_MANIFEST)
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError(f"Missing published audio manifest: {manifest_path}")
+    with open(manifest_path, "rb") as mf:
+        manifest = json.loads(mf.read().decode("utf-8"))
+    packs = manifest.get("packs") or []
+    if not packs:
+        raise ValueError(f"Published audio manifest has no packs: {manifest_path}")
+    reconstructed = {"sfx": {}, "tts": {}}
+    for item in packs:
+        idx_rel = item["indexUrl"]
+        bin_rel = item["binUrl"]
+        idx_path = os.path.join(docs_dir, idx_rel)
+        bin_path = os.path.join(docs_dir, bin_rel)
+        if not os.path.exists(idx_path):
+            raise FileNotFoundError(f"Missing published pack index: {idx_path}")
+        if not os.path.exists(bin_path):
+            raise FileNotFoundError(f"Missing published pack binary: {bin_path}")
+        with open(idx_path, "rb") as f_idx:
+            idx_bytes = f_idx.read()
+        with open(bin_path, "rb") as f_bin:
+            bin_bytes = f_bin.read()
+        if item.get("indexSha256") and hashlib.sha256(idx_bytes).hexdigest() != item["indexSha256"]:
+            raise ValueError(f"Index SHA-256 mismatch for {idx_rel}")
+        bin_sha = hashlib.sha256(bin_bytes).hexdigest()
+        if item.get("sha256") and bin_sha != item["sha256"]:
+            raise ValueError(f"Binary SHA-256 mismatch against manifest for {bin_rel}")
+        idx_obj = json.loads(idx_bytes.decode("utf-8"))
+        if idx_obj.get("sha256") != bin_sha or idx_obj.get("byteLength") != len(bin_bytes):
+            raise ValueError(f"Binary metadata mismatch against index for {bin_rel}")
+        entries = idx_obj.get("entries") or {}
+        if len(entries) != idx_obj.get("clipCount"):
+            raise ValueError(f"Clip count mismatch in {idx_rel}")
+        bucket = idx_obj.get("kind") or item.get("kind")
+        if bucket not in reconstructed:
+            raise ValueError(f"Unsupported pack kind {bucket!r} in {idx_rel}")
+        end = 0
+        for clip_key, span in sorted(entries.items(), key=lambda kv: kv[1][0]):
+            start, size = span[0], span[1]
+            if start != end or size <= 0 or start + size > len(bin_bytes):
+                raise ValueError(f"Invalid or non-contiguous clip span for {clip_key} in {bin_rel}")
+            if clip_key in reconstructed[bucket]:
+                raise ValueError(f"Duplicate clip key {clip_key} across published packs")
+            end = start + size
+            reconstructed[bucket][clip_key] = base64.b64encode(bin_bytes[start:end]).decode("ascii")
+        if end != len(bin_bytes):
+            raise ValueError(f"Trailing bytes in published pack {bin_rel}")
+    return reconstructed
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build standalone Hljóðleit HTML with semantic versioning & Drive sync.")
     parser.add_argument("--bump", choices=["auto", "patch", "minor", "major", "none"], default="auto")
@@ -343,14 +398,18 @@ def main():
         with open(BUNDLE, "r", encoding="utf-8") as f:
             bundle_str = f.read()
         bundle_obj = json.loads(bundle_str)
+    elif os.path.exists(os.path.join(DOCS_DIR, AUDIO_PACKS_MANIFEST)):
+        # Reconstruct master bundle cleanly from verified published binary packs on a fresh clone (BUG-010)
+        bundle_obj = reconstruct_bundle_from_published_packs(DOCS_DIR)
+        bundle_str = json.dumps(bundle_obj, ensure_ascii=False, separators=(",", ":"))
     else:
-        # Reconstruct master bundle cleanly from published split packs on a fresh clone
+        # Legacy fallback for split JSON packs
         pack_names = ("audio_sfx.json", "audio_is.json", "audio_en.json", "audio_da.json")
         reconstructed = {"sfx": {}, "tts": {}}
         for pname in pack_names:
             ppath = os.path.join(DOCS_DIR, pname)
             if not os.path.exists(ppath):
-                raise FileNotFoundError(f"Missing both {BUNDLE} and {ppath}")
+                raise FileNotFoundError(f"Missing {BUNDLE}, {os.path.join(DOCS_DIR, AUDIO_PACKS_MANIFEST)}, and {ppath}")
             with open(ppath, "r", encoding="utf-8") as pf:
                 part = json.load(pf)
             reconstructed["sfx"].update(part.get("sfx") or {})

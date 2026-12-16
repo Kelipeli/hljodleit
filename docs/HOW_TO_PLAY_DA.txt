@@ -239,12 +239,16 @@ A. Ja. Når spillet og sprogets lydpakke er hentet på telefonen (eller hvis
 
 Q17. Noget opførte sig uventet under test. Hvordan sender jeg en fejllog?
 A. Tryk på banneret Betatest — rapportér en fejl øverst på Spil-fanen (eller
-   åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), skriv
-   evt. en kort beskrivelse, og tryk på Send fejlrapport. Rapporten
-   indeholder version, lyd- og sensorstatus samt seneste hændelser uden
-   GPS-koordinater; hvis du er offline, gemmes den lokalt og sendes
-   automatisk, når du er online igen. Du kan også vælge Kopiér diagnostik
-   for at kopiere loggen til udklipsholderen.
+   åbn Indstillinger → Avancerede indstillinger og lærerværktøjer), vælg en
+   fejlkategori, og tryk på Send fejlrapport. Af hensyn til privatlivet
+   gemmes skrevne noter kun lokalt på din telefon og sendes aldrig over
+   nettet. Den automatiske rapport sender kun den valgte kategori,
+   appversion samt grov lyd-, sensor- og tilladelsesstatus uden
+   GPS-koordinater, navne eller fritekst; hvis du er offline, sættes den i
+   kø lokalt og sendes automatisk, når du er online igen. Hvis en voksen
+   tester vil dele detaljerede trin til at genskabe en fejl, kan du bruge
+   Kopiér diagnostik og sende det direkte til testkontakten uden navne eller
+   præcis placering.
 
 Q18. Hvordan justerer jeg afstand til væsner og udendørs OpenStreetMap-kort?
 A. Alle udendørs indstillinger ligger samlet under Tilpas på Spil-fanen

@@ -235,12 +235,16 @@ A. Já. Þegar leikurinn og hljóðpakki tungumálsins hafa hlaðist í símann 
 
 Q17. Eitthvað hegðaði sér undarlega við prófun. Hvernig sendi ég greiningarskrá?
 A. Ýttu á borðann Beta prófun — tilkynna villu efst á Spila-flipanum (eða
-   opnaðu Stillingar → Ítarlegar stillingar og kennaratól), skrifaðu stutta
-   lýsingu ef þú vilt og ýttu á Senda villuskýrslu. Skýrslan inniheldur
-   útgáfunúmer, hljóð- og skynjarastöðu og síðustu atburði en aldrei nein
-   GPS hnit, og ef þú ert án nets vistast hún og sendist sjálfkrafa þegar
-   netsamband kemur aftur. Þú getur einnig notað Afrita greiningarskrá ef þú
-   vilt afrita skýrsluna á klemmuspjald.
+   opnaðu Stillingar → Ítarlegar stillingar og kennaratól), veldu villuflokk
+   og ýttu á Senda villuskýrslu. Til að vernda friðhelgi einkalífsins eru
+   skrifaðar athugasemdir aðeins geymdar staðbundið í símanum þínum og
+   aldrei sendar yfir netið. Sjálfvirka skýrslan sendir aðeins villuflokk,
+   útgáfunúmer og grófa hljóð-, skynjara- og heimildastöðu en aldrei GPS
+   hnit, nöfn eða frjálsan texta; ef þú ert án nets vistast hún í biðröð og
+   sendist sjálfkrafa þegar netsamband kemur aftur. Ef fullorðinn prófari
+   vill deila ítarlegum skrefum til að endurtaka villu skaltu nota Afrita
+   greiningarskrá og senda tengilið prófunar beint án persónu- eða
+   staðsetningarupplýsinga.
 
 Q18. Hvernig stilli ég fjarlægð vera og OpenStreetMap kort úti?
 A. Allar útistillingar eru samankomnar í Stilla á Spila-flipanum (eða í
