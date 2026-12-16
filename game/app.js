@@ -830,7 +830,12 @@
   const startPromptIndoorRadius = $('startPromptIndoorRadius');
   const startPromptIndoorRadiusVal = $('startPromptIndoorRadiusVal');
   const startPromptIndoorSameWrap = $('startPromptIndoorSameWrap');
+  const startPromptIndoorReturningView = $('startPromptIndoorReturningView');
+  const startPromptIndoorConfigView = $('startPromptIndoorConfigView');
+  const startPromptIndoorBackWrap = $('startPromptIndoorBackWrap');
   const btnStartPromptIndoorSame = $('btnStartPromptIndoorSame');
+  const btnStartPromptIndoorChange = $('btnStartPromptIndoorChange');
+  const btnStartPromptIndoorBack = $('btnStartPromptIndoorBack');
   const btnStartPromptIndoorGo = $('btnStartPromptIndoorGo');
   const btnStartPromptMapRoom = $('btnStartPromptMapRoom');
   const btnStartPromptSame = $('btnStartPromptSame');
@@ -1548,11 +1553,16 @@
     return `${L.lastOutdoorRadius(state.playRadiusM || 35)}${packTag} • ${distTag}`;
   }
 
-  function getIndoorLastTimeSummary(L) {
-    if (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()) {
-      return L.lastIndoorRoom(state.indoorRoom.widthM.toFixed(1), state.indoorRoom.lengthM.toFixed(1));
+  function hasSnapshotIndoorRoom(src) {
+    return Boolean(src && src.indoorRoom && src.indoorRoom.widthM >= 1.5 && src.indoorRoom.lengthM >= 1.5);
+  }
+
+  function getIndoorLastTimeSummary(L, source) {
+    const src = source || (startPromptCard && !startPromptCard.classList.contains('hidden') && startPromptSnapshot ? startPromptSnapshot : state);
+    if (src.indoorPlayMode === 'room' && hasSnapshotIndoorRoom(src)) {
+      return L.lastIndoorRoom(src.indoorRoom.widthM.toFixed(1), src.indoorRoom.lengthM.toFixed(1));
     }
-    return L.lastIndoorRadius((state.indoorRadiusM || 5.0).toFixed(1));
+    return L.lastIndoorRadius((src.indoorRadiusM || 5.0).toFixed(1));
   }
 
   let lastIndoorRoomsSig = '';
@@ -1771,7 +1781,7 @@
     const cameFromStartPrompt = Boolean(!cameFromQuickDrawer && startPromptCard && !startPromptCard.classList.contains('hidden'));
     state.indoorRoom.returnSurface = cameFromQuickDrawer ? 'quick_drawer' : (cameFromStartPrompt ? 'start_prompt' : 'play');
     state.indoorRoom.returnTab = state.activeTab;
-    closeStartPrompt(false);
+    closeStartPrompt(false, { cancelled: cameFromStartPrompt });
     dismissWelcomeCard(false);
     setQuickDrawerOpen(false, 'none');
     switchTab('play', false);
@@ -1884,10 +1894,7 @@
     playRoomFinishChord();
     syncIndoorRoomUI();
     if (startPromptCard) {
-      startPromptCard.classList.remove('hidden');
-      syncStartPromptCard();
-      syncModalIsolation();
-      if (startPromptTitle) focusSafely(startPromptTitle);
+      openStartPrompt({ initialIndoorView: 'returning', silent: true });
     }
     renderUI(undefined, true);
     speakSystem(t().msgRoomDone(w2.toFixed(1), w1.toFixed(1), isHomePortalActive()), true, ['room_done']);
@@ -1912,11 +1919,11 @@
         const target = $('btnQuickMapRoom') || $('quickDrawerTitle');
         if (target) focusSafely(target);
       } else if (returnSurface === 'start_prompt' && startPromptCard) {
-        startPromptCard.classList.remove('hidden');
-        syncStartPromptCard();
-        syncModalIsolation();
-        const target = $('btnStartMapRoom') || $('startPromptTitle');
-        if (target) focusSafely(target);
+        openStartPrompt({
+          initialIndoorView: 'configure',
+          focusEl: btnStartPromptMapRoom || startPromptTitle,
+          silent: true
+        });
       } else {
         restorePlayFocus();
       }
@@ -1936,6 +1943,88 @@
     if (announce) speakSystem(t().msgRoomSwitchedRadius, true);
   }
 
+  let startPromptSnapshot = null;
+  let startPromptIndoorView = 'configure';
+  let startPromptDraftRadiusM = 5.0;
+
+  function captureStartPromptSnapshot() {
+    return {
+      indoorPlayMode: (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()) ? 'room' : 'radius',
+      indoorRadiusM: state.indoorRadiusM,
+      indoorRoom: {
+        name: state.indoorRoom.name || '',
+        widthM: state.indoorRoom.widthM || 0,
+        lengthM: state.indoorRoom.lengthM || 0,
+        halfW: state.indoorRoom.halfW || 0,
+        halfL: state.indoorRoom.halfL || 0
+      },
+      hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
+      playRadiusM: state.playRadiusM,
+      outdoorAreaMode: state.outdoorAreaMode
+    };
+  }
+
+  function hasSnapshotPreviousIndoorArea(snap) {
+    const src = snap || state;
+    return Boolean(src.hasPlayedIndoorBefore || (src.indoorPlayMode === 'room' && hasSnapshotIndoorRoom(src)));
+  }
+
+  function syncIndoorPresetAria(radiusM) {
+    const presets = [
+      ['btnPresetRoom2', 2],
+      ['btnPresetRoom3', 3],
+      ['btnPresetRoom5', 5]
+    ];
+    for (const [id, val] of presets) {
+      const btn = $(id);
+      if (btn) setAttrIfChanged(btn, 'aria-pressed', Math.abs(radiusM - val) < 0.05 ? 'true' : 'false');
+    }
+  }
+
+  function syncIndoorRadiusControls(radiusM) {
+    const clamped = Math.min(20, Math.max(2, Number.isFinite(radiusM) ? radiusM : 5));
+    const fixed = clamped.toFixed(1);
+    if (indoorRadiusSlider) indoorRadiusSlider.value = fixed;
+    if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${fixed} m`);
+    if (startPromptIndoorRadius) {
+      startPromptIndoorRadius.value = fixed;
+      setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${fixed} m`);
+    }
+    if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${fixed} m`);
+    syncIndoorPresetAria(clamped);
+    syncSliderAria();
+  }
+
+  function applyProvisionalIndoorRadius(valM) {
+    const clamped = Math.min(20, Math.max(2, parseFloat(valM) || 5));
+    startPromptDraftRadiusM = clamped;
+    state.indoorRadiusM = clamped;
+    syncIndoorRadiusControls(clamped);
+  }
+
+  function restoreIndoorFromSnapshot() {
+    if (!startPromptSnapshot) return;
+    state.indoorRadiusM = startPromptSnapshot.indoorRadiusM;
+    state.indoorPlayMode = startPromptSnapshot.indoorPlayMode;
+    state.indoorRoom.name = startPromptSnapshot.indoorRoom.name;
+    state.indoorRoom.widthM = startPromptSnapshot.indoorRoom.widthM;
+    state.indoorRoom.lengthM = startPromptSnapshot.indoorRoom.lengthM;
+    state.indoorRoom.halfW = startPromptSnapshot.indoorRoom.halfW;
+    state.indoorRoom.halfL = startPromptSnapshot.indoorRoom.halfL;
+    startPromptDraftRadiusM = startPromptSnapshot.indoorRadiusM;
+    syncIndoorRadiusControls(state.indoorRadiusM);
+  }
+
+  function announceStartPromptHeading() {
+    // In Screen Reader Only mode, focus moving onto the dialog heading + aria-describedby speaks once cleanly without live-region overlap.
+    if (!(chkSrMode && chkSrMode.checked)) {
+      const promptSpoken = startPromptDesc && startPromptDesc.textContent
+        ? `${startPromptTitle.textContent}. ${startPromptDesc.textContent}`
+        : (startPromptTitle ? startPromptTitle.textContent : '');
+      if (promptSpoken) speakSystem(promptSpoken, true);
+    }
+  }
+
   function syncStartPromptCard() {
     if (!startPromptCard) return;
     const L = t();
@@ -1949,20 +2038,49 @@
     if (isIndoor) {
       const portalOn = isHomePortalActive();
       const isExp = state.toneStyle === 'explorer';
-      const showIndoorSame = Boolean(state.hasPlayedIndoorBefore || (state.indoorPlayMode === 'room' && hasActiveIndoorRoom()));
+      const snap = startPromptSnapshot || state;
+      const hasPrev = hasSnapshotPreviousIndoorArea(snap);
+      if (!hasPrev && startPromptIndoorView === 'returning') {
+        startPromptIndoorView = 'configure';
+      }
+      const showingReturning = hasPrev && startPromptIndoorView === 'returning';
       const indoorPortalTitle = isExp && L.explorerStartPromptIndoorTitlePortal ? L.explorerStartPromptIndoorTitlePortal : L.startPromptIndoorTitlePortal;
       const indoorPortalDesc = isExp && L.explorerStartPromptIndoorDescPortal ? L.explorerStartPromptIndoorDescPortal : L.startPromptIndoorDescPortal;
       const indoorPortalBtn = isExp && L.explorerStartPromptIndoorBtnPortal ? L.explorerStartPromptIndoorBtnPortal : L.startPromptIndoorBtnPortal;
-      setTextIfChanged(startPromptTitle, portalOn ? indoorPortalTitle : L.startPromptIndoorTitleCenter);
-      setTextIfChanged(startPromptDesc, portalOn ? indoorPortalDesc : L.startPromptIndoorDescCenter);
-      setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
-      if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showIndoorSame);
-      if (btnStartPromptIndoorSame) setTextIfChanged(btnStartPromptIndoorSame, L.startPromptSameBtn(getIndoorLastTimeSummary(L)));
-      if (startPromptIndoorRadius) {
-        startPromptIndoorRadius.value = state.indoorRadiusM.toFixed(1);
-        setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
+
+      if (showingReturning) {
+        const returningDesc = (snap.indoorPlayMode === 'room' && hasSnapshotIndoorRoom(snap))
+          ? L.startPromptIndoorReturningDescRoom(snap.indoorRoom.widthM.toFixed(1), snap.indoorRoom.lengthM.toFixed(1), portalOn, isExp)
+          : L.startPromptIndoorReturningDescRadius((snap.indoorRadiusM || 5.0).toFixed(1), portalOn, isExp);
+        setTextIfChanged(startPromptTitle, L.startPromptIndoorReturningTitle);
+        setTextIfChanged(startPromptDesc, returningDesc);
+      } else {
+        setTextIfChanged(startPromptTitle, portalOn ? indoorPortalTitle : L.startPromptIndoorTitleCenter);
+        setTextIfChanged(startPromptDesc, portalOn ? indoorPortalDesc : L.startPromptIndoorDescCenter);
       }
-      if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
+
+      if (startPromptIndoorReturningView) startPromptIndoorReturningView.classList.toggle('hidden', !showingReturning);
+      if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showingReturning);
+      if (startPromptIndoorConfigView) startPromptIndoorConfigView.classList.toggle('hidden', showingReturning);
+      if (startPromptIndoorBackWrap) startPromptIndoorBackWrap.classList.toggle('hidden', !hasPrev);
+
+      setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
+      if (btnStartPromptIndoorSame) {
+        const usePrevLabel = typeof L.startPromptIndoorUsePreviousBtn === 'function'
+          ? L.startPromptIndoorUsePreviousBtn(getIndoorLastTimeSummary(L, snap))
+          : L.startPromptSameBtn(getIndoorLastTimeSummary(L, snap));
+        setTextIfChanged(btnStartPromptIndoorSame, usePrevLabel);
+      }
+      if (btnStartPromptIndoorChange) setTextIfChanged(btnStartPromptIndoorChange, L.startPromptIndoorChangeBtn);
+      if (btnStartPromptIndoorBack) setTextIfChanged(btnStartPromptIndoorBack, L.startPromptIndoorBackBtn);
+
+      const activeDraftR = startPromptSnapshot ? startPromptDraftRadiusM : state.indoorRadiusM;
+      if (startPromptIndoorRadius) {
+        startPromptIndoorRadius.value = activeDraftR.toFixed(1);
+        setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${activeDraftR.toFixed(1)} m`);
+      }
+      if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${activeDraftR.toFixed(1)} m`);
+      syncIndoorPresetAria(activeDraftR);
       if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? indoorPortalBtn : L.startPromptIndoorBtnCenter);
       if (btnStartPromptMapRoom) setTextIfChanged(btnStartPromptMapRoom, L.startPromptMapRoomBtn);
     } else {
@@ -1994,8 +2112,7 @@
     }
   }
 
-  let startPromptDraftBackup = null;
-  function openStartPrompt() {
+  function openStartPrompt(opts = {}) {
     ensureAudioRunning();
     dismissWelcomeCard(false);
     setQuickDrawerOpen(false, 'none');
@@ -2003,39 +2120,35 @@
       setGameRunning(true, false);
       return;
     }
-    startPromptDraftBackup = {
-      indoorRadiusM: state.indoorRadiusM,
-      playRadiusM: state.playRadiusM,
-      outdoorAreaMode: state.outdoorAreaMode
-    };
+    startPromptSnapshot = captureStartPromptSnapshot();
+    startPromptDraftRadiusM = startPromptSnapshot.indoorRadiusM;
+    const hasPrev = hasSnapshotPreviousIndoorArea(startPromptSnapshot);
+    startPromptIndoorView = (opts && opts.initialIndoorView === 'configure')
+      ? 'configure'
+      : (hasPrev ? 'returning' : 'configure');
     startPromptCard.classList.remove('hidden');
     syncStartPromptCard();
     syncModalIsolation();
-    if (startPromptTitle) focusSafely(startPromptTitle);
-    // In Screen Reader Only mode, focus moving onto the dialog heading + aria-describedby speaks once cleanly without live-region overlap.
-    if (!(chkSrMode && chkSrMode.checked)) {
-      const promptSpoken = startPromptDesc && startPromptDesc.textContent
-        ? `${startPromptTitle.textContent}. ${startPromptDesc.textContent}`
-        : (startPromptTitle ? startPromptTitle.textContent : '');
-      if (promptSpoken) speakSystem(promptSpoken, true);
+    const focusTarget = (opts && opts.focusEl) ? opts.focusEl : startPromptTitle;
+    if (focusTarget) focusSafely(focusTarget);
+    if (!(opts && opts.silent)) {
+      announceStartPromptHeading();
     }
   }
 
   function closeStartPrompt(restoreFocus = false, opts = {}) {
     if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-    if (opts && opts.cancelled && startPromptDraftBackup) {
-      state.indoorRadiusM = startPromptDraftBackup.indoorRadiusM;
-      state.playRadiusM = startPromptDraftBackup.playRadiusM;
-      state.outdoorAreaMode = startPromptDraftBackup.outdoorAreaMode;
-      if (indoorRadiusSlider) indoorRadiusSlider.value = state.indoorRadiusM.toFixed(1);
-      if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
+    if (opts && opts.cancelled && startPromptSnapshot) {
+      restoreIndoorFromSnapshot();
+      state.playRadiusM = startPromptSnapshot.playRadiusM;
+      state.outdoorAreaMode = startPromptSnapshot.outdoorAreaMode;
       if (radiusSlider) radiusSlider.value = String(state.playRadiusM);
       if (radiusVal) setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
       if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = state.outdoorAreaMode;
       syncSliderAria();
       renderUI(undefined, true);
     }
-    startPromptDraftBackup = null;
+    startPromptSnapshot = null;
     startPromptCard.classList.add('hidden');
     syncModalIsolation();
     if (restoreFocus && btnStart) focusSafely(btnStart);
@@ -11786,15 +11899,33 @@
 
   if (startPromptIndoorRadius) {
     startPromptIndoorRadius.addEventListener('input', (e) => {
-      state.indoorRadiusM = Math.min(20, Math.max(2, parseFloat(e.target.value) || 5));
-      if (indoorRadiusSlider) indoorRadiusSlider.value = state.indoorRadiusM.toFixed(1);
-      if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      syncSliderAria();
+      applyProvisionalIndoorRadius(e.target.value);
+    });
+  }
+  if (btnStartPromptIndoorChange) {
+    btnStartPromptIndoorChange.addEventListener('click', () => {
+      if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
+      startPromptDraftRadiusM = startPromptSnapshot ? startPromptSnapshot.indoorRadiusM : state.indoorRadiusM;
+      startPromptIndoorView = 'configure';
+      syncStartPromptCard();
+      if (startPromptTitle) focusSafely(startPromptTitle);
+      announceStartPromptHeading();
+    });
+  }
+  if (btnStartPromptIndoorBack) {
+    btnStartPromptIndoorBack.addEventListener('click', () => {
+      if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
+      restoreIndoorFromSnapshot();
+      startPromptIndoorView = 'returning';
+      syncStartPromptCard();
+      if (startPromptTitle) focusSafely(startPromptTitle);
+      announceStartPromptHeading();
     });
   }
   if (btnStartPromptIndoorSame) {
     btnStartPromptIndoorSame.addEventListener('click', () => {
+      if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
+      restoreIndoorFromSnapshot();
       state.sessionConfigured = true;
       startIndoorFromCenter();
       closeStartPrompt(true);
@@ -11802,8 +11933,12 @@
   }
   if (btnStartPromptIndoorGo) {
     btnStartPromptIndoorGo.addEventListener('click', () => {
+      if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
+      state.indoorRadiusM = startPromptDraftRadiusM;
       state.indoorPlayMode = 'radius';
       state.sessionConfigured = true;
+      state.hasPlayedIndoorBefore = true;
+      syncIndoorRadiusControls(state.indoorRadiusM);
       startIndoorFromCenter();
       savePrefs();
       closeStartPrompt(true);
@@ -11986,12 +12121,7 @@
     const el = $(btnId);
     if (!el) return;
     el.addEventListener('click', () => {
-      state.indoorRadiusM = radiusValM;
-      if (indoorRadiusSlider) indoorRadiusSlider.value = state.indoorRadiusM.toFixed(1);
-      if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      if (startPromptIndoorRadius) startPromptIndoorRadius.value = state.indoorRadiusM.toFixed(1);
-      if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      syncSliderAria();
+      applyProvisionalIndoorRadius(radiusValM);
     });
   });
   if ($('btnBackFromCollection')) {

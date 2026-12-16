@@ -470,7 +470,7 @@ describe('Work Package 5 — Offline PWA Integrity, Resilient Storage, Privacy &
       env.dev.permissions.set({ motion: 'granted', orientation: 'granted' });
 
       // Check English startup accessible names (Section 12)
-      assert.equal(doc.getElementById('indoorRoomSizeGroup').getAttribute('aria-label'), 'Room size', 'English room size group must not say Stærð rýmis');
+      assert.equal(doc.getElementById('indoorRoomSizeGroup').getAttribute('aria-label'), 'Distance from center (radius)', 'English distance-from-center group must not say Stærð rýmis or Fjarlægð frá miðju');
       const tabPlayAria = doc.getElementById('tabPlay').getAttribute('aria-label') || '';
       assert.equal(tabPlayAria, 'Play', `Play tab accessible name must be clean "Play" without decorative symbols, got "${tabPlayAria}"`);
 
