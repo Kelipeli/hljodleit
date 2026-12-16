@@ -185,4 +185,142 @@ describe('Creature Framework — Compatibility, Ordering Resilience, and 8th-Cre
       env.cleanup();
     }
   });
+
+  it('D. Resolves distinct sfxId consistently across gameplay, Collection, Learn/Practice, and riddles, and never substitutes an unrelated creature when audio is missing', async () => {
+    const freyja = JSON.parse(fs.readFileSync(FREYJA_PATH, 'utf8'));
+    const aliasCreature = {
+      ...freyja,
+      id: 'arctic_fox_alias',
+      sfxId: 'custom_fox_bark_sfx',
+      status: 'release'
+    };
+    const missingAudioCreature = {
+      ...freyja,
+      id: 'silent_fox_alias',
+      sfxId: 'nonexistent_sfx_key',
+      status: 'release'
+    };
+
+    // Create a distinct-length synthetic MP3 payload so we can prove the exact buffer played
+    const distinctBuf = Buffer.concat([Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00', 'binary'), Buffer.alloc(321, 0x5A)]);
+    const distinctB64 = distinctBuf.toString('base64');
+
+    const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+    const doc = env.document;
+    try {
+      const liveContent = env.window.HljodleitContent;
+      liveContent.CREATURES.push(aliasCreature, missingAudioCreature);
+      liveContent.CREATURE_FACTS[aliasCreature.id] = aliasCreature.facts;
+      liveContent.CREATURE_FACTS[missingAudioCreature.id] = missingAudioCreature.facts;
+
+      // Register ONLY 'custom_fox_bark_sfx' (NOT 'arctic_fox_alias' and NOT 'nonexistent_sfx_key')
+      env.dev.audio.setClipData('sfx', 'custom_fox_bark_sfx', distinctB64);
+
+      // Wrap AudioContext factory so each decoded buffer is tagged with its raw byte length
+      const OrigAudioCtx = env.window.AudioContext;
+      env.window.AudioContext = function () {
+        const c = new OrigAudioCtx();
+        const origDec = c.decodeAudioData.bind(c);
+        c.decodeAudioData = async (ab) => {
+          const b = await origDec(ab);
+          b._rawByteLength = ab ? ab.byteLength : 0;
+          return b;
+        };
+        return c;
+      };
+
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+
+      // 1. Learn/Practice spatial preview resolves custom_fox_bark_sfx
+      doc.getElementById('btnLearnToPlay').click();
+      await new Promise((r) => setTimeout(r, 10));
+      const previewOk = await env.dev.learning.playCreaturePreview('arctic_fox_alias', { distM: 2.0, relDeg: 0 });
+      assert.equal(previewOk, true, 'Preview must succeed when sfxId differs from creature id');
+      const learningSnap = env.dev.learning.getState();
+      assert.equal(learningSnap.lastPreviewPanner.creatureId, 'arctic_fox_alias');
+      assert.equal(learningSnap.lastPreviewPanner.sfxId, 'custom_fox_bark_sfx');
+
+      const ctx = env.audioContexts[0];
+      const playedByteLengths = ctx.startedSources
+        .filter((s) => s.buffer && s.buffer._rawByteLength)
+        .map((s) => s.buffer._rawByteLength);
+      assert.ok(
+        playedByteLengths.includes(distinctBuf.length),
+        `Expected preview to play custom_fox_bark_sfx buffer (${distinctBuf.length} bytes), got ${JSON.stringify(playedByteLengths)}`
+      );
+
+      // 2. Missing sfxId must return false and NEVER silently substitute cricket or another creature's buffer
+      const beforeMissingCount = ctx.startedSources.length;
+      let missingErr = null;
+      const missingOk = await env.dev.learning.playCreaturePreview('silent_fox_alias', {
+        distM: 2.0,
+        relDeg: 0,
+        silentFallback: true,
+        onError: (e) => { missingErr = e; }
+      });
+      assert.equal(missingOk, false, 'Missing sfxId must return false');
+      assert.equal(missingErr, 'missing_buffer', 'Missing sfxId must trigger missing_buffer error');
+      const missingPlayedClips = ctx.startedSources
+        .slice(beforeMissingCount)
+        .filter((s) => s.buffer && s.buffer._rawByteLength);
+      assert.equal(missingPlayedClips.length, 0, 'Missing sfxId must not substitute any unrelated creature SFX buffer');
+
+      // Exit Learn to Play before gameplay & collection checks
+      doc.getElementById('btnLearningClose').click();
+
+      // 3. Gameplay target call plays custom_fox_bark_sfx buffer for arctic_fox_alias
+      const beforeGameplayIdx = ctx.startedSources.length;
+      env.dev.actions.start();
+      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      env.dev.spawnEncounter({ creatureId: 'arctic_fox_alias', distM: 2.5, bearingRelDeg: 0 });
+      env.dev.advanceTime(3000, 100);
+      const gameplayBuffers = ctx.startedSources
+        .slice(beforeGameplayIdx)
+        .filter((s) => s.buffer && s.buffer._rawByteLength)
+        .map((s) => s.buffer._rawByteLength);
+      assert.ok(
+        gameplayBuffers.includes(distinctBuf.length),
+        `Gameplay call must play custom_fox_bark_sfx (${distinctBuf.length} bytes), got ${JSON.stringify(gameplayBuffers)}`
+      );
+
+      // 4. Gameplay target call for silent_fox_alias must NOT play cricket's or any other creature's BufferSource
+      const beforeMissingGameplayIdx = ctx.startedSources.length;
+      env.dev.spawnEncounter({ creatureId: 'silent_fox_alias', distM: 2.5, bearingRelDeg: 0 });
+      env.dev.advanceTime(3000, 100);
+      const missingGameplaySfxSources = ctx.startedSources
+        .slice(beforeMissingGameplayIdx)
+        .filter((s) => s.buffer && !s._isVoice);
+      assert.equal(
+        missingGameplaySfxSources.length,
+        0,
+        'Missing creature sfxId during gameplay must use neutral fallback note, never substitute another creature SFX buffer'
+      );
+
+      // 5. Collection preview plays custom_fox_bark_sfx for unlocked arctic_fox_alias
+      env.dev.actions.pause();
+      env.storage.setItem('soundseekers_collection_v1', JSON.stringify({
+        counts: { arctic_fox_alias: 1 },
+        total: 1,
+        portalDelivered: 1
+      }));
+      doc.getElementById('tabCollection').click();
+      const beforeColIdx = ctx.startedSources.length;
+      const playBtns = doc.getElementById('collectionGrid').querySelectorAll('button');
+      assert.ok(playBtns.length >= 1, 'Unlocked arctic_fox_alias must render Play Sound button in Collection');
+      playBtns[0].click();
+      await new Promise((r) => setTimeout(r, 15));
+      const colBuffers = ctx.startedSources
+        .slice(beforeColIdx)
+        .filter((s) => s.buffer && s.buffer._rawByteLength)
+        .map((s) => s.buffer._rawByteLength);
+      assert.ok(
+        colBuffers.includes(distinctBuf.length),
+        `Collection preview must play custom_fox_bark_sfx (${distinctBuf.length} bytes), got ${JSON.stringify(colBuffers)}`
+      );
+    } finally {
+      env.cleanup();
+    }
+  });
 });

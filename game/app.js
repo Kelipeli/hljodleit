@@ -231,10 +231,21 @@
   }
 
   function getCreatureSfxId(creatureOrId) {
+    if (!creatureOrId) return '';
     const c = typeof creatureOrId === 'string' ? getCreatureById(creatureOrId, false) : creatureOrId;
-    if (c && c.sfxId) return c.sfxId;
-    if (c && c.id) return c.id;
-    return typeof creatureOrId === 'string' ? creatureOrId : 'cricket';
+    if (c && typeof c.sfxId === 'string' && c.sfxId.trim()) return c.sfxId.trim();
+    if (c && typeof c.id === 'string' && c.id.trim()) return c.id.trim();
+    return typeof creatureOrId === 'string' ? creatureOrId.trim() : '';
+  }
+
+  function getCreatureSfxBuffer(creatureOrId) {
+    const sfxId = getCreatureSfxId(creatureOrId);
+    return (sfxId && sfxBuffers) ? (sfxBuffers[sfxId] || null) : null;
+  }
+
+  function getCreatureSfxNormGain(creatureOrId, defaultGain = 1.0) {
+    const sfxId = getCreatureSfxId(creatureOrId);
+    return (sfxId && sfxNormGains && Number.isFinite(sfxNormGains[sfxId])) ? sfxNormGains[sfxId] : defaultGain;
   }
 
   function getCreatureFact(creatureOrId, lang = state.lang) {
@@ -1163,13 +1174,13 @@
     updateContinuousSpeechDucking();
     tg.lastRippleAt = nowPerf();
     tg.lastDuckGain = duckGain;
-    const buf = sfxBuffers[tg.arch.id];
+    const buf = getCreatureSfxBuffer(tg && tg.arch);
     if (buf) {
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = 0.96 + rand() * 0.08;
       const g = audioCtx.createGain();
-      const normGain = sfxNormGains[tg.arch.id] || 1.0;
+      const normGain = getCreatureSfxNormGain(tg && tg.arch, 1.0);
       g.gain.value = 0.92 * normGain * duckGain;
       src.connect(g).connect(tg.panner.input);
       tg._activeSfxSource = src;
@@ -2801,14 +2812,14 @@
     const scheduleCreatureCall = (c, angleDeg, delayMs, distM = 2.6) => {
       const tid = schedTimeout(() => {
         if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
-        const buf = sfxBuffers[c.id];
+        const buf = getCreatureSfxBuffer(c);
         if (!buf) return;
         const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
         panner.update(distM, angleDeg, 8, chkHeadShadow.checked, state.mode === 'indoor');
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
         const g = audioCtx.createGain();
-        g.gain.value = (sfxNormGains[c.id] || 0.7) * 0.72;
+        g.gain.value = getCreatureSfxNormGain(c, 0.7) * 0.72;
         src.connect(g);
         g.connect(panner.input);
         src.start();
@@ -2997,7 +3008,7 @@
           initAudio();
           await loadEmbeddedSfx();
           if (!state.collectionOpen) return;
-          const buf = sfxBuffers[getCreatureSfxId(c)];
+          const buf = getCreatureSfxBuffer(c);
           if (buf && audioCtx) {
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
@@ -5790,6 +5801,7 @@
       key: 'sound_match',
       isSoundMatch: true,
       soundCreatureId: soundArch.id,
+      soundSfxId: getCreatureSfxId(soundArch),
       q: t().soundMatchQuestion,
       choices: options.map((c) => c.names[state.lang]),
       choiceIcons: options.map((c) => c.icon || ''),
@@ -5843,12 +5855,14 @@
     if (riddle.isSoundMatch) {
       const playSampleAndChoices = () => {
         if (mySeq !== state.voiceSeqId || !state.activeRiddle || state.activeRiddle.riddle !== riddle) return;
-        const buf = sfxBuffers[riddle.soundCreatureId];
+        const buf = (riddle.soundSfxId && sfxBuffers && sfxBuffers[riddle.soundSfxId])
+          ? sfxBuffers[riddle.soundSfxId]
+          : getCreatureSfxBuffer(riddle.soundCreatureId);
         if (buf && audioCtx && sfxBus) {
           const src = audioCtx.createBufferSource();
           src.buffer = buf;
           const g = audioCtx.createGain();
-          g.gain.value = 1.0;
+          g.gain.value = getCreatureSfxNormGain(riddle.soundCreatureId, 1.0);
           src.connect(g).connect(sfxBus);
           src.start();
           const delayMs = Math.min(2400, Math.max(900, Math.round(buf.duration * 1000)));
@@ -5948,14 +5962,14 @@
       state.levelBannerOpen = false;
       victoryCard.classList.add('hidden');
     }
-    const hasDecodedSfx = Boolean(sfxBuffers && sfxBuffers[target.arch.id]);
+    const hasDecodedSfx = Boolean(getCreatureSfxBuffer(target && target.arch));
     const useSoundMatch = hasDecodedSfx && state.tutorialStep === 0 && state.catchesTotal >= 2 && rand() < 0.30;
     if (useSoundMatch && (!EMBEDDED_AUDIO.tts || !EMBEDDED_AUDIO.tts[`${state.lang}|sys|sound_match`])) {
       loadExternalAudioBundle(state.lang);
     }
     const pool = getRiddlePool(target.arch);
     let riddle = useSoundMatch ? buildSoundMatchRiddle(target) : (pickNextRiddle(target) || pool[0]);
-    if (riddle && riddle.isSoundMatch && (!sfxBuffers || !sfxBuffers[riddle.soundCreatureId])) {
+    if (riddle && riddle.isSoundMatch && !getCreatureSfxBuffer(riddle.soundCreatureId)) {
       riddle = pickNextRiddle(target) || pool[0];
     }
     state.activeRiddle = { target, riddle, selectedIdx: 0 };
@@ -13762,7 +13776,8 @@
     if (opts.requireActive && (!practiceState.active || practiceState.paused || practiceState.boundarySuspended)) return false;
     const distM = Number.isFinite(opts.distM) ? opts.distM : 2.2;
     const relDeg = Number.isFinite(opts.relDeg) ? opts.relDeg : 0;
-    const buf = sfxBuffers[creatureId];
+    const sfxId = getCreatureSfxId(creatureId);
+    const buf = getCreatureSfxBuffer(creatureId);
     if (!audioCtx || !sfxBus || !buf) {
       if (!opts.silentFallback) speakSystem(Llearn().audioMissingFallback, true);
       if (typeof opts.onError === 'function') opts.onError('missing_buffer');
@@ -13773,6 +13788,7 @@
     panner.update(distM, relDeg, 8, chkHeadShadow ? chkHeadShadow.checked : true, true);
     practiceState.lastPreviewPanner = {
       creatureId,
+      sfxId,
       distM,
       relDeg,
       distGain: panner.distGain ? panner.distGain.gain.value : 1,
@@ -13782,14 +13798,14 @@
       wetGain: panner.wetSend ? panner.wetSend.gain.value : 0
     };
     if (DEV_SIM_ENABLED) {
-      practiceState.playedSoundLog.push({ creatureId, distM: Math.round(distM * 100) / 100, relDeg: Math.round(relDeg * 10) / 10, at: nowPerf() });
+      practiceState.playedSoundLog.push({ creatureId, sfxId, distM: Math.round(distM * 100) / 100, relDeg: Math.round(relDeg * 10) / 10, at: nowPerf() });
       if (practiceState.playedSoundLog.length > 60) practiceState.playedSoundLog.shift();
     }
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     src._cancelled = false;
     const normGain = audioCtx.createGain();
-    normGain.gain.value = (sfxNormGains[creatureId] || 1.0) * 0.85;
+    normGain.gain.value = getCreatureSfxNormGain(creatureId, 1.0) * 0.85;
     src.connect(normGain);
     normGain.connect(panner.input);
     practiceState.activeAudioSources.push(src);

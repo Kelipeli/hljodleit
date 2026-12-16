@@ -100,6 +100,8 @@ def probe_and_decode_audio(file_path, require_tools=True):
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=15,
         )
     except Exception as exc:
@@ -215,6 +217,8 @@ def probe_and_decode_audio(file_path, require_tools=True):
             [ffmpeg_bin, "-v", "error", "-i", file_path, "-f", "null", "-"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=20,
         )
     except Exception as exc:
@@ -286,6 +290,7 @@ console.log(JSON.stringify({ creatures, riddleRefsByLang, riddleKeysByLang, mvId
             ["node", "-e", probe, content_js],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
             timeout=15,
         )
