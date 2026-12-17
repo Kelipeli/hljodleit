@@ -289,6 +289,8 @@
     lastOrientationAt: 0,
     strideProfile: 'child_older', // 'child_young' | 'child_older' | 'adult' | 'custom'
     adaptiveStride: true,
+    personalStrideM: null,
+    personalStrideSource: null, // 'calibrated' | 'manual' | null
     lastUiRenderAt: 0,
     player: { x: 0, y: 0, heading: 0 },
     parkCenter: { x: 0, y: 0 },
@@ -1823,6 +1825,8 @@
     const measured = Math.round(rawMeasured * 100) / 100;
     state.strideCal.active = false;
     state.strideM = measured;
+    state.personalStrideM = measured;
+    state.personalStrideSource = 'calibrated';
     state.strideProfile = 'custom';
     if (strideProfileSelect) setValIfChanged(strideProfileSelect, 'custom');
     if (strideSlider) strideSlider.value = measured.toFixed(2);
@@ -2278,6 +2282,8 @@
     state.ageProfile = valid;
     if (ageProfileSelect) ageProfileSelect.value = valid;
 
+    const keepActivePersonalStride = Number.isFinite(state.personalStrideM) && state.strideProfile === 'custom';
+
     if (valid === 'under6') {
       state.dirStyle = 'simple';
       state.distStyle = 'words';
@@ -2287,8 +2293,10 @@
       if (state.activeRiddle && typeof closeRiddle === 'function') closeRiddle();
       if (chkCalmMode) chkCalmMode.checked = true;
       if (state.activeMovement && !state.activeMovement.challenge.calmSafe) closeMovementChallenge();
-      state.strideProfile = 'custom';
-      state.strideM = 0.38;
+      if (!keepActivePersonalStride) {
+        state.strideProfile = 'custom';
+        state.strideM = 0.38;
+      }
       state.indoorStepSens = 'light';
       state.outdoorSpawnMinM = 8;
       state.outdoorSpawnMaxM = 15;
@@ -2300,8 +2308,10 @@
       state.riddlesUserOverride = 'on';
       if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
       if (chkCalmMode) chkCalmMode.checked = false;
-      state.strideProfile = 'adult';
-      state.strideM = 0.66;
+      if (!keepActivePersonalStride) {
+        state.strideProfile = 'adult';
+        state.strideM = 0.66;
+      }
       state.indoorStepSens = 'medium';
       state.outdoorSpawnMinM = 15;
       state.outdoorSpawnMaxM = 30;
@@ -2320,8 +2330,10 @@
         if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
       }
       if (chkCalmMode) chkCalmMode.checked = false;
-      state.strideProfile = 'child_older';
-      state.strideM = 0.52;
+      if (!keepActivePersonalStride) {
+        state.strideProfile = 'child_older';
+        state.strideM = 0.52;
+      }
       state.indoorStepSens = 'medium';
       state.outdoorSpawnMinM = 15;
       state.outdoorSpawnMaxM = 30;
@@ -2541,6 +2553,8 @@
         speech: chkSpeech.checked,
         strideM: state.strideM,
         strideProfile: state.strideProfile,
+        personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
+        personalStrideSource: state.personalStrideSource || null,
         adaptiveStride: state.adaptiveStride,
         indoorRadiusM: state.indoorRadiusM,
         indoorCatchRadiusM: state.indoorCatchRadiusM,
@@ -2774,6 +2788,20 @@
         state.strideM = Math.min(0.85, Math.max(0.32, p.strideM));
         if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+      }
+      if (typeof p.personalStrideM === 'number' && Number.isFinite(p.personalStrideM)) {
+        state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.personalStrideM * 100) / 100));
+        state.personalStrideSource = (p.personalStrideSource === 'calibrated' || p.personalStrideSource === 'manual')
+          ? p.personalStrideSource
+          : 'manual';
+      } else if (
+        p.strideProfile === 'custom' &&
+        typeof p.strideM === 'number' &&
+        Number.isFinite(p.strideM) &&
+        !(p.ageProfile === 'under6' && Math.abs(p.strideM - 0.38) < 0.005)
+      ) {
+        state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.strideM * 100) / 100));
+        state.personalStrideSource = 'manual';
       }
       if (Array.isArray(p.safeSpots)) {
         state.safeSpots = p.safeSpots
@@ -11622,6 +11650,11 @@
         if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
         syncSliderAria();
+      } else if (prof === 'custom' && Number.isFinite(state.personalStrideM)) {
+        state.strideM = state.personalStrideM;
+        if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
+        if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+        syncSliderAria();
       }
       savePrefs();
     });
@@ -12791,7 +12824,10 @@
   if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); setQuickDrawerOpen(false, 'play'); });
   if (strideSlider) {
     strideSlider.addEventListener('input', (e) => {
-      state.strideM = Math.min(0.85, Math.max(0.32, parseFloat(e.target.value) || 0.52));
+      const nextStride = Math.min(0.85, Math.max(0.32, Math.round((parseFloat(e.target.value) || 0.52) * 100) / 100));
+      state.strideM = nextStride;
+      state.personalStrideM = nextStride;
+      state.personalStrideSource = 'manual';
       state.strideProfile = 'custom';
       if (strideProfileSelect) strideProfileSelect.value = 'custom';
       if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
@@ -13268,6 +13304,8 @@
         jumpLureM: state.jumpLureM,
         strideM: state.strideM,
         strideProfile: state.strideProfile,
+        personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
+        personalStrideSource: state.personalStrideSource || null,
         adaptiveStride: state.adaptiveStride,
         indoorSteps: indoorPdr.steps,
         indoorJumps: indoorPdr.jumps,
