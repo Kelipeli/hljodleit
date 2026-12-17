@@ -1913,6 +1913,13 @@
     switchTab('play', false);
     if (state.running) setGameRunning(false, false);
     state.mode = 'indoor';
+    if (indoorTracker) {
+      indoorTracker.onModeRestored(nowPerf(), {
+        freshCenterStart: true,
+        freshReference: captureCurrentIndoorReference()
+      });
+      syncPositionRecoveryUI();
+    }
     const mapSessionId = (state.indoorRoom.sessionId || 0) + 1;
     state.indoorRoom.sessionId = mapSessionId;
     state.indoorRoom.pending = true;
@@ -6028,7 +6035,8 @@
         state.player.x = 0;
         state.player.y = 0;
         state.player.heading = 0;
-        if (typeof enterPositionConfirmation === 'function') enterPositionConfirmation('invalid_pose');
+        if (indoorTracker) indoorTracker.invalidateReference('invalid_pose');
+        presentPositionConfirmationUI('invalid_pose');
       } else if (typeof indoorPdr !== 'undefined' && indoorPdr) {
         indoorPdr.clearPendingMotion();
         indoorPdr.headingDeg = state.player.heading;
@@ -7779,7 +7787,7 @@
     // Keep indoor boundary monitoring operational whenever live indoor displacement is tracked,
     // even while audio recovery, introductory completion choices, or menus are open.
     // When position confirmation is required, suspend movement-dependent gameplay and misleading guidance.
-    if (isPositionConfirmationRequired()) {
+    if (isPositionConfirmationRequired() || (state.mode === 'indoor' && state.running && !isIndoorMovementAllowed())) {
       renderUI();
       return;
     }
@@ -9485,16 +9493,15 @@
         pausePracticeSession({ fromHidden: true });
       }
       // Protect ordinary adventures from hidden-page timeouts, escape penalties, and movement challenge hints.
+      if (state.mode === 'indoor' && (state.running || state.sessionConfigured)) {
+        if (indoorTracker) {
+          indoorTracker.onBackgroundEntry(nowPerf(), captureCurrentIndoorReference());
+          syncIndoorTrackerToState();
+        }
+      }
       if (state.running) {
         state.wasHiddenWhileRunning = true;
         state.lastTickAt = nowPerf();
-        if (state.mode === 'indoor') {
-          state.hiddenAtMs = nowPerf();
-          state.unobservedMotionWhileSuspended = false;
-          if (state.indoorTrackingConfidence !== 'confirm_required') {
-            state.indoorTrackingConfidence = 'interrupted';
-          }
-        }
         clearMovementHintTimer();
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
@@ -9521,6 +9528,21 @@
         return;
       }
     }
+    // Always process indoor foreground return for configured sessions (even if paused while hidden!)
+    let indoorFgRes = null;
+    if (state.mode === 'indoor' && indoorTracker && indoorTracker.getSnapshot().hidden) {
+      indoorFgRes = indoorTracker.onForegroundReturn(nowPerf());
+      syncIndoorTrackerToState();
+      if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+        indoorPdr.onResume();
+        indoorPdr.clearPendingMotion();
+      }
+      if (indoorFgRes.enteredConfirmation && state.running) {
+        presentPositionConfirmationUI(indoorFgRes.state.reason || 'unobserved_background_motion', { returningFromHidden: true });
+      } else {
+        syncPositionRecoveryUI();
+      }
+    }
     if (state.running || isOutdoorRecordingActive()) {
       const returningFromHidden = Boolean(state.wasHiddenWhileRunning);
       state.wasHiddenWhileRunning = false;
@@ -9529,24 +9551,12 @@
       requestWakeLock();
       if (state.headsetMode !== 'off') startMediaAnchor();
       if (returningFromHidden && state.running) {
-        if (state.mode === 'indoor') {
-          const hiddenDurMs = Number.isFinite(state.hiddenAtMs) ? Math.max(0, nowPerf() - state.hiddenAtMs) : 0;
-          state.hiddenAtMs = null;
+        if (state.mode === 'indoor' && !indoorFgRes) {
           if (typeof indoorPdr !== 'undefined' && indoorPdr) {
             indoorPdr.onResume();
             indoorPdr.clearPendingMotion();
           }
-          if (state.indoorTrackingConfidence === 'confirm_required') {
-            syncPositionRecoveryUI();
-          } else if (state.unobservedMotionWhileSuspended) {
-            state.unobservedMotionWhileSuspended = false;
-            enterPositionConfirmation('unobserved_background_motion', { returningFromHidden: true });
-          } else if (hiddenDurMs >= PROLONGED_BACKGROUND_CONFIRM_MS) {
-            enterPositionConfirmation('prolonged_background_no_sensors', { returningFromHidden: true });
-          } else {
-            state.indoorTrackingConfidence = 'reliable';
-            syncPositionRecoveryUI();
-          }
+          syncPositionRecoveryUI();
         }
         if (state.audioRecoveryOpen) {
           attemptAudioRecovery({ fromForeground: true });
@@ -9811,6 +9821,10 @@
       state.indoorOriginDeg = state.lastRawCompassDeg || null;
       state.player.heading = 0;
     }
+    if (indoorTracker) {
+      indoorTracker.recenterExplicit(captureCurrentIndoorReference(), nowPerf());
+      syncPositionRecoveryUI();
+    }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) {
       if (resetHeadingToo) indoorPdr.recenterPositionAndHeading();
       else indoorPdr.recenterPositionOnly();
@@ -9947,17 +9961,59 @@
   }
 
   // Conservative threshold (15s) distinguishing brief OS focus/audio glitches from prolonged
-  // background suspension where mobile OSes halt devicemotion delivery without firing events.
-  const PROLONGED_BACKGROUND_CONFIRM_MS = 15000;
+  // Centralised indoor tracking confidence & physical reference controller (from engine/tracking-confidence.js).
+  const TrackingConf = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.TrackingConfidence)
+    ? window.AudioGameEngine.TrackingConfidence
+    : null;
+  const PROLONGED_BACKGROUND_CONFIRM_MS = TrackingConf ? TrackingConf.DEFAULT_PROLONGED_BACKGROUND_CONFIRM_MS : 15000;
+  const indoorTracker = TrackingConf ? new TrackingConf.IndoorTrackingController({ prolongedBackgroundMs: PROLONGED_BACKGROUND_CONFIRM_MS }) : null;
+
+  function getCurrentIndoorRoomGeometry() {
+    return {
+      playMode: isIndoorRoomActive() ? 'room' : 'radius',
+      radiusM: Number(state.indoorRadiusM) || 3,
+      room: state.indoorRoom ? { ...state.indoorRoom } : null
+    };
+  }
+
+  function captureCurrentIndoorReference() {
+    return {
+      x: state.player.x,
+      y: state.player.y,
+      heading: state.player.heading,
+      parkCenter: { x: state.parkCenter.x, y: state.parkCenter.y },
+      roomGeometry: getCurrentIndoorRoomGeometry()
+    };
+  }
+
+  function syncIndoorTrackerToState() {
+    if (!indoorTracker) return null;
+    const snap = indoorTracker.getSnapshot();
+    state.indoorTrackingConfidence = snap.confidence;
+    state.unobservedMotionWhileSuspended = snap.unobservedMotion;
+    return snap;
+  }
 
   function isPositionConfirmationRequired() {
+    if (indoorTracker) return indoorTracker.isConfirmationRequired();
     return state.mode === 'indoor' && state.indoorTrackingConfidence === 'confirm_required';
   }
 
+  function isIndoorMovementAllowed() {
+    if (indoorTracker) return indoorTracker.isMovementAllowed();
+    return state.mode === 'indoor' && state.indoorTrackingConfidence === 'reliable' && state.running;
+  }
+
   function syncPositionRecoveryUI() {
+    syncIndoorTrackerToState();
     const shouldShow = isPositionConfirmationRequired();
+    const canStationary = indoorTracker ? indoorTracker.canConfirmStationary() : shouldShow;
     if (positionRecoveryBanner) {
       positionRecoveryBanner.classList.toggle('hidden', !shouldShow);
+    }
+    if (btnPosRecoveryStationary) {
+      btnPosRecoveryStationary.classList.toggle('hidden', !canStationary);
+      btnPosRecoveryStationary.disabled = !canStationary;
     }
     return shouldShow;
   }
@@ -9975,10 +10031,11 @@
     return false;
   }
 
-  function enterPositionConfirmation(reason = 'unobserved_motion', opts = {}) {
-    if (state.mode !== 'indoor') return;
-    const wasConfirm = state.indoorTrackingConfidence === 'confirm_required';
-    state.indoorTrackingConfidence = 'confirm_required';
+  function presentPositionConfirmationUI(reason = 'unobserved_motion', opts = {}) {
+    if (state.mode !== 'indoor') {
+      syncPositionRecoveryUI();
+      return;
+    }
     recordDiag('tracking', `confirm_required reason=${reason}`);
     if (Array.isArray(state.targets)) {
       for (const tg of state.targets) {
@@ -9994,7 +10051,7 @@
     if (btnPosRecoveryStationary) setTextIfChanged(btnPosRecoveryStationary, L.posRecoveryStationaryBtn);
     if (btnPosRecoveryRecenter) setTextIfChanged(btnPosRecoveryRecenter, L.posRecoveryRecenterBtn);
     syncPositionRecoveryUI();
-    if (!wasConfirm) {
+    if (!(opts && opts.silent)) {
       if (posRecoveryTitle) focusSafely(posRecoveryTitle);
       const basePrompt = `${L.posRecoveryTitle}. ${L.posRecoveryDesc}`;
       const spoken = (opts && opts.returningFromHidden && typeof L.msgForegroundResumeReminder === 'function')
@@ -10002,12 +10059,6 @@
         : basePrompt;
       speakSystem(spoken, true);
     }
-  }
-
-  function clearPositionConfirmation() {
-    state.unobservedMotionWhileSuspended = false;
-    state.indoorTrackingConfidence = 'reliable';
-    syncPositionRecoveryUI();
   }
 
   function showAudioRecoveryBanner() {
@@ -10076,7 +10127,6 @@
   function restartCurrentHunt() {
     stopAllVoice();
     const wasAudioRecovery = Boolean(state.audioRecoveryOpen);
-    const keepPosConfirmation = state.mode === 'indoor' && isPositionConfirmationRequired();
     hideAudioRecoveryBanner();
     hideIntroNextActionCard();
     closeRiddle();
@@ -10085,6 +10135,8 @@
     state.pendingRespawns = [];
     state.deferredPortalRespawn = null;
 
+    let keepPosConfirmation = false;
+    let restartConfirmReason = 'restart_unresolved';
     if (state.mode === 'indoor') {
       const calCheck = validateIndoorCalibration();
       const hasValidCoords = Number.isFinite(state.player.x) && Number.isFinite(state.player.y) && Number.isFinite(state.player.heading);
@@ -10095,6 +10147,14 @@
         if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
         return;
       }
+      if (indoorTracker) {
+        const rst = indoorTracker.onRestart(nowPerf());
+        syncIndoorTrackerToState();
+        keepPosConfirmation = Boolean(rst.state.confirmationRequired);
+        restartConfirmReason = rst.state.reason || 'restart_unresolved';
+      } else {
+        keepPosConfirmation = isPositionConfirmationRequired();
+      }
       // Preserve current physical position, heading, calibrated parkCenter, room dimensions,
       // and any unresolved position confirmation state.
     }
@@ -10102,6 +10162,10 @@
     state.sessionConfigured = true;
     state.running = true;
     state.lastTickAt = nowPerf();
+    if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+      indoorPdr.onResume();
+      indoorPdr.clearPendingMotion();
+    }
     btnStart.classList.remove('primary');
     btnStart.classList.add('warn');
     btnAnnounce.disabled = false;
@@ -10112,8 +10176,7 @@
     syncPositionRecoveryUI();
     renderUI(undefined, true);
     if (keepPosConfirmation) {
-      if (posRecoveryTitle) focusSafely(posRecoveryTitle);
-      speakSystem(`${t().posRecoveryTitle}. ${t().posRecoveryDesc}`, true);
+      presentPositionConfirmationUI(restartConfirmReason);
       return;
     }
     if (wasAudioRecovery) {
@@ -10130,7 +10193,10 @@
   function exitCurrentHunt() {
     hideAudioRecoveryBanner();
     hideIntroNextActionCard();
-    clearPositionConfirmation();
+    if (indoorTracker) {
+      indoorTracker.terminateSession();
+    }
+    syncPositionRecoveryUI();
     closeRiddle();
     closeMovementChallenge();
     releasePortalQueue(false);
@@ -10196,13 +10262,46 @@
       state.lastBoundaryWarnAt = 0;
       if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
       state.gpsAccuracy = null;
-      state.player.x = 0;
-      state.player.y = 0;
-      state.player.heading = 0;
-      state.parkCenter = { x: 0, y: 0 };
+      let restoredIndoor = null;
       if (autoStart) {
-        clearPositionConfirmation();
+        state.player.x = 0;
+        state.player.y = 0;
+        state.player.heading = 0;
+        state.parkCenter = { x: 0, y: 0 };
+        if (indoorTracker) {
+          indoorTracker.onModeRestored(nowPerf(), {
+            freshCenterStart: true,
+            freshReference: captureCurrentIndoorReference()
+          });
+        }
+        syncPositionRecoveryUI();
+      } else if (indoorTracker) {
+        restoredIndoor = indoorTracker.onModeRestored(nowPerf(), {
+          freshCenterStart: false,
+          currentRoomGeometry: getCurrentIndoorRoomGeometry()
+        });
+        if (restoredIndoor.restoredReference) {
+          state.player.x = restoredIndoor.restoredReference.x;
+          state.player.y = restoredIndoor.restoredReference.y;
+          state.player.heading = restoredIndoor.restoredReference.heading;
+          state.parkCenter = { ...restoredIndoor.restoredReference.parkCenter };
+          state.sessionConfigured = true;
+        } else {
+          state.player.x = 0;
+          state.player.y = 0;
+          state.player.heading = 0;
+          state.parkCenter = { x: 0, y: 0 };
+        }
+        if (restoredIndoor.requiresConfirmation) {
+          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: true });
+        } else {
+          syncPositionRecoveryUI();
+        }
       } else {
+        state.player.x = 0;
+        state.player.y = 0;
+        state.player.heading = 0;
+        state.parkCenter = { x: 0, y: 0 };
         syncPositionRecoveryUI();
       }
       if (autoStart) {
@@ -10226,7 +10325,7 @@
       if (state.running) startTickLoop();
       else stopTickLoop();
       if (modeChanged || autoStart || state.targets.length === 0) {
-        spawnParkTargets(false);
+        spawnParkTargets(false, { keepParkCenter: Boolean(restoredIndoor && restoredIndoor.restoredReference) });
       }
       syncSessionControlRow();
       if (!(opts && opts.keepTab)) switchTab('play');
@@ -10302,6 +10401,9 @@
       resetLinearRouteDraft();
       state.sessionConfigured = false;
       if (!state.running) state.hasStartedOnce = false;
+      if (state.mode === 'indoor' && indoorTracker) {
+        indoorTracker.onModeDeactivated(nowPerf(), captureCurrentIndoorReference());
+      }
       state.mode = 'gps';
       syncPositionRecoveryUI();
       if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
@@ -10609,6 +10711,9 @@
     clearActiveGpsWatch();
     window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
     window.removeEventListener('deviceorientation', handleOrientation, true);
+    if (state.mode === 'indoor' && indoorTracker) {
+      indoorTracker.onModeDeactivated(nowPerf(), captureCurrentIndoorReference());
+    }
     state.mode = 'sim';
     syncPositionRecoveryUI();
     if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
@@ -11403,9 +11508,14 @@
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
     // MOV-006: Ignore all movement, scoring, and calibration samples while the app is hidden.
     if (typeof document !== 'undefined' && document.hidden) {
-      if (state.mode === 'indoor' && (state.running || state.wasHiddenWhileRunning) && hasUnobservedMotionSample(ev)) {
-        state.unobservedMotionWhileSuspended = true;
-        state.indoorTrackingConfidence = 'interrupted';
+      if (state.mode === 'indoor' && (state.running || state.sessionConfigured || state.wasHiddenWhileRunning) && hasUnobservedMotionSample(ev)) {
+        if (indoorTracker) {
+          indoorTracker.onObservedMotionWhileSuspended(nowPerf());
+          syncIndoorTrackerToState();
+        } else {
+          state.unobservedMotionWhileSuspended = true;
+          state.indoorTrackingConfidence = 'interrupted';
+        }
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
         indoorPdr.clearPendingMotion();
@@ -11418,12 +11528,17 @@
     const practiceActive = Boolean(typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused);
     if (!state.running && !roomRec && !strideCalActive && !practiceActive) {
       if (state.mode === 'indoor' && state.sessionConfigured && hasUnobservedMotionSample(ev)) {
-        state.unobservedMotionWhileSuspended = true;
-        state.indoorTrackingConfidence = 'interrupted';
+        if (indoorTracker) {
+          indoorTracker.onObservedMotionWhileSuspended(nowPerf());
+          syncIndoorTrackerToState();
+        } else {
+          state.unobservedMotionWhileSuspended = true;
+          state.indoorTrackingConfidence = 'interrupted';
+        }
       }
       return;
     }
-    if (isPositionConfirmationRequired() && !roomRec && !strideCalActive && !practiceActive) return;
+    if (state.mode === 'indoor' && !isIndoorMovementAllowed() && !roomRec && !strideCalActive && !practiceActive) return;
     const now = nowPerf();
     const prevHeading = practiceActive ? practiceState.practicePlayer.heading : state.player.heading;
     indoorPdr.headingDeg = prevHeading;
@@ -11588,6 +11703,7 @@
       recordPlayerMovement(prevX, prevY, nx, ny);
       state.player.x = nx;
       state.player.y = ny;
+      if (indoorTracker) indoorTracker.updateLiveReference(captureCurrentIndoorReference());
       evaluateAndAnnounceBoundary(now, activePlayRadiusM());
       if (state.indoorStepTick) playFootstepSound();
       dismissLevelBanner();
@@ -12516,11 +12632,20 @@
         indoorPdr.clearPendingMotion();
       }
       if (state.mode === 'indoor') {
-        if (state.unobservedMotionWhileSuspended) {
-          state.unobservedMotionWhileSuspended = false;
-          enterPositionConfirmation('unobserved_pause_motion');
-        } else if (state.indoorTrackingConfidence !== 'confirm_required') {
-          state.indoorTrackingConfidence = 'reliable';
+        if (indoorTracker) {
+          const prevSnap = indoorTracker.getSnapshot();
+          if (!prevSnap.sessionActive) {
+            indoorTracker.establishSession(captureCurrentIndoorReference(), nowPerf());
+            syncPositionRecoveryUI();
+          } else {
+            const snap = indoorTracker.onResume(nowPerf());
+            syncIndoorTrackerToState();
+            if (snap.confirmationRequired) {
+              presentPositionConfirmationUI(snap.reason || 'unobserved_pause_motion', { silent: prevSnap.confidence === 'confirm_required' && positionRecoveryBanner && !positionRecoveryBanner.classList.contains('hidden') });
+            } else {
+              syncPositionRecoveryUI();
+            }
+          }
         }
       }
       requestWakeLock();
@@ -12586,9 +12711,9 @@
       indoorPdr.onPause();
       indoorPdr.clearPendingMotion();
       if (state.mode === 'indoor') {
-        state.unobservedMotionWhileSuspended = false;
-        if (state.indoorTrackingConfidence !== 'confirm_required') {
-          state.indoorTrackingConfidence = 'interrupted';
+        if (indoorTracker) {
+          indoorTracker.onPause(nowPerf(), captureCurrentIndoorReference());
+          syncIndoorTrackerToState();
         }
       }
       clearMovementHintTimer();
@@ -12976,7 +13101,17 @@
         syncPositionRecoveryUI();
         return;
       }
-      clearPositionConfirmation();
+      if (indoorTracker) {
+        const res = indoorTracker.confirmStationary(nowPerf());
+        syncPositionRecoveryUI();
+        if (!res.ok) return;
+        if (res.reference) {
+          state.player.x = res.reference.x;
+          state.player.y = res.reference.y;
+          state.player.heading = res.reference.heading;
+          state.parkCenter = { ...res.reference.parkCenter };
+        }
+      }
       if (typeof indoorPdr !== 'undefined' && indoorPdr) {
         indoorPdr.onResume();
         indoorPdr.clearPendingMotion();
@@ -12997,7 +13132,6 @@
         syncPositionRecoveryUI();
         return;
       }
-      clearPositionConfirmation();
       recenterIndoorHome(false, false);
       if (btnAnnounce) focusSafely(btnAnnounce);
     });
@@ -13663,6 +13797,9 @@
         }
         if (state.player.x !== prevX || state.player.y !== prevY) {
           recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
+        }
+        if (state.mode === 'indoor' && indoorTracker) {
+          indoorTracker.updateLiveReference(captureCurrentIndoorReference());
         }
         if (state.mode === 'gps' && state.gpsOrigin && !state.gpsSignalLost) {
           state.lastGpsTrustedObsAt = nowPerf();
