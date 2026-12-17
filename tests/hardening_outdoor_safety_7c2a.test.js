@@ -135,32 +135,17 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7C.2a: GPS Recovery, Walkin
       if (acc > 25) {
         if (r1.action === 'move' || r2.action === 'move') untrustworthySnaps++;
       } else {
-        const plausibleLimit = Math.max(35, gapS * 2.5);
-        if (dist <= plausibleLimit) {
-          // Plausible trustworthy post-gap move recovers directly on Fix 1 with isRecovery=true
-          if (r1.action !== 'move' || !r1.isRecovery || Math.hypot(r1.x - tx1, r1.y - ty1) > 1.0) {
-            deadlocks++;
-          } else {
-            const rNext = GpsNav.filterGpsPosition({
-              lat: p2.lat, lon: p2.lon, acc, origin, originAccuracy: origAcc,
-              nowMs: 1000 + (gapS + 1) * 1000, lastTrustedObsAtMs: 1000 + gapS * 1000,
-              playerX: r1.x, playerY: r1.y, gateBySpeed: true
-            });
-            if (rNext.action === 'rejected_spike') deadlocks++;
-          }
+        // OUT-001B: All large (>20m) post-gap displacements require 2-fix corroboration before snapping
+        if (!r1.needsConfirm || r2.action !== 'move' || !r2.isRecovery || Math.hypot(r2.x - tx2, r2.y - ty2) > 1.0) {
+          deadlocks++;
         } else {
-          // Implausible post-gap jump requires 2-fix confirmation then snaps cleanly
-          if (!r1.needsConfirm || r2.action !== 'move' || !r2.isRecovery || Math.hypot(r2.x - tx2, r2.y - ty2) > 1.0) {
-            deadlocks++;
-          } else {
-            const p3 = toLatLon(tx2 + Math.cos(ang), ty2 + Math.sin(ang));
-            const r3 = GpsNav.filterGpsPosition({
-              lat: p3.lat, lon: p3.lon, acc, origin, originAccuracy: origAcc,
-              nowMs: 1000 + (gapS + 2) * 1000, lastTrustedObsAtMs: 1000 + (gapS + 1) * 1000,
-              playerX: r2.x, playerY: r2.y, gateBySpeed: true
-            });
-            if (r3.action === 'rejected_spike') deadlocks++;
-          }
+          const p3 = toLatLon(tx2 + Math.cos(ang), ty2 + Math.sin(ang));
+          const r3 = GpsNav.filterGpsPosition({
+            lat: p3.lat, lon: p3.lon, acc, origin, originAccuracy: origAcc,
+            nowMs: 1000 + (gapS + 2) * 1000, lastTrustedObsAtMs: 1000 + (gapS + 1) * 1000,
+            playerX: r2.x, playerY: r2.y, gateBySpeed: true
+          });
+          if (r3.action === 'rejected_spike') deadlocks++;
         }
       }
     }

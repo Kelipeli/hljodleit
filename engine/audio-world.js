@@ -822,7 +822,10 @@
       } else if (useCustomBound) {
         var curIn = pointInPolygon(tg.x, tg.y, customPoly);
         var nextIn = pointInPolygon(nx, ny, customPoly);
-        if (!nextIn && (curIn || Math.hypot(nx - homeCenter.x, ny - homeCenter.y) >= Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y))) {
+        var crossesPolyEdge = geom && typeof geom.segmentIntersectsPolygon === 'function'
+          ? geom.segmentIntersectsPolygon(tg.x, tg.y, nx, ny, customPoly)
+          : false;
+        if ((!nextIn || crossesPolyEdge) && (curIn || Math.hypot(nx - homeCenter.x, ny - homeCenter.y) >= Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y))) {
           insideModeBounds = false;
           tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.5;
         }
@@ -861,7 +864,7 @@
           if (osmActive && !osmObj) {
             // Opaque isPointSafe callback with osmActive=true: check sub-segments at <=0.01m spacing to catch narrow strips
             var segLen = Math.hypot(nx - tg.x, ny - tg.y);
-            var subSteps = Math.max(1, Math.min(20, Math.ceil(segLen / 0.01)));
+            var subSteps = Math.max(1, Math.min(100, Math.ceil(segLen / 0.01)));
             for (var ss = 1; ss <= subSteps; ss++) {
               var tf = ss / subSteps;
               if (!isPointSafe(tg.x + (nx - tg.x) * tf, tg.y + (ny - tg.y) * tf, false)) {

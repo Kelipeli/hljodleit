@@ -4142,6 +4142,9 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
       env.dev.actions.pause();
       areaSel.value = 'radius';
       areaSel.dispatchEvent({ type: 'change', target: areaSel });
+      // Two consistent fixes corroborate return to (0,0) after the 25s linear-trail gap (OUT-001B)
+      env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+      env.dev.advanceTime(1000);
       env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
       env.dev.actions.start();
       env.dev.spawnEncounter({ creatureId: 'fox', distM: 32, bearingRelDeg: 0, noTimeout: false });

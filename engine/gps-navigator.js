@@ -97,23 +97,17 @@
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
     var isPostGap = !recentFix && lastObsAtMs > 0;
-    var postGapPlausibleMax = Math.max(35, dtObs * 2.5);
-    if (isPostGap && !params.confirmedAfterGap) {
-      if (jump > postGapPlausibleMax) {
-        if (acc > 25) {
-          return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
-        }
-        return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
-      }
-      if (acc > 25 && jump > 20) {
+    if (isPostGap && jump > 20 && !params.confirmedAfterGap) {
+      if (acc > 25) {
         return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
       }
+      return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
     }
     if (params.confirmedAfterGap && acc > 25) {
       return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
     }
 
-    var isRecovery = Boolean(params.confirmedAfterGap || (isPostGap && jump > 20 && acc <= 25));
+    var isRecovery = Boolean(params.confirmedAfterGap);
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
     var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
     if (!isRecovery && stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {

@@ -173,13 +173,24 @@ test.describe('Engine Unit Tests: engine/gps-navigator.js', () => {
     });
     assert.equal(spike.action, 'rejected_spike', '1s 50m jump at acc 16m must still be rejected');
 
-    // 25-second GPS dropout recovery after walking 50m under trees (acc 16m) must move, not lock permanently
-    const recovered = GpsNav.filterGpsPosition({
+    // OUT-001B: A single post-dropout (>15s) 50m jump must require corroboration (needsConfirm) so an isolated
+    // erroneous GPS reading cannot falsely relocate the player; a corroborating second trustworthy fix recovers cleanly.
+    const firstPostGap = GpsNav.filterGpsPosition({
       lat: walked50m.lat, lon: walked50m.lon, acc: 16,
       origin, originAccuracy: 6, playerX: 0, playerY: 0, playerHeading: 0,
       lastMoveAtMs: 10000, nowMs: 35000, gateBySpeed: true
     });
-    assert.equal(recovered.action, 'move', 'Post-dropout (>15s) 50m walk at acc 16m must recover position');
-    assert.ok(recovered.y > 0, 'Recovered position must advance toward new GPS fix');
+    assert.equal(firstPostGap.action, 'rejected_spike', 'Uncorroborated post-dropout 50m jump must require confirmation');
+    assert.equal(firstPostGap.needsConfirm, true, 'First trustworthy post-dropout fix must arm confirmation');
+
+    const walked51m = Geom.metersOffsetToLatLon(0, 51, origin);
+    const recovered = GpsNav.filterGpsPosition({
+      lat: walked51m.lat, lon: walked51m.lon, acc: 16,
+      origin, originAccuracy: 6, playerX: 0, playerY: 0, playerHeading: 0,
+      lastMoveAtMs: 10000, nowMs: 36000, gateBySpeed: true, confirmedAfterGap: true
+    });
+    assert.equal(recovered.action, 'move', 'Corroborated post-dropout (>15s) 50m walk at acc 16m must recover position');
+    assert.equal(recovered.isRecovery, true, 'Corroborated recovery must be tagged isRecovery=true');
+    assert.ok(Math.abs(recovered.y - 51) < 1.0, 'Corroborated recovery must snap cleanly to ~51m');
   });
 });

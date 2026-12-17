@@ -10679,7 +10679,10 @@
           const pendAge = nowGps - state.gpsPendingConfirm.ts;
           if (pendAge <= 12000) {
             const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
-            if (Math.hypot(pendDelta.x, pendDelta.y) <= 20) {
+            const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
+            const curAcc = Number.isFinite(accuracy) ? accuracy : 10;
+            const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (pendAge / 1000) * 2.2));
+            if (Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM) {
               confirmedAfterGap = true;
             }
           }
@@ -10724,7 +10727,7 @@
           return;
         }
         if (filt.action === 'rejected_spike' && filt.needsConfirm) {
-          state.gpsPendingConfirm = { lat: latitude, lon: longitude, ts: nowGps };
+          state.gpsPendingConfirm = { lat: latitude, lon: longitude, acc, ts: nowGps };
           recordDiag('gps', `gap_confirm_pending jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
