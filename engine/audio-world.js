@@ -686,7 +686,9 @@
     var useCircleBound = Boolean(p.useCircleBound);
 
     var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
-    var strictIndoorSafeCheck = Boolean(safeSpots || useRoomBound || (useCircleBound && !useCustomBound && !useLinearBound && maxParkR <= 20));
+    var isExplicitOutdoor = p.isIndoor === false;
+    var isIndoorMode = typeof p.isIndoor === 'boolean' ? p.isIndoor : Boolean(useRoomBound || safeSpots);
+    var strictPermittedCheck = isIndoorMode || Boolean(safeSpots) || (!isExplicitOutdoor && !useCustomBound && !useLinearBound);
     var checkInsideIndoorModeBounds = function (x, y) {
       if (useRoomBound) {
         var bhw = indoorRectHalfBound(room.halfW, 0.86);
@@ -757,7 +759,7 @@
 
     for (var i = 0; i < activeTargets.length; i++) {
       var tg = activeTargets[i];
-      if (strictIndoorSafeCheck && !isIndoorCandidatePermitted(tg.x, tg.y)) {
+      if (isIndoorMode && !isIndoorCandidatePermitted(tg.x, tg.y)) {
         var recovered = recoverInvalidIndoorTarget(tg);
         if (recovered) {
           tg.x = recovered.x;
@@ -838,7 +840,7 @@
         }
       }
 
-      var needSafeCheck = strictIndoorSafeCheck
+      var needSafeCheck = strictPermittedCheck
         || !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
         || Math.hypot(nx - tg._lastSafeX, ny - tg._lastSafeY) >= 0.35;
       var moveAllowed = insideModeBounds;
@@ -847,7 +849,7 @@
         if (nextSafe) {
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
-        } else if (!strictIndoorSafeCheck && !isPointSafe(tg.x, tg.y, false)) {
+        } else if (!strictPermittedCheck && !isPointSafe(tg.x, tg.y, false)) {
           // Outdoor position already outside safe zone: allow movement without caching invalid coords as safe
           tg._lastSafeX = NaN;
           tg._lastSafeY = NaN;

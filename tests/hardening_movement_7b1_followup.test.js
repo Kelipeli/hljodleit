@@ -251,13 +251,22 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
       });
       try {
         const doc = env.document;
-        assert.equal(env.dev.getState().indoorPlayMode, 'room', 'TEST-001: Rectangular room mode must actually be loaded');
+        const initSt = env.dev.getState();
+        assert.equal(initSt.indoorPlayMode, 'room', 'TEST-001: Rectangular room mode must actually be loaded');
+        assert.equal(initSt.indoorRoom.widthM, 3.0, 'Rectangular room widthM must match seeded 3.0m');
+        assert.equal(initSt.indoorRoom.lengthM, 4.0, 'Rectangular room lengthM must match seeded 4.0m');
+        assert.equal(initSt.safeSpots.length, 1, 'Seeded safe spot must be loaded');
+        assert.equal(initSt.safeSpots[0].x, 8, 'Seeded safe spot x must match');
+        assert.equal(initSt.safeSpots[0].y, 8, 'Seeded safe spot y must match');
         doc.getElementById('btnStart').click();
         await flush();
         doc.getElementById('btnStartPromptIndoorSame').click();
         await flush();
         const st = env.dev.getState();
         assert.equal(st.indoorPlayMode, 'room', 'Rectangular room mode must remain active');
+        assert.equal(st.indoorRoom.widthM, 3.0, 'Rectangular room widthM must be preserved');
+        assert.equal(st.indoorRoom.lengthM, 4.0, 'Rectangular room lengthM must be preserved');
+        assert.equal(st.safeSpots.length, 1, 'Saved safe spot must be preserved');
         assert.equal(st.targets.length, 0, 'Intro hunt in rectangular room must respect safe spots');
         assert.equal(st.running, false);
         assert.equal(st.introHuntCompleted, false);
@@ -312,6 +321,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
       const isPermittedOnly = (x, y) => Math.hypot(x, y) <= 1.5 + 1e-6;
       const tCallbackOnly = [{ x: 2.0, y: 0, moveAngle: Math.PI / 2 }];
       AudioWorld.stepTargetsWandering(tCallbackOnly, {
+        isIndoor: true,
         dtSec: 0.1,
         wanderSpeed: 0.5,
         repelRadius: 1.0,
@@ -337,6 +347,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
       const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
       for (let step = 0; step < 500; step++) {
         AudioWorld.stepTargetsWandering(targets, {
+          isIndoor: true,
           dtSec: 0.1,
           wanderSpeed: 0.5,
           repelRadius: 1.0,
@@ -358,6 +369,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
     {
       const outdoorTarget = [{ x: 25, y: 0, moveAngle: Math.PI / 2 }];
       AudioWorld.stepTargetsWandering(outdoorTarget, {
+        isIndoor: false,
         dtSec: 0.1,
         wanderSpeed: 0.8,
         repelRadius: 3.0,
@@ -368,6 +380,138 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
         isPointSafe: () => false
       });
       assert.equal(Number.isFinite(outdoorTarget[0]._lastSafeX), false, 'Outdoor wandering must never cache an invalid position as safe');
+    }
+  });
+
+  it('MOV-012: explicit indoor/outdoor wandering isolation preserves 0.05m outdoor displacement across all 6 radii, outdoor caching, identical-radius indoor/outdoor contrast, and mode switching', async () => {
+    // 1. Codex exact reproduction across all 6 outdoor radii (both explicit isIndoor:false and omitted isIndoor)
+    const outdoorRadii = [12, 15, 20, 21, 22, 35];
+    for (const explicitFlag of [false, undefined]) {
+      for (const r of outdoorRadii) {
+        const startX = r * 0.96;
+        const tgs = [{ x: startX, y: 0, moveAngle: -Math.PI / 2 }];
+        const params = {
+          dtSec: 0.1,
+          wanderSpeed: 0.5,
+          repelRadius: 3.0,
+          maxParkR: r * 0.92,
+          homeCenter: { x: 0, y: 0 },
+          useCircleBound: true,
+          safeSpots: [],
+          rand: () => 0.5,
+          isPointSafe: () => true
+        };
+        if (explicitFlag !== undefined) params.isIndoor = explicitFlag;
+        AudioWorld.stepTargetsWandering(tgs, params);
+        const disp = Math.hypot(tgs[0].x - startX, tgs[0].y);
+        assert.ok(
+          Math.abs(disp - 0.05) < 1e-6,
+          `[isIndoor=${explicitFlag}, radius=${r}m] Outdoor target near outer boundary must step inward by 0.05m, got ${disp.toFixed(4)}m`
+        );
+      }
+    }
+
+    // 2. Identical numerical radius (15m): indoor recovers stranded target; outdoor walks gently by 0.05m
+    {
+      const r = 15;
+      const startX = r * 0.96;
+      const indoorTg = [{ x: startX, y: 0, moveAngle: -Math.PI / 2 }];
+      const outdoorTg = [{ x: startX, y: 0, moveAngle: -Math.PI / 2 }];
+      const common = {
+        dtSec: 0.1,
+        wanderSpeed: 0.5,
+        repelRadius: 3.0,
+        maxParkR: r * 0.92,
+        homeCenter: { x: 0, y: 0 },
+        useCircleBound: true,
+        safeSpots: [],
+        rand: () => 0.5,
+        isPointSafe: () => true
+      };
+      AudioWorld.stepTargetsWandering(indoorTg, Object.assign({ isIndoor: true }, common));
+      AudioWorld.stepTargetsWandering(outdoorTg, Object.assign({ isIndoor: false }, common));
+      assert.ok(Math.hypot(indoorTg[0].x, indoorTg[0].y) <= r * 0.92 + 1e-6, 'Explicit indoor 15m mode must recover stranded target inside maxParkR');
+      assert.ok(Math.abs(Math.hypot(outdoorTg[0].x - startX, outdoorTg[0].y) - 0.05) < 1e-6, 'Explicit outdoor 15m mode must step inward by exactly 0.05m');
+    }
+
+    // 3. Outdoor wandering preserves 0.35m isPointSafe caching while indoor checks every step
+    {
+      let outdoorCalls = 0;
+      let indoorCalls = 0;
+      const outTg = [{ x: 0, y: 0, moveAngle: 0 }];
+      const inTg = [{ x: 0, y: 0, moveAngle: 0 }];
+      for (let i = 0; i < 6; i++) {
+        AudioWorld.stepTargetsWandering(outTg, {
+          isIndoor: false,
+          dtSec: 0.1,
+          wanderSpeed: 0.5,
+          repelRadius: 3.0,
+          maxParkR: 15,
+          homeCenter: { x: 0, y: 0 },
+          useCircleBound: true,
+          rand: () => 0.5,
+          isPointSafe: () => { outdoorCalls++; return true; }
+        });
+        AudioWorld.stepTargetsWandering(inTg, {
+          isIndoor: true,
+          dtSec: 0.1,
+          wanderSpeed: 0.5,
+          repelRadius: 1.5,
+          maxParkR: 15,
+          homeCenter: { x: 0, y: 0 },
+          useCircleBound: true,
+          rand: () => 0.5,
+          isPointSafe: () => { indoorCalls++; return true; }
+        });
+      }
+      assert.equal(outdoorCalls, 1, 'Outdoor mode (6 x 0.05m = 0.30m < 0.35m) must preserve 0.35m isPointSafe caching');
+      assert.ok(indoorCalls >= 6, 'Indoor mode must evaluate isPointSafe on every step without 0.35m skipping');
+    }
+
+    // 4. App-level indoor -> outdoor GPS mode switch preserves normal outdoor wandering without indoor snap
+    {
+      const env = createGameEnv({
+        devSim: true,
+        initialStorage: {
+          soundseekers_prefs_v1: JSON.stringify({
+            prefsVersion: 4,
+            onboardingDone: true,
+            hasPlayedIndoorBefore: true,
+            introHuntCompleted: true,
+            indoorPlayMode: 'radius',
+            indoorRadiusM: 5.0,
+            playRadiusM: 15,
+            difficulty: 'normal',
+            lang: 'en'
+          })
+        }
+      });
+      try {
+        const doc = env.document;
+        await startIndoorHunt(env, { presetId: 'btnPresetRoom5', lang: 'en' });
+        assert.equal(env.dev.getState().mode, 'indoor');
+        // Switch to outdoor GPS mode
+        env.dev.permissions.set({ geolocation: 'granted' });
+        const chkOut = doc.getElementById('chkModeOutdoor');
+        chkOut.checked = true;
+        chkOut.dispatchEvent({ type: 'change', target: chkOut });
+        await flush();
+        env.dev.gps.emitLocalMeters({ x: 0, y: 0, accuracy: 5 });
+        await flush();
+        assert.equal(env.dev.getState().mode, 'gps');
+        assert.equal(env.dev.getState().running, true);
+        const beforeTargets = env.dev.getState().targets.filter((t) => !t.found).map((t) => ({ uid: t.uid, x: t.x, y: t.y }));
+        env.dev.advanceTime(200, 100);
+        const afterTargets = env.dev.getState().targets.filter((t) => !t.found);
+        for (const bt of beforeTargets) {
+          const at = afterTargets.find((t) => t.uid === bt.uid);
+          if (!at) continue;
+          const moved = Math.hypot(at.x - bt.x, at.y - bt.y);
+          assert.ok(moved <= 0.35, `Outdoor target moved ${moved.toFixed(3)}m in 200ms (must not indoor-snap)`);
+        }
+      } finally {
+        env.cleanup();
+      }
     }
   });
 });

@@ -240,6 +240,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1: Movement, Positioning
           const isSafe = (x, y) => scfg.spots.some((sp) => Math.hypot(x - sp.x, y - sp.y) <= sp.radius + 1e-6);
           for (let step = 0; step < 5; step++) {
             AudioWorld.stepTargetsWandering(wanderTargets, {
+              isIndoor: true,
               dtSec: 0.1,
               wanderSpeed: 0.5,
               repelRadius: proto.repelRadius,

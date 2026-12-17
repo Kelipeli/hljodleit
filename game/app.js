@@ -8036,10 +8036,11 @@
       const protocol = getSpreadProtocol(activeR, Math.max(2, activeTargets.length));
       const useRoomBound = isIndoorRoomActive();
       AudioWorld.stepTargetsWandering(activeTargets, {
+        isIndoor: state.mode === 'indoor',
         dtSec,
         wanderSpeed,
         repelRadius: protocol.repelRadius,
-        maxParkR,
+        maxParkR: state.mode === 'indoor' ? protocol.maxFromCenter : maxParkR,
         homeCenter: state.parkCenter,
         indoorRoom: useRoomBound ? state.indoorRoom : null,
         useCustomBound: state.mode === 'gps' && state.outdoorAreaMode === 'custom' && hasActiveCustomZone(),
@@ -8053,6 +8054,9 @@
         rand,
         isPointSafe
       });
+      if (state.mode === 'indoor' && activeTargets.some((tg) => !isPointInsideIndoorPlacementBounds(tg.x, tg.y) || !isPointSafe(tg.x, tg.y, true))) {
+        reconcileIndoorTargetsAfterConfigChange();
+      }
     }
 
     const nearest = getNearestUnfound();
