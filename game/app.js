@@ -7670,6 +7670,8 @@
 
   function beckonNearestCreature(opts = {}) {
     if (!state.running || state.activeRiddle || state.activeMovement || isPortalDeliveryPending()) return false;
+    if (state.mode === 'gps' && !isGpsReady()) return false;
+    if (state.mode === 'indoor' && isPositionConfirmationRequired()) return false;
     const nearest = getNearestUnfound();
     if (!nearest) return false;
     const capR = captureRadius();
@@ -7686,7 +7688,6 @@
     const now = nowPerf();
     const cooldownMs = fromJump ? 700 : 1800;
     if (now - state.lastBeckonAt < cooldownMs) return false;
-    state.lastBeckonAt = now;
 
     const tg = nearest.target;
     const rawStep = (opts && typeof opts.stepM === 'number' && Number.isFinite(opts.stepM))
@@ -7698,8 +7699,42 @@
       : rawStep;
     const ux = nearest.dx / Math.max(0.01, nearest.dist);
     const uy = nearest.dy / Math.max(0.01, nearest.dist);
-    tg.x -= ux * stepCloser;
-    tg.y -= uy * stepCloser;
+
+    const isBeckonCandidateValid = (cx, cy) => {
+      if (state.mode === 'indoor') {
+        return isPointInsideIndoorPlacementBounds(cx, cy) && isPointSafe(cx, cy, true);
+      }
+      if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
+        if (!Geo.pointInPolygon(cx, cy, state.customZone.localPoly)) return false;
+      } else if (state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.isOfflinePack)) {
+        if (Math.hypot(cx - state.parkCenter.x, cy - state.parkCenter.y) > activePlayRadiusM() + 1e-6) return false;
+      }
+      return isPointSafe(cx, cy, false);
+    };
+
+    let nextPos = null;
+    for (const frac of [1.0, 0.5, 0.25]) {
+      let cx = tg.x - ux * stepCloser * frac;
+      let cy = tg.y - uy * stepCloser * frac;
+      if (state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) {
+        const proj = Geo.closestPointOnPolyline(cx, cy, state.linearRoute.localLine);
+        if (proj && Number.isFinite(proj.x) && Number.isFinite(proj.y)) {
+          cx = proj.x;
+          cy = proj.y;
+        }
+      }
+      if (isBeckonCandidateValid(cx, cy)) {
+        nextPos = { x: cx, y: cy };
+        break;
+      }
+    }
+    if (!nextPos) return false;
+
+    state.lastBeckonAt = now;
+    tg.x = nextPos.x;
+    tg.y = nextPos.y;
+    tg._lastSafeX = nextPos.x;
+    tg._lastSafeY = nextPos.y;
     tg.assisted = true;
 
     playBeckonChime();
@@ -8037,6 +8072,7 @@
       const useRoomBound = isIndoorRoomActive();
       AudioWorld.stepTargetsWandering(activeTargets, {
         isIndoor: state.mode === 'indoor',
+        osmActive: Boolean(state.mode !== 'indoor' && state.osm && state.osm.active),
         dtSec,
         wanderSpeed,
         repelRadius: protocol.repelRadius,
@@ -8327,14 +8363,14 @@
     }
 
     // Named character first-discovery reaction (low priority: never interrupts active speech, riddles, or movement)
-    if (state.running && !isBrowsingMenus() && state.tutorialStep === 0 && nearest && nearest.dist <= 3.5 && !nearest.target._discReacted && !isPortalDeliveryPending() && !state.activeRiddle && !state.activeMovement) {
+    if (state.running && gpsReady && !isBrowsingMenus() && state.tutorialStep === 0 && nearest && nearest.dist <= 3.5 && !nearest.target._discReacted && !isPortalDeliveryPending() && !state.activeRiddle && !state.activeMovement) {
       if (playCharacterReaction(nearest.target.arch.id, 'discovery')) {
         nearest.target._discReacted = true;
       }
     }
 
     const alignDest = getActiveNavigationDestination();
-    if (state.running && audioReady && !state.activeRiddle && !state.activeMovement && chkFocusSparkle.checked && alignDest && alignDest.dist > alignDest.captureR) {
+    if (state.running && gpsReady && audioReady && !state.activeRiddle && !state.activeMovement && chkFocusSparkle.checked && alignDest && alignDest.dist > alignDest.captureR) {
       const absRel = Math.abs(relativeAngleDeg(alignDest.dx, alignDest.dy, state.player.heading));
       if (absRel <= 15 && now - state.lastAlignChimeAt > 2600) {
         state.lastAlignChimeAt = now;
@@ -8956,7 +8992,7 @@
       }
     }
     const beckonMaxR = Math.max(3.5, activeR * 0.85);
-    const nextBeckonDisabled = !nearest || !state.running || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
+    const nextBeckonDisabled = !nearest || !state.running || (state.mode === 'gps' && !isGpsReady()) || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
     if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
       btnBeckon.disabled = nextBeckonDisabled;
     }
@@ -9836,10 +9872,12 @@
     const useIndoorFlow = practiceActive || state.mode === 'indoor';
     if (hasWebkit) {
       state.hasAbsoluteCompass = true;
+      state.relativeFallbackOffsetDeg = 0;
       state.lastAbsoluteOrientationAt = now;
       rawHeading = ev.webkitCompassHeading;
     } else if (isAbsEvent) {
       state.hasAbsoluteCompass = true;
+      state.relativeFallbackOffsetDeg = 0;
       state.lastAbsoluteOrientationAt = now;
       rawHeading = 360 - ev.alpha + screenAngle;
     } else {
@@ -9854,7 +9892,7 @@
         } else if (state.mode === 'indoor') {
           state.indoorOriginDeg = normalizeDeg(relNorm - curH);
         } else {
-          state.headingOffsetDeg = normalizeDeg(relNorm - curH);
+          state.relativeFallbackOffsetDeg = normalizeDeg(relNorm - curH - (state.headingOffsetDeg || 0));
         }
         state.hasAbsoluteCompass = false;
       }
@@ -9956,7 +9994,8 @@
         }
       }
     } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
-      const calibrated = normalizeDeg(normRaw - (state.headingOffsetDeg || 0));
+      const effOffset = (state.headingOffsetDeg || 0) + (state.hasAbsoluteCompass ? 0 : (state.relativeFallbackOffsetDeg || 0));
+      const calibrated = normalizeDeg(normRaw - effOffset);
       state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
       if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
     }
@@ -10656,8 +10695,10 @@
         });
         if (filt.action === 'ignore') return;
         const acc = filt.acc;
-        state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
+        if (isAcceptedFix || filt.action === 'low_accuracy') {
+          state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
+        }
         if (filt.action === 'low_accuracy') {
           if (state.running && state.gpsOrigin) silenceDirectionalAudioForGpsLoss();
           if (state.running && state.gpsOrigin && !state.gpsUnreliableAnnounced && !isBrowsingMenus()) {
@@ -11771,7 +11812,7 @@
     }
 
     if (state.mode === 'gps' && state.running) {
-      state.outdoorMotionSeenAt = now;
+      if (res.hasValidAccel) state.outdoorMotionSeenAt = now;
       if (res.step) state.lastOutdoorStepAt = now;
     }
 

@@ -109,14 +109,23 @@
 
     var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
     if (stepGatedStill) alpha *= 0.55;
-    var dxStep = (p.x - prevX) * alpha;
-    var dyStep = (p.y - prevY) * alpha;
-    var stepDist = Math.hypot(dxStep, dyStep);
-    if (gateBySpeed && stepDist > maxPlausibleStep && stepDist > 1e-9) {
-      var scale = maxPlausibleStep / stepDist;
-      dxStep *= scale;
-      dyStep *= scale;
-      stepDist = maxPlausibleStep;
+    var dxStep, dyStep, stepDist;
+    if (params.confirmedAfterGap) {
+      // Confirmed post-gap displacement (2 consistent fixes within 20m): snap directly to avoid
+      // partial-EMA residual error triggering a cascading spike-rejection deadlock on Fix 3+.
+      dxStep = p.x - prevX;
+      dyStep = p.y - prevY;
+      stepDist = Math.hypot(dxStep, dyStep);
+    } else {
+      dxStep = (p.x - prevX) * alpha;
+      dyStep = (p.y - prevY) * alpha;
+      stepDist = Math.hypot(dxStep, dyStep);
+      if (gateBySpeed && stepDist > maxPlausibleStep && stepDist > 1e-9) {
+        var scale = maxPlausibleStep / stepDist;
+        dxStep *= scale;
+        dyStep *= scale;
+        stepDist = maxPlausibleStep;
+      }
     }
 
     var nx = prevX + dxStep;

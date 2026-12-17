@@ -688,7 +688,8 @@
     var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
     var isExplicitOutdoor = p.isIndoor === false;
     var isIndoorMode = typeof p.isIndoor === 'boolean' ? p.isIndoor : Boolean(useRoomBound || safeSpots);
-    var strictPermittedCheck = isIndoorMode || Boolean(safeSpots) || (!isExplicitOutdoor && !useCustomBound && !useLinearBound);
+    var osmActive = Boolean(p.osmActive);
+    var strictPermittedCheck = isIndoorMode || Boolean(safeSpots) || osmActive || (!isExplicitOutdoor && !useCustomBound && !useLinearBound);
     var checkInsideIndoorModeBounds = function (x, y) {
       if (useRoomBound) {
         var bhw = indoorRectHalfBound(room.halfW, 0.86);
@@ -850,9 +851,22 @@
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
         } else if (!strictPermittedCheck && !isPointSafe(tg.x, tg.y, false)) {
-          // Outdoor position already outside safe zone: allow movement without caching invalid coords as safe
+          // Outdoor target already stepped across a hazard edge during a cached move: revert to last known safe position
+          // if valid (or block further penetration and steer back toward homeCenter), and never cache invalid coords.
+          var prevSafeX = tg._lastSafeX;
+          var prevSafeY = tg._lastSafeY;
           tg._lastSafeX = NaN;
           tg._lastSafeY = NaN;
+          if (Number.isFinite(prevSafeX) && Number.isFinite(prevSafeY) && isPointSafe(prevSafeX, prevSafeY, false)) {
+            tg.x = prevSafeX;
+            tg.y = prevSafeY;
+            tg._lastSafeX = prevSafeX;
+            tg._lastSafeY = prevSafeY;
+            tg.moveAngle += Math.PI + (rand() - 0.5) * 0.4;
+          } else {
+            tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.4;
+          }
+          moveAllowed = false;
         } else {
           moveAllowed = false;
           if (safeSpots) {
