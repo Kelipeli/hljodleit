@@ -2020,6 +2020,16 @@
           </div>
         </section>
 
+        <!-- Accessible Position Recovery Banner (shown when unobserved indoor movement may have occurred) -->
+        <section class="card indoor-boundary-banner hidden" id="positionRecoveryBanner" role="region" aria-labelledby="posRecoveryTitle" style="margin-bottom: 14px;">
+          <h2 id="posRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Staðfestu staðsetningu</h2>
+          <p id="posRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
+          <div class="btn-row">
+            <button id="btnPosRecoveryStationary" class="small primary" type="button">Ég stóð á sama stað</button>
+            <button id="btnPosRecoveryRecenter" class="small" type="button">Ég er aftur á miðju</button>
+          </div>
+        </section>
+
         <!-- First-Capture Next Action Banner (clear reward and next step after first hunt) -->
         <section class="card victory-card hidden" id="introNextActionCard" role="region" aria-labelledby="introNextTitle" style="margin-bottom: 14px;">
           <h2 id="introNextTitle" tabindex="-1" style="margin:0 0 6px; font-size:1.08rem; color:#dcfce7;">Frábært! Þú fannst fyrstu veruna!</h2>
