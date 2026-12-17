@@ -10294,7 +10294,7 @@
           state.parkCenter = { x: 0, y: 0 };
         }
         if (restoredIndoor.requiresConfirmation) {
-          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: !(opts && opts.wasRunning) });
+          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: Boolean(opts && opts.silent) });
         } else {
           if (opts && opts.fromModeSwitch && (opts.wasRunning || state.running)) {
             // Never silently establish a new indoor physical centre from an active outdoor session.
@@ -10349,6 +10349,7 @@
       }
       if (autoStart) tick();
       if (opts && opts.silent) return;
+      if (isPositionConfirmationRequired()) return;
       if (motionDenied) {
         speakSystem(t().msgMotionDenied, true, ['motion_denied']);
       } else {
@@ -12657,7 +12658,7 @@
             const snap = indoorTracker.onResume(nowPerf());
             syncIndoorTrackerToState();
             if (snap.confirmationRequired) {
-              presentPositionConfirmationUI(snap.reason || 'unobserved_pause_motion', { silent: prevSnap.confidence === 'confirm_required' && positionRecoveryBanner && !positionRecoveryBanner.classList.contains('hidden') });
+              presentPositionConfirmationUI(snap.reason || 'unobserved_pause_motion', { silent: false });
             } else {
               syncPositionRecoveryUI();
             }
@@ -12669,6 +12670,15 @@
       btnStart.classList.remove('primary');
       btnStart.classList.add('warn');
       btnAnnounce.disabled = false;
+      if (isPositionConfirmationRequired()) {
+        // Suppress ordinary hunt-start and movement announcements while position confirmation is unresolved.
+        startTickLoop();
+        setLabelWithIcon(btnStart, t().pause);
+        syncChallengePauseUI();
+        applyDisplayVisibility();
+        renderUI(undefined, true);
+        return;
+      }
       if (state.tutorialStep > 0) {
         if (state.tutorialPendingAction === 'finish') {
           state.tutorialPendingAction = null;
