@@ -369,4 +369,122 @@ describe('SoundSeekers 2.0 — Assignment 5B: Personal Stride Calibration & Move
       env.cleanup();
     }
   });
+
+  it('16. Distinguishes active personal calibration from automatic age defaults across repeated age-profile switches (5B.1 Bug 1)', async () => {
+    const env = createGameEnv({ devSim: true });
+    try {
+      const doc = env.document;
+      // 1. Complete personal calibration with 10 steps -> 0.50m
+      doc.getElementById('btnStrideCalStart').click();
+      await new Promise((r) => setTimeout(r, 20));
+      env.dev.sensors.walkIndoorSteps(10);
+      doc.getElementById('btnStrideCalFinish').click();
+      assert.equal(env.dev.getState().strideM, 0.50);
+      assert.equal(env.dev.getState().personalStrideM, 0.50);
+      assert.equal(env.dev.getState().strideActiveSource, 'calibrated');
+
+      // 2. Select Adult stride preset -> 0.66m
+      selectProfile(doc, 'adult');
+      assert.equal(env.dev.getState().strideM, 0.66);
+      assert.equal(env.dev.getState().strideActiveSource, 'preset');
+      assert.equal(env.dev.getState().personalStrideM, 0.50);
+
+      // 3. Change age profile to Under 6 -> automatic 0.38m age default
+      selectAgeProfile(doc, 'under6');
+      assert.equal(env.dev.getState().strideM, 0.38);
+      assert.equal(env.dev.getState().strideActiveSource, 'age_default');
+      assert.equal(env.dev.getState().personalStrideM, 0.50, 'Saved personal calibration must remain 0.50m');
+
+      // 4. Change age profile back to Adult -> MUST apply 0.66m Adult default (NOT remain stuck at 0.38m!)
+      selectAgeProfile(doc, 'adult');
+      assert.equal(env.dev.getState().strideM, 0.66, 'Switching from Under 6 age default back to Adult must apply 0.66m');
+      assert.equal(env.dev.getState().strideActiveSource, 'age_default');
+      assert.equal(env.dev.getState().personalStrideM, 0.50);
+
+      // Change age profile to 6-12 -> applies 0.52m default
+      selectAgeProfile(doc, 'age6to12');
+      assert.equal(env.dev.getState().strideM, 0.52);
+      assert.equal(env.dev.getState().personalStrideM, 0.50);
+
+      // 5. Select Custom -> restores saved 0.50m personal calibration, updates UI/ARIA and movement
+      selectProfile(doc, 'custom');
+      assert.equal(env.dev.getState().strideM, 0.50);
+      assert.equal(env.dev.getState().strideActiveSource, 'calibrated');
+      assert.equal(doc.getElementById('strideSlider').value, '0.50');
+      assert.equal(doc.getElementById('strideVal').textContent, '0.50 m');
+      assert.equal(doc.getElementById('strideSlider').getAttribute('aria-valuetext'), '0.50 m');
+
+      // 6. Now that calibrated personal stride IS active, changing age profiles preserves 0.50m
+      selectAgeProfile(doc, 'under6');
+      assert.equal(env.dev.getState().strideM, 0.50, 'Active calibrated stride must be preserved when switching to under6');
+      selectAgeProfile(doc, 'adult');
+      assert.equal(env.dev.getState().strideM, 0.50, 'Active calibrated stride must be preserved when switching to adult');
+
+      // Verify movement calculation uses the active 0.50m stride (with adaptive OFF)
+      const chkAdapt = doc.getElementById('chkAdaptiveStride');
+      if (chkAdapt.checked) chkAdapt.click();
+      await env.dev.actions.enableIndoor(true);
+      env.dev.sensors.setGyro(0);
+      env.dev.sensors.walkIndoorSteps(2);
+      assert.ok(Math.abs(env.dev.getState().player.y - 1.00) < 0.02, `Expected 2x0.50m = 1.00m movement, got ${env.dev.getState().player.y.toFixed(3)}m`);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('17. Prevents false personal calibration migration when personalStrideM is explicitly null, and supports personal values equal to preset values (5B.1 Bug 2)', async () => {
+    // 17a. Exact reproduction: no personal calibration -> select Adult -> select Custom without adjusting slider -> reload -> personalStrideM MUST stay null!
+    const env = createGameEnv({ devSim: true });
+    try {
+      const doc = env.document;
+      assert.equal(env.dev.getState().personalStrideM, null);
+      assert.equal(env.dev.getState().personalStrideSource, null);
+
+      selectProfile(doc, 'adult');
+      assert.equal(env.dev.getState().strideM, 0.66);
+      selectProfile(doc, 'custom');
+      assert.equal(env.dev.getState().personalStrideM, null, 'Selecting Custom alone must not establish personalStrideM');
+      assert.equal(env.dev.getState().personalStrideSource, null, 'Selecting Custom alone must not establish personalStrideSource');
+
+      const saved = Object.fromEntries(env.storage._map.entries());
+      const reloaded = createGameEnv({ devSim: true, initialStorage: saved });
+      try {
+        assert.equal(reloaded.dev.getState().personalStrideM, null, 'Reloading with explicit null personalStrideM must NOT fabricate a personal calibration');
+        assert.equal(reloaded.dev.getState().personalStrideSource, null, 'Reloading with explicit null personalStrideSource must remain null');
+        // Switching age profile after reload still applies age defaults cleanly
+        selectAgeProfile(reloaded.document, 'under6');
+        assert.equal(reloaded.dev.getState().strideM, 0.38);
+        selectAgeProfile(reloaded.document, 'adult');
+        assert.equal(reloaded.dev.getState().strideM, 0.66);
+      } finally {
+        reloaded.cleanup();
+      }
+    } finally {
+      env.cleanup();
+    }
+
+    // 17b. Manual adjustment equal to a standard preset value (0.66m) IS a genuine manual personal calibration and survives reload & age changes
+    const envEq = createGameEnv({ devSim: true });
+    try {
+      const doc = envEq.document;
+      setStrideSlider(doc, 0.66);
+      assert.equal(envEq.dev.getState().personalStrideM, 0.66);
+      assert.equal(envEq.dev.getState().personalStrideSource, 'manual');
+      assert.equal(envEq.dev.getState().strideActiveSource, 'manual');
+
+      const saved = Object.fromEntries(envEq.storage._map.entries());
+      const reloaded = createGameEnv({ devSim: true, initialStorage: saved });
+      try {
+        assert.equal(reloaded.dev.getState().personalStrideM, 0.66);
+        assert.equal(reloaded.dev.getState().personalStrideSource, 'manual');
+        assert.equal(reloaded.dev.getState().strideActiveSource, 'manual');
+        selectAgeProfile(reloaded.document, 'under6');
+        assert.equal(reloaded.dev.getState().strideM, 0.66, 'Manual personal value equal to preset must still be preserved across age changes');
+      } finally {
+        reloaded.cleanup();
+      }
+    } finally {
+      envEq.cleanup();
+    }
+  });
 });

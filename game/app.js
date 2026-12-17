@@ -291,6 +291,7 @@
     adaptiveStride: true,
     personalStrideM: null,
     personalStrideSource: null, // 'calibrated' | 'manual' | null
+    strideActiveSource: 'age_default', // 'age_default' | 'preset' | 'manual' | 'calibrated'
     lastUiRenderAt: 0,
     player: { x: 0, y: 0, heading: 0 },
     parkCenter: { x: 0, y: 0 },
@@ -1827,6 +1828,7 @@
     state.strideM = measured;
     state.personalStrideM = measured;
     state.personalStrideSource = 'calibrated';
+    state.strideActiveSource = 'calibrated';
     state.strideProfile = 'custom';
     if (strideProfileSelect) setValIfChanged(strideProfileSelect, 'custom');
     if (strideSlider) strideSlider.value = measured.toFixed(2);
@@ -2282,7 +2284,10 @@
     state.ageProfile = valid;
     if (ageProfileSelect) ageProfileSelect.value = valid;
 
-    const keepActivePersonalStride = Number.isFinite(state.personalStrideM) && state.strideProfile === 'custom';
+    const keepActivePersonalStride = (
+      (state.strideActiveSource === 'calibrated' || state.strideActiveSource === 'manual') &&
+      Number.isFinite(state.personalStrideM)
+    );
 
     if (valid === 'under6') {
       state.dirStyle = 'simple';
@@ -2296,6 +2301,7 @@
       if (!keepActivePersonalStride) {
         state.strideProfile = 'custom';
         state.strideM = 0.38;
+        state.strideActiveSource = 'age_default';
       }
       state.indoorStepSens = 'light';
       state.outdoorSpawnMinM = 8;
@@ -2311,6 +2317,7 @@
       if (!keepActivePersonalStride) {
         state.strideProfile = 'adult';
         state.strideM = 0.66;
+        state.strideActiveSource = 'age_default';
       }
       state.indoorStepSens = 'medium';
       state.outdoorSpawnMinM = 15;
@@ -2333,6 +2340,7 @@
       if (!keepActivePersonalStride) {
         state.strideProfile = 'child_older';
         state.strideM = 0.52;
+        state.strideActiveSource = 'age_default';
       }
       state.indoorStepSens = 'medium';
       state.outdoorSpawnMinM = 15;
@@ -2555,6 +2563,7 @@
         strideProfile: state.strideProfile,
         personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
         personalStrideSource: state.personalStrideSource || null,
+        strideActiveSource: state.strideActiveSource || 'age_default',
         adaptiveStride: state.adaptiveStride,
         indoorRadiusM: state.indoorRadiusM,
         indoorCatchRadiusM: state.indoorCatchRadiusM,
@@ -2789,11 +2798,26 @@
         if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
       }
-      if (typeof p.personalStrideM === 'number' && Number.isFinite(p.personalStrideM)) {
-        state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.personalStrideM * 100) / 100));
-        state.personalStrideSource = (p.personalStrideSource === 'calibrated' || p.personalStrideSource === 'manual')
-          ? p.personalStrideSource
-          : 'manual';
+      const hasExplicitPersonalField = Object.prototype.hasOwnProperty.call(p, 'personalStrideM');
+      if (hasExplicitPersonalField) {
+        if (typeof p.personalStrideM === 'number' && Number.isFinite(p.personalStrideM)) {
+          state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.personalStrideM * 100) / 100));
+          state.personalStrideSource = (p.personalStrideSource === 'calibrated' || p.personalStrideSource === 'manual')
+            ? p.personalStrideSource
+            : 'manual';
+        } else {
+          state.personalStrideM = null;
+          state.personalStrideSource = null;
+        }
+        if (['age_default', 'preset', 'manual', 'calibrated'].includes(p.strideActiveSource)) {
+          state.strideActiveSource = p.strideActiveSource;
+        } else if (state.strideProfile === 'custom' && Number.isFinite(state.personalStrideM)) {
+          state.strideActiveSource = state.personalStrideSource || 'manual';
+        } else if (STRIDE_PRESETS[state.strideProfile]) {
+          state.strideActiveSource = 'preset';
+        } else {
+          state.strideActiveSource = 'age_default';
+        }
       } else if (
         p.strideProfile === 'custom' &&
         typeof p.strideM === 'number' &&
@@ -2802,6 +2826,11 @@
       ) {
         state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.strideM * 100) / 100));
         state.personalStrideSource = 'manual';
+        state.strideActiveSource = 'manual';
+      } else if (p.strideProfile && STRIDE_PRESETS[p.strideProfile]) {
+        state.strideActiveSource = 'preset';
+      } else {
+        state.strideActiveSource = 'age_default';
       }
       if (Array.isArray(p.safeSpots)) {
         state.safeSpots = p.safeSpots
@@ -11647,11 +11676,13 @@
       state.strideProfile = prof;
       if (STRIDE_PRESETS[prof]) {
         state.strideM = STRIDE_PRESETS[prof];
+        state.strideActiveSource = 'preset';
         if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
         syncSliderAria();
       } else if (prof === 'custom' && Number.isFinite(state.personalStrideM)) {
         state.strideM = state.personalStrideM;
+        state.strideActiveSource = state.personalStrideSource || 'manual';
         if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
         if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
         syncSliderAria();
@@ -12828,6 +12859,7 @@
       state.strideM = nextStride;
       state.personalStrideM = nextStride;
       state.personalStrideSource = 'manual';
+      state.strideActiveSource = 'manual';
       state.strideProfile = 'custom';
       if (strideProfileSelect) strideProfileSelect.value = 'custom';
       if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
@@ -13306,6 +13338,7 @@
         strideProfile: state.strideProfile,
         personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
         personalStrideSource: state.personalStrideSource || null,
+        strideActiveSource: state.strideActiveSource || 'age_default',
         adaptiveStride: state.adaptiveStride,
         indoorSteps: indoorPdr.steps,
         indoorJumps: indoorPdr.jumps,
