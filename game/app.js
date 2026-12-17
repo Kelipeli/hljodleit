@@ -5358,6 +5358,7 @@
         const removed = state.safeSpots.splice(idx, 1)[0];
         renderSafeSpots();
         savePrefs();
+        if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: false });
         renderUI();
         if (hadFocus) {
           const remaining = safeSpotList ? safeSpotList.querySelectorAll('button') : [];
@@ -5392,6 +5393,7 @@
     if (safeSpotNameInput) safeSpotNameInput.value = '';
     renderSafeSpots();
     savePrefs();
+    if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: false });
     renderUI();
     const addedMsg = L.msgSafeSpotAdded(name, r);
     addLog(addedMsg);
@@ -5474,12 +5476,136 @@
     return AudioWorld.pickScurryPosition(others, protocol, buildWorldContext());
   }
 
+  function isPointInsideIndoorPlacementBounds(x, y) {
+    const center = state.parkCenter || { x: 0, y: 0 };
+    if (isIndoorRoomActive()) {
+      const bhw = Math.min(state.indoorRoom.halfW * 0.90, Math.max(0.25, state.indoorRoom.halfW * 0.90));
+      const bhl = Math.min(state.indoorRoom.halfL * 0.90, Math.max(0.25, state.indoorRoom.halfL * 0.90));
+      return Math.abs(x - center.x) <= bhw + 1e-6 && Math.abs(y - center.y) <= bhl + 1e-6;
+    }
+    const r = Number(state.indoorRadiusM);
+    if (!Number.isFinite(r) || r < 2 || r > 20) return false;
+    const maxSafeR = Math.max(0.25, r * 0.90);
+    return Math.hypot(x - center.x, y - center.y) <= maxSafeR + 1e-6;
+  }
+
+  function enterIndoorNoValidPlacementRecovery(opts = {}) {
+    state.running = false;
+    stopTickLoop();
+    btnStart.classList.remove('warn');
+    btnStart.classList.add('primary');
+    btnAnnounce.disabled = true;
+    setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+    if (opts.clearUnfound) {
+      state.targets = state.targets.filter((tg) => {
+        if (!tg.found) {
+          if (tg.panner) tg.panner.disconnect();
+          return false;
+        }
+        return true;
+      });
+    }
+    syncSessionControlRow();
+    const hasSafeSpots = Array.isArray(state.safeSpots) && state.safeSpots.length > 0;
+    const msg = hasSafeSpots
+      ? (t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn)
+      : (opts.fallbackMsg || t().msgInvalidIndoorCalibration);
+    if (opts.announce !== false && msg) speakSystem(msg, true);
+    if (startPromptCard && (!opts.skipPrompt)) {
+      openStartPrompt({ initialIndoorView: 'configure', silent: true });
+    }
+  }
+
+  function reconcileIndoorTargetsAfterConfigChange(opts = {}) {
+    if (state.mode !== 'indoor' || state.tutorialStep > 0) return;
+    const activeTargets = state.targets.filter((tg) => !tg.found);
+    if (activeTargets.length === 0) return;
+    const isTargetValid = (tg) => isPointInsideIndoorPlacementBounds(tg.x, tg.y) && isPointSafe(tg.x, tg.y, true);
+    const invalidTargets = activeTargets.filter((tg) => !isTargetValid(tg));
+    if (invalidTargets.length === 0) return;
+
+    if (state.introHunt && state.introHunt.active) {
+      const pos = computeIntroductoryIndoorPosition();
+      if (!pos) {
+        enterIndoorNoValidPlacementRecovery({ clearUnfound: true, announce: opts.announce !== false });
+        return;
+      }
+      invalidTargets[0].x = pos.x;
+      invalidTargets[0].y = pos.y;
+      return;
+    }
+
+    const validTargets = activeTargets.filter((tg) => isTargetValid(tg));
+    const protocol = getSpreadProtocol(activePlayRadiusM(), Math.max(2, activeTargets.length));
+    const ctx = buildWorldContext();
+    const occupied = validTargets.map((tg) => ({ x: tg.x, y: tg.y }));
+    const unplaceable = new Set();
+
+    for (const tg of invalidTargets) {
+      const nextPos = AudioWorld.pickScurryPosition(occupied, protocol, ctx);
+      if (nextPos && isPointInsideIndoorPlacementBounds(nextPos.x, nextPos.y) && isPointSafe(nextPos.x, nextPos.y, true)) {
+        tg.x = nextPos.x;
+        tg.y = nextPos.y;
+        tg._lastSafeX = nextPos.x;
+        tg._lastSafeY = nextPos.y;
+        occupied.push({ x: nextPos.x, y: nextPos.y });
+      } else {
+        unplaceable.add(tg);
+      }
+    }
+
+    if (unplaceable.size > 0) {
+      state.targets = state.targets.filter((tg) => {
+        if (unplaceable.has(tg)) {
+          if (tg.panner) tg.panner.disconnect();
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (state.targets.filter((tg) => !tg.found).length === 0) {
+      enterIndoorNoValidPlacementRecovery({ clearUnfound: true, announce: opts.announce !== false });
+    }
+  }
+
   function computeIntroductoryIndoorPosition() {
     const center = state.parkCenter || { x: 0, y: 0 };
     const px = Number.isFinite(state.player.x) ? state.player.x : center.x;
     const py = Number.isFinite(state.player.y) ? state.player.y : center.y;
     const capR = captureRadius();
     const baseHeading = Number.isFinite(state.player.heading) ? state.player.heading : 0;
+    const hasSafeSpots = state.mode === 'indoor' && Array.isArray(state.safeSpots) && state.safeSpots.length > 0;
+
+    const pickValidSafeSpotFallback = () => {
+      if (!hasSafeSpots) return null;
+      const samples = [];
+      for (const sp of state.safeSpots) {
+        if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
+        samples.push({ x: sp.x, y: sp.y });
+        for (const frac of [0.35, 0.7, 0.95]) {
+          for (let deg = 0; deg < 360; deg += 30) {
+            const rad = (deg * Math.PI) / 180;
+            samples.push({
+              x: sp.x + Math.sin(rad) * sp.radius * frac,
+              y: sp.y + Math.cos(rad) * sp.radius * frac
+            });
+          }
+        }
+      }
+      let bestSpotPt = null;
+      let bestSpotDist = -1;
+      for (const pt of samples) {
+        if (!isPointInsideIndoorPlacementBounds(pt.x, pt.y)) continue;
+        if (!isPointSafe(pt.x, pt.y, true)) continue;
+        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
+        if (dPlayer > bestSpotDist) {
+          bestSpotDist = dPlayer;
+          bestSpotPt = pt;
+        }
+      }
+      return bestSpotDist > capR ? bestSpotPt : null;
+    };
 
     if (isIndoorRoomActive()) {
       const safeHalfW = Math.max(0, state.indoorRoom.halfW * 0.90);
@@ -5518,6 +5644,7 @@
       let best = null;
       let bestDistFromPlayer = -1;
       for (const pt of candidates) {
+        if (!isPointSafe(pt.x, pt.y, true)) continue;
         const dPlayer = Math.hypot(pt.x - px, pt.y - py);
         if (dPlayer > capR + 0.01) {
           return pt;
@@ -5527,7 +5654,8 @@
           best = pt;
         }
       }
-      return bestDistFromPlayer > capR ? best : null;
+      if (bestDistFromPlayer > capR) return best;
+      return pickValidSafeSpotFallback();
     }
 
     const r = Number(state.indoorRadiusM);
@@ -5559,6 +5687,7 @@
           x: center.x + Math.sin(rad) * clampedD,
           y: center.y + Math.cos(rad) * clampedD
         };
+        if (!isPointSafe(pt.x, pt.y, true)) continue;
         const dPlayer = Math.hypot(pt.x - px, pt.y - py);
         if (dPlayer > capR + 0.01) {
           return pt;
@@ -5569,7 +5698,8 @@
         }
       }
     }
-    return bestDistFromPlayer > capR ? best : null;
+    if (bestDistFromPlayer > capR) return best;
+    return pickValidSafeSpotFallback();
   }
 
   function spawnParkTargets(announce = true, opts = {}) {
@@ -5591,10 +5721,7 @@
       if (pipArch) {
         const pos = computeIntroductoryIndoorPosition();
         if (!pos) {
-          state.running = false;
-          stopTickLoop();
-          speakSystem(t().msgInvalidIndoorCalibration, true);
-          if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+          enterIndoorNoValidPlacementRecovery({ clearUnfound: true });
           return;
         }
         state.targets.push(createTarget(pipArch, pos.x, pos.y, rules, {
@@ -5630,15 +5757,7 @@
     resetRoundStats();
     if (positions.length === 0) {
       if (state.mode === 'indoor') {
-        state.running = false;
-        stopTickLoop();
-        btnStart.classList.remove('warn');
-        btnStart.classList.add('primary');
-        btnAnnounce.disabled = true;
-        setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
-        syncSessionControlRow();
-        speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
-        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn });
       } else if (state.running && !isBrowsingMenus()) {
         speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
       }
@@ -7930,6 +8049,7 @@
         useCircleBound: state.mode === 'indoor'
           ? !useRoomBound
           : (state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.mode !== 'off' && state.osm.isOfflinePack)),
+        safeSpots: state.mode === 'gps' ? [] : state.safeSpots,
         rand,
         isPointSafe
       });
@@ -11961,20 +12081,10 @@
     indoorRadiusSlider.addEventListener('change', () => {
       savePrefs();
       if (state.mode === 'indoor') {
-        if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0) {
+        if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0 && state.targets.length === 0) {
           spawnParkTargets(false, { keepParkCenter: true });
         } else {
-          // Pull back any creature now outside the newly shrunk indoor circle without wiping active encounters or teleporting player
-          const maxR = Math.max(captureRadius() + 0.5, state.indoorRadiusM * 0.92);
-          for (const tg of state.targets) {
-            if (tg.found) continue;
-            const d = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-            if (d > maxR && d > 1e-6) {
-              const s = maxR / d;
-              tg.x = state.parkCenter.x + (tg.x - state.parkCenter.x) * s;
-              tg.y = state.parkCenter.y + (tg.y - state.parkCenter.y) * s;
-            }
-          }
+          reconcileIndoorTargetsAfterConfigChange();
         }
       }
       renderUI(undefined, true);
@@ -11988,6 +12098,9 @@
     });
     indoorCatchSlider.addEventListener('change', () => {
       savePrefs();
+      if (state.mode === 'indoor') {
+        reconcileIndoorTargetsAfterConfigChange();
+      }
       renderUI(undefined, true);
     });
   }

@@ -249,7 +249,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1: Movement, Positioning
     for (const sc of scenarios) {
       const env = createGameEnv({
         devSim: true,
-        localStorageSeed: {
+        initialStorage: {
           soundseekers_prefs_v1: JSON.stringify({
             prefsVersion: 4,
             onboardingDone: true,

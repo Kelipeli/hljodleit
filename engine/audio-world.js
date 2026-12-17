@@ -754,24 +754,39 @@
         }
       }
 
-      var needSafeCheck = !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
+      var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
+      var strictIndoorSafeCheck = Boolean(safeSpots || useRoomBound || (useCircleBound && !useCustomBound && !useLinearBound && maxParkR <= 20));
+      var needSafeCheck = strictIndoorSafeCheck
+        || !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
         || Math.hypot(nx - tg._lastSafeX, ny - tg._lastSafeY) >= 0.35;
       var moveAllowed = insideModeBounds;
       if (insideModeBounds && needSafeCheck) {
-        if (isPointSafe(nx, ny, false)) {
+        var nextSafe = isPointSafe(nx, ny, false) && (!safeSpots || isPointInSafeSpots(nx, ny, safeSpots));
+        if (nextSafe) {
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
-        } else if (!isPointSafe(tg.x, tg.y, false)) {
+        } else if (!strictIndoorSafeCheck && !isPointSafe(tg.x, tg.y, false)) {
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
         } else {
           moveAllowed = false;
+          if (safeSpots) {
+            var nearestSp = safeSpots[0];
+            var nearestD = Infinity;
+            for (var spi = 0; spi < safeSpots.length; spi++) {
+              var spDist = Math.hypot(tg.x - safeSpots[spi].x, tg.y - safeSpots[spi].y);
+              if (spDist < nearestD) { nearestD = spDist; nearestSp = safeSpots[spi]; }
+            }
+            if (nearestSp) {
+              tg.moveAngle = Math.atan2(nearestSp.x - tg.x, nearestSp.y - tg.y) + (rand() - 0.5) * 0.4;
+            }
+          }
         }
       }
       if (moveAllowed) {
         tg.x = nx;
         tg.y = ny;
-      } else if (insideModeBounds) {
+      } else if (insideModeBounds && !safeSpots) {
         tg.moveAngle += Math.PI * 0.75 + (rand() - 0.5) * 0.6;
       }
     }
