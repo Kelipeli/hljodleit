@@ -394,7 +394,9 @@
         return this._makeResult();
       }
 
-      if (hasValidAccel) this.lastAccelPacketMs = nowMs;
+      // Only genuine non-zero accelerometer magnitudes renew the 600ms freefall grace window
+      // so continuous dead-zero {0,0,0} streams cannot perpetually keep hasValidAccel=true.
+      if (rawAccelMag > 0.25) this.lastAccelPacketMs = nowMs;
       if (hasRot) {
         this.hasGyroPacket = true;
         this.lastGyroPacketMs = nowMs;

@@ -624,14 +624,115 @@
     return x >= b.minX - pad && x <= b.maxX + pad && y >= b.minY - pad && y <= b.maxY + pad;
   }
 
-  function segNearBbox(x1, y1, x2, y2, pts) {
+  function segNearBbox(x1, y1, x2, y2, pts, pad = 0) {
     const b = getPolyBbox(pts);
     if (!b) return false;
+    const p = Number.isFinite(pad) ? pad : 0;
     const sMinX = x1 < x2 ? x1 : x2;
     const sMaxX = x1 > x2 ? x1 : x2;
     const sMinY = y1 < y2 ? y1 : y2;
     const sMaxY = y1 > y2 ? y1 : y2;
-    return sMaxX >= b.minX && sMinX <= b.maxX && sMaxY >= b.minY && sMinY <= b.maxY;
+    return sMaxX >= b.minX - p && sMinX <= b.maxX + p && sMaxY >= b.minY - p && sMinY <= b.maxY + p;
+  }
+
+  function segmentToSegmentDist(ax, ay, bx, by, cx, cy, dx, dy) {
+    if (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
+    return Math.min(
+      pointToSegmentDist(ax, ay, cx, cy, dx, dy),
+      pointToSegmentDist(bx, by, cx, cy, dx, dy),
+      pointToSegmentDist(cx, cy, ax, ay, bx, by),
+      pointToSegmentDist(dx, dy, ax, ay, bx, by)
+    );
+  }
+
+  function segmentToPolylineDist(x1, y1, x2, y2, line) {
+    if (!Array.isArray(line) || line.length < 2) return Infinity;
+    let best = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const d = segmentToSegmentDist(x1, y1, x2, y2, line[i - 1].x, line[i - 1].y, line[i].x, line[i].y);
+      if (d < best) best = d;
+      if (best === 0) return 0;
+    }
+    return best;
+  }
+
+  function segmentIntersectsPolygon(x1, y1, x2, y2, poly) {
+    if (!Array.isArray(poly) || poly.length < 3) return false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      if (segmentsIntersect(x1, y1, x2, y2, poly[j].x, poly[j].y, poly[i].x, poly[i].y)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function evaluateMovementSegmentSafety(x1, y1, x2, y2, opts = {}) {
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return false;
+    const {
+      osm = null,
+      useOsm = true,
+      customPoly = null,
+      circleBound = null,
+      rectBound = null,
+      safeSpots = null,
+      requireParkOrPath = false
+    } = opts || {};
+
+    if (circleBound && Number.isFinite(circleBound.maxR)) {
+      const cx = Number.isFinite(circleBound.cx) ? circleBound.cx : 0;
+      const cy = Number.isFinite(circleBound.cy) ? circleBound.cy : 0;
+      if (Math.hypot(x2 - cx, y2 - cy) > circleBound.maxR + 1e-6) return false;
+    }
+    if (rectBound && Number.isFinite(rectBound.halfW) && Number.isFinite(rectBound.halfL)) {
+      const center = rectBound.center || { x: 0, y: 0 };
+      if (!isInsideRectBounds(x2, y2, center, rectBound.halfW, rectBound.halfL, 0)) return false;
+    }
+    if (Array.isArray(customPoly) && customPoly.length >= 3) {
+      if (!pointInPolygon(x2, y2, customPoly)) return false;
+      if (segmentIntersectsPolygon(x1, y1, x2, y2, customPoly)) return false;
+    }
+
+    const osmActive = Boolean(useOsm && osm && osm.active !== false && osm.mode !== 'off');
+    if (osmActive) {
+      const hazards = Array.isArray(osm.hazards) ? osm.hazards : [];
+      const streetLines = Array.isArray(osm.streetLines) ? osm.streetLines : [];
+      const majorStreetLines = Array.isArray(osm.majorStreetLines) ? osm.majorStreetLines : [];
+      const barrierLines = Array.isArray(osm.barrierLines) ? osm.barrierLines : [];
+      const stairPaths = Array.isArray(osm.stairPaths) ? osm.stairPaths : [];
+
+      for (const poly of hazards) {
+        if (!segNearBbox(x1, y1, x2, y2, poly, 0)) continue;
+        if (pointInPolygon(x2, y2, poly) || segmentIntersectsPolygon(x1, y1, x2, y2, poly)) return false;
+      }
+      for (const road of streetLines) {
+        if (!segNearBbox(x1, y1, x2, y2, road, 3.2)) continue;
+        if (segmentToPolylineDist(x1, y1, x2, y2, road) <= 3.2) return false;
+      }
+      for (const road of majorStreetLines) {
+        if (!segNearBbox(x1, y1, x2, y2, road, 5.0)) continue;
+        if (segmentToPolylineDist(x1, y1, x2, y2, road) <= 5.0) return false;
+      }
+      for (const bar of barrierLines) {
+        if (!segNearBbox(x1, y1, x2, y2, bar, 2.2)) continue;
+        if (segmentToPolylineDist(x1, y1, x2, y2, bar) <= 2.2) return false;
+      }
+      if (osm.avoidStairs) {
+        for (const st of stairPaths) {
+          if (!segNearBbox(x1, y1, x2, y2, st, 2.5)) continue;
+          if (segmentToPolylineDist(x1, y1, x2, y2, st) <= 2.5) return false;
+        }
+      }
+      if (requireParkOrPath && !evaluateOsmPointSafety(x2, y2, { osm, useOsm: true, forSpawn: false, requireParkOrPath: true })) {
+        return false;
+      }
+    }
+
+    if (Array.isArray(safeSpots) && safeSpots.length > 0) {
+      const endInSpot = safeSpots.some((sp) => sp && Number.isFinite(sp.x) && Number.isFinite(sp.y) && Math.hypot(x2 - sp.x, y2 - sp.y) <= sp.radius + 1e-6);
+      if (!endInSpot) return false;
+    }
+
+    return true;
   }
 
   function evaluateOsmPointSafety(x, y, opts = {}) {
@@ -780,6 +881,10 @@
     segmentsIntersect,
     segmentIntersectsPolyline,
     segmentsProperlyIntersect,
+    segmentToSegmentDist,
+    segmentToPolylineDist,
+    segmentIntersectsPolygon,
+    evaluateMovementSegmentSafety,
     distToPolygonEdge,
     isPolygonSelfIntersecting,
     findSafeInteriorPoint,

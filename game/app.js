@@ -7704,10 +7704,20 @@
       if (state.mode === 'indoor') {
         return isPointInsideIndoorPlacementBounds(cx, cy) && isPointSafe(cx, cy, true);
       }
-      if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
-        if (!Geo.pointInPolygon(cx, cy, state.customZone.localPoly)) return false;
-      } else if (state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.isOfflinePack)) {
-        if (Math.hypot(cx - state.parkCenter.x, cy - state.parkCenter.y) > activePlayRadiusM() + 1e-6) return false;
+      const useCustom = state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
+      const useCircle = state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.isOfflinePack);
+      if (typeof Geo.evaluateMovementSegmentSafety === 'function') {
+        const segOk = Geo.evaluateMovementSegmentSafety(tg.x, tg.y, cx, cy, {
+          osm: (state.osm && state.osm.active) ? state.osm : null,
+          useOsm: Boolean(state.osm && state.osm.active),
+          customPoly: useCustom ? state.customZone.localPoly : null,
+          circleBound: useCircle ? { cx: state.parkCenter.x, cy: state.parkCenter.y, maxR: activePlayRadiusM() } : null,
+          requireParkOrPath: Boolean(state.osm && state.osm.active && state.osm.mode === 'paths_only')
+        });
+        if (!segOk) return false;
+      } else {
+        if (useCustom && !Geo.pointInPolygon(cx, cy, state.customZone.localPoly)) return false;
+        if (useCircle && Math.hypot(cx - state.parkCenter.x, cy - state.parkCenter.y) > activePlayRadiusM() + 1e-6) return false;
       }
       return isPointSafe(cx, cy, false);
     };
@@ -8073,6 +8083,7 @@
       AudioWorld.stepTargetsWandering(activeTargets, {
         isIndoor: state.mode === 'indoor',
         osmActive: Boolean(state.mode !== 'indoor' && state.osm && state.osm.active),
+        osm: (state.mode !== 'indoor' && state.osm && state.osm.active) ? state.osm : null,
         dtSec,
         wanderSpeed,
         repelRadius: protocol.repelRadius,
@@ -8340,7 +8351,7 @@
     }
 
     // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
-    if (state.running && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
+    if (state.running && gpsReady && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
       const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
       if (nearest.dist <= capR && state.tutorialStep < 4) {
         if (state.tutorialTimerId) {
@@ -8992,7 +9003,7 @@
       }
     }
     const beckonMaxR = Math.max(3.5, activeR * 0.85);
-    const nextBeckonDisabled = !nearest || !state.running || (state.mode === 'gps' && !isGpsReady()) || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
+    const nextBeckonDisabled = !nearest || !state.running || (state.mode === 'gps' && !isGpsReady()) || (state.mode === 'indoor' && isPositionConfirmationRequired()) || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
     if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
       btnBeckon.disabled = nextBeckonDisabled;
     }
@@ -10598,6 +10609,7 @@
 
       state.indoorFallbackControls = false;
       state.hasAbsoluteCompass = false;
+      state.relativeFallbackOffsetDeg = 0;
       state.indoorOriginDeg = null;
       state.gpsSignalLost = false;
       state.gpsUnreliableAnnounced = false;
@@ -10834,13 +10846,15 @@
         } else if (filt.action === 'move') {
           if (filt.jump >= 2.0) dismissLevelBanner();
           state.lastGpsMoveAt = nowGps;
-          recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y);
+          if (!filt.isRecovery) {
+            recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y);
+          }
           state.player.x = filt.x;
           state.player.y = filt.y;
-          if (state.linearRoute && state.linearRoute.recording) {
+          if (!filt.isRecovery && state.linearRoute && state.linearRoute.recording) {
             feedLinearRouteGpsPoint(latitude, longitude, acc);
           }
-          if (state.customZone && state.customZone.phase === 'recording' && GpsNav.checkLoopCloseAlert(state.customZone.draftCorners, latitude, longitude, state.customZone.announcedLoopClose, 5.5)) {
+          if (!filt.isRecovery && state.customZone && state.customZone.phase === 'recording' && GpsNav.checkLoopCloseAlert(state.customZone.draftCorners, latitude, longitude, state.customZone.announcedLoopClose, 5.5)) {
             state.customZone.announcedLoopClose = true;
             playZoneLoopClosePing();
             haptic([25, 35, 25]);

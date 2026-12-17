@@ -62,8 +62,10 @@
     var maxPlausibleStep = Math.max(2.8, effectiveDt * 2.8);
 
     // Validate displacement BEFORE accepting an origin refinement so a 500m jump with improved accuracy is rejected.
+    // Only attempt origin refinement on recent fixes (or first fix); post-gap fixes must flow to post-gap confirmation.
     if (
       params.canRefineOrigin &&
+      (recentFix || lastObsAtMs === 0) &&
       acc <= 50 &&
       Math.hypot(prevX, prevY) <= 2.5 &&
       ((originAcc > 25 && acc < 20) || (originAcc > 12 && acc <= 10 && acc <= originAcc * 0.6))
@@ -94,25 +96,39 @@
     ) {
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
-    if (!recentFix && lastObsAtMs > 0 && !params.confirmedAfterGap && (jump > Math.max(35, dtObs * 2.5) || (acc > 25 && jump > 35))) {
-      return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
+    var isPostGap = !recentFix && lastObsAtMs > 0;
+    var postGapPlausibleMax = Math.max(35, dtObs * 2.5);
+    if (isPostGap && !params.confirmedAfterGap) {
+      if (jump > postGapPlausibleMax) {
+        if (acc > 25) {
+          return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
+        }
+        return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
+      }
+      if (acc > 25 && jump > 20) {
+        return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
+      }
+    }
+    if (params.confirmedAfterGap && acc > 25) {
+      return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
     }
 
+    var isRecovery = Boolean(params.confirmedAfterGap || (isPostGap && jump > 20 && acc <= 25));
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
     var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
-    if (stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
+    if (!isRecovery && stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
       return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
     }
-    if (jump < minJump) {
+    if (!isRecovery && jump < minJump) {
       return { action: 'jitter', jump: jump, acc: acc };
     }
 
     var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
     if (stepGatedStill) alpha *= 0.55;
     var dxStep, dyStep, stepDist;
-    if (params.confirmedAfterGap) {
-      // Confirmed post-gap displacement (2 consistent fixes within 20m): snap directly to avoid
-      // partial-EMA residual error triggering a cascading spike-rejection deadlock on Fix 3+.
+    if (isRecovery) {
+      // Confirmed post-gap displacement (2 consistent fixes <=25m acc within 20m): snap directly so
+      // partial-EMA residual error cannot trigger a cascading spike-rejection deadlock on Fix 3+.
       dxStep = p.x - prevX;
       dyStep = p.y - prevY;
       stepDist = Math.hypot(dxStep, dyStep);
@@ -134,7 +150,7 @@
     var headingUpdated = false;
     var headingMode = params.headingMode || 'auto';
     var hasAbsCompass = Boolean(params.hasAbsoluteCompass);
-    if ((headingMode === 'course' || (headingMode === 'auto' && acc <= 15 && (!hasAbsCompass || jump >= 4.0))) && jump >= 1.5) {
+    if (!isRecovery && (headingMode === 'course' || (headingMode === 'auto' && acc <= 15 && (!hasAbsCompass || jump >= 4.0))) && jump >= 1.5) {
       var courseDeg = normalizeDeg((Math.atan2(nx - prevX, ny - prevY) * 180) / Math.PI);
       var blend = headingMode === 'auto' ? 0.35 : 0.45;
       nextHeading = smoothHeading(curHeading, courseDeg, blend);
@@ -143,6 +159,7 @@
 
     return {
       action: 'move',
+      isRecovery: isRecovery,
       prevX: prevX,
       prevY: prevY,
       x: nx,

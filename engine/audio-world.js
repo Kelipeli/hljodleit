@@ -688,7 +688,8 @@
     var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
     var isExplicitOutdoor = p.isIndoor === false;
     var isIndoorMode = typeof p.isIndoor === 'boolean' ? p.isIndoor : Boolean(useRoomBound || safeSpots);
-    var osmActive = Boolean(p.osmActive);
+    var osmObj = (p.osm && typeof p.osm === 'object' && p.osm.active !== false && p.osm.mode !== 'off') ? p.osm : null;
+    var osmActive = Boolean(p.osmActive || osmObj);
     var strictPermittedCheck = isIndoorMode || Boolean(safeSpots) || osmActive || (!isExplicitOutdoor && !useCustomBound && !useLinearBound);
     var checkInsideIndoorModeBounds = function (x, y) {
       if (useRoomBound) {
@@ -845,8 +846,34 @@
         || !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
         || Math.hypot(nx - tg._lastSafeX, ny - tg._lastSafeY) >= 0.35;
       var moveAllowed = insideModeBounds;
+      var angleAdjusted = false;
       if (insideModeBounds && needSafeCheck) {
-        var nextSafe = isPointSafe(nx, ny, false) && (!safeSpots || isPointInSafeSpots(nx, ny, safeSpots));
+        var nextSafe = true;
+        if (geom && typeof geom.evaluateMovementSegmentSafety === 'function' && (osmObj || useCustomBound)) {
+          nextSafe = geom.evaluateMovementSegmentSafety(tg.x, tg.y, nx, ny, {
+            osm: osmObj,
+            useOsm: Boolean(osmObj),
+            customPoly: useCustomBound ? customPoly : null,
+            safeSpots: safeSpots
+          });
+        }
+        if (nextSafe) {
+          if (osmActive && !osmObj) {
+            // Opaque isPointSafe callback with osmActive=true: check sub-segments at <=0.01m spacing to catch narrow strips
+            var segLen = Math.hypot(nx - tg.x, ny - tg.y);
+            var subSteps = Math.max(1, Math.min(20, Math.ceil(segLen / 0.01)));
+            for (var ss = 1; ss <= subSteps; ss++) {
+              var tf = ss / subSteps;
+              if (!isPointSafe(tg.x + (nx - tg.x) * tf, tg.y + (ny - tg.y) * tf, false)) {
+                nextSafe = false;
+                break;
+              }
+            }
+          } else {
+            nextSafe = isPointSafe(nx, ny, false);
+          }
+          if (nextSafe && safeSpots && !isPointInSafeSpots(nx, ny, safeSpots)) nextSafe = false;
+        }
         if (nextSafe) {
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
@@ -866,6 +893,7 @@
           } else {
             tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.4;
           }
+          angleAdjusted = true;
           moveAllowed = false;
         } else {
           moveAllowed = false;
@@ -878,6 +906,7 @@
             }
             if (nearestSp) {
               tg.moveAngle = Math.atan2(nearestSp.x - tg.x, nearestSp.y - tg.y) + (rand() - 0.5) * 0.4;
+              angleAdjusted = true;
             }
           }
         }
@@ -885,7 +914,7 @@
       if (moveAllowed) {
         tg.x = nx;
         tg.y = ny;
-      } else if (insideModeBounds && !safeSpots) {
+      } else if (insideModeBounds && !angleAdjusted) {
         tg.moveAngle += Math.PI * 0.75 + (rand() - 0.5) * 0.6;
       }
     }
