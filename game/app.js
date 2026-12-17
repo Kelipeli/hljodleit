@@ -10263,6 +10263,7 @@
       if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
       state.gpsAccuracy = null;
       let restoredIndoor = null;
+      let shouldOpenIndoorSetup = false;
       if (autoStart) {
         state.player.x = 0;
         state.player.y = 0;
@@ -10293,8 +10294,19 @@
           state.parkCenter = { x: 0, y: 0 };
         }
         if (restoredIndoor.requiresConfirmation) {
-          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: true });
+          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: !(opts && opts.wasRunning) });
         } else {
+          if (opts && opts.fromModeSwitch && (opts.wasRunning || state.running)) {
+            // Never silently establish a new indoor physical centre from an active outdoor session.
+            state.running = false;
+            state.sessionConfigured = false;
+            stopTickLoop();
+            btnStart.classList.remove('warn');
+            btnStart.classList.add('primary');
+            btnAnnounce.disabled = true;
+            setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+            shouldOpenIndoorSetup = true;
+          }
           syncPositionRecoveryUI();
         }
       } else {
@@ -10331,6 +10343,10 @@
       if (!(opts && opts.keepTab)) switchTab('play');
       if (autoStart) setQuickDrawerOpen(false, 'play');
       applyLanguage();
+      if (shouldOpenIndoorSetup && startPromptCard) {
+        openStartPrompt();
+        return;
+      }
       if (autoStart) tick();
       if (opts && opts.silent) return;
       if (motionDenied) {
@@ -11743,7 +11759,7 @@
         syncModeCheckboxes();
         return;
       }
-      enableIndoorMode(state.running, { keepTab: true });
+      enableIndoorMode(false, { keepTab: true, fromModeSwitch: true, wasRunning: state.running });
     });
   }
   if (chkModeOutdoor) {
@@ -13200,7 +13216,7 @@
   }
 
   btnMode.addEventListener('click', () => enableGpsMode());
-  if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(true));
+  if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(false, { fromModeSwitch: true, wasRunning: state.running }));
   if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); setQuickDrawerOpen(false, 'play'); });
   if (strideSlider) {
     strideSlider.addEventListener('input', (e) => {
