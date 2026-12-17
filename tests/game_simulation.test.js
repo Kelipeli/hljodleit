@@ -6393,6 +6393,7 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
 
       // Resuming + holding target direction for >450ms completes exercise cleanly
       env.dev.learning.resume();
+      await new Promise((r) => setTimeout(r, 25));
       for (let i = 0; i < 15; i++) {
         env.dev.sensors.setCompass(targetDeg);
         env.dev.advanceTime(100);
@@ -6521,6 +6522,7 @@ describe('22. Learn the Sounds, Practise a Skill & What Did I Just Hear?', () =>
         env.dev.learning.nextAttempt();
       }
       assert.ok(seenDirs.size >= 2, 'Repeated attempts must vary answers across the pool');
+      await new Promise((r) => setTimeout(r, 25));
       const curDir = env.dev.learning.getState().targetDirKey;
       assert.equal(env.dev.learning.evaluateAttempt({ selectedDir: curDir }), true);
       assert.equal(env.dev.learning.evaluateAttempt({ selectedDir: curDir }), false, 'Repeated confirmation after completion must be rejected');
@@ -7394,6 +7396,7 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       // Journey 1: Stationary hold detection (turn accurately, then send purely stationary packets -> completes!)
       env.dev.learning.openHub();
       env.dev.learning.startExercise('turn_to_sound', 'learn');
+      await new Promise((r) => setTimeout(r, 25));
       const tDeg1 = env.dev.learning.getState().targetDirectionDeg;
       env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: 0, _forceSimGyro: true });
       env.window.dispatchEvent({ type: 'deviceorientation', webkitCompassHeading: tDeg1, _forceSimGyro: true });

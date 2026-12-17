@@ -179,13 +179,14 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
       } finally { env.cleanup(); }
     });
 
-    it('8. SKL-002: btnExDoneNext enforces readiness when moving to a sensor-dependent skill', () => {
+    it('8. SKL-002: btnExDoneNext enforces readiness when moving to a sensor-dependent skill', async () => {
       const env = setupEnv('en');
       try {
         const doc = env.document;
         doc.getElementById('btnLearnToPlay').click();
         doc.getElementById('btnLearningOpenSkills').click();
         doc.getElementById('btnSkill_find_direction').click();
+        await new Promise((r) => setTimeout(r, 25));
         const target = env.dev.learning.getState().targetDirKey;
         env.dev.learning.evaluateAttempt({ selectedDir: target });
         assert.equal(env.dev.learning.getState().phase, 'done');
@@ -532,13 +533,14 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
   });
 
   describe('C. Educational Skill Exercises, Progression & Accessibility (Tests 29-40)', () => {
-    it('29. SKL-006: Find the Direction gives corrective feedback on wrong answer and completes on right answer', () => {
+    it('29. SKL-006: Find the Direction gives corrective feedback on wrong answer and completes on right answer', async () => {
       const env = setupEnv('en');
       try {
         const doc = env.document;
         doc.getElementById('btnLearnToPlay').click();
         doc.getElementById('btnLearningOpenSkills').click();
         doc.getElementById('btnSkill_find_direction').click();
+        await new Promise((r) => setTimeout(r, 25));
         const target = env.dev.learning.getState().targetDirKey;
         const wrong = target === 'left' ? 'right' : 'left';
         assert.equal(env.dev.learning.evaluateAttempt({ selectedDir: wrong }), false);
@@ -645,15 +647,17 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
       } finally { env.cleanup(); }
     });
 
-    it('36. SKL-013: Selective Listening offers Hear Target Only control and completes on alignment', () => {
+    it('36. SKL-013: Selective Listening offers Hear Target Only control and completes on alignment', async () => {
       const env = setupEnv('en');
       try {
         const doc = env.document;
         env.dev.learning.openHub();
         env.dev.learning.startExercise('selective_listening', 'learn');
+        await new Promise((r) => setTimeout(r, 25));
         const soloBtn = doc.getElementById('learningExActions').children[0];
         assert.ok(soloBtn && /target/i.test(soloBtn.textContent));
         soloBtn.click();
+        await new Promise((r) => setTimeout(r, 25));
         const tgt = env.dev.learning.getState().targetDirectionDeg;
         emitCompassTurn(env, 0, tgt, 5);
         env.dev.advanceTime(600);
@@ -680,13 +684,14 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
       } finally { env.cleanup(); }
     });
 
-    it('39. Progression: openPracticeProgress distinguishes untried, attempted, and completed skills', () => {
+    it('39. Progression: openPracticeProgress distinguishes untried, attempted, and completed skills', async () => {
       const env = setupEnv('en');
       try {
         const doc = env.document;
         doc.getElementById('btnLearnToPlay').click();
         doc.getElementById('btnLearningOpenSkills').click();
         doc.getElementById('btnSkill_find_direction').click();
+        await new Promise((r) => setTimeout(r, 25));
         const target = env.dev.learning.getState().targetDirKey;
         env.dev.learning.evaluateAttempt({ selectedDir: target });
         doc.getElementById('btnExDoneChoose').click();

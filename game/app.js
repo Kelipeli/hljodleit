@@ -1168,7 +1168,8 @@
     if (!audioCtx || !sfxBus) return;
     const gpsMuted = Boolean(state.mode === 'gps' && state.running && !isGpsReady());
     const targetGain = gpsMuted ? 0 : (isVoiceSpeaking() ? 0.28 : 1.0);
-    const reverbTarget = gpsMuted ? 0 : 1.0;
+    // Duck wet reverb bus consistently with direct sfxBus during speech so distant reflections do not overpower voice.
+    const reverbTarget = targetGain;
     const nowT = Number.isFinite(audioCtx.currentTime) ? audioCtx.currentTime : 0;
     const tau = gpsMuted ? 0.025 : 0.04;
     try {
@@ -14268,6 +14269,8 @@
         inspect: () => ({
           ctxState: audioCtx ? audioCtx.state : 'uninitialized',
           masterVolume: masterGain ? masterGain.gain.value : parseFloat(volSlider.value),
+          sfxBusGain: sfxBus && sfxBus.gain ? sfxBus.gain.value : null,
+          reverbBusGain: reverbBus && reverbBus.gain ? reverbBus.gain.value : null,
           isVoiceSpeaking: isVoiceSpeaking(),
           lastSpokenText: devSim.lastSpokenText,
           srLiveText: srLive ? srLive.textContent : '',
@@ -14520,6 +14523,11 @@
     loopCycles: 0,
     loopToken: 0,
     attemptToken: 0,
+    previewSeq: 0,
+    audioReady: false,
+    audioReadyAttemptToken: -1,
+    audioFailed: false,
+    audioFailureReason: null,
     holdTimerId: null,
     sensorWatchdogTimerId: null,
     lastSensorPacketAt: 0,
@@ -14821,8 +14829,115 @@
     stopLearningAudioNodesOnly();
   }
 
+  function isListeningDependentExercise(exId) {
+    return (
+      exId === 'find_direction' ||
+      exId === 'near_far' ||
+      exId === 'turn_to_sound' ||
+      exId === 'clock_directions' ||
+      exId === 'walk_to_sound' ||
+      exId === 'spatial_memory' ||
+      exId === 'selective_listening' ||
+      exId === 'practice_adventure'
+    );
+  }
+
+  function isPracticeAudioReady() {
+    if (!isListeningDependentExercise(practiceState.exerciseId)) return true;
+    if (practiceState.audioFailed) return false;
+    return Boolean(practiceState.audioReady && practiceState.audioReadyAttemptToken === practiceState.attemptToken);
+  }
+
+  function syncPracticeAnswerControls() {
+    const actionsEl = $('learningExActions');
+    if (!actionsEl) return;
+    const ready = isPracticeAudioReady();
+    const btns = actionsEl.querySelectorAll('button');
+    btns.forEach((b) => {
+      if (b.getAttribute('data-practice-answer') === '1') {
+        b.disabled = !ready;
+      }
+    });
+  }
+
+  function markPracticeAudioStarted(mySess, myAttempt) {
+    if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+    if (!practiceState.active || practiceState.paused) return;
+    practiceState.audioReady = true;
+    practiceState.audioReadyAttemptToken = myAttempt;
+    practiceState.audioFailed = false;
+    practiceState.audioFailureReason = null;
+    const oldRetry = $('btnExRetryAudio');
+    if (oldRetry && oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+    syncPracticeAnswerControls();
+  }
+
+  function retryPracticeAudio() {
+    if (!practiceState.active || practiceState.paused) return;
+    practiceState.audioFailed = false;
+    practiceState.audioFailureReason = null;
+    practiceState.audioReady = false;
+    practiceState.audioReadyAttemptToken = -1;
+    sfxLoadPromise = null;
+    const oldRetry = $('btnExRetryAudio');
+    if (oldRetry && oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+    syncPracticeAnswerControls();
+    const exId = practiceState.exerciseId;
+    if (exId === 'near_far') {
+      playNearFarComparison();
+    } else if (exId === 'spatial_memory') {
+      const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
+      const obj = getCurrentPracticeObjective();
+      playSpatialMemoryCue(obj.relDeg, cfg.memoryDelayMs || 1200);
+    } else if (exId === 'find_direction') {
+      const obj = getCurrentPracticeObjective();
+      const mySess = practiceState.sessionId;
+      const myAttempt = practiceState.attemptToken;
+      playCreatureSpatialPreview(getPracticeCreatureId(), {
+        distM: 2.2,
+        relDeg: obj.relDeg,
+        keepTimers: true,
+        requireActive: true,
+        silentFallback: true,
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
+      });
+    } else {
+      playPracticeLoopSound();
+    }
+  }
+
+  function enterPracticeAudioRecovery(reason, mySess, myAttempt) {
+    if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
+    if (!practiceState.active) return;
+    practiceState.audioReady = false;
+    practiceState.audioReadyAttemptToken = -1;
+    practiceState.audioFailed = true;
+    practiceState.audioFailureReason = reason || 'audio_unavailable';
+    practiceState.nearFarReady = false;
+    practiceState.memoryReady = false;
+    practiceState.loopToken++;
+    clearPracticeHoldTimer();
+    syncPracticeAnswerControls();
+    const LL = Llearn();
+    const actionsEl = $('learningExActions');
+    let retryBtn = $('btnExRetryAudio');
+    if (actionsEl && !retryBtn) {
+      retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.id = 'btnExRetryAudio';
+      retryBtn.className = 'small primary';
+      retryBtn.textContent = LL.nearRetrySoundBtn || t().audioRecoveryRetryBtn;
+      retryBtn.addEventListener('click', () => retryPracticeAudio());
+      actionsEl.appendChild(retryBtn);
+    }
+    if (retryBtn) focusSafely(retryBtn);
+    speakSystem(LL.nearAudioFailed || LL.audioMissingFallback, true);
+  }
+
   async function playCreatureSpatialPreview(creatureId, opts = {}) {
     const mySess = practiceState.sessionId;
+    const myPreviewSeq = opts.preserveOtherSources ? null : ++practiceState.previewSeq;
     if (!opts.keepTimers) {
       stopLearningSound();
     } else if (!opts.preserveOtherSources) {
@@ -14831,18 +14946,26 @@
     const myAttempt = practiceState.attemptToken;
     initAudio();
     await ensureAudioRunning();
+    if (myPreviewSeq !== null && practiceState.previewSeq !== myPreviewSeq) return false;
     if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return false;
     await loadEmbeddedSfx();
+    if (myPreviewSeq !== null && practiceState.previewSeq !== myPreviewSeq) return false;
     if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return false;
     if (opts.requireActive && (!practiceState.active || practiceState.paused || practiceState.boundarySuspended)) return false;
     const distM = Number.isFinite(opts.distM) ? opts.distM : 2.2;
     const relDeg = Number.isFinite(opts.relDeg) ? opts.relDeg : 0;
     const sfxId = getCreatureSfxId(creatureId);
     const buf = getCreatureSfxBuffer(creatureId);
-    if (!audioCtx || !sfxBus || !buf) {
+    if (!audioCtx || audioCtx.state !== 'running' || !sfxBus || !buf) {
+      const errReason = (!audioCtx || audioCtx.state !== 'running')
+        ? `ctx_${audioCtx ? audioCtx.state : 'missing'}`
+        : 'missing_buffer';
       if (!opts.silentFallback) speakSystem(Llearn().audioMissingFallback, true);
-      if (typeof opts.onError === 'function') opts.onError('missing_buffer');
+      if (typeof opts.onError === 'function') opts.onError(errReason);
       return false;
+    }
+    if (!opts.preserveOtherSources) {
+      stopLearningAudioNodesOnly();
     }
     const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
     if (opts.trackSpec) panner._practiceTrack = opts.trackSpec;
@@ -14886,6 +15009,8 @@
       if (si >= 0) practiceState.activeAudioSources.splice(si, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
+      try { src.disconnect(); } catch (_) {}
+      try { normGain.disconnect(); } catch (_) {}
       try { panner.disconnect(); } catch (_) {}
       if (src._cancelled || practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return;
       if (typeof opts.onEnded === 'function') opts.onEnded();
@@ -14895,9 +15020,17 @@
       src.start();
     } catch (_) {
       src._cancelled = true;
+      const si = practiceState.activeAudioSources.indexOf(src);
+      if (si >= 0) practiceState.activeAudioSources.splice(si, 1);
+      const pi = practiceState.activePanners.indexOf(panner);
+      if (pi >= 0) practiceState.activePanners.splice(pi, 1);
+      try { src.disconnect(); } catch (_) {}
+      try { normGain.disconnect(); } catch (_) {}
+      try { panner.disconnect(); } catch (_) {}
       if (typeof opts.onError === 'function') opts.onError('start_failed');
       return false;
     }
+    if (typeof opts.onStarted === 'function') opts.onStarted();
     if (typeof opts.onEnded === 'function') {
       const durMs = Math.max(150, Math.round(((buf && Number.isFinite(buf.duration) && buf.duration > 0) ? buf.duration : 2.2) * 1000)) + 40;
       fallbackEndTid = scheduleLearningTimer(() => {
@@ -15885,6 +16018,10 @@
     practiceState.boundaryWarned = false;
     practiceState.boundarySuspended = false;
     practiceState.loopCycles = 0;
+    practiceState.audioReady = false;
+    practiceState.audioReadyAttemptToken = -1;
+    practiceState.audioFailed = false;
+    practiceState.audioFailureReason = null;
     practiceState.memoryReady = true;
     practiceState.nearFarReady = true;
     practiceState.lastHomePanner = null;
@@ -15903,12 +16040,24 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'small';
+          btn.setAttribute('data-practice-answer', '1');
+          btn.disabled = true;
           btn.textContent = labelMap[dk] || dk;
           btn.addEventListener('click', () => evaluatePracticeAttempt({ selectedDir: dk }));
           actionsEl.appendChild(btn);
         });
       }
-      playCreatureSpatialPreview(getPracticeCreatureId(), { distM: 2.2, relDeg: dirMap[chosen], keepTimers: true, requireActive: true });
+      const mySess = practiceState.sessionId;
+      const myAttempt = practiceState.attemptToken;
+      playCreatureSpatialPreview(getPracticeCreatureId(), {
+        distM: 2.2,
+        relDeg: dirMap[chosen],
+        keepTimers: true,
+        requireActive: true,
+        silentFallback: true,
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
+      });
     } else if (exId === 'turn_to_sound') {
       const pool = practiceState.difficulty === 'learn' ? [-90, 90] : [-120, -75, 75, 120];
       const offset = pickPracticeChoice('turn_to_sound', pool);
@@ -16041,13 +16190,17 @@
               playPracticeLoopSound();
             }, 400);
           };
+          const mySess = practiceState.sessionId;
+          const myAttempt = practiceState.attemptToken;
           playCreatureSpatialPreview('cricket', {
             distM: 2.2,
             relDeg: obj.relDeg,
             keepTimers: true,
             requireActive: true,
+            silentFallback: true,
+            onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
             onEnded: resumeMixed,
-            onError: resumeMixed
+            onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
           });
         });
         actionsEl.appendChild(btnSolo);
@@ -16177,10 +16330,13 @@
       relDeg,
       keepTimers: true,
       requireActive: true,
+      silentFallback: true,
+      onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
       onEnded: startSilentDelay,
-      onError: () => {
+      onError: (r) => {
         // Missing/failed audio must never silently auto-complete or enter recall without a playable cue
         practiceState.memoryReady = false;
+        enterPracticeAudioRecovery(r, mySess, myAttempt);
       }
     });
   }
@@ -16192,23 +16348,11 @@
     const mySess = practiceState.sessionId;
     const myAttempt = practiceState.attemptToken;
     const [d1, d2] = practiceState.nearFarDists;
-    const handleNearFarAudioError = () => {
+    const handleNearFarAudioError = (r) => {
       if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
       // Never allow awarding completion after missing or failed comparison audio; offer Retry Sound.
       practiceState.nearFarReady = false;
-      const LL = Llearn();
-      const actionsEl = $('learningExActions');
-      if (actionsEl && !$('btnExRetrySound')) {
-        const btnRetry = document.createElement('button');
-        btnRetry.type = 'button';
-        btnRetry.id = 'btnExRetrySound';
-        btnRetry.className = 'small primary';
-        btnRetry.textContent = LL.nearRetrySoundBtn;
-        btnRetry.addEventListener('click', () => playNearFarComparison());
-        actionsEl.appendChild(btnRetry);
-        focusSafely(btnRetry);
-      }
-      speakSystem(LL.nearAudioFailed, true);
+      enterPracticeAudioRecovery(r, mySess, myAttempt);
     };
     const playSecond = () => {
       if (practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt) return;
@@ -16221,6 +16365,8 @@
           relDeg: 0,
           keepTimers: true,
           requireActive: true,
+          silentFallback: true,
+          onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
           onEnded: () => {
             if (practiceState.sessionId === mySess && practiceState.attemptToken === myAttempt && practiceState.active && !practiceState.paused) {
               practiceState.nearFarReady = true;
@@ -16235,6 +16381,7 @@
       relDeg: 0,
       keepTimers: true,
       requireActive: true,
+      silentFallback: true,
       onEnded: playSecond,
       onError: handleNearFarAudioError
     });
@@ -16244,6 +16391,8 @@
     if (!practiceState.active || practiceState.paused || practiceState.phase === 'done' || isPracticeSafetyBlocked() || practiceState.phase === 'readiness') return;
     practiceState.loopCycles = (practiceState.loopCycles || 0) + 1;
     const myToken = practiceState.loopToken;
+    const mySess = practiceState.sessionId;
+    const myAttempt = practiceState.attemptToken;
     const exId = practiceState.exerciseId;
     const obj = getCurrentPracticeObjective();
     if (exId === 'turn_to_sound' || exId === 'clock_directions') {
@@ -16253,9 +16402,11 @@
         silentFallback: true,
         keepTimers: true,
         requireActive: true,
-        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
+        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 },
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
       });
-      scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 1800);
+      scheduleLearningTimer(() => { if (practiceState.loopToken === myToken && !practiceState.audioFailed) playPracticeLoopSound(); }, 1800);
     } else if (exId === 'selective_listening') {
       const targetCreature = getPracticeCreatureId();
       playCreatureSpatialPreview(targetCreature, {
@@ -16265,7 +16416,9 @@
         keepTimers: true,
         preserveOtherSources: true,
         requireActive: true,
-        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 }
+        trackSpec: { mode: 'direction', targetDirDeg: practiceState.targetDirectionDeg, distM: 2.2 },
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
       });
       const distOffs = practiceState.distractorOffsets && practiceState.distractorOffsets.length ? practiceState.distractorOffsets : [180];
       const preferredDistractors = ['frog', 'owl', 'cricket'].filter((cid) => cid !== targetCreature && CREATURES.some((c) => c.id === cid));
@@ -16313,17 +16466,19 @@
           silentFallback: true,
           keepTimers: true,
           requireActive: true,
-          trackSpec: { mode: 'target', targetPos: obj.position, distM: Math.max(0.5, obj.distM) }
+          trackSpec: { mode: 'target', targetPos: obj.position, distM: Math.max(0.5, obj.distM) },
+          onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+          onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
         });
       }
-      scheduleLearningTimer(() => { if (practiceState.loopToken === myToken) playPracticeLoopSound(); }, 1700);
+      scheduleLearningTimer(() => { if (practiceState.loopToken === myToken && !practiceState.audioFailed) playPracticeLoopSound(); }, 1700);
     }
   }
 
   function evaluatePracticeAlignmentHold(now) {
     const exId = practiceState.exerciseId;
     if (exId !== 'turn_to_sound' && exId !== 'clock_directions' && exId !== 'selective_listening') return false;
-    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || practiceState.phase === 'done' || practiceState.phase === 'readiness' || document.hidden) {
+    if (!practiceState.active || practiceState.paused || isPracticeSafetyBlocked() || !isPracticeAudioReady() || practiceState.phase === 'done' || practiceState.phase === 'readiness' || document.hidden) {
       practiceState.alignedSinceMs = 0;
       clearPracticeHoldTimer();
       return false;
@@ -16532,6 +16687,7 @@
           return;
         }
       } else if (exId === 'walk_to_sound') {
+        if (!isPracticeAudioReady()) return;
         const obj = getCurrentPracticeObjective();
         if (obj.canComplete) {
           learningSounds.playNearExcitementChirp();
@@ -16558,7 +16714,7 @@
         }
       } else if (exId === 'practice_adventure') {
         const obj = getCurrentPracticeObjective();
-        if (practiceState.adventureStage < 2 && obj.canComplete) {
+        if (practiceState.adventureStage < 2 && isPracticeAudioReady() && obj.canComplete) {
           practiceState.adventureStage = 2;
           practiceState.adventureGreetDistM = Math.hypot(practiceState.practicePlayer.x - practiceState.practiceHome.x, practiceState.practicePlayer.y - practiceState.practiceHome.y);
           practiceState.adventureGreetSteps = practiceState.stepCount;
@@ -16584,6 +16740,10 @@
     const cfg = HljodleitRules.getPracticeDifficultyConfig(practiceState.difficulty);
     const obj = getCurrentPracticeObjective();
     if (practiceState.exerciseId === 'find_direction' && input.selectedDir) {
+      if (!isPracticeAudioReady()) {
+        speakSystem(practiceState.audioFailed ? (LL.nearAudioFailed || LL.audioMissingFallback) : LL.quizWaitSound, true);
+        return false;
+      }
       if (input.selectedDir === practiceState.targetDirKey) {
         learningSounds.playAlignmentChime();
         completePracticeSession({ angleErrDeg: 0 });
@@ -16593,12 +16753,22 @@
       const labelMap = { left: LL.dirLeft, right: LL.dirRight, ahead: LL.dirAhead, behind: LL.dirBehind, front_left: LL.dirFrontLeft, front_right: LL.dirFrontRight };
       const chosenLabel = labelMap[input.selectedDir] || input.selectedDir;
       speakSystem(LL.findDirWrong(chosenLabel, directionPhrase(obj.relDeg)), true);
-      playCreatureSpatialPreview(getPracticeCreatureId(), { distM: 2.2, relDeg: obj.relDeg, keepTimers: true, requireActive: true });
+      const mySess = practiceState.sessionId;
+      const myAttempt = practiceState.attemptToken;
+      playCreatureSpatialPreview(getPracticeCreatureId(), {
+        distM: 2.2,
+        relDeg: obj.relDeg,
+        keepTimers: true,
+        requireActive: true,
+        silentFallback: true,
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
+      });
       return false;
     }
     if (practiceState.exerciseId === 'near_far' && typeof input.nearChoiceIdx === 'number') {
-      if (!practiceState.nearFarReady) {
-        speakSystem(LL.nearWaitBoth, true);
+      if (!practiceState.nearFarReady || !isPracticeAudioReady()) {
+        speakSystem(practiceState.audioFailed ? (LL.nearAudioFailed || LL.audioMissingFallback) : LL.nearWaitBoth, true);
         return false;
       }
       const res = HljodleitRules.evaluateNearFarChoice(input.nearChoiceIdx, practiceState.nearFarDists[0], practiceState.nearFarDists[1]);
@@ -16635,6 +16805,10 @@
       return false;
     }
     if (practiceState.exerciseId === 'walk_to_sound' && input.confirmArrival) {
+      if (!isPracticeAudioReady()) {
+        speakSystem(practiceState.audioFailed ? (LL.nearAudioFailed || LL.audioMissingFallback) : LL.quizWaitSound, true);
+        return false;
+      }
       if (!obj.canComplete) {
         speakSystem(obj.hintText, true);
         return false;
@@ -16654,6 +16828,10 @@
     }
     if (practiceState.exerciseId === 'practice_adventure' && input.confirmAdventure) {
       if (practiceState.adventureStage < 2) {
+        if (!isPracticeAudioReady()) {
+          speakSystem(practiceState.audioFailed ? (LL.nearAudioFailed || LL.audioMissingFallback) : LL.quizWaitSound, true);
+          return false;
+        }
         if (!obj.canComplete) {
           speakSystem(practiceState.stepCount <= 0 ? LL.advWalkOutFirst : obj.hintText, true);
           return false;
@@ -16782,6 +16960,21 @@
     }
     if (practiceState.exerciseId === 'near_far' && !practiceState.nearFarReady) {
       playNearFarComparison();
+      return true;
+    }
+    if (practiceState.exerciseId === 'find_direction' && !isPracticeAudioReady()) {
+      const obj = getCurrentPracticeObjective();
+      const mySess = practiceState.sessionId;
+      const myAttempt = practiceState.attemptToken;
+      playCreatureSpatialPreview(getPracticeCreatureId(), {
+        distM: 2.2,
+        relDeg: obj.relDeg,
+        keepTimers: true,
+        requireActive: true,
+        silentFallback: true,
+        onStarted: () => markPracticeAudioStarted(mySess, myAttempt),
+        onError: (r) => enterPracticeAudioRecovery(r, mySess, myAttempt)
+      });
       return true;
     }
     repeatPracticeInstruction();

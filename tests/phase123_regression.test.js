@@ -274,10 +274,11 @@ describe('Phase 1-3 Mandatory Regression Suite (Sensor, Practice & Offline)', ()
       assert.equal(Rules.evaluatePracticeTurn(90, 90, 20).matched, true);
     });
 
-    it('20. Pausing midway through an alignment hold resets the timer and requires a fresh uninterrupted hold', () => {
+    it('20. Pausing midway through an alignment hold resets the timer and requires a fresh uninterrupted hold', async () => {
       const env = bootGame({ devMode: true });
       env.dev.learning.openHub();
       env.dev.learning.startExercise('turn_to_sound', 'learn');
+      await new Promise((r) => setTimeout(r, 25));
       const target = env.dev.learning.getState().targetDirectionDeg;
       dispatchOrientation(env, { webkitCompassHeading: 0 });
       for (let i = 0; i < 12; i++) {
@@ -288,6 +289,7 @@ describe('Phase 1-3 Mandatory Regression Suite (Sensor, Practice & Offline)', ()
       env.dev.learning.pause();
       env.clock.advance(1000); // Time spent paused must NOT count!
       env.dev.learning.resume();
+      await new Promise((r) => setTimeout(r, 25));
       assert.notEqual(env.dev.learning.getState().phase, 'done', 'Pause time must not complete alignment hold');
       // Fresh uninterrupted hold completes cleanly
       dispatchOrientation(env, { webkitCompassHeading: target });
