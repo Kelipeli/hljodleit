@@ -243,7 +243,7 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
             hasPlayedIndoorBefore: true,
             introHuntCompleted: false,
             indoorPlayMode: 'room',
-            indoorRoom: { name: 'Hall', widthM: 3.0, lengthM: 4.0, halfW: 1.5, halfL: 2.0 },
+            savedIndoorRoom: { name: 'Hall', widthM: 3.0, lengthM: 4.0, halfW: 1.5, halfL: 2.0 },
             safeSpots: [{ id: 'out-rect', name: 'Outside', x: 8, y: 8, radius: 1.0 }],
             lang: 'en'
           })
@@ -251,11 +251,13 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
       });
       try {
         const doc = env.document;
+        assert.equal(env.dev.getState().indoorPlayMode, 'room', 'TEST-001: Rectangular room mode must actually be loaded');
         doc.getElementById('btnStart').click();
         await flush();
         doc.getElementById('btnStartPromptIndoorSame').click();
         await flush();
         const st = env.dev.getState();
+        assert.equal(st.indoorPlayMode, 'room', 'Rectangular room mode must remain active');
         assert.equal(st.targets.length, 0, 'Intro hunt in rectangular room must respect safe spots');
         assert.equal(st.running, false);
         assert.equal(st.introHuntCompleted, false);
@@ -265,24 +267,107 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1 Follow-Up (MOV-007 & M
     }
   });
 
-  it('MOV-007 related: indoor wandering stays strictly inside configured safe spots without 0.35m cache drift', () => {
-    const safeSpots = [{ x: 1.5, y: 0, radius: 0.8 }];
-    const isPointSafe = (x, y) => Math.hypot(x - 1.5, y - 0) <= 0.8 + 1e-6;
-    const targets = [{ x: 2.25, y: 0, moveAngle: Math.PI / 2 }]; // Near east edge of safe spot, heading east
-    for (let step = 0; step < 200; step++) {
-      AudioWorld.stepTargetsWandering(targets, {
+  it('MOV-009: wandering never escapes permitted areas, never caches invalid positions, and deterministically recovers creatures already outside permitted areas', () => {
+    // 1. Codex exact reproduction: r=1.5m permitted area, start (1.42, 0), moveAngle=PI/2, speed=0.5, dt=0.1, rand=0.5, maxParkR=4.5
+    {
+      const isPermitted = (x, y) => Math.hypot(x, y) <= 1.5 + 1e-6;
+      const targets = [{ x: 1.42, y: 0, moveAngle: Math.PI / 2 }];
+      for (let i = 0; i < 24; i++) {
+        AudioWorld.stepTargetsWandering(targets, {
+          dtSec: 0.1,
+          wanderSpeed: 0.5,
+          repelRadius: 1.0,
+          maxParkR: 4.5,
+          homeCenter: { x: 0, y: 0 },
+          useCircleBound: true,
+          rand: () => 0.5,
+          isPointSafe: isPermitted
+        });
+        const d = Math.hypot(targets[0].x, targets[0].y);
+        assert.ok(d <= 1.5 + 1e-6, `Codex scenario step ${i}: creature escaped permitted area (d=${d.toFixed(4)}m > 1.5m)`);
+        if (Number.isFinite(targets[0]._lastSafeX) && Number.isFinite(targets[0]._lastSafeY)) {
+          assert.ok(isPermitted(targets[0]._lastSafeX, targets[0]._lastSafeY), 'Must never cache an invalid position as safe');
+        }
+      }
+    }
+
+    // 2. Creature ALREADY outside permitted area (both with explicit safeSpots and with isPointSafe only) -> deterministic recovery
+    {
+      const spots = [{ x: 0.5, y: 0, radius: 0.8 }, { x: -1.2, y: 0, radius: 0.6 }];
+      const isInSpots = (x, y) => spots.some((sp) => Math.hypot(x - sp.x, y - sp.y) <= sp.radius + 1e-6);
+      const tWithSpots = [{ x: 2.2, y: 0, moveAngle: Math.PI / 2 }];
+      AudioWorld.stepTargetsWandering(tWithSpots, {
         dtSec: 0.1,
         wanderSpeed: 0.5,
         repelRadius: 1.0,
-        maxParkR: 2.7,
+        maxParkR: 3.0,
         homeCenter: { x: 0, y: 0 },
         useCircleBound: true,
-        safeSpots,
+        safeSpots: spots,
         rand: () => 0.5,
-        isPointSafe
+        isPointSafe: isInSpots
       });
-      const dSpot = Math.hypot(targets[0].x - 1.5, targets[0].y - 0);
-      assert.ok(dSpot <= 0.8 + 1e-6, `Step ${step}: wandering target drifted outside safe spot (d=${dSpot.toFixed(4)}m > 0.8m)`);
+      assert.ok(isInSpots(tWithSpots[0].x, tWithSpots[0].y), `Creature starting outside safeSpots must deterministically recover inside a safe spot, got (${tWithSpots[0].x.toFixed(2)}, ${tWithSpots[0].y.toFixed(2)})`);
+
+      const isPermittedOnly = (x, y) => Math.hypot(x, y) <= 1.5 + 1e-6;
+      const tCallbackOnly = [{ x: 2.0, y: 0, moveAngle: Math.PI / 2 }];
+      AudioWorld.stepTargetsWandering(tCallbackOnly, {
+        dtSec: 0.1,
+        wanderSpeed: 0.5,
+        repelRadius: 1.0,
+        maxParkR: 4.5,
+        homeCenter: { x: 0, y: 0 },
+        useCircleBound: true,
+        rand: () => 0.5,
+        isPointSafe: isPermittedOnly
+      });
+      assert.ok(isPermittedOnly(tCallbackOnly[0].x, tCallbackOnly[0].y), `Creature starting outside callback-only permitted area must recover inside <=1.5m, got (${tCallbackOnly[0].x.toFixed(2)}, ${tCallbackOnly[0].y.toFixed(2)})`);
+    }
+
+    // 3. Partially overlapping permitted areas in rectangular room over extended simulation (500 steps)
+    {
+      const room = { active: true, halfW: 1.5, halfL: 2.0 };
+      const spots = [{ x: 1.4, y: 0.3, radius: 0.9 }, { x: -1.3, y: -0.5, radius: 0.8 }];
+      const isInSpots = (x, y) => spots.some((sp) => Math.hypot(x - sp.x, y - sp.y) <= sp.radius + 1e-6);
+      const targets = [
+        { x: 1.2, y: 0.3, moveAngle: Math.PI / 2 },
+        { x: -1.1, y: -0.5, moveAngle: -Math.PI / 2 }
+      ];
+      let seed = 424242;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      for (let step = 0; step < 500; step++) {
+        AudioWorld.stepTargetsWandering(targets, {
+          dtSec: 0.1,
+          wanderSpeed: 0.5,
+          repelRadius: 1.0,
+          maxParkR: 2.5,
+          homeCenter: { x: 0, y: 0 },
+          indoorRoom: room,
+          safeSpots: spots,
+          rand,
+          isPointSafe: isInSpots
+        });
+        for (const tg of targets) {
+          assert.ok(Math.abs(tg.x) <= 1.5 * 0.86 + 1e-6 && Math.abs(tg.y) <= 2.0 * 0.86 + 1e-6, `Step ${step}: escaped rect bounds`);
+          assert.ok(isInSpots(tg.x, tg.y), `Step ${step}: escaped permitted safe spots`);
+        }
+      }
+    }
+
+    // 4. Outdoor GPS/OSM wandering never caches an invalid position as safe
+    {
+      const outdoorTarget = [{ x: 25, y: 0, moveAngle: Math.PI / 2 }];
+      AudioWorld.stepTargetsWandering(outdoorTarget, {
+        dtSec: 0.1,
+        wanderSpeed: 0.8,
+        repelRadius: 3.0,
+        maxParkR: 40,
+        homeCenter: { x: 0, y: 0 },
+        useCircleBound: true,
+        rand: () => 0.5,
+        isPointSafe: () => false
+      });
+      assert.equal(Number.isFinite(outdoorTarget[0]._lastSafeX), false, 'Outdoor wandering must never cache an invalid position as safe');
     }
   });
 });

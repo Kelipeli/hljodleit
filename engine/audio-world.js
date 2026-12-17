@@ -685,8 +685,92 @@
     var useLinearBound = Boolean(p.useLinearBound && linearLine);
     var useCircleBound = Boolean(p.useCircleBound);
 
+    var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
+    var strictIndoorSafeCheck = Boolean(safeSpots || useRoomBound || (useCircleBound && !useCustomBound && !useLinearBound && maxParkR <= 20));
+    var checkInsideIndoorModeBounds = function (x, y) {
+      if (useRoomBound) {
+        var bhw = indoorRectHalfBound(room.halfW, 0.86);
+        var bhl = indoorRectHalfBound(room.halfL, 0.86);
+        return isInsideRectBounds(x, y, homeCenter, bhw, bhl, 0);
+      }
+      if (useCircleBound && !useCustomBound && !useLinearBound) {
+        return Math.hypot(x - homeCenter.x, y - homeCenter.y) <= maxParkR + 1e-6;
+      }
+      return true;
+    };
+    var isIndoorCandidatePermitted = function (x, y) {
+      return checkInsideIndoorModeBounds(x, y) && isPointSafe(x, y, false) && (!safeSpots || isPointInSafeSpots(x, y, safeSpots));
+    };
+    var clampToIndoorModeBounds = function (x, y) {
+      if (useRoomBound) {
+        var bhw = indoorRectHalfBound(room.halfW, 0.86);
+        var bhl = indoorRectHalfBound(room.halfL, 0.86);
+        return {
+          x: Math.max(homeCenter.x - bhw, Math.min(homeCenter.x + bhw, x)),
+          y: Math.max(homeCenter.y - bhl, Math.min(homeCenter.y + bhl, y))
+        };
+      }
+      if (useCircleBound && !useCustomBound && !useLinearBound) {
+        var d = Math.hypot(x - homeCenter.x, y - homeCenter.y);
+        if (d > maxParkR && d > 1e-6) {
+          var sc = maxParkR / d;
+          return { x: homeCenter.x + (x - homeCenter.x) * sc, y: homeCenter.y + (y - homeCenter.y) * sc };
+        }
+      }
+      return { x: x, y: y };
+    };
+    var recoverInvalidIndoorTarget = function (tg) {
+      if (safeSpots) {
+        var ordered = safeSpots.slice().sort(function (a, b) {
+          return Math.hypot(tg.x - a.x, tg.y - a.y) - Math.hypot(tg.x - b.x, tg.y - b.y);
+        });
+        for (var si = 0; si < ordered.length; si++) {
+          var sp = ordered[si];
+          var dx = tg.x - sp.x;
+          var dy = tg.y - sp.y;
+          var d = Math.hypot(dx, dy);
+          var ux = d > 1e-6 ? dx / d : 0;
+          var uy = d > 1e-6 ? dy / d : 0;
+          var fracs = [0.85, 0.5, 0];
+          for (var fi = 0; fi < fracs.length; fi++) {
+            var rx = sp.x + ux * sp.radius * fracs[fi];
+            var ry = sp.y + uy * sp.radius * fracs[fi];
+            var cl = clampToIndoorModeBounds(rx, ry);
+            if (isIndoorCandidatePermitted(cl.x, cl.y)) {
+              return cl;
+            }
+          }
+        }
+      } else {
+        for (var stepIdx = 1; stepIdx <= 10; stepIdx++) {
+          var frac = stepIdx / 10;
+          var rx = tg.x + (homeCenter.x - tg.x) * frac;
+          var ry = tg.y + (homeCenter.y - tg.y) * frac;
+          var cl = clampToIndoorModeBounds(rx, ry);
+          if (isIndoorCandidatePermitted(cl.x, cl.y)) {
+            return cl;
+          }
+        }
+      }
+      return null;
+    };
+
     for (var i = 0; i < activeTargets.length; i++) {
       var tg = activeTargets[i];
+      if (strictIndoorSafeCheck && !isIndoorCandidatePermitted(tg.x, tg.y)) {
+        var recovered = recoverInvalidIndoorTarget(tg);
+        if (recovered) {
+          tg.x = recovered.x;
+          tg.y = recovered.y;
+          tg._lastSafeX = recovered.x;
+          tg._lastSafeY = recovered.y;
+          tg.moveAngle = Math.atan2(homeCenter.x - recovered.x, homeCenter.y - recovered.y);
+        } else {
+          tg._lastSafeX = NaN;
+          tg._lastSafeY = NaN;
+        }
+        continue;
+      }
       if (typeof tg.moveAngle !== 'number') tg.moveAngle = rand() * Math.PI * 2;
       tg.moveAngle += (rand() - 0.5) * 0.35 * dtSec * 4;
 
@@ -754,8 +838,6 @@
         }
       }
 
-      var safeSpots = Array.isArray(p.safeSpots) && p.safeSpots.length ? p.safeSpots : null;
-      var strictIndoorSafeCheck = Boolean(safeSpots || useRoomBound || (useCircleBound && !useCustomBound && !useLinearBound && maxParkR <= 20));
       var needSafeCheck = strictIndoorSafeCheck
         || !Number.isFinite(tg._lastSafeX) || !Number.isFinite(tg._lastSafeY)
         || Math.hypot(nx - tg._lastSafeX, ny - tg._lastSafeY) >= 0.35;
@@ -766,8 +848,9 @@
           tg._lastSafeX = nx;
           tg._lastSafeY = ny;
         } else if (!strictIndoorSafeCheck && !isPointSafe(tg.x, tg.y, false)) {
-          tg._lastSafeX = nx;
-          tg._lastSafeY = ny;
+          // Outdoor position already outside safe zone: allow movement without caching invalid coords as safe
+          tg._lastSafeX = NaN;
+          tg._lastSafeY = NaN;
         } else {
           moveAllowed = false;
           if (safeSpots) {

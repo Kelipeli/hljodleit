@@ -12075,6 +12075,11 @@
   if (indoorRadiusSlider) {
     indoorRadiusSlider.addEventListener('input', (e) => {
       state.indoorRadiusM = Math.min(20, Math.max(2, parseFloat(e.target.value) || 5));
+      if (startPromptCard && !startPromptCard.classList.contains('hidden')) {
+        startPromptDraftRadiusM = state.indoorRadiusM;
+        if (startPromptIndoorRadius) startPromptIndoorRadius.value = state.indoorRadiusM.toFixed(1);
+        if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
+      }
       if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
       syncSliderAria();
     });

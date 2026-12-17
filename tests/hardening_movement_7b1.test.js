@@ -234,6 +234,29 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1: Movement, Positioning
           const inSpot = scfg.spots.some((sp) => Math.hypot(pt.x - sp.x, pt.y - sp.y) <= sp.radius + 1e-6);
           if (!inRoom || !inSpot) violations++;
         }
+        // Verify every accepted indoor wandering step stays inside BOTH room bounds and permitted safe spots
+        if (!scfg.expectZero && pts.length > 0) {
+          const wanderTargets = pts.map((pt) => ({ x: pt.x, y: pt.y, moveAngle: rand() * Math.PI * 2 }));
+          const isSafe = (x, y) => scfg.spots.some((sp) => Math.hypot(x - sp.x, y - sp.y) <= sp.radius + 1e-6);
+          for (let step = 0; step < 5; step++) {
+            AudioWorld.stepTargetsWandering(wanderTargets, {
+              dtSec: 0.1,
+              wanderSpeed: 0.5,
+              repelRadius: proto.repelRadius,
+              maxParkR: 3.0 * 0.90,
+              homeCenter: { x: 0, y: 0 },
+              useCircleBound: true,
+              safeSpots: scfg.spots,
+              rand,
+              isPointSafe: isSafe
+            });
+            for (const wt of wanderTargets) {
+              const inRoom = Math.hypot(wt.x, wt.y) <= 3.0 * 0.90 + 1e-6;
+              const inSpot = isSafe(wt.x, wt.y);
+              if (!inRoom || !inSpot) violations++;
+            }
+          }
+        }
       }
     }
 
@@ -263,6 +286,8 @@ describe('SoundSeekers 2.0 — Engineering Hardening 7B.1: Movement, Positioning
         const doc = env.document;
         await startIndoorHunt(env, { presetId: sc.presetId, lang: 'en', portal: true });
         env.dev.advanceTime(400, 100);
+        // TEST-001: Explicitly verify intended capture radius was actually loaded before testing delivery
+        assert.equal(env.dev.getState().indoorCatchRadiusM, sc.catchRadiusM, `[${sc.name}] Expected loaded indoorCatchRadiusM=${sc.catchRadiusM}`);
         const pip = env.dev.getState().targets[0];
         const dist = Math.hypot(pip.x, pip.y);
         if (sc.standAtFractionOfDist !== null) {
