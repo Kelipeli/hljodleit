@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SoundSeekers Spatial Audio Listening Laboratory (Dev Only)</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { max-width: 780px; margin: 1.5rem auto; padding: 0 1rem 3rem; line-height: 1.5; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+    .subtitle { opacity: 0.85; margin-top: 0; }
+    fieldset { border: 1px solid currentColor; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    legend { font-weight: 700; padding: 0 0.4rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
+    label { font-weight: 600; }
+    select, button { font-size: 1rem; padding: 0.5rem 0.85rem; border-radius: 6px; }
+    button { cursor: pointer; font-weight: 600; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }
+    .status-box { border: 2px solid currentColor; border-radius: 8px; padding: 0.75rem 1rem; margin-top: 1rem; }
+    .metrics { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92rem; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SoundSeekers Spatial Audio Listening Laboratory</h1>
+    <p class="subtitle">Development-only accessible tool using production <code>engine/spatial-audio.js</code> and existing <code>docs/audio_sfx.pack.bin</code> recordings. Serve locally via HTTP (for example <code>python -m http.server 8765</code>) and open <code>/dev-tools/spatial-audio-lab.html</code>.</p>
+
+    <fieldset>
+      <legend>Sound and Spatial Configuration</legend>
+      <div class="row">
+        <label for="creatureSelect">Creature recording:</label>
+        <select id="creatureSelect" aria-label="Select creature recording">
+          <option value="cricket">Pip the Cricket (cricket)</option>
+          <option value="frog">Frog (frog)</option>
+          <option value="chime">Chime (chime)</option>
+          <option value="owl">Owl (owl)</option>
+          <option value="puffin">Puffin (puffin)</option>
+          <option value="fox">Fox (fox)</option>
+          <option value="bee">Bee (bee)</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="directionSelect">Direction relative to listener:</label>
+        <select id="directionSelect" aria-label="Select direction relative to listener">
+          <option value="0">Directly ahead (0 degrees)</option>
+          <option value="45">Front right (+45 degrees)</option>
+          <option value="90">Right (+90 degrees)</option>
+          <option value="135">Rear right (+135 degrees)</option>
+          <option value="180">Directly behind (180 degrees)</option>
+          <option value="-135">Rear left (-135 degrees)</option>
+          <option value="-90">Left (-90 degrees)</option>
+          <option value="-45">Front left (-45 degrees)</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <label for="distanceSelect">Distance from listener:</label>
+        <select id="distanceSelect" aria-label="Select distance from listener">
+          <option value="0.5">0.5 metres</option>
+          <option value="1">1 metre</option>
+          <option value="2" selected>2 metres</option>
+          <option value="3">3 metres</option>
+          <option value="5">5 metres</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <input type="checkbox" id="chkHeadShadow" checked />
+        <label for="chkHeadShadow">Enable head-shadow processing (ITD, ILD, head-shadow and rear pinna low-pass filter)</label>
+      </div>
+
+      <div class="row">
+        <input type="checkbox" id="chkRepeat" />
+        <label for="chkRepeat">Repeat sound automatically</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Playback and Motion Simulations</legend>
+      <div class="row">
+        <button type="button" id="btnPlayOriginal">Play original unprocessed recording</button>
+        <button type="button" id="btnPlaySpatial">Play spatially processed recording</button>
+        <button type="button" id="btnStop">Stop playback</button>
+      </div>
+      <div class="row">
+        <button type="button" id="btnSimRotate">Simulate slow 360-degree rotation</button>
+        <button type="button" id="btnSimApproach">Simulate approaching creature (5 m to 0.5 m)</button>
+        <button type="button" id="btnSimDepart">Simulate departing creature (0.5 m to 5 m)</button>
+      </div>
+    </fieldset>
+
+    <section class="status-box" aria-labelledby="statusHeading">
+      <h2 id="statusHeading" style="font-size:1.1rem;margin:0 0 0.4rem;">Playback Status and Measured Filter Parameters</h2>
+      <div id="liveStatus" role="status" aria-live="polite">Ready. Select a creature and activate a playback button.</div>
+      <div id="metricsOut" class="metrics" aria-live="off" style="margin-top:0.6rem;"></div>
+    </section>
+  </main>
+
+  <script src="../engine/spatial-audio.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const SpatialAudio = window.AudioGameEngine && window.AudioGameEngine.SpatialAudio;
+      const creatureSelect = document.getElementById('creatureSelect');
+      const directionSelect = document.getElementById('directionSelect');
+      const distanceSelect = document.getElementById('distanceSelect');
+      const chkHeadShadow = document.getElementById('chkHeadShadow');
+      const chkRepeat = document.getElementById('chkRepeat');
+      const btnPlayOriginal = document.getElementById('btnPlayOriginal');
+      const btnPlaySpatial = document.getElementById('btnPlaySpatial');
+      const btnStop = document.getElementById('btnStop');
+      const btnSimRotate = document.getElementById('btnSimRotate');
+      const btnSimApproach = document.getElementById('btnSimApproach');
+      const btnSimDepart = document.getElementById('btnSimDepart');
+      const liveStatus = document.getElementById('liveStatus');
+      const metricsOut = document.getElementById('metricsOut');
+
+      let graph = null;
+      let decodedBuffers = null;
+      let normGains = {};
+      let activeSource = null;
+      let activePanner = null;
+      let repeatTimer = null;
+      let simTimer = null;
+      let playSeq = 0;
+
+      function setStatus(msg) {
+        liveStatus.textContent = msg;
+      }
+
+      function updateMetricsDisplay(distM, deg, useHeadShadow) {
+        if (!SpatialAudio) return;
+        const cues = SpatialAudio.computeDistanceCues(distM, 3.0, true);
+        const rad = (deg * Math.PI) / 180;
+        const sinA = Math.sin(rad);
+        const cosA = Math.cos(rad);
+        const backFactor = Math.max(0, -cosA);
+        const pinnaHz = useHeadShadow
+          ? Math.max(1100, cues.airHz * Math.pow(3200 / 18000, backFactor))
+          : Math.max(1400, cues.airHz * Math.pow(4200 / 18000, backFactor));
+        const absSin = Math.abs(sinA);
+        const itdMs = useHeadShadow ? (0.68 * absSin) : 0;
+        const leftG = useHeadShadow ? (sinA > 0 ? Math.pow(0.16, absSin) : 1.0 + 0.1 * absSin) : Math.max(0.12, 0.5 - 0.5 * sinA);
+        const rightG = useHeadShadow ? (sinA < 0 ? Math.pow(0.16, absSin) : 1.0 + 0.1 * absSin) : Math.max(0.12, 0.5 + 0.5 * sinA);
+        metricsOut.textContent =
+          `Mode: indoor (playRadius 3.0 m) | Head-shadow: ${useHeadShadow ? 'ON' : 'OFF'}\n` +
+          `Distance: ${distM.toFixed(2)} m | Direction: ${Math.round(deg)} deg\n` +
+          `Distance gain: ${cues.atten.toFixed(3)} (${(20 * Math.log10(cues.atten)).toFixed(1)} dB) | Air LPF: ${Math.round(cues.airHz)} Hz | Wet send: ${cues.wetRatio.toFixed(3)}\n` +
+          `Pinna rear LPF: ${Math.round(pinnaHz)} Hz | ITD: ${itdMs.toFixed(2)} ms | Ear gains L/R: ${leftG.toFixed(2)} / ${rightG.toFixed(2)}`;
+      }
+
+      function stopPlayback(silent) {
+        playSeq++;
+        if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = null; }
+        if (simTimer) { clearInterval(simTimer); simTimer = null; }
+        if (activeSource) {
+          try { activeSource.onended = null; activeSource.stop(); } catch (_) {}
+          activeSource = null;
+        }
+        if (activePanner) {
+          try { activePanner.disconnect(); } catch (_) {}
+          activePanner = null;
+        }
+        if (!silent) setStatus('Playback stopped.');
+      }
+
+      async function ensureLoaded() {
+        if (!graph) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          graph = SpatialAudio.createAudioGraph(AudioCtx);
+        }
+        if (graph.ctx.state === 'suspended') {
+          await graph.ctx.resume();
+        }
+        if (decodedBuffers) return decodedBuffers;
+        setStatus('Loading production creature recordings from docs/audio_sfx.pack.bin...');
+        const [idxRes, binRes] = await Promise.all([
+          fetch('../docs/audio_sfx.pack.json'),
+          fetch('../docs/audio_sfx.pack.bin')
+        ]);
+        if (!idxRes.ok || !binRes.ok) {
+          throw new Error('Could not load docs/audio_sfx.pack.json or docs/audio_sfx.pack.bin. Serve this repository over local HTTP.');
+        }
+        const idx = await idxRes.json();
+        const rawBin = await binRes.arrayBuffer();
+        decodedBuffers = {};
+        for (const cid of Object.keys(idx.entries)) {
+          const [off, len] = idx.entries[cid];
+          const slice = rawBin.slice(off, off + len);
+          const audioBuf = await graph.ctx.decodeAudioData(slice);
+          decodedBuffers[cid] = audioBuf;
+          normGains[cid] = SpatialAudio.computeBufferNormGain(audioBuf);
+        }
+        return decodedBuffers;
+      }
+
+      async function playOnce({ spatial }) {
+        stopPlayback(true);
+        const mySeq = playSeq;
+        try {
+          const bufs = await ensureLoaded();
+          if (mySeq !== playSeq) return;
+          const cid = creatureSelect.value;
+          const distM = Number(distanceSelect.value) || 2;
+          const deg = Number(directionSelect.value) || 0;
+          const useHeadShadow = Boolean(chkHeadShadow.checked);
+          const buf = bufs[cid];
+          if (!buf) {
+            setStatus(`Recording not found for ${cid}.`);
+            return;
+          }
+          const src = graph.ctx.createBufferSource();
+          src.buffer = buf;
+          activeSource = src;
+
+          if (!spatial) {
+            src.connect(graph.masterGain);
+            metricsOut.textContent = `Original unprocessed recording: ${cid} | Duration: ${buf.duration.toFixed(2)} s | Sample rate: ${buf.sampleRate} Hz | Channels: ${buf.numberOfChannels} | Production normGain: ${(normGains[cid] || 1).toFixed(3)}`;
+            setStatus(`Playing original unprocessed ${cid}.`);
+          } else {
+            const panner = new SpatialAudio.HeadShadowPanner(graph.ctx, graph.sfxBus, graph.reverbBus);
+            panner.update(distM, deg, 3.0, useHeadShadow, true);
+            const normNode = graph.ctx.createGain();
+            normNode.gain.value = normGains[cid] || 1.0;
+            src.connect(normNode).connect(panner.input);
+            activePanner = panner;
+            updateMetricsDisplay(distM, deg, useHeadShadow);
+            const dirText = directionSelect.options[directionSelect.selectedIndex].textContent;
+            setStatus(`Playing spatially processed ${cid} at ${distM} metres, ${dirText}, head-shadow ${useHeadShadow ? 'enabled' : 'disabled'}.`);
+          }
+
+          src.onended = () => {
+            if (mySeq !== playSeq) return;
+            activeSource = null;
+            if (activePanner) {
+              try { activePanner.disconnect(); } catch (_) {}
+              activePanner = null;
+            }
+            if (chkRepeat.checked) {
+              repeatTimer = setTimeout(() => {
+                if (mySeq === playSeq) playOnce({ spatial });
+              }, 350);
+            }
+          };
+          src.start();
+        } catch (err) {
+          setStatus(`Error: ${err && err.message ? err.message : String(err)}`);
+        }
+      }
+
+      async function runMotionSimulation(mode) {
+        stopPlayback(true);
+        const mySeq = playSeq;
+        try {
+          const bufs = await ensureLoaded();
+          if (mySeq !== playSeq) return;
+          const cid = creatureSelect.value;
+          const buf = bufs[cid];
+          const useHeadShadow = Boolean(chkHeadShadow.checked);
+          const baseDist = Number(distanceSelect.value) || 2;
+          const baseDeg = Number(directionSelect.value) || 0;
+
+          const panner = new SpatialAudio.HeadShadowPanner(graph.ctx, graph.sfxBus, graph.reverbBus);
+          const normNode = graph.ctx.createGain();
+          normNode.gain.value = normGains[cid] || 1.0;
+          normNode.connect(panner.input);
+          activePanner = panner;
+
+          const src = graph.ctx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          src.connect(normNode);
+          activeSource = src;
+
+          const startT = performance.now();
+          const totalMs = mode === 'rotate' ? 8000 : 6000;
+          const stepUpdate = () => {
+            if (mySeq !== playSeq) return;
+            const frac = Math.min(1, (performance.now() - startT) / totalMs);
+            let curDist = baseDist;
+            let curDeg = baseDeg;
+            if (mode === 'rotate') {
+              curDeg = ((frac * 360) + 180) % 360 - 180;
+            } else if (mode === 'approach') {
+              curDist = 5.0 - 4.5 * frac;
+            } else if (mode === 'depart') {
+              curDist = 0.5 + 4.5 * frac;
+            }
+            panner.update(curDist, curDeg, 3.0, useHeadShadow, true);
+            updateMetricsDisplay(curDist, curDeg, useHeadShadow);
+            if (frac >= 1) {
+              stopPlayback(true);
+              setStatus(`Completed ${mode} simulation for ${cid}.`);
+            }
+          };
+          stepUpdate();
+          src.start();
+          simTimer = setInterval(stepUpdate, 60);
+          if (mode === 'rotate') {
+            setStatus(`Simulating slow 360-degree rotation for ${cid} at ${baseDist} metres.`);
+          } else if (mode === 'approach') {
+            setStatus(`Simulating ${cid} approaching from 5 metres to 0.5 metres.`);
+          } else {
+            setStatus(`Simulating ${cid} departing from 0.5 metres to 5 metres.`);
+          }
+        } catch (err) {
+          setStatus(`Error: ${err && err.message ? err.message : String(err)}`);
+        }
+      }
+
+      btnPlayOriginal.addEventListener('click', () => playOnce({ spatial: false }));
+      btnPlaySpatial.addEventListener('click', () => playOnce({ spatial: true }));
+      btnStop.addEventListener('click', () => stopPlayback(false));
+      btnSimRotate.addEventListener('click', () => runMotionSimulation('rotate'));
+      btnSimApproach.addEventListener('click', () => runMotionSimulation('approach'));
+      btnSimDepart.addEventListener('click', () => runMotionSimulation('depart'));
+
+      updateMetricsDisplay(Number(distanceSelect.value) || 2, Number(directionSelect.value) || 0, Boolean(chkHeadShadow.checked));
+    })();
+  </script>
+</body>
+</html>
