@@ -5628,8 +5628,20 @@
 
     if (!isBrowsingMenus()) renderUI();
     resetRoundStats();
-    if (positions.length === 0 && state.running && !isBrowsingMenus()) {
-      speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+    if (positions.length === 0) {
+      if (state.mode === 'indoor') {
+        state.running = false;
+        stopTickLoop();
+        btnStart.classList.remove('warn');
+        btnStart.classList.add('primary');
+        btnAnnounce.disabled = true;
+        setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+        syncSessionControlRow();
+        speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+      } else if (state.running && !isBrowsingMenus()) {
+        speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+      }
     } else if (announce && state.running && !isBrowsingMenus()) {
       speakSystem(t().msgStartDyn(state.targets.length, isRiddlesActive()), true, ['start_round']);
     }
@@ -6795,6 +6807,26 @@
     storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: state.tutorialStep > 0, ageProfile: state.ageProfile });
     const goalDone = advanceWalkGoalRescues(count);
     if (portalBanner) portalBanner.classList.add('hidden');
+    if (state.introHunt && state.introHunt.active) {
+      const firstArch = CREATURES.find((c) => c.id === carried[0].id);
+      const firstName = firstArch ? firstArch.names[state.lang] : '';
+      state.introHunt.active = false;
+      state.introHunt.completed = true;
+      state.introHuntCompleted = true;
+      if (state.ageProfile === 'under6') {
+        state.starTokens = (state.starTokens || 0) + 1;
+      } else {
+        state.score += count * 50;
+      }
+      saveScoreRecord(state.score, state.level);
+      savePrefs();
+      releasePortalQueue(false);
+      renderCollection();
+      updateSummaryBox();
+      showIntroNextActionCard(firstName || (firstArch && firstArch.id) || '');
+      renderUI(undefined, true);
+      return count;
+    }
     releasePortalQueue(opts.respawnIfNeeded !== false);
     if (opts.announce !== false && !isBrowsingMenus()) {
       const L = t();
@@ -9823,7 +9855,7 @@
       state.player.heading = 0;
     }
     if (indoorTracker) {
-      indoorTracker.recenterExplicit(captureCurrentIndoorReference(), nowPerf());
+      indoorTracker.recenterExplicit(captureCurrentIndoorReference(), nowPerf(), { isRunning: Boolean(state.running) });
       syncPositionRecoveryUI();
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) {
@@ -9832,8 +9864,9 @@
       indoorPdr.clearPendingMotion();
     }
     if (isHomePortalActive() && state.carriedCreatures.length > 0) {
-      deliverCarriedToPortal({ manualCheckIn: true });
-      return driftM;
+      if (deliverCarriedToPortal({ manualCheckIn: true })) {
+        return driftM;
+      }
     }
     const activeLeft = state.targets.filter((tg) => !tg.found).length;
     if (activeLeft === 0 && state.pendingRespawns.length === 0) {
@@ -10280,7 +10313,8 @@
       } else if (indoorTracker) {
         restoredIndoor = indoorTracker.onModeRestored(nowPerf(), {
           freshCenterStart: false,
-          currentRoomGeometry: getCurrentIndoorRoomGeometry()
+          currentRoomGeometry: getCurrentIndoorRoomGeometry(),
+          isRunning: Boolean(state.running)
         });
         if (restoredIndoor.restoredReference) {
           state.player.x = restoredIndoor.restoredReference.x;
@@ -10348,6 +10382,7 @@
         openStartPrompt();
         return;
       }
+      if (autoStart && state.targets.length === 0) return;
       if (autoStart) tick();
       if (opts && opts.silent) return;
       if (isPositionConfirmationRequired()) return;
@@ -13129,7 +13164,7 @@
         return;
       }
       if (indoorTracker) {
-        const res = indoorTracker.confirmStationary(nowPerf());
+        const res = indoorTracker.confirmStationary(nowPerf(), { isRunning: Boolean(state.running) });
         syncPositionRecoveryUI();
         if (!res.ok) return;
         if (res.reference) {
@@ -13228,7 +13263,7 @@
 
   btnMode.addEventListener('click', () => enableGpsMode());
   if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(false, { fromModeSwitch: true, wasRunning: state.running }));
-  if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { recenterIndoorHome(); setQuickDrawerOpen(false, 'play'); });
+  if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { setQuickDrawerOpen(false, 'play'); recenterIndoorHome(); });
   if (strideSlider) {
     strideSlider.addEventListener('input', (e) => {
       const nextStride = Math.min(0.85, Math.max(0.32, Math.round((parseFloat(e.target.value) || 0.52) * 100) / 100));

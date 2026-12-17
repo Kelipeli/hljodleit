@@ -330,13 +330,16 @@
       };
     }
 
-    confirmStationary(nowMs = 0) {
+    confirmStationary(nowMs = 0, opts = {}) {
       const s = this._state;
       if (!s.modeActive) {
         return { ok: false, reason: 'mode_inactive', reference: null, state: this.getSnapshot() };
       }
       if (!s.sessionActive || !this.hasValidReference()) {
         return { ok: false, reason: 'no_valid_reference', reference: null, state: this.getSnapshot() };
+      }
+      if (opts && typeof opts.isRunning === 'boolean') {
+        s.paused = !opts.isRunning;
       }
       s.unobservedMotion = false;
       s.missingSensorCoverage = false;
@@ -345,7 +348,7 @@
       return { ok: true, reason: null, reference: cloneReference(s.reference), state: this.getSnapshot() };
     }
 
-    recenterExplicit(reference, nowMs = 0) {
+    recenterExplicit(reference, nowMs = 0, opts = {}) {
       const s = this._state;
       if (!s.modeActive) {
         return { ok: false, reason: 'mode_inactive', reference: null, state: this.getSnapshot() };
@@ -355,6 +358,9 @@
         return { ok: false, reason: 'invalid_reference', reference: null, state: this.getSnapshot() };
       }
       s.sessionActive = true;
+      if (opts && typeof opts.isRunning === 'boolean') {
+        s.paused = !opts.isRunning;
+      }
       s.reference = cloned;
       s.unobservedMotion = false;
       s.missingSensorCoverage = false;
@@ -389,6 +395,9 @@
         };
       }
       s.modeActive = true;
+      if (opts && typeof opts.isRunning === 'boolean') {
+        s.paused = !opts.isRunning;
+      }
       if (!s.sessionActive) {
         s.confidence = 'reliable';
         s.reason = null;

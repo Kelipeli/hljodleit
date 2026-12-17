@@ -563,7 +563,7 @@
           this.shakeArmed = false;
           return this._makeResult({ shake: true, gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
         }
-        return this._makeResult({ gyroUpdated });
+        return this._makeResult({ gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
       }
 
       // 3. Rate-Aware Walking Bandpass (0.70 Hz - 3.2 Hz) on Vertical Axis
@@ -585,7 +585,7 @@
         this.lobePeakHorizMag = 0;
         this.lobePeakVertAbs = 0;
         this.recentValleyBp = Math.min(0, bp);
-        return this._makeResult({ gyroUpdated });
+        return this._makeResult({ gyroUpdated, hasValidAccel: true, hasValidRot: hasRot, gyroStationary });
       }
 
       const cfg = resolveSensConfig(sensMode, sensConfig);

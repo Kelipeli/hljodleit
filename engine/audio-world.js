@@ -29,14 +29,31 @@
     return room;
   }
 
+  function indoorRectHalfBound(halfDim, frac) {
+    var f = Number.isFinite(frac) ? frac : 0.90;
+    return Math.min(halfDim * 0.90, Math.max(0.25, halfDim * f));
+  }
+
+  function isPointInSafeSpots(x, y, safeSpots) {
+    if (!Array.isArray(safeSpots) || !safeSpots.length) return true;
+    for (var i = 0; i < safeSpots.length; i++) {
+      var sp = safeSpots[i];
+      if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
+      if (Math.hypot(x - sp.x, y - sp.y) <= sp.radius + 1e-6) return true;
+    }
+    return false;
+  }
+
   function computeSpreadProtocol(params) {
     var p = params || {};
     var radiusM = Number.isFinite(p.radiusM) ? p.radiusM : 15;
     var count = Math.max(1, Math.floor(Number(p.count) || 1));
     var capR = Number.isFinite(p.captureRadiusM) ? p.captureRadiusM : 2.5;
     if (p.isIndoor || radiusM <= 12) {
-      var minIn = Math.max(capR + 0.45, radiusM * 0.28);
-      var maxIn = Math.max(minIn + 0.5, radiusM * 0.90);
+      var maxIn = Math.max(0.25, radiusM * 0.90);
+      var desiredMinIn = Math.max(capR + 0.45, radiusM * 0.28);
+      var minIn = Math.min(maxIn * 0.88, desiredMinIn);
+      if (minIn >= maxIn) minIn = maxIn * 0.75;
       var idealSepIn = (2 * radiusM * 0.65) / Math.sqrt(Math.max(2, count));
       var minSepIn = Math.max(capR * 1.15, Math.min(maxIn * 1.1, idealSepIn));
       var repelIn = Math.max(capR * 1.25, minSepIn * 0.55);
@@ -444,6 +461,29 @@
 
     var room = normalizeRoom(c.indoorRoom);
     var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 1.3;
+    var indoorMaxR = (c.isIndoor && Number.isFinite(protocol.radiusM))
+      ? Math.min(maxFromCenter, Math.max(0.25, protocol.radiusM * 0.90))
+      : maxFromCenter;
+    var effectiveMaxFromCenter = c.isIndoor ? indoorMaxR : maxFromCenter;
+    var effectiveMinFromCenter = c.isIndoor ? Math.min(minFromCenter, effectiveMaxFromCenter * 0.88) : minFromCenter;
+    var insideIndoorBound = function (x, y) {
+      if (room) {
+        var bhw = indoorRectHalfBound(room.halfW, 0.90);
+        var bhl = indoorRectHalfBound(room.halfL, 0.90);
+        return Math.abs(x - center.x) <= bhw + 1e-6 &&
+          Math.abs(y - center.y) <= bhl + 1e-6;
+      }
+      if (c.isIndoor) {
+        return Math.hypot(x - center.x, y - center.y) <= effectiveMaxFromCenter + 1e-6;
+      }
+      return true;
+    };
+    var isValidPlacedPoint = function (x, y) {
+      if (!isPointSafe(x, y, true)) return false;
+      if (!insideIndoorBound(x, y)) return false;
+      if (hasSafeSpots && !isPointInSafeSpots(x, y, safeSpots)) return false;
+      return true;
+    };
 
     for (var i = 0; i < n; i++) {
       var sectorIdx = sectors[i];
@@ -451,24 +491,14 @@
       var bestPt = null;
       var bestScore = -1;
       var attempts = 44;
-      var insideIndoorBound = function (x, y) {
-        if (room) {
-          return Math.abs(x - center.x) <= Math.max(0.5, room.halfW * 0.90) &&
-            Math.abs(y - center.y) <= Math.max(0.5, room.halfL * 0.90);
-        }
-        if (c.isIndoor) {
-          return Math.hypot(x - center.x, y - center.y) <= maxFromCenter;
-        }
-        return true;
-      };
       for (var s = 0; s < attempts; s++) {
         var cand;
-        if (hasSafeSpots && s < 28) {
+        if (hasSafeSpots) {
           cand = sampleInSafeSpot();
           if (!insideIndoorBound(cand.x, cand.y)) continue;
         } else if (room) {
-          var hw = Math.max(0.5, room.halfW * 0.84);
-          var hl = Math.max(0.5, room.halfL * 0.84);
+          var hw = indoorRectHalfBound(room.halfW, 0.84);
+          var hl = indoorRectHalfBound(room.halfL, 0.84);
           cand = {
             x: center.x + (rand() * 2 - 1) * hw,
             y: center.y + (rand() * 2 - 1) * hl
@@ -479,10 +509,10 @@
           var jitter = (rand() - 0.5) * sSpan * 0.72;
           var angRad = ((baseRotation + sectorIdx * sSpan + jitter) * Math.PI) / 180;
           var rFrac = (i + 0.25 + rand() * 0.65) / n;
-          var dist = minFromCenter + (maxFromCenter - minFromCenter) * Math.min(1, Math.max(0, rFrac));
+          var dist = effectiveMinFromCenter + (effectiveMaxFromCenter - effectiveMinFromCenter) * Math.min(1, Math.max(0, rFrac));
           cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
         }
-        if (!isPointSafe(cand.x, cand.y, true)) continue;
+        if (!isValidPlacedPoint(cand.x, cand.y)) continue;
         if (placed.length === 0) {
           bestPt = cand;
           break;
@@ -501,7 +531,7 @@
       if (!bestPt && !hasSafeSpots && c.osm && c.osm.active && c.osm.paths && c.osm.paths.length > 0) {
         var path = c.osm.paths[i % c.osm.paths.length];
         var pt = path[Math.floor(rand() * path.length)];
-        if (pt && isPointSafe(pt.x, pt.y, true)) bestPt = { x: pt.x, y: pt.y };
+        if (pt && isValidPlacedPoint(pt.x, pt.y)) bestPt = { x: pt.x, y: pt.y };
       }
       if (bestPt) placed.push(bestPt);
     }
@@ -520,8 +550,8 @@
             var p1y = placed[a].y - ny * push;
             var p2x = placed[b].x + nx * push;
             var p2y = placed[b].y + ny * push;
-            if (isPointSafe(p1x, p1y, true)) { placed[a].x = p1x; placed[a].y = p1y; }
-            if (isPointSafe(p2x, p2y, true)) { placed[b].x = p2x; placed[b].y = p2y; }
+            if (isValidPlacedPoint(p1x, p1y)) { placed[a].x = p1x; placed[a].y = p1y; }
+            if (isValidPlacedPoint(p2x, p2y)) { placed[b].x = p2x; placed[b].y = p2y; }
           }
         }
       }
@@ -529,16 +559,16 @@
         for (var ci = 0; ci < placed.length; ci++) {
           var clamped;
           if (room) {
-            var chw = Math.max(0.5, room.halfW * 0.85);
-            var chl = Math.max(0.5, room.halfL * 0.85);
+            var chw = indoorRectHalfBound(room.halfW, 0.85);
+            var chl = indoorRectHalfBound(room.halfL, 0.85);
             clamped = {
               x: Math.max(center.x - chw, Math.min(center.x + chw, placed[ci].x)),
               y: Math.max(center.y - chl, Math.min(center.y + chl, placed[ci].y))
             };
           } else {
-            clamped = clampToRing(placed[ci], center, minFromCenter, maxFromCenter, rand);
+            clamped = clampToRing(placed[ci], center, effectiveMinFromCenter, effectiveMaxFromCenter, rand);
           }
-          if (isPointSafe(clamped.x, clamped.y, true)) placed[ci] = clamped;
+          if (isValidPlacedPoint(clamped.x, clamped.y)) placed[ci] = clamped;
         }
       }
     }
@@ -566,14 +596,21 @@
     var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 1.3;
     var minPlayerSep = Math.max(capR + 0.6, activeR * 0.35);
     var room = normalizeRoom(c.indoorRoom);
+    var indoorMaxR = (c.isIndoor && Number.isFinite(activeR))
+      ? Math.min(maxFromCenter, Math.max(0.25, activeR * 0.90))
+      : maxFromCenter;
+    var effectiveMaxFromCenter = c.isIndoor ? indoorMaxR : maxFromCenter;
+    var effectiveMinFromCenter = c.isIndoor ? Math.min(minFromCenter, effectiveMaxFromCenter * 0.88) : minFromCenter;
 
     var insideIndoorBound = function (x, y) {
       if (room) {
-        return Math.abs(x - homeCenter.x) <= Math.max(0.5, room.halfW * 0.90) &&
-          Math.abs(y - homeCenter.y) <= Math.max(0.5, room.halfL * 0.90);
+        var bhw = indoorRectHalfBound(room.halfW, 0.90);
+        var bhl = indoorRectHalfBound(room.halfL, 0.90);
+        return Math.abs(x - homeCenter.x) <= bhw + 1e-6 &&
+          Math.abs(y - homeCenter.y) <= bhl + 1e-6;
       }
       if (c.isIndoor) {
-        return Math.hypot(x - homeCenter.x, y - homeCenter.y) <= maxFromCenter;
+        return Math.hypot(x - homeCenter.x, y - homeCenter.y) <= effectiveMaxFromCenter + 1e-6;
       }
       return true;
     };
@@ -583,7 +620,7 @@
 
     for (var s = 0; s < 48; s++) {
       var cx, cy;
-      if (hasSafeSpots && s < 28) {
+      if (hasSafeSpots) {
         var sp = safeSpots[Math.floor(rand() * safeSpots.length)];
         var sang = rand() * Math.PI * 2;
         var sr = Math.sqrt(rand()) * sp.radius;
@@ -591,17 +628,18 @@
         cy = sp.y + Math.cos(sang) * sr;
         if (!insideIndoorBound(cx, cy)) continue;
       } else if (room) {
-        var hw = Math.max(0.5, room.halfW * 0.84);
-        var hl = Math.max(0.5, room.halfL * 0.84);
+        var hw = indoorRectHalfBound(room.halfW, 0.84);
+        var hl = indoorRectHalfBound(room.halfL, 0.84);
         cx = homeCenter.x + (rand() * 2 - 1) * hw;
         cy = homeCenter.y + (rand() * 2 - 1) * hl;
       } else {
         var ang = rand() * Math.PI * 2;
-        var dist = minFromCenter + rand() * (maxFromCenter - minFromCenter);
+        var dist = effectiveMinFromCenter + rand() * (effectiveMaxFromCenter - effectiveMinFromCenter);
         cx = homeCenter.x + Math.sin(ang) * dist;
         cy = homeCenter.y + Math.cos(ang) * dist;
       }
-      if (!isPointSafe(cx, cy, true)) continue;
+      if (!isPointSafe(cx, cy, true) || !insideIndoorBound(cx, cy)) continue;
+      if (hasSafeSpots && !isPointInSafeSpots(cx, cy, safeSpots)) continue;
 
       var playerDist = Math.hypot(cx - playerPos.x, cy - playerPos.y);
       var minOtherDist = maxFromCenter;
@@ -687,8 +725,8 @@
 
       var insideModeBounds = true;
       if (useRoomBound) {
-        var hw = Math.max(0.6, room.halfW * 0.86);
-        var hl = Math.max(0.6, room.halfL * 0.86);
+        var hw = indoorRectHalfBound(room.halfW, 0.86);
+        var hl = indoorRectHalfBound(room.halfL, 0.86);
         if (!isInsideRectBounds(nx, ny, homeCenter, hw, hl, 0)) {
           insideModeBounds = false;
           tg.moveAngle = Math.atan2(homeCenter.x - tg.x, homeCenter.y - tg.y) + (rand() - 0.5) * 0.5;
