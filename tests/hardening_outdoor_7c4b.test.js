@@ -83,9 +83,10 @@ test('7C.4b: stationary drift and decoupled walkCredit suppress false walking cr
     });
     if (r.action === 'move') {
       assert.equal(typeof r.walkCredit, 'number');
-      assert.ok(r.walkCredit >= 0 && r.walkCredit <= r.stepDist + 1e-9);
+      assert.ok(r.walkCredit >= 0 && r.walkCredit <= r.stepDist + 1.25 + 1e-6);
       filtDisp += r.stepDist;
       walkCred += r.walkCredit;
+      assert.ok(walkCred <= filtDisp + 1e-9, `Cumulative walkCredit (${walkCred.toFixed(2)}m) must never exceed cumulative stepDist (${filtDisp.toFixed(2)}m)`);
       fx = r.x; fy = r.y;
     }
     if (r.action === 'move' || r.action === 'jitter') last = nowMs;
