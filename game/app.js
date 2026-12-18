@@ -5139,6 +5139,11 @@
     setTextIfChanged(gpsStatusText, nextText);
   }
 
+  function isOutdoorCircularRadiusActive() {
+    const osmEnabled = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
+    return state.outdoorAreaMode === 'radius' && !(osmEnabled && state.osm.isOfflinePack);
+  }
+
   function syncOutdoorModeUI() {
     const L = t();
     setValIfChanged(outdoorAreaModeSelect, state.outdoorAreaMode);
@@ -5195,7 +5200,7 @@
     if (infoEl) {
       const { minM, maxM, exact } = getOutdoorSpawnRange();
       let summaryTxt = exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM);
-      const isRadiusBounded = state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.isOfflinePack);
+      const isRadiusBounded = isOutdoorCircularRadiusActive();
       if (isRadiusBounded && typeof L.spawnDistRadiusClampNote === 'function') {
         const effCap = Math.round(Math.max(captureRadius() + 2, (state.playRadiusM || 35) * 0.96));
         if (maxM > effCap) {
@@ -5267,8 +5272,14 @@
           requirePresetAllowlist: true
         });
       }
-      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode) return null;
+      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off') return null;
       const parsed = parseOverpassToLocalMap(data, frameOrigin);
+      const parsedTotal = parsed && parsed.counts
+        ? (parsed.counts.parks + parsed.counts.paths + parsed.counts.hazards + (parsed.streetLines ? parsed.streetLines.length : 0) + (parsed.barrierLines ? parsed.barrierLines.length : 0))
+        : 0;
+      if (opts.preserveExistingOnError && state.osm.active && parsedTotal === 0) {
+        return null;
+      }
       GpsNav.writeOsmCache(safeStore, cacheKey, Object.assign({}, parsed, { origin: { lat: frameOrigin.lat, lon: frameOrigin.lon } }), { storageKey: OSM_CACHE_KEY, maxEntries: 4, nowMs: nowEpoch() });
       applyOsmDataToState(parsed, frameOrigin);
       state.osm.fetchedCenter = { x: state.player.x, y: state.player.y };
@@ -5281,7 +5292,7 @@
       if (!isBrowsingMenus()) renderUI();
       return parsed;
     } catch (err) {
-      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode) return null;
+      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off') return null;
       const cached = GpsNav.readOsmCache(safeStore, cacheKey, OSM_CACHE_KEY);
       if (cached && cached.origin && Number.isFinite(cached.origin.lat) && Number.isFinite(cached.origin.lon)) {
         let shifted = cached;
@@ -5317,6 +5328,22 @@
           if (!isBrowsingMenus()) speakSystem(autoNotice, false);
         }
         return applyOfflinePresetPaths(nearbyPack, frameOrigin, Object.assign({ fallbackToPresetOrigin: false }, opts));
+      }
+      const existingCoversFrame = Boolean(
+        opts.preserveExistingOnError &&
+        state.osm.active &&
+        state.osm.origin &&
+        frameOrigin &&
+        Number.isFinite(state.osm.origin.lat) &&
+        Number.isFinite(state.osm.origin.lon) &&
+        Math.hypot(
+          Geo.gpsToMeters(state.osm.origin.lat, state.osm.origin.lon, frameOrigin).x,
+          Geo.gpsToMeters(state.osm.origin.lat, state.osm.origin.lon, frameOrigin).y
+        ) <= Math.max(120, (state.osm.fetchedRadiusM || 150) * 0.75)
+      );
+      if (existingCoversFrame) {
+        if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
+        return null;
       }
       if (!opts.quiet) {
         clearOsmMapData({ statusKey: 'osmStatusOffline' });
@@ -7706,7 +7733,7 @@
       }
       const useCustom = state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
       const osmEnabled = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
-      const useCircle = state.outdoorAreaMode === 'radius' && !(osmEnabled && state.osm.isOfflinePack);
+      const useCircle = isOutdoorCircularRadiusActive();
       if (typeof Geo.evaluateMovementSegmentSafety === 'function') {
         const segOk = Geo.evaluateMovementSegmentSafety(tg.x, tg.y, cx, cy, {
           osm: osmEnabled ? state.osm : null,
@@ -8097,7 +8124,7 @@
         linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
         useCircleBound: state.mode === 'indoor'
           ? !useRoomBound
-          : (state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.mode !== 'off' && state.osm.isOfflinePack)),
+          : isOutdoorCircularRadiusActive(),
         safeSpots: state.mode === 'gps' ? [] : state.safeSpots,
         rand,
         isPointSafe
@@ -10687,20 +10714,24 @@
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         let confirmedAfterGap = false;
         if (state.gpsPendingConfirm) {
+          const pendAge = nowGps - state.gpsPendingConfirm.ts;
+          const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
+          const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
+          const curAcc = Number.isFinite(accuracy) ? accuracy : 10;
+          const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (Math.max(0, pendAge) / 1000) * 2.2));
+          const agreesWithPending = Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM;
           // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
           if (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null && rawObsTs <= state.gpsPendingConfirm.obsTs) {
             recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
             return;
           }
-          const pendAge = nowGps - state.gpsPendingConfirm.ts;
-          if (pendAge <= 12000) {
-            const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
-            const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
-            const curAcc = Number.isFinite(accuracy) ? accuracy : 10;
-            const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (pendAge / 1000) * 2.2));
-            if (Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM) {
-              confirmedAfterGap = true;
-            }
+          // When either observation lacks a reliable OS timestamp, require >= 500 ms elapsed before corroboration (ALPHA-02).
+          if ((rawObsTs === null || state.gpsPendingConfirm.obsTs === null) && pendAge < 500 && agreesWithPending) {
+            recordDiag('gps', 'rapid_unverified_confirm');
+            return;
+          }
+          if (pendAge >= 0 && pendAge <= 12000 && agreesWithPending) {
+            confirmedAfterGap = true;
           }
           state.gpsPendingConfirm = null;
         }
@@ -10866,7 +10897,8 @@
           spawnParkTargets(false);
           addLog(`GPS refined (±${Math.round(acc)}m)`);
           if (state.osm.mode !== 'off' && !appliedOfflinePreset) {
-            fetchOsmMapForOrigin(state.gpsOrigin);
+            const keepExisting = Boolean(state.osm.active);
+            fetchOsmMapForOrigin(state.gpsOrigin, { quiet: keepExisting, preserveExistingOnError: keepExisting });
           }
         } else if (filt.action === 'rejected_spike') {
           recordDiag('gps', `spike jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
@@ -13534,8 +13566,10 @@
     osmModeSelect.addEventListener('change', (e) => {
       state.osm.mode = e.target.value;
       state.osm.autoFlippedPathsOnly = false;
+      if (state.osm.mode === 'off') ++osmFetchSeq;
       savePrefs();
       updateOsmStatusUI();
+      syncOutdoorModeUI();
       if (state.mode !== 'indoor') {
         if (state.osm.mode !== 'off' && !state.osm.active) {
           fetchOsmMapForOrigin(state.gpsOrigin || null, { forceRespawn: true, manual: true });

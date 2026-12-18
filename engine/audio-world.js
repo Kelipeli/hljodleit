@@ -279,6 +279,9 @@
     var poly = Array.isArray(c.customPoly) && c.customPoly.length >= 3 ? c.customPoly : null;
     if (mode === 'custom') {
       if (!poly) return null;
+      if (geom && typeof geom.validateCustomPolygon === 'function' && !geom.validateCustomPolygon(poly).valid) {
+        return null;
+      }
       var metrics = c.customMetrics || computePolygonMetrics(poly);
       var safeInset = metrics ? metrics.safeInsetM : 1.5;
       var polyCap = metrics && Number.isFinite(metrics.equivRadiusM) ? Math.max(capR + 1.5, metrics.equivRadiusM * 0.92) : effMax;
@@ -286,6 +289,7 @@
       var cMax = exact ? cMin : Math.min(effMax, Math.max(cMin, polyCap));
       var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (var k = 0; k < poly.length; k++) {
+        if (!poly[k] || !Number.isFinite(poly[k].x) || !Number.isFinite(poly[k].y)) return null;
         if (poly[k].x < minX) minX = poly[k].x;
         if (poly[k].x > maxX) maxX = poly[k].x;
         if (poly[k].y < minY) minY = poly[k].y;
@@ -302,7 +306,7 @@
         var csc = scoreCandidate(ccx, ccy, 80 + rand() * 25);
         if (csc > cBestScore) { cBestScore = csc; cBest = { x: ccx, y: ccy }; }
       }
-      var insets = [safeInset, 0.4, 0];
+      var insets = [safeInset, 0.4, 1e-6];
       for (var ii = 0; ii < insets.length; ii++) {
         if (cBest) break;
         var inset = insets[ii];
@@ -318,10 +322,10 @@
         }
       }
       if (cBest) return cBest;
-      var safeCenterPt = (metrics && metrics.safeCenter && pointInPolygon(metrics.safeCenter.x, metrics.safeCenter.y, poly))
+      var safeCenterPt = (metrics && metrics.safeCenter && isInsidePolygonWithInset(metrics.safeCenter.x, metrics.safeCenter.y, poly, 1e-6))
         ? metrics.safeCenter
         : (geom && typeof geom.findSafeInteriorPoint === 'function' ? geom.findSafeInteriorPoint(poly, null) : null);
-      if (safeCenterPt && pointInPolygon(safeCenterPt.x, safeCenterPt.y, poly) && isPointSafe(safeCenterPt.x, safeCenterPt.y, true)) {
+      if (safeCenterPt && isInsidePolygonWithInset(safeCenterPt.x, safeCenterPt.y, poly, 1e-6) && isPointSafe(safeCenterPt.x, safeCenterPt.y, true)) {
         return { x: safeCenterPt.x, y: safeCenterPt.y };
       }
       return null;

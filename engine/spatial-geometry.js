@@ -194,14 +194,42 @@
     return false;
   }
 
+  function validateCustomPolygon(poly) {
+    if (!Array.isArray(poly) || poly.length < 3) {
+      return { valid: false, reason: 'too_few_vertices', areaM2: 0 };
+    }
+    let area2 = 0;
+    let perim = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) {
+        return { valid: false, reason: 'non_finite_vertex', areaM2: 0 };
+      }
+      area2 += a.x * b.y - b.x * a.y;
+      perim += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    const areaM2 = Math.abs(area2) * 0.5;
+    if (!(areaM2 > 1e-4) || !(perim > 1e-4)) {
+      return { valid: false, reason: 'zero_area', areaM2 };
+    }
+    if (isPolygonSelfIntersecting(poly)) {
+      return { valid: false, reason: 'self_intersecting', areaM2 };
+    }
+    return { valid: true, reason: 'ok', areaM2, perim };
+  }
+
   function findSafeInteriorPoint(poly, preferredPt = null) {
-    if (!Array.isArray(poly) || poly.length < 3) return null;
-    if (preferredPt && Number.isFinite(preferredPt.x) && Number.isFinite(preferredPt.y) && pointInPolygon(preferredPt.x, preferredPt.y, poly)) {
+    const check = validateCustomPolygon(poly);
+    if (!check.valid) return null;
+    const MIN_INTERIOR_CLR = 1e-6;
+    if (preferredPt && Number.isFinite(preferredPt.x) && Number.isFinite(preferredPt.y) &&
+        pointInPolygon(preferredPt.x, preferredPt.y, poly) &&
+        distToPolygonEdge(preferredPt.x, preferredPt.y, poly) > MIN_INTERIOR_CLR) {
       return { x: preferredPt.x, y: preferredPt.y };
     }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const p of poly) {
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y;
@@ -209,7 +237,7 @@
     }
     if (maxX - minX <= 1e-6 || maxY - minY <= 1e-6) return null;
     let best = null;
-    let bestClearance = -1;
+    let bestClearance = MIN_INTERIOR_CLR;
     const consider = (x, y) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       if (!pointInPolygon(x, y, poly)) return;
@@ -938,6 +966,7 @@
     evaluateMovementSegmentSafety,
     distToPolygonEdge,
     isPolygonSelfIntersecting,
+    validateCustomPolygon,
     findSafeInteriorPoint,
     computePolygonMetrics,
     isInsidePolygonWithInset,
