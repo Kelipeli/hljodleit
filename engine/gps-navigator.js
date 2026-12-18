@@ -55,10 +55,13 @@
     var lastObsAtMs = Number.isFinite(params.lastTrustedObsAtMs) && params.lastTrustedObsAtMs > 0
       ? params.lastTrustedObsAtMs
       : lastMoveAtMs;
-    var dtObs = lastObsAtMs > 0 ? Math.max(0, (nowMs - lastObsAtMs) / 1000) : 0;
-    var recentFix = dtObs <= 15;
-    var effectiveDt = Math.max(0.15, dtObs);
-    var gateBySpeed = Boolean(params.gateBySpeed) && dtObs <= 15 && lastObsAtMs > 0;
+    var lastAnyObsAtMs = Number.isFinite(params.lastAnyObsAtMs) && params.lastAnyObsAtMs > 0
+      ? Math.max(lastObsAtMs, params.lastAnyObsAtMs)
+      : lastObsAtMs;
+    var dtSilence = lastAnyObsAtMs > 0 ? Math.max(0, (nowMs - lastAnyObsAtMs) / 1000) : 0;
+    var recentFix = dtSilence <= 15;
+    var effectiveDt = Math.max(0.15, dtSilence);
+    var gateBySpeed = Boolean(params.gateBySpeed) && recentFix && lastObsAtMs > 0;
     var maxPlausibleStep = Math.max(2.8, effectiveDt * 2.8);
 
     // Validate displacement BEFORE accepting an origin refinement so a 500m jump with improved accuracy is rejected.
@@ -95,7 +98,7 @@
       (
         (recentFix && lastObsAtMs > 0 && jump > Math.max(200, effectiveDt * 12)) ||
         (recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) ||
-        (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))
+        (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 1.5))
       )
     ) {
       return { action: 'rejected_spike', jump: jump, acc: acc };

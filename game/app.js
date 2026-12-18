@@ -1913,6 +1913,7 @@
     setQuickDrawerOpen(false, 'none');
     switchTab('play', false);
     if (state.running) setGameRunning(false, false);
+    clearActiveGpsWatch();
     state.mode = 'indoor';
     if (indoorTracker) {
       indoorTracker.onModeRestored(nowPerf(), {
@@ -9806,7 +9807,7 @@
         if (state.activeMovement) {
           scheduleMovementHintTimer(9000);
         }
-        if (!isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired()) {
+        if (!isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired() && (state.mode !== 'gps' || isGpsReady())) {
           const rem = getCurrentAdventureObjectiveReminder();
           const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
           if (msg) speakSystem(msg, false);
@@ -10147,7 +10148,12 @@
     if (state.gpsPendingConfirm && (now - state.gpsPendingConfirm.ts) <= 12000) {
       return { ready: false, status: 'recovering', ageMs, acc };
     }
-    if (state.gpsContradiction && state.gpsContradiction.count >= 2 && (now - state.gpsContradiction.lastTs) <= 12000) {
+    const hasActiveRecoveryElig = Boolean(
+      state.gpsRecoveryEligibility &&
+      now <= state.gpsRecoveryEligibility.expiresAtMs &&
+      state.gpsRecoveryEligibility.trustedFollowups < 3
+    );
+    if (hasActiveRecoveryElig && state.gpsContradiction && state.gpsContradiction.count >= 2 && (now - state.gpsContradiction.lastTs) <= 12000) {
       return { ready: false, status: 'recovering', ageMs, acc };
     }
     if (typeof acc === 'number' && Number.isFinite(acc) && acc > maxAccM) {
@@ -10170,6 +10176,7 @@
     state.gpsContradiction = null;
     state.gpsRecoveryEligibility = null;
     state.gpsLastContradictionRecoveryAt = 0;
+    state.lastGpsAnyObsAt = 0;
     state.gpsReceiptLagMs = 0;
     state.lastDisplayedReady = null;
     if (state.gpsWatchId !== null) {
@@ -10692,6 +10699,7 @@
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
       state.lastGpsTrustedObsAt = 0;
+      state.lastGpsAnyObsAt = 0;
       state.lastGpsObsEpochMs = 0;
       state.gpsReceiptLagMs = 0;
       clearOsmMapData({ statusKey: 'osmStatusIdle' });
@@ -10739,28 +10747,33 @@
         let confirmedAfterGap = false;
         if (state.gpsPendingConfirm) {
           const pendAge = nowGps - state.gpsPendingConfirm.ts;
-          const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
-          const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
-          const curAcc = Number.isFinite(accuracy) ? accuracy : 10;
-          const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (Math.max(0, pendAge) / 1000) * 2.2));
-          const agreesWithPending = Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM;
-          const obsDelta = (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null)
-            ? (rawObsTs - state.gpsPendingConfirm.obsTs)
-            : null;
-          // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
-          if (obsDelta !== null && obsDelta <= 0) {
-            recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
-            return;
+          const canCorroborateAcc = Number.isFinite(accuracy) && accuracy <= 25;
+          if (!canCorroborateAcc) {
+            if (pendAge > 12000) state.gpsPendingConfirm = null;
+          } else {
+            const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
+            const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
+            const curAcc = accuracy;
+            const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (Math.max(0, pendAge) / 1000) * 2.2));
+            const agreesWithPending = Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM;
+            const obsDelta = (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null)
+              ? (rawObsTs - state.gpsPendingConfirm.obsTs)
+              : null;
+            // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
+            if (obsDelta !== null && obsDelta <= 0) {
+              recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
+              return;
+            }
+            // Require minimum temporal separation (>= 750ms) to prevent rapid correlated bursts from confirming (OUT-001D / ALPHA-02).
+            if (agreesWithPending && (pendAge < MIN_CONFIRM_SEP_MS || (obsDelta !== null && obsDelta < MIN_CONFIRM_SEP_MS))) {
+              recordDiag('gps', 'rapid_correlated_confirm_blocked');
+              return;
+            }
+            if (pendAge >= MIN_CONFIRM_SEP_MS && pendAge <= 12000 && agreesWithPending) {
+              confirmedAfterGap = true;
+            }
+            state.gpsPendingConfirm = null;
           }
-          // Require minimum temporal separation (>= 750ms) to prevent rapid correlated bursts from confirming (OUT-001D / ALPHA-02).
-          if (agreesWithPending && (pendAge < MIN_CONFIRM_SEP_MS || (obsDelta !== null && obsDelta < MIN_CONFIRM_SEP_MS))) {
-            recordDiag('gps', 'rapid_correlated_confirm_blocked');
-            return;
-          }
-          if (pendAge >= MIN_CONFIRM_SEP_MS && pendAge <= 12000 && agreesWithPending) {
-            confirmedAfterGap = true;
-          }
-          state.gpsPendingConfirm = null;
         }
         const filterOpts = {
           lat: latitude,
@@ -10773,6 +10786,7 @@
           playerHeading: state.player.heading,
           lastMoveAtMs: state.lastGpsMoveAt,
           lastTrustedObsAtMs: state.lastGpsTrustedObsAt,
+          lastAnyObsAtMs: state.lastGpsAnyObsAt,
           nowMs: nowGps,
           confirmedAfterGap,
           canRefineOrigin: !anyProgress && state.tutorialStep === 0 && !isOutdoorRecordingActive(),
@@ -10832,10 +10846,13 @@
             didContradictionRollback = true;
             filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
             recordDiag('gps', `contradiction_recovery count=${curC.count} span=${Math.round(spanMs)}ms`);
+          } else if (curC.count >= 2 && state.running && state.gpsOrigin) {
+            silenceDirectionalAudioForGpsLoss();
           }
         }
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
         if (isAcceptedFix) {
+          state.gpsPendingConfirm = null;
           state.gpsContradiction = null;
           if (filt.action === 'move' && filt.isRecovery && !didContradictionRollback) {
             // Open bounded recovery eligibility window (20s or 3 trusted follow-up fixes) after a post-gap relocation.
@@ -10872,6 +10889,7 @@
         }
         if (filt.action === 'rejected_spike' && filt.needsConfirm) {
           state.gpsPendingConfirm = { lat: latitude, lon: longitude, acc, ts: nowGps, obsTs: rawObsTs };
+          if (state.running && state.gpsOrigin) silenceDirectionalAudioForGpsLoss();
           recordDiag('gps', `gap_confirm_pending jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
@@ -10882,6 +10900,7 @@
         if (isAcceptedFix) {
           const wasInterrupted = Boolean(state.gpsSignalLost || state.gpsUnreliableAnnounced);
           state.lastGpsTrustedObsAt = nowGps;
+          state.lastGpsAnyObsAt = nowGps;
           if (rawObsTs !== null) state.lastGpsObsEpochMs = rawObsTs;
           state.gpsReceiptLagMs = fixAge;
           state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps - fixAge, lagMs: fixAge };
@@ -11000,6 +11019,9 @@
             fetchOsmMapForOrigin(state.gpsOrigin, { quiet: keepExisting, preserveExistingOnError: keepExisting });
           }
         } else if (filt.action === 'rejected_spike') {
+          if (!filt.needsConfirm && filt.reason !== 'post_gap_low_trust') {
+            state.lastGpsAnyObsAt = nowGps;
+          }
           recordDiag('gps', `spike jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
@@ -14211,6 +14233,7 @@
         }
         if (state.mode === 'gps' && state.gpsOrigin && !state.gpsSignalLost) {
           state.lastGpsTrustedObsAt = nowPerf();
+          state.lastGpsAnyObsAt = state.lastGpsTrustedObsAt;
         }
         tick();
         renderUI(undefined, true);
@@ -14294,6 +14317,7 @@
           state.gpsAccuracy = 5;
           state.gpsLastFixAt = nowPerf();
           state.lastGpsTrustedObsAt = nowPerf();
+          state.lastGpsAnyObsAt = state.lastGpsTrustedObsAt;
         }
         clearTargets();
         const arch = CREATURES.find((c) => c.id === creatureId) || CREATURES[0];
