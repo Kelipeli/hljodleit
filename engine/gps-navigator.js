@@ -21,9 +21,110 @@
     return v < lo ? lo : (v > hi ? hi : v);
   }
 
+  function smoothstep(x) {
+    var c = clampVal(x, 0, 1);
+    return c * c * (3 - 2 * c);
+  }
+
+  function smoothstepRange(e0, e1, x) {
+    return smoothstep((x - e0) / (e1 - e0));
+  }
+
   function euroAlpha(cutoffHz, dt) {
     var tau = 1 / (2 * Math.PI * (cutoffHz > 0.001 ? cutoffHz : 0.001));
     return 1 / (1 + tau / (dt > 0.05 ? dt : 0.05));
+  }
+
+  // O(W) sliding-buffer HAC-adjusted OLS motion classifier (W <= 12, ~9.5s).
+  // Separates genuine walking (even with 100% missed steps and sigma=0.8-1.6m noise)
+  // from both white and AR(1) rho=0.7-0.9 stationary GPS drift.
+  function classifyMotionWindow(buf, acc, anchorX, anchorY) {
+    var n = buf.length;
+    if (n < 4) return { ready: false, rawConf: 0, vOls: 0 };
+    var t0 = buf[0].t;
+    var span = buf[n - 1].t - t0;
+    if (span < 2.0) return { ready: false, rawConf: 0, vOls: 0 };
+
+    var i, sumT = 0, sumX = 0, sumY = 0;
+    for (i = 0; i < n; i++) {
+      sumT += buf[i].t - t0;
+      sumX += buf[i].x;
+      sumY += buf[i].y;
+    }
+    var mt = sumT / n;
+    var mx = sumX / n;
+    var my = sumY / n;
+
+    var stt = 0, stx = 0, sty = 0, sst = 0;
+    for (i = 0; i < n; i++) {
+      var dt = (buf[i].t - t0) - mt;
+      var dx = buf[i].x - mx;
+      var dy = buf[i].y - my;
+      stt += dt * dt;
+      stx += dt * dx;
+      sty += dt * dy;
+      sst += dx * dx + dy * dy;
+    }
+    var vx = stt > 1e-6 ? stx / stt : 0;
+    var vy = stt > 1e-6 ? sty / stt : 0;
+    var vOls = Math.hypot(vx, vy);
+    var ssr = (vx * vx + vy * vy) * stt;
+    var sse = Math.max(1e-9, sst - ssr);
+    var fStat = (n - 2) * (ssr / sse);
+    var resRms = Math.sqrt(sse / Math.max(1, n - 2));
+
+    var sumDp2 = 0, resDot = 0, resN0 = 0, resN1 = 0, prevEx = 0, prevEy = 0;
+    for (i = 0; i < n; i++) {
+      var dti = (buf[i].t - t0) - mt;
+      var ex = (buf[i].x - mx) - vx * dti;
+      var ey = (buf[i].y - my) - vy * dti;
+      if (i > 0) {
+        var dpx = buf[i].x - buf[i - 1].x;
+        var dpy = buf[i].y - buf[i - 1].y;
+        sumDp2 += dpx * dpx + dpy * dpy;
+        resDot += ex * prevEx + ey * prevEy;
+        resN0 += prevEx * prevEx + prevEy * prevEy;
+        resN1 += ex * ex + ey * ey;
+      }
+      prevEx = ex;
+      prevEy = ey;
+    }
+    var sigmaHat = Math.sqrt(sumDp2 / (n - 1)) / Math.SQRT2;
+    var rhoRes = (resN0 > 1e-9 && resN1 > 1e-9) ? clampVal(resDot / Math.sqrt(resN0 * resN1), -0.95, 0.95) : 0;
+    var rhoCorr = clampVal(rhoRes + 2.0 / n, 0, 0.88);
+    var hacFactor = (1 - rhoCorr) / (1 + rhoCorr);
+    var fHac = fStat * hacFactor;
+    var snrHac = ((vOls * span) / Math.max(0.35, resRms, sigmaHat * 0.75)) * Math.sqrt(hacFactor);
+
+    var slopeGate = 1.0;
+    if (n >= 6) {
+      var mid = Math.floor(n / 2);
+      var n2 = n - mid;
+      var st1 = 0, sx1 = 0, sy1 = 0, st2 = 0, sx2 = 0, sy2 = 0;
+      for (i = 0; i < mid; i++) { st1 += buf[i].t; sx1 += buf[i].x; sy1 += buf[i].y; }
+      for (i = mid; i < n; i++) { st2 += buf[i].t; sx2 += buf[i].x; sy2 += buf[i].y; }
+      st1 /= mid; sx1 /= mid; sy1 /= mid;
+      st2 /= n2; sx2 /= n2; sy2 /= n2;
+      var tt1 = 0, tx1 = 0, ty1 = 0, tt2 = 0, tx2 = 0, ty2 = 0, d;
+      for (i = 0; i < mid; i++) { d = buf[i].t - st1; tt1 += d * d; tx1 += d * (buf[i].x - sx1); ty1 += d * (buf[i].y - sy1); }
+      for (i = mid; i < n; i++) { d = buf[i].t - st2; tt2 += d * d; tx2 += d * (buf[i].x - sx2); ty2 += d * (buf[i].y - sy2); }
+      var vx1 = tt1 > 1e-6 ? tx1 / tt1 : 0;
+      var vy1 = tt1 > 1e-6 ? ty1 / tt1 : 0;
+      var vx2 = tt2 > 1e-6 ? tx2 / tt2 : 0;
+      var vy2 = tt2 > 1e-6 ? ty2 / tt2 : 0;
+      var hm1 = Math.hypot(vx1, vy1);
+      var hm2 = Math.hypot(vx2, vy2);
+      var slopeCos = (hm1 > 1e-6 && hm2 > 1e-6) ? ((vx1 * vx2 + vy1 * vy2) / (hm1 * hm2)) : 0;
+      slopeGate = smoothstepRange(-0.10, 0.50, slopeCos);
+    }
+
+    var ancRatio = Math.hypot(mx - anchorX, my - anchorY) / Math.max(1.3, acc * 0.32);
+    var rawConf = smoothstepRange(2.2, 8.5, fHac)
+      * smoothstepRange(1.6, 3.8, snrHac)
+      * slopeGate
+      * smoothstepRange(0.14, 0.34, vOls)
+      * smoothstepRange(0.50, 1.35, ancRatio);
+    return { ready: true, rawConf: rawConf, vOls: vOls };
   }
 
   function createGpsFilterState() {
@@ -40,9 +141,20 @@
       stillMs: 0,
       vx: 0,
       vy: 0,
+      vxSlow: 0,
+      vySlow: 0,
       speedEma: 0,
       resEma: 1.5,
-      nObs: 0
+      nObs: 0,
+      win: [],
+      moveConf: 0,
+      anchorX: 0,
+      anchorY: 0,
+      anchorInit: false,
+      stillFast: 0,
+      stillSlow: 0,
+      stillConf: 0,
+      stepRateEma: 0
     };
   }
 
@@ -60,9 +172,21 @@
     fs.stillMs = 0;
     fs.vx = 0;
     fs.vy = 0;
+    fs.vxSlow = 0;
+    fs.vySlow = 0;
     fs.speedEma = 0;
     fs.resEma = 1.5;
     fs.nObs = 0;
+    if (Array.isArray(fs.win)) fs.win.length = 0;
+    else fs.win = [];
+    fs.moveConf = 0;
+    fs.anchorX = 0;
+    fs.anchorY = 0;
+    fs.anchorInit = false;
+    fs.stillFast = 0;
+    fs.stillSlow = 0;
+    fs.stillConf = 0;
+    fs.stepRateEma = 0;
     return fs;
   }
 
@@ -174,21 +298,28 @@
 
     var isRecovery = Boolean(params.confirmedAfterGap);
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
-    var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
+    var motionActive = Boolean(params.motionActive);
+    var recentStep = Boolean(params.recentStep);
+    var stepGatedStill = motionActive && !recentStep;
     var alphaBase = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
     var alpha = alphaBase;
+    var outStillConf = 0;
+    var outCreditWeight = 1;
 
     if (isRecovery) {
       if (fs) resetGpsFilterState(fs);
     } else if (fs) {
-      // O(1) 2D Pedestrian One Euro adaptive smoothing (7C.4): no hard freeze deadzone, coherent-motion breakout for accessibility.
+      // 7C.4b HAC-OLS + Dual-Timescale Hysteresis Pedestrian One Euro filter:
+      // - Zero hard deadzones (strictly positive damping floors)
+      // - Separates noisy missed-step walking from white & AR(1) stationary drift
+      // - Decouples filter position maintenance from in-game walking credit
       if (
         !fs.initialized ||
         fs.originLat !== origin.lat ||
         fs.originLon !== origin.lon ||
         !Number.isFinite(nowMs) ||
         nowMs <= fs.lastRawMs ||
-        (nowMs - fs.lastRawMs) > 3500 ||
+        (nowMs - fs.lastRawMs) > 6000 ||
         (fs.lastOutX !== null && Math.hypot(prevX - fs.lastOutX, prevY - fs.lastOutY) > 1e-5)
       ) {
         resetGpsFilterState(fs);
@@ -201,22 +332,38 @@
         var predRes = Math.hypot(p.x - (fs.lastRawX + fs.vx * dtFix), p.y - (fs.lastRawY + fs.vy * dtFix));
         var rawSpeed = rawStep / dtFix;
         var capSpd = rawSpeed > 3.5 ? 3.5 / rawSpeed : 1;
+        var vxInst = (rawDx / dtFix) * capSpd;
+        var vyInst = (rawDy / dtFix) * capSpd;
         var aD = euroAlpha(0.18, dtFix);
+        var aSlowV = euroAlpha(0.055, dtFix);
         if (fs.nObs === 0) {
-          fs.vx = (rawDx / dtFix) * capSpd;
-          fs.vy = (rawDy / dtFix) * capSpd;
+          fs.vx = vxInst;
+          fs.vy = vyInst;
+          fs.vxSlow = vxInst * 0.5;
+          fs.vySlow = vyInst * 0.5;
           fs.speedEma = Math.min(rawSpeed, 3.5);
           fs.resEma = Math.min(predRes, 5.0);
         } else {
-          fs.vx += aD * ((rawDx / dtFix) * capSpd - fs.vx);
-          fs.vy += aD * ((rawDy / dtFix) * capSpd - fs.vy);
+          fs.vx += aD * (vxInst - fs.vx);
+          fs.vy += aD * (vyInst - fs.vy);
+          fs.vxSlow += aSlowV * (vxInst - fs.vxSlow);
+          fs.vySlow += aSlowV * (vyInst - fs.vySlow);
           fs.speedEma += aD * (Math.min(rawSpeed, 3.5) - fs.speedEma);
           fs.resEma += aD * (Math.min(predRes, 10.0) - fs.resEma);
         }
         fs.nObs += 1;
+      } else {
+        fs.anchorX = prevX;
+        fs.anchorY = prevY;
+        fs.anchorInit = true;
+        if (stepGatedStill) {
+          fs.stillFast = 0.65;
+          fs.stillSlow = 0.65;
+          fs.stillConf = 0.65;
+        }
       }
       fs.stillMs = stepGatedStill ? (fs.initialized ? fs.stillMs + dtFix * 1000 : 0) : 0;
-      if (params.recentStep) fs.lastStepMs = nowMs;
+      if (recentStep) fs.lastStepMs = nowMs;
       fs.lastRawX = p.x;
       fs.lastRawY = p.y;
       fs.lastRawMs = nowMs;
@@ -224,44 +371,94 @@
       fs.originLon = origin.lon;
       fs.initialized = true;
 
-      var ed = Math.hypot(fs.vx, fs.vy);
-      var coh = fs.nObs >= 2 ? ed / (fs.speedEma + 0.08) : 0;
-      var cleanTrack = clampVal(1 - (fs.resEma - 0.30) / 0.70, 0, 1);
-      var coherentNoStepWalk = stepGatedStill && acc <= 25 && fs.nObs >= 3 && cleanTrack > 0.25 && coh > 0.78 && ed > 0.40 && jump > Math.min(3.0, Math.max(2.0, acc * 0.30));
-      var sustainedStill = stepGatedStill && fs.stillMs >= 3000 && !coherentNoStepWalk;
-      var justStopped = stepGatedStill && (nowMs - fs.lastStepMs) <= 2500;
+      var tSec = nowMs / 1000;
+      if (!Array.isArray(fs.win)) fs.win = [];
+      fs.win.push({ t: tSec, x: p.x, y: p.y });
+      while (fs.win.length > 12 || (fs.win.length > 2 && (tSec - fs.win[0].t) > 9.5)) {
+        fs.win.shift();
+      }
 
-      if (coherentNoStepWalk) {
-        // Accessible breakout for wheelchair, stroller, or soft-gait walkers on clean coherent tracks when step peaks are absent
-        var effSpdBreak = ed * clampVal((coh - 0.55) / 0.38, 0, 1) * cleanTrack;
-        var fcBreak = 0.06 * clampVal(10 / Math.max(5, acc), 0.35, 1.25) + 0.60 * effSpdBreak;
-        alpha = Math.max(alphaBase * 0.55, Math.min(0.80, euroAlpha(fcBreak, dtFix)));
-      } else if (sustainedStill) {
-        if (jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
-          fs.lastOutX = prevX; fs.lastOutY = prevY;
-          return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
-        }
-        alpha = (acc <= 25 && jump <= 8) ? alphaBase * 0.30 : alphaBase * 0.55;
-      } else if (stepGatedStill) {
-        var alignDot = ed > 0.15 ? ((p.x - prevX) * fs.vx + (p.y - prevY) * fs.vy) / (ed * (jump + 1e-6)) : 0;
-        if (justStopped && alignDot > 0.5 && cleanTrack > 0.45 && jump >= 0.20 && acc <= 25) {
-          alpha = euroAlpha(0.30, dtFix);
+      if (motionActive) {
+        var aStep = 1 - Math.exp(-dtFix / (recentStep ? 1.05 : 1.50));
+        fs.stepRateEma += aStep * ((recentStep ? 1 : 0) - fs.stepRateEma);
+      } else {
+        fs.stepRateEma = 0;
+      }
+
+      var cls = acc <= 25 ? classifyMotionWindow(fs.win, acc, fs.anchorX, fs.anchorY) : { ready: false, rawConf: 0, vOls: 0 };
+      if (cls.ready) {
+        var cAlpha = cls.rawConf > fs.moveConf ? euroAlpha(0.06, dtFix) : euroAlpha(0.22, dtFix);
+        fs.moveConf += cAlpha * (cls.rawConf - fs.moveConf);
+      }
+
+      var ed = Math.hypot(fs.vx, fs.vy);
+      var edSlow = Math.hypot(fs.vxSlow, fs.vySlow);
+      var coh = fs.nObs >= 2 ? ed / (fs.speedEma + 0.08) : 0;
+      var cohSlow = fs.nObs >= 2 ? edSlow / (fs.speedEma + 0.08) : 0;
+      var cleanTrack = clampVal(1 - (fs.resEma - 0.30) / 0.70, 0, 1);
+      var cleanBreakout = (acc <= 25 && fs.nObs >= 2)
+        ? clampVal((coh - 0.62) / 0.24, 0, 1) * clampVal((ed - 0.26) / 0.30, 0, 1) * cleanTrack
+        : 0;
+      var slowSnr = edSlow / (0.20 + 0.22 * Math.min(fs.resEma, 6.0));
+      var kinVelMove = clampVal((slowSnr - 0.24) / 0.52, 0, 1) * clampVal((cohSlow - 0.32) / 0.36, 0, 1);
+      var breakout = clampVal(Math.max(fs.moveConf, cleanBreakout), 0, 1);
+
+      var stillEv;
+      if (motionActive) {
+        if (recentStep) {
+          var stepTrust = fs.stillConf > 0.55 ? Math.max(fs.stepRateEma, breakout, 0.10) : 1.0;
+          stillEv = clampVal(1 - stepTrust, 0, 1);
         } else {
-          if (jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
-            fs.lastOutX = prevX; fs.lastOutY = prevY;
-            return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
-          }
-          alpha = alphaBase * 0.55;
+          var activeWalkCarry = clampVal((fs.stepRateEma - 0.40) / 0.40, 0, 1) * 0.65;
+          stillEv = clampVal(1 - Math.max(breakout, activeWalkCarry), 0, 1);
         }
       } else {
-        var effSpeed = acc <= 25 ? ed * clampVal((coh - 0.55) / 0.38, 0, 1) * cleanTrack : 0;
-        var effMinJump = minJump * (1 - 0.70 * clampVal((effSpeed - 0.15) / 0.40, 0, 1));
-        if (jump < effMinJump) {
-          fs.lastOutX = prevX; fs.lastOutY = prevY;
-          return { action: 'jitter', jump: jump, acc: acc };
-        }
-        var fc = 0.06 * clampVal(10 / Math.max(5, acc), 0.35, 1.25) + 0.72 * effSpeed;
-        alpha = effSpeed > 0 ? Math.max(alphaBase, Math.min(0.86, euroAlpha(fc, dtFix))) : alphaBase;
+        var noMotMove = cls.ready
+          ? Math.max(fs.moveConf, cleanBreakout, kinVelMove * 0.75)
+          : Math.max(cleanBreakout, kinVelMove);
+        stillEv = (cls.ready || fs.nObs >= 3) ? clampVal(1 - noMotMove, 0, 1) : 0;
+      }
+
+      var fastWake = (recentStep && (fs.stepRateEma > 0.45 || fs.stillConf < 0.55)) || (stepGatedStill && breakout > 0.40);
+      var aFastC = 1 - Math.exp(-dtFix / (stillEv > fs.stillFast ? (motionActive ? 2.0 : 2.8) : (fastWake ? 0.35 : 0.65)));
+      var aSlowC = 1 - Math.exp(-dtFix / (stillEv > fs.stillSlow ? (motionActive ? 4.5 : 5.5) : (fastWake ? 0.75 : 1.35)));
+      fs.stillFast += aFastC * (stillEv - fs.stillFast);
+      fs.stillSlow += aSlowC * (stillEv - fs.stillSlow);
+
+      var stillConf = fs.stillFast < fs.stillSlow
+        ? (0.78 * fs.stillFast + 0.22 * fs.stillSlow)
+        : (0.35 * fs.stillFast + 0.65 * fs.stillSlow);
+      if (!motionActive) stillConf = Math.min(stillConf, 0.85);
+      if (acc > 25) stillConf = stepGatedStill ? Math.min(stillConf, 0.65) : 0;
+      fs.stillConf = clampVal(stillConf, 0, 1);
+      outStillConf = fs.stillConf;
+      outCreditWeight = 1 - smoothstep((fs.stillConf - 0.28) / 0.32);
+
+      var effSpeed = acc <= 25 ? ed * clampVal((coh - 0.55) / 0.38, 0, 1) * cleanTrack : 0;
+      var olsBoost = (acc <= 25 && cls.vOls > 0 && fs.moveConf > 0.15) ? (cls.vOls * fs.moveConf * 0.55) : 0;
+      var fc = 0.06 * clampVal(10 / Math.max(5, acc), 0.35, 1.25) + 0.72 * Math.max(effSpeed, olsBoost);
+      var alphaMove = (effSpeed > 0 || olsBoost > 0)
+        ? Math.max(alphaBase, Math.min(0.86, euroAlpha(fc, dtFix)))
+        : alphaBase;
+
+      var dampFloor = stepGatedStill
+        ? alphaBase * 0.04
+        : (!motionActive ? alphaBase * 0.22 : alphaBase * 0.08);
+      var dampT = smoothstep((fs.stillConf - 0.22) / 0.78);
+      alpha = alphaMove * (1 - dampT) + dampFloor * dampT;
+
+      var effMinJump = minJump * (1 - 0.70 * clampVal((Math.max(effSpeed, olsBoost) - 0.15) / 0.40, 0, 1)) * (1 + 1.15 * dampT);
+      if (stepGatedStill && breakout < 0.15 && fs.stepRateEma < 0.35) {
+        var stepGuard = Math.min(2.2, Math.max(1.6, acc * 0.22)) * (1 - breakout);
+        if (stepGuard > effMinJump) effMinJump = stepGuard;
+      }
+      if (jump < effMinJump) {
+        var aAncJ = 1 - Math.exp(-dtFix / (3.0 + 30.0 * fs.stillConf * fs.stillConf));
+        fs.anchorX += aAncJ * (prevX - fs.anchorX);
+        fs.anchorY += aAncJ * (prevY - fs.anchorY);
+        fs.lastOutX = prevX;
+        fs.lastOutY = prevY;
+        return { action: 'jitter', jump: jump, acc: acc, stepGated: stepGatedStill };
       }
     } else {
       if (stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
@@ -295,9 +492,13 @@
     var nx = prevX + dxStep;
     var ny = prevY + dyStep;
     if (fs && !isRecovery) {
+      var aAncM = 1 - Math.exp(-dtFix / (3.0 + 30.0 * fs.stillConf * fs.stillConf));
+      fs.anchorX += aAncM * (nx - fs.anchorX);
+      fs.anchorY += aAncM * (ny - fs.anchorY);
       fs.lastOutX = nx;
       fs.lastOutY = ny;
     }
+    var walkCredit = isRecovery ? 0 : stepDist * outCreditWeight;
     var nextHeading = curHeading;
     var headingUpdated = false;
     var headingMode = params.headingMode || 'auto';
@@ -318,6 +519,8 @@
       y: ny,
       jump: jump,
       stepDist: stepDist,
+      walkCredit: walkCredit,
+      stillConf: outStillConf,
       heading: nextHeading,
       headingUpdated: headingUpdated,
       acc: acc

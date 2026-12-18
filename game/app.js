@@ -3384,9 +3384,11 @@
     speakSystem(savedMsg, true);
   }
 
-  function recordPlayerMovement(prevX, prevY, newX, newY) {
+  function recordPlayerMovement(prevX, prevY, newX, newY, overrideDist) {
     if (!state.running) return;
-    const step = Math.hypot(newX - prevX, newY - prevY);
+    const step = (typeof overrideDist === 'number' && Number.isFinite(overrideDist))
+      ? overrideDist
+      : Math.hypot(newX - prevX, newY - prevY);
     if (step > 0 && Number.isFinite(step)) {
       state.om.walkedMetersTotal += step;
       state.om.walkedSinceCatch += step;
@@ -11171,7 +11173,7 @@
           if (filt.jump >= 2.0) dismissLevelBanner();
           state.lastGpsMoveAt = nowGps;
           if (!filt.isRecovery) {
-            recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y);
+            recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y, filt.walkCredit);
           }
           state.player.x = filt.x;
           state.player.y = filt.y;
