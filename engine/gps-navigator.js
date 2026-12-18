@@ -245,11 +245,15 @@
   // for all non-negative leash radii; zero double-crediting, causal, non-retroactive.
   function updateWalkCreditLeash(fs, isMove, curX, curY, prevX, prevY, acc, dtFix, motionActive) {
     var C = GPS_FILTER_CONFIG;
-    var rStill = clampVal(
+    var rawRStill = clampVal(
       acc * C.LEASH_STILL_ACC_MULT * (motionActive ? 1.0 : C.LEASH_NOMOT_BOOST),
       C.LEASH_STILL_MIN_M,
       C.LEASH_STILL_MAX_M
     );
+    // Scale stationary leash with empirical noise so noiseless short walks (sigma -> 0) credit cleanly
+    // while noisy stationary drift (sigma >= 0.55m) retains the full 3.0-7.0m escrow radius.
+    var noiseFactor = smoothstepRange(0.18, 0.55, fs.sigmaEma);
+    var rStill = clampVal(Math.max(0.55, rawRStill * noiseFactor), 0.55, C.LEASH_STILL_MAX_M);
     if (!fs.creditInit) {
       fs.creditInit = true;
       fs.creditX = prevX;
@@ -497,13 +501,13 @@
       // State lifecycle: lock -> refine -> move/jitter -> low_accuracy/rejected_spike/isRecovery (each resets fs).
       // Inputs: lat/lon (deg), acc (m), nowMs (ms), playerX/Y (m). Outputs: x/y (m), stepDist (m), walkCredit (m).
       // Complexity: O(W) with W <= 70 (zero per-fix heap allocations via fixed Float64Array ring buffer).
-      // 1. Ignore duplicate / out-of-order timestamps without wiping valid tracking state (Echo A7a).
+      // 1. Ignore out-of-order timestamps or same-timestamp duplicate observations without wiping state (Echo A7a).
       if (
         fs.initialized &&
         fs.originLat === origin.lat &&
         fs.originLon === origin.lon &&
         Number.isFinite(nowMs) &&
-        nowMs <= fs.lastRawMs &&
+        (nowMs < fs.lastRawMs || (nowMs === fs.lastRawMs && Math.hypot(p.x - fs.lastRawX, p.y - fs.lastRawY) < 2.0)) &&
         (fs.lastOutX === null || Math.hypot(prevX - fs.lastOutX, prevY - fs.lastOutY) <= 1e-5)
       ) {
         fs.lastOutX = prevX;
@@ -516,6 +520,7 @@
         fs.originLat !== origin.lat ||
         fs.originLon !== origin.lon ||
         !Number.isFinite(nowMs) ||
+        nowMs <= fs.lastRawMs ||
         (nowMs - fs.lastRawMs) > C.MAX_GAP_RESET_MS ||
         (fs.lastOutX !== null && Math.hypot(prevX - fs.lastOutX, prevY - fs.lastOutY) > 1e-5)
       ) {
@@ -533,6 +538,7 @@
         fs.py = prevY;
         fs.vx = 0;
         fs.vy = 0;
+        fs.sigmaEma = clampVal(acc * 0.06, 0.25, 0.80);
         fs.centX = prevX;
         fs.centY = prevY;
         fs.anchorX = prevX;
@@ -559,11 +565,11 @@
         fs.centX += aC0 * (p.x - fs.centX);
         fs.centY += aC0 * (p.y - fs.centY);
 
-        if (stepGatedStill && jump <= Math.max(3.6, acc * 0.35)) {
+        if ((stepGatedStill && jump <= Math.max(3.6, acc * 0.35)) || jump < minJump) {
           updateWalkCreditLeash(fs, false, prevX, prevY, prevX, prevY, acc, dt, motionActive);
           fs.lastOutX = prevX;
           fs.lastOutY = prevY;
-          return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+          return { action: 'jitter', jump: jump, acc: acc, stepGated: stepGatedStill };
         }
         var a0 = acc <= 8 ? 0.45 : (acc <= 15 ? 0.35 : 0.22);
         statefulDx = (p.x - prevX) * a0;
