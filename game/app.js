@@ -8061,6 +8061,22 @@
         state.gpsUnreliableAnnounced = true;
         speakSystem(t().msgGpsUnreliableStop, true);
       }
+    } else if (state.mode === 'gps' && state.running && gpsReady && state.gpsUnreliableAnnounced && !state.gpsSignalLost) {
+      state.gpsUnreliableAnnounced = false;
+      updateContinuousSpeechDucking();
+      if (!isBrowsingMenus()) {
+        const myRecSeq = ++gpsRecoveryAnnounceSeq;
+        const rem = getCurrentAdventureObjectiveReminder();
+        const recMsg = typeof t().msgGpsRecoveredObjective === 'function' ? t().msgGpsRecoveredObjective(rem) : t().msgGpsRecovered;
+        state.boundaryPriorityUntil = Math.max(state.boundaryPriorityUntil || 0, now + 2500);
+        const hasRecordedRecoveryClip = Boolean(!chkSrMode.checked && chkSpeech.checked && audioCtx && voiceBus && EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|gps_recovered`]);
+        const onRecoveredClipEnd = (hasRecordedRecoveryClip && rem) ? () => {
+          if (myRecSeq !== gpsRecoveryAnnounceSeq || !state.running || state.mode !== 'gps' || !isGpsReady() || isBrowsingMenus() || state.activeRiddle || state.activeMovement || chkSrMode.checked) return;
+          const liveRem = getCurrentAdventureObjectiveReminder();
+          if (liveRem) speakSystem(liveRem, false, null, true);
+        } : null;
+        speakSystem(recMsg, true, ['gps_recovered'], false, onRecoveredClipEnd);
+      }
     }
     const timersActive = state.running && audioReady && gpsReady && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0
       && !state.settingsOpen && !state.collectionOpen && !state.quickDrawerOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
@@ -8332,7 +8348,7 @@
 
       // Fairytale Portal arrival detection, boundary warnings, and linear trail guidance pause while browsing menus or when GPS is unreliable
       if (!isBrowsingMenus() && gpsReady) {
-        if (isHomePortalActive() && state.carriedCreatures.length > 0) {
+        if (isHomePortalActive() && state.carriedCreatures.length > 0 && !(state.mode === 'gps' && state.gpsRecoveryAwaitingFollowup)) {
           const pRad = portalRadiusM();
           const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
           if (homeDist <= pRad && anyFromOutside) {
@@ -8390,7 +8406,7 @@
     }
 
     // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
-    if (state.running && gpsReady && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
+    if (state.running && gpsReady && !(state.mode === 'gps' && state.gpsRecoveryAwaitingFollowup) && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
       const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
       if (nearest.dist <= capR && state.tutorialStep < 4) {
         if (state.tutorialTimerId) {
@@ -10180,6 +10196,7 @@
     state.gpsInterferenceRecovery = null;
     state.gpsRejectedClusters = [];
     state.gpsRecoveryEligibility = null;
+    state.gpsRecoveryAwaitingFollowup = false;
     state.gpsLastContradictionRecoveryAt = 0;
     state.lastGpsAnyObsAt = 0;
     state.gpsReceiptLagMs = 0;
@@ -10678,6 +10695,7 @@
       state.gpsInterferenceRecovery = null;
       state.gpsRejectedClusters = [];
       state.gpsRecoveryEligibility = null;
+      state.gpsRecoveryAwaitingFollowup = false;
       state.gpsLastContradictionRecoveryAt = 0;
       attachIndoorOrientationListeners();
 
@@ -10975,6 +10993,11 @@
           state.gpsContradiction = null;
           state.gpsInterferenceRecovery = null;
           state.gpsRejectedClusters = [];
+          if (filt.action === 'move' && filt.isRecovery) {
+            state.gpsRecoveryAwaitingFollowup = true;
+          } else {
+            state.gpsRecoveryAwaitingFollowup = false;
+          }
           if (filt.action === 'move' && filt.isRecovery && !didContradictionRollback) {
             // Open bounded recovery eligibility window (20s or 3 trusted follow-up fixes) after a post-gap relocation.
             state.gpsRecoveryEligibility = {
