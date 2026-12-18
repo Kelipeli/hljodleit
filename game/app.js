@@ -10197,6 +10197,7 @@
     state.gpsRejectedClusters = [];
     state.gpsRecoveryEligibility = null;
     state.gpsRecoveryAwaitingFollowup = false;
+    state.gpsFilterState = GpsNav.resetGpsFilterState(state.gpsFilterState || GpsNav.createGpsFilterState());
     state.gpsLastContradictionRecoveryAt = 0;
     state.lastGpsAnyObsAt = 0;
     state.gpsReceiptLagMs = 0;
@@ -10690,13 +10691,6 @@
       state.indoorOriginDeg = null;
       state.gpsSignalLost = false;
       state.gpsUnreliableAnnounced = false;
-      state.gpsPendingConfirm = null;
-      state.gpsContradiction = null;
-      state.gpsInterferenceRecovery = null;
-      state.gpsRejectedClusters = [];
-      state.gpsRecoveryEligibility = null;
-      state.gpsRecoveryAwaitingFollowup = false;
-      state.gpsLastContradictionRecoveryAt = 0;
       attachIndoorOrientationListeners();
 
       if (state.tutorialStep > 0) {
@@ -10819,7 +10813,8 @@
           motionActive: Boolean(state.running && !isOutdoorRecordingActive() && state.outdoorMotionSeenAt > 0 && (nowGps - state.outdoorMotionSeenAt) <= 4000),
           recentStep: Boolean(state.lastOutdoorStepAt > 0 && (nowGps - state.lastOutdoorStepAt) <= 3200),
           headingMode: state.headingMode,
-          hasAbsoluteCompass: state.hasAbsoluteCompass
+          hasAbsoluteCompass: state.hasAbsoluteCompass,
+          filterState: state.gpsFilterState || (state.gpsFilterState = GpsNav.createGpsFilterState())
         };
         // Expire bounded post-gap contradiction recovery eligibility after 20s or 3 trusted follow-up fixes (OUT-001E).
         if (state.gpsRecoveryEligibility && (nowGps > state.gpsRecoveryEligibility.expiresAtMs || state.gpsRecoveryEligibility.trustedFollowups >= 3)) {

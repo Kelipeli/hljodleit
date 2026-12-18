@@ -17,6 +17,55 @@
   var computePolygonMetrics = geom.computePolygonMetrics;
   var closestPointOnPolyline = geom.closestPointOnPolyline;
 
+  function clampVal(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function euroAlpha(cutoffHz, dt) {
+    var tau = 1 / (2 * Math.PI * (cutoffHz > 0.001 ? cutoffHz : 0.001));
+    return 1 / (1 + tau / (dt > 0.05 ? dt : 0.05));
+  }
+
+  function createGpsFilterState() {
+    return {
+      initialized: false,
+      originLat: null,
+      originLon: null,
+      lastRawX: 0,
+      lastRawY: 0,
+      lastRawMs: -Infinity,
+      lastOutX: null,
+      lastOutY: null,
+      lastStepMs: -Infinity,
+      stillMs: 0,
+      vx: 0,
+      vy: 0,
+      speedEma: 0,
+      resEma: 1.5,
+      nObs: 0
+    };
+  }
+
+  function resetGpsFilterState(fs) {
+    if (!fs || typeof fs !== 'object') return fs;
+    fs.initialized = false;
+    fs.originLat = null;
+    fs.originLon = null;
+    fs.lastRawX = 0;
+    fs.lastRawY = 0;
+    fs.lastRawMs = -Infinity;
+    fs.lastOutX = null;
+    fs.lastOutY = null;
+    fs.lastStepMs = -Infinity;
+    fs.stillMs = 0;
+    fs.vx = 0;
+    fs.vy = 0;
+    fs.speedEma = 0;
+    fs.resEma = 1.5;
+    fs.nObs = 0;
+    return fs;
+  }
+
   function filterGpsPosition(params) {
     if (!params || typeof params !== 'object') return { action: 'ignore' };
     var lat = params.lat;
@@ -34,7 +83,10 @@
     var prevY = Number.isFinite(params.playerY) ? params.playerY : 0;
     var curHeading = Number.isFinite(params.playerHeading) ? params.playerHeading : 0;
 
+    var fs = (params.filterState && typeof params.filterState === 'object') ? params.filterState : null;
+
     if (!origin || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lon)) {
+      if (fs) resetGpsFilterState(fs);
       if (acc > 65) {
         return { action: 'low_accuracy', acc: acc };
       }
@@ -75,8 +127,10 @@
     ) {
       var maxRefineJump = Math.max(25, Math.min(45, (Number.isFinite(originAcc) ? originAcc : 30) + acc));
       if (jump > maxRefineJump) {
+        if (fs) resetGpsFilterState(fs);
         return { action: 'rejected_spike', jump: jump, acc: acc, duringRefine: true };
       }
+      if (fs) resetGpsFilterState(fs);
       return {
         action: 'refine',
         origin: { lat: lat, lon: lon },
@@ -88,6 +142,7 @@
     }
 
     if (acc > 50) {
+      if (fs) resetGpsFilterState(fs);
       return { action: 'low_accuracy', acc: acc };
     }
 
@@ -101,31 +156,123 @@
         (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 1.5))
       )
     ) {
+      if (fs) resetGpsFilterState(fs);
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }
     var isPostGap = !recentFix && lastObsAtMs > 0;
     if (isPostGap && jump > 20 && !params.confirmedAfterGap) {
+      if (fs) resetGpsFilterState(fs);
       if (acc > 25) {
         return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
       }
       return { action: 'rejected_spike', jump: jump, acc: acc, needsConfirm: true, candidateLat: lat, candidateLon: lon };
     }
     if (params.confirmedAfterGap && acc > 25) {
+      if (fs) resetGpsFilterState(fs);
       return { action: 'rejected_spike', jump: jump, acc: acc, reason: 'post_gap_low_trust' };
     }
 
     var isRecovery = Boolean(params.confirmedAfterGap);
     var minJump = acc <= 8 ? 0.55 : (acc <= 15 ? 1.0 : (acc <= 25 ? 1.8 : 2.5));
     var stepGatedStill = Boolean(params.motionActive) && !params.recentStep;
-    if (!isRecovery && stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
-      return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
-    }
-    if (!isRecovery && jump < minJump) {
-      return { action: 'jitter', jump: jump, acc: acc };
+    var alphaBase = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
+    var alpha = alphaBase;
+
+    if (isRecovery) {
+      if (fs) resetGpsFilterState(fs);
+    } else if (fs) {
+      // O(1) 2D Pedestrian One Euro adaptive smoothing (7C.4): no hard freeze deadzone, coherent-motion breakout for accessibility.
+      if (
+        !fs.initialized ||
+        fs.originLat !== origin.lat ||
+        fs.originLon !== origin.lon ||
+        !Number.isFinite(nowMs) ||
+        nowMs <= fs.lastRawMs ||
+        (nowMs - fs.lastRawMs) > 3500 ||
+        (fs.lastOutX !== null && Math.hypot(prevX - fs.lastOutX, prevY - fs.lastOutY) > 1e-5)
+      ) {
+        resetGpsFilterState(fs);
+      }
+      var dtFix = fs.initialized ? Math.max(0.05, (nowMs - fs.lastRawMs) / 1000) : 1.0;
+      if (fs.initialized) {
+        var rawDx = p.x - fs.lastRawX;
+        var rawDy = p.y - fs.lastRawY;
+        var rawStep = Math.hypot(rawDx, rawDy);
+        var predRes = Math.hypot(p.x - (fs.lastRawX + fs.vx * dtFix), p.y - (fs.lastRawY + fs.vy * dtFix));
+        var rawSpeed = rawStep / dtFix;
+        var capSpd = rawSpeed > 3.5 ? 3.5 / rawSpeed : 1;
+        var aD = euroAlpha(0.18, dtFix);
+        if (fs.nObs === 0) {
+          fs.vx = (rawDx / dtFix) * capSpd;
+          fs.vy = (rawDy / dtFix) * capSpd;
+          fs.speedEma = Math.min(rawSpeed, 3.5);
+          fs.resEma = Math.min(predRes, 5.0);
+        } else {
+          fs.vx += aD * ((rawDx / dtFix) * capSpd - fs.vx);
+          fs.vy += aD * ((rawDy / dtFix) * capSpd - fs.vy);
+          fs.speedEma += aD * (Math.min(rawSpeed, 3.5) - fs.speedEma);
+          fs.resEma += aD * (Math.min(predRes, 10.0) - fs.resEma);
+        }
+        fs.nObs += 1;
+      }
+      fs.stillMs = stepGatedStill ? (fs.initialized ? fs.stillMs + dtFix * 1000 : 0) : 0;
+      if (params.recentStep) fs.lastStepMs = nowMs;
+      fs.lastRawX = p.x;
+      fs.lastRawY = p.y;
+      fs.lastRawMs = nowMs;
+      fs.originLat = origin.lat;
+      fs.originLon = origin.lon;
+      fs.initialized = true;
+
+      var ed = Math.hypot(fs.vx, fs.vy);
+      var coh = fs.nObs >= 2 ? ed / (fs.speedEma + 0.08) : 0;
+      var cleanTrack = clampVal(1 - (fs.resEma - 0.30) / 0.70, 0, 1);
+      var coherentNoStepWalk = stepGatedStill && acc <= 25 && fs.nObs >= 3 && cleanTrack > 0.25 && coh > 0.78 && ed > 0.40 && jump > Math.min(3.0, Math.max(2.0, acc * 0.30));
+      var sustainedStill = stepGatedStill && fs.stillMs >= 3000 && !coherentNoStepWalk;
+      var justStopped = stepGatedStill && (nowMs - fs.lastStepMs) <= 2500;
+
+      if (coherentNoStepWalk) {
+        // Accessible breakout for wheelchair, stroller, or soft-gait walkers on clean coherent tracks when step peaks are absent
+        var effSpdBreak = ed * clampVal((coh - 0.55) / 0.38, 0, 1) * cleanTrack;
+        var fcBreak = 0.06 * clampVal(10 / Math.max(5, acc), 0.35, 1.25) + 0.60 * effSpdBreak;
+        alpha = Math.max(alphaBase * 0.55, Math.min(0.80, euroAlpha(fcBreak, dtFix)));
+      } else if (sustainedStill) {
+        if (jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
+          fs.lastOutX = prevX; fs.lastOutY = prevY;
+          return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+        }
+        alpha = (acc <= 25 && jump <= 8) ? alphaBase * 0.30 : alphaBase * 0.55;
+      } else if (stepGatedStill) {
+        var alignDot = ed > 0.15 ? ((p.x - prevX) * fs.vx + (p.y - prevY) * fs.vy) / (ed * (jump + 1e-6)) : 0;
+        if (justStopped && alignDot > 0.5 && cleanTrack > 0.45 && jump >= 0.20 && acc <= 25) {
+          alpha = euroAlpha(0.30, dtFix);
+        } else {
+          if (jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
+            fs.lastOutX = prevX; fs.lastOutY = prevY;
+            return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+          }
+          alpha = alphaBase * 0.55;
+        }
+      } else {
+        var effSpeed = acc <= 25 ? ed * clampVal((coh - 0.55) / 0.38, 0, 1) * cleanTrack : 0;
+        var effMinJump = minJump * (1 - 0.70 * clampVal((effSpeed - 0.15) / 0.40, 0, 1));
+        if (jump < effMinJump) {
+          fs.lastOutX = prevX; fs.lastOutY = prevY;
+          return { action: 'jitter', jump: jump, acc: acc };
+        }
+        var fc = 0.06 * clampVal(10 / Math.max(5, acc), 0.35, 1.25) + 0.72 * effSpeed;
+        alpha = effSpeed > 0 ? Math.max(alphaBase, Math.min(0.86, euroAlpha(fc, dtFix))) : alphaBase;
+      }
+    } else {
+      if (stepGatedStill && jump <= Math.min(3.0, Math.max(2.0, acc * 0.30))) {
+        return { action: 'jitter', jump: jump, acc: acc, stepGated: true };
+      }
+      if (jump < minJump) {
+        return { action: 'jitter', jump: jump, acc: acc };
+      }
+      if (stepGatedStill) alpha *= 0.55;
     }
 
-    var alpha = acc <= 8 ? 0.48 : (acc <= 15 ? 0.35 : (acc <= 25 ? 0.24 : 0.16));
-    if (stepGatedStill) alpha *= 0.55;
     var dxStep, dyStep, stepDist;
     if (isRecovery) {
       // Confirmed post-gap displacement (2 consistent fixes <=25m acc within 20m): snap directly so
@@ -147,6 +294,10 @@
 
     var nx = prevX + dxStep;
     var ny = prevY + dyStep;
+    if (fs && !isRecovery) {
+      fs.lastOutX = nx;
+      fs.lastOutY = ny;
+    }
     var nextHeading = curHeading;
     var headingUpdated = false;
     var headingMode = params.headingMode || 'auto';
@@ -506,6 +657,8 @@
   }
 
   var api = {
+    createGpsFilterState: createGpsFilterState,
+    resetGpsFilterState: resetGpsFilterState,
     filterGpsPosition: filterGpsPosition,
     buildOverpassQuery: buildOverpassQuery,
     fetchOsmMapData: fetchOsmMapData,
