@@ -5065,6 +5065,7 @@
       state.osm.statusKey = opts.statusKey;
       state.osm.statusArgs = opts.statusArgs || [];
     }
+    if (typeof syncOutdoorModeUI === 'function') syncOutdoorModeUI();
   }
 
   function maybeRespawnAfterOsmLoad(opts = {}) {
@@ -5107,6 +5108,7 @@
       state.osm.statusKey = 'osmStatusNone';
       state.osm.statusArgs = [];
     }
+    if (typeof syncOutdoorModeUI === 'function') syncOutdoorModeUI();
   }
 
   function isPointSafe(x, y, forSpawn = true, requireParkOrPath = true) {
@@ -10164,6 +10166,10 @@
   function clearActiveGpsWatch() {
     gpsSessionSeq++;
     gpsRecoveryAnnounceSeq++;
+    state.gpsPendingConfirm = null;
+    state.gpsContradiction = null;
+    state.gpsRecoveryEligibility = null;
+    state.gpsLastContradictionRecoveryAt = 0;
     state.gpsReceiptLagMs = 0;
     state.lastDisplayedReady = null;
     if (state.gpsWatchId !== null) {
@@ -10657,6 +10663,7 @@
       state.gpsUnreliableAnnounced = false;
       state.gpsPendingConfirm = null;
       state.gpsContradiction = null;
+      state.gpsRecoveryEligibility = null;
       state.gpsLastContradictionRecoveryAt = 0;
       attachIndoorOrientationListeners();
 
@@ -10775,11 +10782,22 @@
           headingMode: state.headingMode,
           hasAbsoluteCompass: state.hasAbsoluteCompass
         };
+        // Expire bounded post-gap contradiction recovery eligibility after 20s or 3 trusted follow-up fixes (OUT-001E).
+        if (state.gpsRecoveryEligibility && (nowGps > state.gpsRecoveryEligibility.expiresAtMs || state.gpsRecoveryEligibility.trustedFollowups >= 3)) {
+          state.gpsRecoveryEligibility = null;
+          state.gpsContradiction = null;
+        }
         let filt = GpsNav.filterGpsPosition(filterOpts);
         if (filt.action === 'ignore') return;
         const acc = filt.acc;
-        // Bounded contradiction-cluster recovery when sustained consistent fixes contradict a recently accepted relocation (OUT-001D).
-        if (filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && Number.isFinite(acc) && acc <= 25) {
+        let didContradictionRollback = false;
+        // Bounded contradiction-cluster recovery is ONLY eligible following a recently accepted post-gap relocation (OUT-001D / OUT-001E).
+        const isContradictionEligible = Boolean(
+          state.gpsRecoveryEligibility &&
+          nowGps <= state.gpsRecoveryEligibility.expiresAtMs &&
+          state.gpsRecoveryEligibility.trustedFollowups < 3
+        );
+        if (isContradictionEligible && filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && Number.isFinite(acc) && acc <= 25) {
           const prevC = state.gpsContradiction;
           if (prevC && (nowGps - prevC.lastTs) <= 12000) {
             const cAge = nowGps - prevC.lastTs;
@@ -10809,7 +10827,9 @@
           const obsSpanMs = (rawObsTs !== null && curC.firstObsTs !== null) ? (rawObsTs - curC.firstObsTs) : spanMs;
           if (curC.count >= reqCount && spanMs >= reqSpanMs && obsSpanMs >= reqSpanMs) {
             state.gpsContradiction = null;
+            state.gpsRecoveryEligibility = null; // Consume eligibility on rollback to prevent oscillation
             state.gpsLastContradictionRecoveryAt = nowGps;
+            didContradictionRollback = true;
             filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
             recordDiag('gps', `contradiction_recovery count=${curC.count} span=${Math.round(spanMs)}ms`);
           }
@@ -10817,6 +10837,23 @@
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
         if (isAcceptedFix) {
           state.gpsContradiction = null;
+          if (filt.action === 'move' && filt.isRecovery && !didContradictionRollback) {
+            // Open bounded recovery eligibility window (20s or 3 trusted follow-up fixes) after a post-gap relocation.
+            state.gpsRecoveryEligibility = {
+              acceptedAtMs: nowGps,
+              expiresAtMs: nowGps + 20000,
+              trustedFollowups: 0,
+              prevX: filt.prevX,
+              prevY: filt.prevY
+            };
+          } else if (filt.action === 'lock' || filt.action === 'refine') {
+            state.gpsRecoveryEligibility = null;
+          } else if (state.gpsRecoveryEligibility && (filt.action === 'move' || filt.action === 'jitter')) {
+            state.gpsRecoveryEligibility.trustedFollowups += 1;
+            if (state.gpsRecoveryEligibility.trustedFollowups >= 3) {
+              state.gpsRecoveryEligibility = null;
+            }
+          }
         }
         if (isAcceptedFix || filt.action === 'low_accuracy') {
           state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
