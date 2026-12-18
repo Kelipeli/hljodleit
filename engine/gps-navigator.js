@@ -88,11 +88,15 @@
       return { action: 'low_accuracy', acc: acc };
     }
 
-    // Reject implausible jumps for both rapid fixes (< 150ms) and recent fixes (<= 15s), regardless of reported accuracy.
+    // Reject implausible jumps for both rapid fixes (< 150ms) and recent fixes (<= 15s), regardless of reported accuracy,
+    // unless explicitly corroborated by bounded post-gap or contradiction-cluster recovery (acc <= 25m).
     if (
-      (recentFix && lastObsAtMs > 0 && jump > Math.max(200, effectiveDt * 12)) ||
-      (recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) ||
-      (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))
+      !(params.confirmedAfterGap && acc <= 25) &&
+      (
+        (recentFix && lastObsAtMs > 0 && jump > Math.max(200, effectiveDt * 12)) ||
+        (recentFix && acc > 12 && jump > Math.max(35, acc * 2.5)) ||
+        (gateBySpeed && jump > Math.max(25, maxPlausibleStep * 3))
+      )
     ) {
       return { action: 'rejected_spike', jump: jump, acc: acc };
     }

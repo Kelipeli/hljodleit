@@ -4968,9 +4968,15 @@
     });
   }
 
+  let osmFetchSeq = 0;
+  function invalidatePendingOsmFetches() {
+    osmFetchSeq += 1;
+  }
+
   function applyOfflinePresetPaths(presetKey, frameOrigin, opts = {}) {
     const map = getOfflinePresetMap(presetKey);
     if (!map || !map.origin || !Array.isArray(map.paths)) return null;
+    invalidatePendingOsmFetches();
     const refOrigin = (frameOrigin && Number.isFinite(frameOrigin.lat) && Number.isFinite(frameOrigin.lon))
       ? frameOrigin
       : map.origin;
@@ -5032,6 +5038,7 @@
     state.osm.statusKey = localPaths.length > 0 ? 'osmStatusOfflinePaths' : 'osmStatusNone';
     state.osm.statusArgs = localPaths.length > 0 ? [placeName, localPaths.length, totalRecorded] : [];
     if (!isBrowsingMenus() || opts.manual) updateOsmStatusUI();
+    syncOutdoorModeUI();
     const statusLine = osmStatusText ? osmStatusText.textContent : `Offline paths (${localPaths.length})`;
     if (!opts.quiet) addLog(statusLine);
     if (opts.manual && statusLine) speakSystem(statusLine, true, null, true);
@@ -5041,6 +5048,7 @@
   }
 
   function clearOsmMapData(opts = {}) {
+    invalidatePendingOsmFetches();
     state.osm.active = false;
     state.osm.isOfflinePack = false;
     state.osm.autoOfflinePack = '';
@@ -5225,10 +5233,10 @@
     updateGpsStatusUI();
   }
 
-  let osmFetchSeq = 0;
   async function fetchOsmMapForOrigin(forceOrigin = null, opts = {}) {
     const myFetchSeq = ++osmFetchSeq;
     const myMode = state.mode;
+    const myPreset = state.osm.preset;
     if (state.osm.preset && getOfflinePresetMap(state.osm.preset)) {
       const frame = (state.mode === 'gps' && state.gpsOrigin) ? state.gpsOrigin : (forceOrigin || OSM_PRESETS[state.osm.preset]);
       return applyOfflinePresetPaths(state.osm.preset, frame, Object.assign({ fallbackToPresetOrigin: true }, opts));
@@ -5272,7 +5280,7 @@
           requirePresetAllowlist: true
         });
       }
-      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off') return null;
+      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off' || state.osm.preset !== myPreset) return null;
       const parsed = parseOverpassToLocalMap(data, frameOrigin);
       const parsedTotal = parsed && parsed.counts
         ? (parsed.counts.parks + parsed.counts.paths + parsed.counts.hazards + (parsed.streetLines ? parsed.streetLines.length : 0) + (parsed.barrierLines ? parsed.barrierLines.length : 0))
@@ -5292,7 +5300,7 @@
       if (!isBrowsingMenus()) renderUI();
       return parsed;
     } catch (err) {
-      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off') return null;
+      if (myFetchSeq !== osmFetchSeq || state.mode !== myMode || state.osm.mode === 'off' || state.osm.preset !== myPreset) return null;
       const cached = GpsNav.readOsmCache(safeStore, cacheKey, OSM_CACHE_KEY);
       if (cached && cached.origin && Number.isFinite(cached.origin.lat) && Number.isFinite(cached.origin.lon)) {
         let shifted = cached;
@@ -10137,6 +10145,9 @@
     if (state.gpsPendingConfirm && (now - state.gpsPendingConfirm.ts) <= 12000) {
       return { ready: false, status: 'recovering', ageMs, acc };
     }
+    if (state.gpsContradiction && state.gpsContradiction.count >= 2 && (now - state.gpsContradiction.lastTs) <= 12000) {
+      return { ready: false, status: 'recovering', ageMs, acc };
+    }
     if (typeof acc === 'number' && Number.isFinite(acc) && acc > maxAccM) {
       return { ready: false, status: 'poor_accuracy', ageMs, acc };
     }
@@ -10461,6 +10472,7 @@
     }
     state.indoorStarting = true;
     try {
+      invalidatePendingOsmFetches();
       cancelStrideCalibration(false);
       if (autoStart) cancelIndoorRoomMapping(false, false);
       hideAudioRecoveryBanner();
@@ -10470,6 +10482,7 @@
       const permPromise = requestMotionPermissions();
       if (autoStart) startMediaAnchor();
       clearActiveGpsWatch();
+    invalidatePendingOsmFetches();
       const perm = await permPromise;
       // Critical on iOS Safari: permission dialogs can interrupt AudioContext, so resume & reassert right after!
       await ensureAudioRunning();
@@ -10631,6 +10644,7 @@
     try {
       initAudio();
       clearActiveGpsWatch();
+    invalidatePendingOsmFetches();
 
       await requestMotionPermissions();
       await ensureAudioRunning();
@@ -10642,6 +10656,8 @@
       state.gpsSignalLost = false;
       state.gpsUnreliableAnnounced = false;
       state.gpsPendingConfirm = null;
+      state.gpsContradiction = null;
+      state.gpsLastContradictionRecoveryAt = 0;
       attachIndoorOrientationListeners();
 
       if (state.tutorialStep > 0) {
@@ -10711,6 +10727,7 @@
           recordDiag('gps', 'stale_or_ooo_os_ts');
           return;
         }
+        const MIN_CONFIRM_SEP_MS = 750;
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         let confirmedAfterGap = false;
         if (state.gpsPendingConfirm) {
@@ -10720,22 +10737,25 @@
           const curAcc = Number.isFinite(accuracy) ? accuracy : 10;
           const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (Math.max(0, pendAge) / 1000) * 2.2));
           const agreesWithPending = Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM;
+          const obsDelta = (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null)
+            ? (rawObsTs - state.gpsPendingConfirm.obsTs)
+            : null;
           // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
-          if (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null && rawObsTs <= state.gpsPendingConfirm.obsTs) {
+          if (obsDelta !== null && obsDelta <= 0) {
             recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
             return;
           }
-          // When either observation lacks a reliable OS timestamp, require >= 500 ms elapsed before corroboration (ALPHA-02).
-          if ((rawObsTs === null || state.gpsPendingConfirm.obsTs === null) && pendAge < 500 && agreesWithPending) {
-            recordDiag('gps', 'rapid_unverified_confirm');
+          // Require minimum temporal separation (>= 750ms) to prevent rapid correlated bursts from confirming (OUT-001D / ALPHA-02).
+          if (agreesWithPending && (pendAge < MIN_CONFIRM_SEP_MS || (obsDelta !== null && obsDelta < MIN_CONFIRM_SEP_MS))) {
+            recordDiag('gps', 'rapid_correlated_confirm_blocked');
             return;
           }
-          if (pendAge >= 0 && pendAge <= 12000 && agreesWithPending) {
+          if (pendAge >= MIN_CONFIRM_SEP_MS && pendAge <= 12000 && agreesWithPending) {
             confirmedAfterGap = true;
           }
           state.gpsPendingConfirm = null;
         }
-        const filt = GpsNav.filterGpsPosition({
+        const filterOpts = {
           lat: latitude,
           lon: longitude,
           acc: accuracy,
@@ -10754,10 +10774,50 @@
           recentStep: Boolean(state.lastOutdoorStepAt > 0 && (nowGps - state.lastOutdoorStepAt) <= 3200),
           headingMode: state.headingMode,
           hasAbsoluteCompass: state.hasAbsoluteCompass
-        });
+        };
+        let filt = GpsNav.filterGpsPosition(filterOpts);
         if (filt.action === 'ignore') return;
         const acc = filt.acc;
+        // Bounded contradiction-cluster recovery when sustained consistent fixes contradict a recently accepted relocation (OUT-001D).
+        if (filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && Number.isFinite(acc) && acc <= 25) {
+          const prevC = state.gpsContradiction;
+          if (prevC && (nowGps - prevC.lastTs) <= 12000) {
+            const cAge = nowGps - prevC.lastTs;
+            const cDelta = Geo.gpsToMeters(latitude, longitude, prevC);
+            const cMaxAgree = Math.min(20, Math.max(8, (prevC.acc + acc) * 0.5 + (Math.max(0, cAge) / 1000) * 2.2));
+            const cObsDelta = (rawObsTs !== null && prevC.lastObsTs !== null) ? (rawObsTs - prevC.lastObsTs) : null;
+            if (Math.hypot(cDelta.x, cDelta.y) <= cMaxAgree) {
+              if (cAge >= MIN_CONFIRM_SEP_MS && (cObsDelta === null || cObsDelta >= MIN_CONFIRM_SEP_MS)) {
+                prevC.count += 1;
+                prevC.lat = latitude;
+                prevC.lon = longitude;
+                prevC.acc = acc;
+                prevC.lastTs = nowGps;
+                prevC.lastObsTs = rawObsTs;
+              }
+            } else {
+              state.gpsContradiction = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
+            }
+          } else {
+            state.gpsContradiction = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
+          }
+          const curC = state.gpsContradiction;
+          const inCooldown = state.gpsLastContradictionRecoveryAt > 0 && (nowGps - state.gpsLastContradictionRecoveryAt) < 10000;
+          const reqCount = inCooldown ? 5 : 3;
+          const reqSpanMs = inCooldown ? 3500 : 1500;
+          const spanMs = nowGps - curC.firstTs;
+          const obsSpanMs = (rawObsTs !== null && curC.firstObsTs !== null) ? (rawObsTs - curC.firstObsTs) : spanMs;
+          if (curC.count >= reqCount && spanMs >= reqSpanMs && obsSpanMs >= reqSpanMs) {
+            state.gpsContradiction = null;
+            state.gpsLastContradictionRecoveryAt = nowGps;
+            filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
+            recordDiag('gps', `contradiction_recovery count=${curC.count} span=${Math.round(spanMs)}ms`);
+          }
+        }
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
+        if (isAcceptedFix) {
+          state.gpsContradiction = null;
+        }
         if (isAcceptedFix || filt.action === 'low_accuracy') {
           state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
         }
@@ -10853,6 +10913,7 @@
         };
 
         if (filt.action === 'lock') {
+          invalidatePendingOsmFetches();
           recordDiag('gps', `lock acc=${Math.round(acc)}m`);
           state.gpsOrigin = filt.origin;
           state.gpsOriginAccuracy = filt.originAccuracy;
@@ -10874,6 +10935,7 @@
             fetchOsmMapForOrigin(state.gpsOrigin);
           }
         } else if (filt.action === 'refine') {
+          invalidatePendingOsmFetches();
           state.gpsOrigin = filt.origin;
           state.gpsOriginAccuracy = filt.originAccuracy;
           state.player.x = 0;
@@ -10953,6 +11015,7 @@
         if (code === 1) {
           state.permissions.geolocation = 'denied';
           clearActiveGpsWatch();
+    invalidatePendingOsmFetches();
           enableSimMode({ silent: true });
           speakSystem(t().msgGpsDenied, true, ['gps_denied']);
           return;
@@ -11005,6 +11068,7 @@
     resetCustomZoneDraft();
     resetLinearRouteDraft();
     clearActiveGpsWatch();
+    invalidatePendingOsmFetches();
     window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
     window.removeEventListener('deviceorientation', handleOrientation, true);
     if (state.mode === 'indoor' && indoorTracker) {
@@ -12489,6 +12553,7 @@
       state.running = false;
       stopTickLoop();
       clearActiveGpsWatch();
+    invalidatePendingOsmFetches();
     } catch (_) {}
 
     // Remove ONLY Hljóðleit-owned localStorage keys (safe for sibling apps on kelipeli.github.io).
@@ -13566,7 +13631,7 @@
     osmModeSelect.addEventListener('change', (e) => {
       state.osm.mode = e.target.value;
       state.osm.autoFlippedPathsOnly = false;
-      if (state.osm.mode === 'off') ++osmFetchSeq;
+      if (state.osm.mode === 'off') invalidatePendingOsmFetches();
       savePrefs();
       updateOsmStatusUI();
       syncOutdoorModeUI();
@@ -13625,6 +13690,7 @@
         }
         savePrefs();
         updateOsmStatusUI();
+        syncOutdoorModeUI();
         syncStartPromptCard();
         if (state.mode === 'gps' && state.gpsOrigin && state.osm.mode !== 'off') {
           fetchOsmMapForOrigin(state.gpsOrigin, { forceRespawn: true, manual: true });
