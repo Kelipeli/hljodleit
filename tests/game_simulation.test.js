@@ -4072,6 +4072,7 @@ describe('18. Linear / Trail Mode: Record GPS Route with Configurable Turn Detec
     env.speechSynthesis.cancel();
     env.dev.setPlayer({ x: 1, y: 10, heading: 270 });
     env.dev.advanceTime(16000); // reach start endpoint to reset announcedTurnKeys
+    env.dev.gps.emitLocalMeters({ x: 1, y: 10, accuracy: 4 }); // keep GPS fresh across the 25.5s cooldown window (> 18s gameplayMaxAgeMs)
     ctx.activeBufferSources.slice().forEach((s) => s.finishPlayback());
     env.speechSynthesis.cancel();
     env.dev.advanceTime(9500);
