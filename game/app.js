@@ -6147,6 +6147,7 @@
     if (state.mode === 'gps') {
       state.gpsOrigin = null;
       state.gpsOriginAccuracy = Infinity;
+      if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
     }
     state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
     state.parkCenter = { x: 0, y: 0 };
@@ -6221,6 +6222,7 @@
       if (state.mode === 'gps') {
         state.gpsOrigin = null;
         state.gpsOriginAccuracy = Infinity;
+        if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
     }
@@ -9760,6 +9762,9 @@
           syncIndoorTrackerToState();
         }
       }
+      if (state.mode === 'gps' && state.gpsFilterState) {
+        GpsNav.resetGpsFilterState(state.gpsFilterState);
+      }
       if (state.running) {
         state.wasHiddenWhileRunning = true;
         state.lastTickAt = nowPerf();
@@ -11222,6 +11227,7 @@
         }
         if (!state.gpsSignalLost) {
           state.gpsSignalLost = true;
+          if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
           silenceDirectionalAudioForGpsLoss();
           if (!isBrowsingMenus()) {
             state.lastDisplayedReady = false;
@@ -13166,6 +13172,9 @@
         state.callHomeActive = false;
       }
       state.sessionConfigured = true;
+      if (state.mode === 'gps' && state.gpsFilterState) {
+        GpsNav.resetGpsFilterState(state.gpsFilterState);
+      }
       if (state.mode === 'gps' && !state.hasPlayedOutdoorBefore) {
         state.hasPlayedOutdoorBefore = true;
         savePrefs();
@@ -13278,6 +13287,9 @@
       stopTickLoop();
       indoorPdr.onPause();
       indoorPdr.clearPendingMotion();
+      if (state.mode === 'gps' && state.gpsFilterState) {
+        GpsNav.resetGpsFilterState(state.gpsFilterState);
+      }
       if (state.mode === 'indoor') {
         if (indoorTracker) {
           indoorTracker.onPause(nowPerf(), captureCurrentIndoorReference());
