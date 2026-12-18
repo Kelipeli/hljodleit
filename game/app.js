@@ -5439,8 +5439,8 @@
       playerHeading: state.player.heading,
       safeSpots: state.mode === 'gps' ? [] : state.safeSpots,
       indoorRoom: isIndoorRoomActive() ? state.indoorRoom : null,
-      osm: state.osm,
-      preSampledOsmPaths: Array.isArray(state.osm.sampledPaths) && state.osm.sampledPaths.length > 0 ? state.osm.sampledPaths : null,
+      osm: state.mode === 'indoor' ? null : state.osm,
+      preSampledOsmPaths: state.mode === 'indoor' ? null : (Array.isArray(state.osm.sampledPaths) && state.osm.sampledPaths.length > 0 ? state.osm.sampledPaths : null),
       linearLine: hasActiveLinearRoute() ? state.linearRoute.localLine : null,
       customPoly: hasActiveCustomZone() ? state.customZone.localPoly : null,
       customMetrics: hasActiveCustomZone() ? state.customZone.metrics : null,
@@ -7705,14 +7705,15 @@
         return isPointInsideIndoorPlacementBounds(cx, cy) && isPointSafe(cx, cy, true);
       }
       const useCustom = state.outdoorAreaMode === 'custom' && hasActiveCustomZone();
-      const useCircle = state.outdoorAreaMode === 'radius' && !(state.osm && state.osm.active && state.osm.isOfflinePack);
+      const osmEnabled = Boolean(state.osm && state.osm.active && state.osm.mode !== 'off');
+      const useCircle = state.outdoorAreaMode === 'radius' && !(osmEnabled && state.osm.isOfflinePack);
       if (typeof Geo.evaluateMovementSegmentSafety === 'function') {
         const segOk = Geo.evaluateMovementSegmentSafety(tg.x, tg.y, cx, cy, {
-          osm: (state.osm && state.osm.active) ? state.osm : null,
-          useOsm: Boolean(state.osm && state.osm.active),
+          osm: osmEnabled ? state.osm : null,
+          useOsm: osmEnabled,
           customPoly: useCustom ? state.customZone.localPoly : null,
           circleBound: useCircle ? { cx: state.parkCenter.x, cy: state.parkCenter.y, maxR: activePlayRadiusM() } : null,
-          requireParkOrPath: Boolean(state.osm && state.osm.active && state.osm.mode === 'paths_only')
+          requireParkOrPath: Boolean(osmEnabled && state.osm.mode === 'paths_only')
         });
         if (!segOk) return false;
       } else {
@@ -8082,8 +8083,8 @@
       const useRoomBound = isIndoorRoomActive();
       AudioWorld.stepTargetsWandering(activeTargets, {
         isIndoor: state.mode === 'indoor',
-        osmActive: Boolean(state.mode !== 'indoor' && state.osm && state.osm.active),
-        osm: (state.mode !== 'indoor' && state.osm && state.osm.active) ? state.osm : null,
+        osmActive: Boolean(state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off'),
+        osm: (state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off') ? state.osm : null,
         dtSec,
         wanderSpeed,
         repelRadius: protocol.repelRadius,
@@ -10641,7 +10642,11 @@
       state.gpsAccuracy = null;
       state.lastGpsMoveAt = 0;
       state.lastGpsTrustedObsAt = 0;
+      state.lastGpsObsEpochMs = 0;
       state.gpsReceiptLagMs = 0;
+      clearOsmMapData({ statusKey: 'osmStatusIdle' });
+      state.osm.origin = null;
+      state.osm.fetchedCenter = null;
       state.lastDisplayedReady = null;
       state.lastOutdoorStepAt = 0;
       state.outdoorMotionSeenAt = 0;
@@ -10665,17 +10670,28 @@
         if (typeof latitude !== 'number' || !Number.isFinite(latitude) || typeof longitude !== 'number' || !Number.isFinite(longitude)) return;
         state.permissions.geolocation = 'granted';
         const nowGps = nowPerf();
-        const fixAge = (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12)
-          ? Math.max(0, nowEpoch() - pos.timestamp)
-          : 0;
+        const rawObsTs = (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12)
+          ? pos.timestamp
+          : null;
+        const fixAge = rawObsTs !== null ? Math.max(0, nowEpoch() - rawObsTs) : 0;
         // Reject stale OS-cached fixes (e.g. >18s old on foreground resume) without refreshing trusted timestamp.
         if (fixAge > GPS_THRESHOLDS.gameplayMaxAgeMs) {
           recordDiag('gps', `stale_os_ts age=${Math.round(fixAge / 1000)}s`);
           return;
         }
+        // Reject duplicate or out-of-order observations compared to last accepted trusted observation (OUT-001C).
+        if (rawObsTs !== null && state.lastGpsObsEpochMs > 0 && rawObsTs <= state.lastGpsObsEpochMs) {
+          recordDiag('gps', 'stale_or_ooo_os_ts');
+          return;
+        }
         const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
         let confirmedAfterGap = false;
         if (state.gpsPendingConfirm) {
+          // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
+          if (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null && rawObsTs <= state.gpsPendingConfirm.obsTs) {
+            recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
+            return;
+          }
           const pendAge = nowGps - state.gpsPendingConfirm.ts;
           if (pendAge <= 12000) {
             const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
@@ -10727,7 +10743,7 @@
           return;
         }
         if (filt.action === 'rejected_spike' && filt.needsConfirm) {
-          state.gpsPendingConfirm = { lat: latitude, lon: longitude, acc, ts: nowGps };
+          state.gpsPendingConfirm = { lat: latitude, lon: longitude, acc, ts: nowGps, obsTs: rawObsTs };
           recordDiag('gps', `gap_confirm_pending jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
           if (!isBrowsingMenus()) {
             updateGpsStatusUI();
@@ -10738,6 +10754,7 @@
         if (isAcceptedFix) {
           const wasInterrupted = Boolean(state.gpsSignalLost || state.gpsUnreliableAnnounced);
           state.lastGpsTrustedObsAt = nowGps;
+          if (rawObsTs !== null) state.lastGpsObsEpochMs = rawObsTs;
           state.gpsReceiptLagMs = fixAge;
           state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps - fixAge, lagMs: fixAge };
           if (wasInterrupted && acc <= GPS_THRESHOLDS.gameplayMaxAccM) {
@@ -10834,6 +10851,18 @@
           reprojectActiveCustomZone();
           reprojectActiveLinearRoute({ anchorHome: true });
           const appliedOfflinePreset = syncGpsPresetForOrigin(state.gpsOrigin);
+          if (!appliedOfflinePreset) {
+            if (state.osm.mode !== 'off' && state.osm.autoOfflinePack && getOfflinePresetMap(state.osm.autoOfflinePack)) {
+              applyOfflinePresetPaths(state.osm.autoOfflinePack, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: false });
+            } else if (state.osm.active && state.osm.origin && Number.isFinite(state.osm.origin.lat) && Number.isFinite(state.osm.origin.lon)) {
+              const shift = Geo.gpsToMeters(state.osm.origin.lat, state.osm.origin.lon, state.gpsOrigin);
+              if (Math.hypot(shift.x, shift.y) > 0.01) {
+                const shifted = translateOsmLocalData(state.osm, shift.x, shift.y);
+                applyOsmDataToState(shifted, state.gpsOrigin);
+                state.osm.fetchedCenter = { x: 0, y: 0 };
+              }
+            }
+          }
           spawnParkTargets(false);
           addLog(`GPS refined (±${Math.round(acc)}m)`);
           if (state.osm.mode !== 'off' && !appliedOfflinePreset) {

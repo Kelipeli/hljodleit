@@ -49,7 +49,7 @@
     var radiusM = Number.isFinite(p.radiusM) ? p.radiusM : 15;
     var count = Math.max(1, Math.floor(Number(p.count) || 1));
     var capR = Number.isFinite(p.captureRadiusM) ? p.captureRadiusM : 2.5;
-    if (p.isIndoor || radiusM <= 12) {
+    if (p.isIndoor === true || (p.isIndoor === undefined && radiusM <= 12)) {
       var maxIn = Math.max(0.25, radiusM * 0.90);
       var desiredMinIn = Math.max(capR + 0.45, radiusM * 0.28);
       var minIn = Math.min(maxIn * 0.88, desiredMinIn);
@@ -102,16 +102,18 @@
     var playerHeading = Number.isFinite(c.playerHeading) ? c.playerHeading : 0;
     var otherList = Array.isArray(others) ? others : [];
 
-    var playBound = Math.max(capR + 2, playRadiusM * 0.96);
-    var effMin = mode === 'radius' ? Math.min(playBound, Math.max(capR + 0.8, minM)) : Math.max(capR + 0.8, minM);
-    var effMax = mode === 'radius'
-      ? (exact ? effMin : Math.min(playBound, Math.max(effMin, maxM)))
-      : (exact ? effMin : Math.max(effMin, maxM));
-
     var osm = c.osm || null;
     var hasOsm = Boolean(osm && osm.active && osm.mode !== 'off');
     var hasOsmArea = hasOsm && ((osm.parks && osm.parks.length > 0) || (osm.paths && osm.paths.length > 0));
     var hasOsmPaths = hasOsm && osm.paths && osm.paths.length > 0;
+    var isOfflineFreeRoam = Boolean(hasOsm && osm.isOfflinePack);
+    var enforceHomeCircle = mode === 'radius' && !isOfflineFreeRoam;
+
+    var playBound = Math.max(capR + 2, playRadiusM * 0.96);
+    var effMin = enforceHomeCircle ? Math.min(playBound, Math.max(capR + 0.8, minM)) : Math.max(capR + 0.8, minM);
+    var effMax = enforceHomeCircle
+      ? (exact ? effMin : Math.min(playBound, Math.max(effMin, maxM)))
+      : (exact ? effMin : Math.max(effMin, maxM));
     var tol = exact ? 2.5 : 0;
 
     var minOtherSep = Math.max(capR * 1.4, Math.min(effMax * 0.7, 10));
@@ -210,6 +212,7 @@
               if (s < 0 || s > totalLen) continue;
               var pt = pointAlongPolyline(line, s);
               if (!pt || !isPointSafe(pt.x, pt.y, true)) continue;
+              if (Math.hypot(pt.x - anchor.x, pt.y - anchor.y) < capR + 0.8) continue;
               var dirBonus = dir === primaryDir ? 180 : 40;
               var staggerBonus = -Math.abs(alongStep - targetSlotDist) * 14;
               var sc = scoreCandidate(pt.x, pt.y, dirBonus + staggerBonus + (rand() * 10));
@@ -251,6 +254,7 @@
         var widePathPt = pickSafeOsmPathFallback(null, null);
         if (widePathPt) return widePathPt;
       }
+      if (hasOsm && osm.mode === 'paths_only') return null;
       var hazardSafeFallback = null;
       var hazardSafeScore = -Infinity;
       for (var sIdx = 0; sIdx < 36; sIdx++) {
@@ -273,7 +277,8 @@
 
     // 1b. CUSTOM WALKED BOUNDARY MODE
     var poly = Array.isArray(c.customPoly) && c.customPoly.length >= 3 ? c.customPoly : null;
-    if (mode === 'custom' && poly) {
+    if (mode === 'custom') {
+      if (!poly) return null;
       var metrics = c.customMetrics || computePolygonMetrics(poly);
       var safeInset = metrics ? metrics.safeInsetM : 1.5;
       var polyCap = metrics && Number.isFinite(metrics.equivRadiusM) ? Math.max(capR + 1.5, metrics.equivRadiusM * 0.92) : effMax;
@@ -313,8 +318,11 @@
         }
       }
       if (cBest) return cBest;
-      if (metrics && metrics.safeCenter && isPointSafe(metrics.safeCenter.x, metrics.safeCenter.y, true)) {
-        return { x: metrics.safeCenter.x, y: metrics.safeCenter.y };
+      var safeCenterPt = (metrics && metrics.safeCenter && pointInPolygon(metrics.safeCenter.x, metrics.safeCenter.y, poly))
+        ? metrics.safeCenter
+        : (geom && typeof geom.findSafeInteriorPoint === 'function' ? geom.findSafeInteriorPoint(poly, null) : null);
+      if (safeCenterPt && pointInPolygon(safeCenterPt.x, safeCenterPt.y, poly) && isPointSafe(safeCenterPt.x, safeCenterPt.y, true)) {
+        return { x: safeCenterPt.x, y: safeCenterPt.y };
       }
       return null;
     }
@@ -388,7 +396,7 @@
       var rd = exact ? effMin : (effMin + rand() * (effMax - effMin));
       var rcx = anchor.x + Math.sin(angRad) * rd;
       var rcy = anchor.y + Math.cos(angRad) * rd;
-      if (mode === 'radius') {
+      if (enforceHomeCircle) {
         var fromHome = Math.hypot(rcx - homeCenter.x, rcy - homeCenter.y);
         if (fromHome > playBound) {
           if (rs < 36) continue;
@@ -528,7 +536,7 @@
         }
       }
 
-      if (!bestPt && !hasSafeSpots && c.osm && c.osm.active && c.osm.paths && c.osm.paths.length > 0) {
+      if (!bestPt && !c.isIndoor && !hasSafeSpots && c.osm && c.osm.active && c.osm.mode !== 'off' && c.osm.paths && c.osm.paths.length > 0) {
         var path = c.osm.paths[i % c.osm.paths.length];
         var pt = path[Math.floor(rand() * path.length)];
         if (pt && isValidPlacedPoint(pt.x, pt.y)) bestPt = { x: pt.x, y: pt.y };
@@ -832,9 +840,19 @@
       } else if (useLinearBound) {
         var curProj = closestPointOnPolyline(tg.x, tg.y, linearLine);
         var nextProj = closestPointOnPolyline(nx, ny, linearLine);
-        if (nextProj.dist > 4.5 && nextProj.dist >= curProj.dist) {
+        var pastStart = nextProj.alongDistM <= 1e-4 && linearLine.length >= 2 &&
+          ((nx - linearLine[0].x) * (linearLine[1].x - linearLine[0].x) + (ny - linearLine[0].y) * (linearLine[1].y - linearLine[0].y)) < 0;
+        var lastIdx = linearLine.length - 1;
+        var pastEnd = nextProj.alongDistM >= (nextProj.totalLenM - 1e-4) && linearLine.length >= 2 &&
+          ((nx - linearLine[lastIdx].x) * (linearLine[lastIdx].x - linearLine[lastIdx - 1].x) + (ny - linearLine[lastIdx].y) * (linearLine[lastIdx].y - linearLine[lastIdx - 1].y)) > 0;
+        if (pastStart || pastEnd || (nextProj.dist > 2.0 && nextProj.dist >= curProj.dist)) {
           insideModeBounds = false;
-          tg.moveAngle = Math.atan2(curProj.x - tg.x, curProj.y - tg.y) + (rand() - 0.5) * 0.5;
+          if (pastStart || pastEnd) {
+            var midPt = pointAlongPolyline(linearLine, nextProj.totalLenM * 0.5) || curProj;
+            tg.moveAngle = Math.atan2(midPt.x - tg.x, midPt.y - tg.y) + (rand() - 0.5) * 0.4;
+          } else {
+            tg.moveAngle = Math.atan2(curProj.x - tg.x, curProj.y - tg.y) + (rand() - 0.5) * 0.5;
+          }
         }
       } else if (useCircleBound) {
         var curD = Math.hypot(tg.x - homeCenter.x, tg.y - homeCenter.y);

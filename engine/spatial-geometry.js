@@ -195,33 +195,79 @@
   }
 
   function findSafeInteriorPoint(poly, preferredPt = null) {
-    if (!Array.isArray(poly) || poly.length < 3) return preferredPt || { x: 0, y: 0 };
+    if (!Array.isArray(poly) || poly.length < 3) return null;
     if (preferredPt && Number.isFinite(preferredPt.x) && Number.isFinite(preferredPt.y) && pointInPolygon(preferredPt.x, preferredPt.y, poly)) {
       return { x: preferredPt.x, y: preferredPt.y };
     }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const p of poly) {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
       if (p.x < minX) minX = p.x;
       if (p.x > maxX) maxX = p.x;
       if (p.y < minY) minY = p.y;
       if (p.y > maxY) maxY = p.y;
     }
+    if (maxX - minX <= 1e-6 || maxY - minY <= 1e-6) return null;
     let best = null;
     let bestClearance = -1;
+    const consider = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (!pointInPolygon(x, y, poly)) return;
+      const clr = distToPolygonEdge(x, y, poly);
+      if (clr > bestClearance) {
+        bestClearance = clr;
+        best = { x, y };
+      }
+    };
     const steps = 11;
     for (let ix = 1; ix < steps; ix++) {
       const x = minX + ((maxX - minX) * ix) / steps;
       for (let iy = 1; iy < steps; iy++) {
         const y = minY + ((maxY - minY) * iy) / steps;
-        if (!pointInPolygon(x, y, poly)) continue;
-        const clr = distToPolygonEdge(x, y, poly);
-        if (clr > bestClearance) {
-          bestClearance = clr;
-          best = { x, y };
-        }
+        consider(x, y);
       }
     }
-    return best || preferredPt || { x: poly[0].x, y: poly[0].y };
+    if (best) return best;
+
+    // Deterministic scanline interior midpoint fallback for thin, concave, L-shaped, or U-shaped polygons
+    const n = poly.length;
+    const ys = Array.from(new Set(poly.map((p) => p.y))).sort((a, b) => a - b);
+    for (let yi = 0; yi + 1 < ys.length; yi++) {
+      if (ys[yi + 1] - ys[yi] <= 1e-6) continue;
+      const yMid = (ys[yi] + ys[yi + 1]) * 0.5;
+      const xsCross = [];
+      for (let i = 0; i < n; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % n];
+        if ((a.y <= yMid && b.y > yMid) || (b.y <= yMid && a.y > yMid)) {
+          const t = (yMid - a.y) / (b.y - a.y);
+          xsCross.push(a.x + t * (b.x - a.x));
+        }
+      }
+      xsCross.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xsCross.length; k += 2) {
+        consider((xsCross[k] + xsCross[k + 1]) * 0.5, yMid);
+      }
+    }
+    const xs = Array.from(new Set(poly.map((p) => p.x))).sort((a, b) => a - b);
+    for (let xi = 0; xi + 1 < xs.length; xi++) {
+      if (xs[xi + 1] - xs[xi] <= 1e-6) continue;
+      const xMid = (xs[xi] + xs[xi + 1]) * 0.5;
+      const ysCross = [];
+      for (let i = 0; i < n; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % n];
+        if ((a.x <= xMid && b.x > xMid) || (b.x <= xMid && a.x > xMid)) {
+          const t = (xMid - a.x) / (b.x - a.x);
+          ysCross.push(a.y + t * (b.y - a.y));
+        }
+      }
+      ysCross.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < ysCross.length; k += 2) {
+        consider(xMid, (ysCross[k] + ysCross[k + 1]) * 0.5);
+      }
+    }
+    return best;
   }
 
   function computePolygonMetrics(poly, homePt = null) {
@@ -278,7 +324,7 @@
     const minDim = Math.min(spanA, spanB);
     const safeInsetM = Math.min(2.5, Math.max(0.5, minDim * 0.14));
     const safeCenter = findSafeInteriorPoint(poly, centroid);
-    const ref = (homePt && Number.isFinite(homePt.x) && Number.isFinite(homePt.y)) ? homePt : safeCenter;
+    const ref = (homePt && Number.isFinite(homePt.x) && Number.isFinite(homePt.y)) ? homePt : (safeCenter || centroid);
     const equivRadiusM = Math.max(12, Math.round(poly.reduce((m, p) => Math.max(m, Math.hypot(p.x - ref.x, p.y - ref.y)), 0)));
     return { areaM2: Math.round(areaM2), centroid, safeCenter, widthM, heightM, minDim, safeInsetM, equivRadiusM };
   }
@@ -535,11 +581,16 @@
       const isClosed = pts.length >= 4 &&
         Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1.5;
 
+      if (tags.natural === 'cliff') {
+        if (isClosed && pts.length >= 4) hazards.push(pts);
+        else barrierLines.push(pts);
+        continue;
+      }
+
       const isHazardPoly = Boolean(
         tags.building ||
         tags.natural === 'water' ||
         tags.natural === 'wetland' ||
-        tags.natural === 'cliff' ||
         tags.waterway === 'riverbank' ||
         tags.amenity === 'parking' ||
         ['construction', 'industrial', 'railway', 'basin'].includes(tags.landuse)
