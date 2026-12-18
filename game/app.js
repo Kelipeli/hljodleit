@@ -10148,6 +10148,9 @@
     if (state.gpsPendingConfirm && (now - state.gpsPendingConfirm.ts) <= 12000) {
       return { ready: false, status: 'recovering', ageMs, acc };
     }
+    if (state.gpsInterferenceRecovery && (now - state.gpsInterferenceRecovery.lastTs) <= 12000) {
+      return { ready: false, status: 'recovering', ageMs, acc };
+    }
     const hasActiveRecoveryElig = Boolean(
       state.gpsRecoveryEligibility &&
       now <= state.gpsRecoveryEligibility.expiresAtMs &&
@@ -10174,6 +10177,8 @@
     gpsRecoveryAnnounceSeq++;
     state.gpsPendingConfirm = null;
     state.gpsContradiction = null;
+    state.gpsInterferenceRecovery = null;
+    state.gpsRejectedClusters = [];
     state.gpsRecoveryEligibility = null;
     state.gpsLastContradictionRecoveryAt = 0;
     state.lastGpsAnyObsAt = 0;
@@ -10670,6 +10675,8 @@
       state.gpsUnreliableAnnounced = false;
       state.gpsPendingConfirm = null;
       state.gpsContradiction = null;
+      state.gpsInterferenceRecovery = null;
+      state.gpsRejectedClusters = [];
       state.gpsRecoveryEligibility = null;
       state.gpsLastContradictionRecoveryAt = 0;
       attachIndoorOrientationListeners();
@@ -10850,10 +10857,124 @@
             silenceDirectionalAudioForGpsLoss();
           }
         }
+        // Distinguish time since trusted movement, actual observation silence, and rejected clusters (VERIFIER-7C3D-01):
+        // A cluster born physically implausible must never gain trust just by persisting, while a new returning coherent
+        // cluster at a plausible pedestrian displacement over dtTrusted can recover cleanly after 3 corroborated fixes.
+        // Poor-accuracy spikes (acc > 25m) are ignored here so reacquisition noise never poisons gpsRejectedClusters.
+        if (!isContradictionEligible && filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && filt.reason !== 'post_gap_low_trust' && Number.isFinite(acc) && acc <= 25) {
+          if (!Array.isArray(state.gpsRejectedClusters)) state.gpsRejectedClusters = [];
+          state.gpsRejectedClusters = state.gpsRejectedClusters.filter((c) => (nowGps - c.lastTs) <= 15000);
+          const dtTrustedSec = state.lastGpsTrustedObsAt > 0
+            ? Math.max(0, (nowGps - state.lastGpsTrustedObsAt) / 1000)
+            : 0;
+          const maxPlausibleM = dtTrustedSec * 2.8 + Math.min(5, acc * 0.35);
+          const isPlausibleForTrustedDt = Boolean(
+            dtTrustedSec >= 5 &&
+            Number.isFinite(filt.jump) && filt.jump <= maxPlausibleM
+          );
+          let matchedImplausible = null;
+          for (let i = 0; i < state.gpsRejectedClusters.length; i++) {
+            const c = state.gpsRejectedClusters[i];
+            const cAgeMs = Math.max(0, nowGps - c.lastTs);
+            const dFirst = Geo.gpsToMeters(latitude, longitude, { lat: c.firstLat, lon: c.firstLon });
+            const agreeFirst = Math.min(22, Math.max(15, (c.acc + acc) * 0.5 + 10));
+            let matched = Math.hypot(dFirst.x, dFirst.y) <= agreeFirst;
+            if (!matched && c.implausibleCount >= 3 && cAgeMs <= 4000) {
+              const dLast = Geo.gpsToMeters(latitude, longitude, { lat: c.lat, lon: c.lon });
+              const agreeLast = Math.min(18, Math.max(10, (c.acc + acc) * 0.5 + Math.min(8, (cAgeMs / 1000) * 2.2)));
+              matched = Math.hypot(dLast.x, dLast.y) <= agreeLast;
+            }
+            if (matched) {
+              matchedImplausible = c;
+              break;
+            }
+          }
+          if (matchedImplausible) {
+            const prevAgeMs = Math.max(0, nowGps - matchedImplausible.lastTs);
+            if (!isPlausibleForTrustedDt) matchedImplausible.implausibleCount += 1;
+            if (matchedImplausible.implausibleCount >= 3 && prevAgeMs <= 4000) {
+              matchedImplausible.lat = latitude;
+              matchedImplausible.lon = longitude;
+              matchedImplausible.acc = acc;
+            }
+            matchedImplausible.lastTs = nowGps;
+            matchedImplausible.lastObsTs = rawObsTs;
+            matchedImplausible.count += 1;
+            if (state.gpsInterferenceRecovery && (nowGps - state.gpsInterferenceRecovery.lastTs) > 12000) {
+              state.gpsInterferenceRecovery = null;
+            }
+          } else {
+            if (!isPlausibleForTrustedDt) {
+              state.gpsRejectedClusters.push({
+                firstLat: latitude,
+                firstLon: longitude,
+                lat: latitude,
+                lon: longitude,
+                acc,
+                firstTs: nowGps,
+                lastTs: nowGps,
+                firstObsTs: rawObsTs,
+                lastObsTs: rawObsTs,
+                count: 1,
+                implausibleCount: 1
+              });
+              if (state.gpsRejectedClusters.length > 16) {
+                let evictIdx = 0;
+                for (let i = 1; i < state.gpsRejectedClusters.length; i++) {
+                  const a = state.gpsRejectedClusters[i];
+                  const b = state.gpsRejectedClusters[evictIdx];
+                  if (a.count < b.count || (a.count === b.count && a.lastTs < b.lastTs)) {
+                    evictIdx = i;
+                  }
+                }
+                state.gpsRejectedClusters.splice(evictIdx, 1);
+              }
+            } else {
+              const prevR = state.gpsInterferenceRecovery;
+              if (prevR && (nowGps - prevR.lastTs) <= 12000) {
+                const rAge = nowGps - prevR.lastTs;
+                const rObsDelta = (rawObsTs !== null && prevR.lastObsTs !== null) ? (rawObsTs - prevR.lastObsTs) : null;
+                if (rObsDelta !== null && rObsDelta <= 0) {
+                  recordDiag('gps', 'duplicate_or_ooo_interference_ts');
+                  return;
+                }
+                const rDelta = Geo.gpsToMeters(latitude, longitude, prevR);
+                const rMaxAgree = Math.min(20, Math.max(8, (prevR.acc + acc) * 0.5 + (Math.max(0, rAge) / 1000) * 2.2));
+                if (Math.hypot(rDelta.x, rDelta.y) <= rMaxAgree) {
+                  if (rAge >= MIN_CONFIRM_SEP_MS && (rObsDelta === null || rObsDelta >= MIN_CONFIRM_SEP_MS)) {
+                    prevR.count += 1;
+                    prevR.lat = latitude;
+                    prevR.lon = longitude;
+                    prevR.acc = acc;
+                    prevR.lastTs = nowGps;
+                    prevR.lastObsTs = rawObsTs;
+                  }
+                } else {
+                  state.gpsInterferenceRecovery = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
+                }
+              } else {
+                state.gpsInterferenceRecovery = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
+              }
+              const curR = state.gpsInterferenceRecovery;
+              const rSpanMs = nowGps - curR.firstTs;
+              const rObsSpanMs = (rawObsTs !== null && curR.firstObsTs !== null) ? (rawObsTs - curR.firstObsTs) : rSpanMs;
+              if (curR.count >= 3 && rSpanMs >= 1500 && rObsSpanMs >= 1500) {
+                state.gpsInterferenceRecovery = null;
+                state.gpsRejectedClusters = [];
+                filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
+                recordDiag('gps', `interference_cluster_recovery count=${curR.count} span=${Math.round(rSpanMs)}ms dtTrusted=${Math.round(dtTrustedSec)}s`);
+              } else if (state.running && state.gpsOrigin) {
+                silenceDirectionalAudioForGpsLoss();
+              }
+            }
+          }
+        }
         const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
         if (isAcceptedFix) {
           state.gpsPendingConfirm = null;
           state.gpsContradiction = null;
+          state.gpsInterferenceRecovery = null;
+          state.gpsRejectedClusters = [];
           if (filt.action === 'move' && filt.isRecovery && !didContradictionRollback) {
             // Open bounded recovery eligibility window (20s or 3 trusted follow-up fixes) after a post-gap relocation.
             state.gpsRecoveryEligibility = {
@@ -11058,7 +11179,7 @@
               applyOfflinePresetPaths(activeOfflineKey, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: false });
             }
           }
-          if (state.running) tick();
+          if (state.running && !filt.isRecovery) tick();
         }
         if (!isBrowsingMenus()) {
           updateGpsStatusUI();
