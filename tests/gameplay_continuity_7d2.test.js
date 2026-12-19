@@ -99,7 +99,7 @@ describe('SoundSeekers 2.0 Assignment 7D.2 — Creature Placement & Gameplay Con
       env.document.getElementById('btnInteract').click();
       await flush(10);
       assert.equal(env.dev.getState().targets.filter((t) => !t.found).length, 0);
-      assert.ok(env.dev.getState().pendingRespawns.length >= 1 || env.dev.getState().targets.length >= 0);
+      assert.equal(env.dev.getState().pendingRespawns.length, 1);
 
       // Add a disjoint safe spot far outside the 5m room
       env.dev.setPlayer({ x: 50, y: 50, heading: 0 });
@@ -115,8 +115,8 @@ describe('SoundSeekers 2.0 Assignment 7D.2 — Creature Placement & Gameplay Con
 
       const stAfter = env.dev.getState();
       assert.ok(
-        stAfter.targets.filter((t) => !t.found).length >= 1 || !stAfter.running,
-        `Expected active creature or stopped recovery state, got running=${stAfter.running} active=${stAfter.targets.filter((t) => !t.found).length} pending=${stAfter.pendingRespawns.length}`
+        stAfter.targets.filter((t) => !t.found).length >= 1,
+        `Expected active creature after clearing safe spot, got running=${stAfter.running} active=${stAfter.targets.filter((t) => !t.found).length} pending=${stAfter.pendingRespawns.length}`
       );
     } finally {
       env.cleanup();
@@ -137,15 +137,16 @@ describe('SoundSeekers 2.0 Assignment 7D.2 — Creature Placement & Gameplay Con
       await flush(5);
       assert.equal(env.dev.getState().targets.filter((t) => !t.found).length, 0);
 
-      // Interrupt audio during the pending respawn window, trigger recovery banner, then resume and click Retry
       env.dev.lifecycle.interruptAudio();
-      env.document.getElementById('btnAnnounce').click();
+      env.dev.advanceTime(250, 250);
       await flush(15);
-      // Force audioRecovery check via resume + retry
+      // Resume audio context and click Retry — must dismiss recovery when respawn is pending
       await env.dev.lifecycle.resumeAudio();
       env.document.getElementById('btnAudioRecoveryRetry').click();
       await flush(30);
       assert.equal(env.dev.getState().audioRecoveryOpen, false, 'Audio recovery must clear when respawn is pending and audio context is healthy');
+      advanceIndoorRest(env, 5000, 500);
+      assert.ok(env.dev.getState().targets.filter((t) => !t.found).length >= 1, 'Pending respawn must spawn after audio recovery clears');
     } finally {
       env.cleanup();
     }
@@ -301,7 +302,7 @@ describe('SoundSeekers 2.0 Assignment 7D.2 — Creature Placement & Gameplay Con
       const st = env.dev.getState();
       assert.equal(st.indoorRadiusM, 2.0, 'Indoor radius must not be silently overwritten by saved route');
       assert.equal(st.safeSpots.length, 0, 'Indoor safeSpots must not be silently overwritten by saved route');
-      assert.ok(st.targets.every((t) => Math.hypot(t.x, t.y) <= 2.0 + 1e-6), 'Target must not escape 2.0m circle');
+      assert.ok(st.targets.length > 0 && st.targets.every((t) => Math.hypot(t.x, t.y) <= 2.0 + 1e-6), 'Existing targets must remain and stay inside 2.0m circle');
     } finally {
       env.cleanup();
     }
@@ -512,9 +513,126 @@ describe('SoundSeekers 2.0 Assignment 7D.2 — Creature Placement & Gameplay Con
       envDa.dev.setPlayer({ x: tg.x, y: tg.y, heading: 0 });
       envDa.document.getElementById('btnInteract').click();
       await flush(10);
-      assert.ok(!String(envDa.dev.getState().lastSpokenText || '').includes('Hjulpne'), 'Danish typo Hjulpne should be fixed');
+      const i18nSrc = require('node:fs').readFileSync(path.join(repoRoot, 'game', 'i18n.js'), 'utf8');
+      assert.ok(i18nSrc.includes("adultCatchToastAssisted: 'Hjulpen redning'"), 'Danish i18n must spell Hjulpen redning');
+      assert.ok(!i18nSrc.includes('Hjulpne redning'), 'Danish typo Hjulpne redning must be removed');
     } finally {
       envDa.cleanup();
+    }
+  });
+
+  it('7D2-FOXTROT-01..07: invalid tutorial/catch-slider, radius shrink full-hazard drop, aria-disabled beckon, and outdoor_circ_10m clearance', async () => {
+    // FOX-02: startTutorial rejects invalid 1.5x1.5 room (capR=1.0)
+    const envTut = createGameEnv({
+      devSim: true,
+      initialStorage: prefsStorage({
+        indoorPlayMode: 'room',
+        savedIndoorRoom: { name: 'tiny', widthM: 1.5, lengthM: 1.5 },
+        indoorCatchRadiusM: 1.0
+      })
+    });
+    try {
+      envTut.window.confirm = () => true;
+      envTut.dev.actions.startTutorial();
+      await flush(10);
+      assert.equal(envTut.dev.getState().tutorialStep, 0, 'Invalid 1.5x1.5 room must not enter tutorial');
+      assert.equal(envTut.dev.getState().running, false);
+    } finally {
+      envTut.cleanup();
+    }
+
+    // FOX-05: raising indoorCatchSlider past room validity enters recovery
+    const envCatch = createGameEnv({
+      devSim: true,
+      initialStorage: prefsStorage({
+        indoorPlayMode: 'room',
+        savedIndoorRoom: { name: 'small', widthM: 2.0, lengthM: 2.0 },
+        indoorCatchRadiusM: 0.8
+      })
+    });
+    try {
+      await envCatch.dev.actions.enableIndoor(true);
+      await flush(10);
+      const sl = envCatch.document.getElementById('indoorCatchSlider');
+      sl.value = '1.5';
+      sl.dispatchEvent(new envCatch.window.Event('input'));
+      sl.dispatchEvent(new envCatch.window.Event('change'));
+      await flush(10);
+      assert.equal(envCatch.dev.getState().running, false, 'Raising catch radius past 2.0x2.0 validity must stop cleanly');
+    } finally {
+      envCatch.cleanup();
+    }
+
+    // FOX-07: clicking #btnBeckon while aria-disabled="true" (inside capR) does not catch
+    const envAria = createGameEnv({
+      devSim: true,
+      initialStorage: prefsStorage({ indoorRadiusM: 5.0, activeCountPref: '1', homePortalOverride: 'off' })
+    });
+    try {
+      await envAria.dev.actions.enableIndoor(true);
+      await flush(10);
+      envAria.dev.moveCreature(0, { x: 0, y: 0.7 });
+      envAria.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+      const btn = envAria.document.getElementById('btnBeckon');
+      assert.equal(btn.getAttribute('aria-disabled'), 'true');
+      const catchesBefore = envAria.dev.getState().catchesTotal;
+      btn.click();
+      await flush(10);
+      assert.equal(envAria.dev.getState().catchesTotal, catchesBefore, 'aria-disabled btnBeckon click must not silently catch');
+    } finally {
+      envAria.cleanup();
+    }
+
+    // FOX-01: shrinking outdoor radiusSlider into all-hazard circle drops target & stops instead of placing in water
+    const envRad = createGameEnv({
+      devSim: true,
+      initialStorage: prefsStorage({ mode: 'gps', outdoorAreaMode: 'radius', playRadiusM: 60, osmMode: 'parks_paths' })
+    });
+    try {
+      envRad.dev.permissions.set({ geolocation: 'granted' });
+      envRad.dev.world.setNetworkMode('online');
+      await envRad.dev.actions.enableGps();
+      envRad.dev.actions.start();
+      const origin = { lat: 55.6761, lon: 12.5683 };
+      envRad.dev.gps.emitFix({ lat: origin.lat, lon: origin.lon, accuracy: 5 });
+      await flush(10);
+      await envRad.dev.world.loadMockOsm({
+        elements: [makeOverpassRect(origin, -25, -25, 25, 25, { natural: 'water' }, 99)]
+      }, origin);
+      envRad.dev.moveCreature(0, { x: 48, y: 0 });
+      const rs = envRad.document.getElementById('radiusSlider');
+      rs.value = '20';
+      rs.dispatchEvent(new envRad.window.Event('input'));
+      rs.dispatchEvent(new envRad.window.Event('change'));
+      await flush(10);
+      const stRad = envRad.dev.getState();
+      assert.ok(stRad.targets.filter((t) => !t.found).every((t) => !Geo.pointInPolygon(t.x, t.y, [{ x: -25, y: -25 }, { x: 25, y: -25 }, { x: 25, y: 25 }, { x: -25, y: 25 }])), 'Target must never be placed inside water after radius shrink');
+      if (stRad.targets.filter((t) => !t.found).length === 0) {
+        assert.equal(stRad.running, false);
+        assert.equal(stRad.pendingRespawns.length, 0);
+      }
+    } finally {
+      envRad.cleanup();
+    }
+
+    // FOX-04: outdoor_circ_10m Echo seeds 4085006528 & 697939396 stay outside capR
+    for (const [seed, capR] of [[4085006528, 5], [697939396, 4.2]]) {
+      const rng = makeRng(seed);
+      const pt = AudioWorld.pickOutdoorPosition(
+        { x: -8, y: 0 },
+        [],
+        {
+          outdoorAreaMode: 'radius',
+          playRadiusM: 10,
+          captureRadiusM: capR,
+          homeCenter: { x: 0, y: 0 },
+          spawnRange: { minM: 8, maxM: 15, exact: false },
+          rand: rng
+        }
+      );
+      if (pt) {
+        assert.ok(Math.hypot(pt.x + 8, pt.y) > capR, `seed ${seed}: expected dist > ${capR}, got ${Math.hypot(pt.x + 8, pt.y).toFixed(3)}`);
+      }
     }
   });
 });

@@ -402,8 +402,12 @@
 
     var rBest = null;
     var rBestScore = -Infinity;
+    var rFallback = null;
+    var rFallbackScore = -Infinity;
     var rHazardSafe = null;
     var rHazardSafeScore = -Infinity;
+    var rHazardFallback = null;
+    var rHazardFallbackScore = -Infinity;
     var baseAng = typeof c.sectorCenterDeg === 'number' ? c.sectorCenterDeg : rand() * 360;
     var sectorSpan = typeof c.sectorSpanDeg === 'number' ? c.sectorSpanDeg : 360;
     for (var rs = 0; rs < 48; rs++) {
@@ -423,12 +427,21 @@
           rcy = homeCenter.y + Math.cos(rimAng) * playBound * rimFrac;
         }
       }
+      var rPlayerDist = Math.hypot(rcx - anchor.x, rcy - anchor.y);
       if (isPointSafe(rcx, rcy, true)) {
         var rsc = scoreCandidate(rcx, rcy, rand() * 20);
-        if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+        if (rPlayerDist > capR + 0.02) {
+          if (rsc > rBestScore) { rBestScore = rsc; rBest = { x: rcx, y: rcy }; }
+        } else if (rsc > rFallbackScore) {
+          rFallbackScore = rsc; rFallback = { x: rcx, y: rcy };
+        }
       } else if (isPointHazardSafe(rcx, rcy)) {
         var rhsc = scoreCandidate(rcx, rcy, rand() * 20);
-        if (rhsc > rHazardSafeScore) { rHazardSafeScore = rhsc; rHazardSafe = { x: rcx, y: rcy }; }
+        if (rPlayerDist > capR + 0.02) {
+          if (rhsc > rHazardSafeScore) { rHazardSafeScore = rhsc; rHazardSafe = { x: rcx, y: rcy }; }
+        } else if (rhsc > rHazardFallbackScore) {
+          rHazardFallbackScore = rhsc; rHazardFallback = { x: rcx, y: rcy };
+        }
       }
     }
     if (rBest) return rBest;
@@ -439,7 +452,7 @@
         : pickSafeOsmPathFallback(null, null);
       if (anySafeOsmPath) return anySafeOsmPath;
     }
-    return rHazardSafe || null;
+    return rFallback || rHazardSafe || rHazardFallback || null;
   }
 
   function computeSpreadPositions(count, center, protocol, ctx) {
@@ -743,7 +756,7 @@
       } else if (playerDist >= minPlayerSep) {
         score += 400;
       }
-      if (!c.isIndoor || playerDist > minOutsidePlayerDist) {
+      if (playerDist > minOutsidePlayerDist) {
         if (score > bestScore) { bestScore = score; bestPos = { x: cx, y: cy }; }
       } else if (score > bestFallbackScore) {
         bestFallbackScore = score; bestFallback = { x: cx, y: cy };

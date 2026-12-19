@@ -5598,6 +5598,9 @@
 
   function enterIndoorNoValidPlacementRecovery(opts = {}) {
     state.running = false;
+    state.pendingRespawns = [];
+    state.deferredPortalRespawn = null;
+    state.emptyHuntElapsedSec = 0;
     stopTickLoop();
     btnStart.classList.remove('warn');
     btnStart.classList.add('primary');
@@ -5882,6 +5885,9 @@
         enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn });
       } else {
         state.running = false;
+        state.pendingRespawns = [];
+        state.deferredPortalRespawn = null;
+        state.emptyHuntElapsedSec = 0;
         stopTickLoop();
         btnStart.classList.remove('warn');
         btnStart.classList.add('primary');
@@ -6255,6 +6261,11 @@
     let tutX = Math.sin(rightRad) * tutDist;
     let tutY = Math.cos(rightRad) * tutDist;
     if (state.mode === 'indoor') {
+      const calCheck = validateIndoorCalibration();
+      if (!calCheck.valid) {
+        enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgInvalidIndoorCalibration });
+        return;
+      }
       const safeHalfW = isIndoorRoomActive() ? Math.max(0, state.indoorRoom.halfW * 0.90) : null;
       const safeHalfL = isIndoorRoomActive() ? Math.max(0, state.indoorRoom.halfL * 0.90) : null;
       const maxR = Math.max(0, (state.indoorRadiusM || 4) * 0.90);
@@ -8371,9 +8382,13 @@
             item.remainingSec = Math.min(8, 1.5 * Math.pow(2, Math.min(nextRetry - 1, 2)));
             const activeLeft = state.targets.filter((tg) => !tg.found).length;
             if (nextRetry >= 3 && activeLeft === 0) {
+              state.pendingRespawns = [];
+              state.deferredPortalRespawn = null;
+              state.emptyHuntElapsedSec = 0;
               if (state.mode === 'indoor') {
                 enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn });
               } else {
+                clearTargets();
                 state.running = false;
                 stopTickLoop();
                 btnStart.classList.remove('warn');
@@ -8381,6 +8396,7 @@
                 btnAnnounce.disabled = true;
                 setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
                 syncSessionControlRow();
+                renderUI(undefined, true);
                 if (!isBrowsingMenus()) speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
               }
               return;
@@ -10928,6 +10944,7 @@
       return;
     }
     if (wasAudioRecovery || audioInterrupted) {
+      safeResumeAudioContext(false);
       sfxLoadPromise = null;
       loadEmbeddedSfx().then(() => {
         if (state.running) tick();
@@ -10935,7 +10952,11 @@
     } else {
       tick();
     }
-    speakSystem(t().msgHuntRestarted, true);
+    if (audioInterrupted && audioCtx && audioCtx.state === 'interrupted') {
+      showAudioRecoveryBanner();
+    } else {
+      speakSystem(t().msgHuntRestarted, true);
+    }
   }
 
   function exitCurrentHunt() {
@@ -12820,6 +12841,7 @@
   }
   if (btnBeckon) {
     btnBeckon.addEventListener('click', () => {
+      if (btnBeckon.getAttribute('aria-disabled') === 'true') return;
       beckonNearestCreature();
     });
   }
@@ -12979,7 +13001,11 @@
     indoorCatchSlider.addEventListener('change', () => {
       savePrefs();
       if (state.mode === 'indoor') {
-        reconcileIndoorTargetsAfterConfigChange({ checkCaptureRadius: true });
+        if (!validateIndoorCalibration().valid) {
+          enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgInvalidIndoorCalibration });
+        } else {
+          reconcileIndoorTargetsAfterConfigChange({ checkCaptureRadius: true });
+        }
       }
       renderUI(undefined, true);
     });
@@ -13619,7 +13645,7 @@
         tg._lastSafeY = candY;
         activeOthers.push(tg);
       } else {
-        const nextPos = pickOutdoorPosition(state.player, activeOthers, { forceRadiusBound: true });
+        const nextPos = pickOutdoorPosition(state.player, activeOthers);
         if (nextPos) {
           tg.x = nextPos.x;
           tg.y = nextPos.y;
@@ -13627,12 +13653,23 @@
           tg._lastSafeY = nextPos.y;
           activeOthers.push(tg);
         } else {
-          tg.x = candX;
-          tg.y = candY;
-          tg._lastSafeX = isPointSafe(candX, candY, false) ? candX : NaN;
-          tg._lastSafeY = isPointSafe(candX, candY, false) ? candY : NaN;
+          if (tg.panner) tg.panner.disconnect();
+          tg._dropAfterShrink = true;
         }
       }
+    }
+    state.targets = state.targets.filter((tg) => !tg._dropAfterShrink);
+    if (state.targets.filter((tg) => !tg.found).length === 0 && state.running) {
+      state.running = false;
+      state.pendingRespawns = [];
+      state.deferredPortalRespawn = null;
+      stopTickLoop();
+      btnStart.classList.remove('warn');
+      btnStart.classList.add('primary');
+      btnAnnounce.disabled = true;
+      setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+      syncSessionControlRow();
+      if (!isBrowsingMenus()) speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
     }
     renderUI(undefined, true);
   });
