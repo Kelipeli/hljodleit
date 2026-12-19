@@ -46,7 +46,7 @@
   const M3SW_CFG = Object.freeze({
     biasPerAxisLim: 3.5,
     biasGateMarginDegS: 0.5,
-    uncalBlindMaxDegS: 0.70,
+    uncalBlindMaxDegS: 1.2,
     accelStdMax: 0.30,
     accelMeanTol: 0.45,
     gyroStdMax: 1.0,
