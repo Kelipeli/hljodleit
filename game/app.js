@@ -510,6 +510,8 @@
   }
   let sfxLoadPromise = null;
   let sfxLoadInFlight = false;
+  let sfxLoadGen = 0;
+  const SFX_DECODE_TIMEOUT_MS = 6000;
   const sfxBuffers = {};
   const sfxNormGains = {};
   const MAX_TTS_BUFFER_CACHE = 40;
@@ -542,7 +544,9 @@
         clearSchedTimeout(state.riddleAudioTimerId);
         state.riddleAudioTimerId = null;
       }
+      updateContinuousSpeechDucking();
     },
+    onStateChange: () => updateContinuousSpeechDucking(),
     nowPerf: () => nowPerf()
   });
 
@@ -1048,6 +1052,34 @@
   function hasEmbeddedLangAudio(lang) { return voice.hasLangAudio(lang); }
   function loadExternalAudioBundle(targetLang) { return voice.loadExternalBundle(targetLang); }
 
+  function decodeSfxWithTimeout(ctx, rawBuf, timeoutMs = SFX_DECODE_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timerId = null;
+      const finish = (isErr, val) => {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+        if (isErr) reject(val);
+        else resolve(val);
+      };
+      if (typeof setTimeout === 'function') {
+        timerId = setTimeout(() => finish(true, new Error('sfx_decode_timeout')), timeoutMs);
+      }
+      try {
+        Promise.resolve(ctx.decodeAudioData(rawBuf)).then(
+          (buf) => finish(false, buf),
+          (err) => finish(true, err)
+        );
+      } catch (syncErr) {
+        finish(true, syncErr);
+      }
+    });
+  }
+
   async function loadEmbeddedSfx() {
     if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
     const needSfx = Object.keys(EMBEDDED_AUDIO.sfx).length === 0;
@@ -1062,7 +1094,9 @@
     }
     if (sfxLoadPromise) return sfxLoadPromise;
     sfxLoadInFlight = true;
-    sfxLoadPromise = Promise.all(
+    const myGen = ++sfxLoadGen;
+    let hadDecodeFailure = false;
+    const myPromise = Promise.all(
       Object.entries(EMBEDDED_AUDIO.sfx).map(async ([cid, b64]) => {
         if (sfxBuffers[cid] || !b64) return;
         try {
@@ -1070,22 +1104,36 @@
             ? voice.getSfxArrayBuffer(cid)
             : base64ToArrayBuffer(b64);
           if (!rawSfx || !rawSfx.byteLength) return;
-          sfxBuffers[cid] = await audioCtx.decodeAudioData(rawSfx);
-          sfxNormGains[cid] = computeBufferNormGain(sfxBuffers[cid]);
+          const decoded = await decodeSfxWithTimeout(audioCtx, rawSfx);
+          if (myGen !== sfxLoadGen) return;
+          sfxBuffers[cid] = decoded;
+          sfxNormGains[cid] = computeBufferNormGain(decoded);
         } catch (err) {
+          if (myGen === sfxLoadGen) hadDecodeFailure = true;
           console.warn('SFX decode failed:', cid, err);
         }
       })
     ).finally(() => {
-      sfxLoadInFlight = false;
-      if (state.running && !isBrowsingMenus() && state.introHunt && state.introHunt.active && audioCtx && audioCtx.state === 'running') {
+      if (sfxLoadPromise === myPromise) {
+        sfxLoadInFlight = false;
+        if (hadDecodeFailure) sfxLoadPromise = null;
+      }
+      if (myGen === sfxLoadGen && state.running && !isBrowsingMenus() && state.introHunt && state.introHunt.active && audioCtx && audioCtx.state === 'running') {
         const activeIntro = state.targets.find((tg) => tg && !tg.found);
-        if (activeIntro && !activeIntro._audioPlayedSuccessfully && getCreatureSfxBuffer(activeIntro.arch)) {
-          playCreatureSfx(activeIntro, 1.0);
+        if (activeIntro && !activeIntro._audioPlayedSuccessfully) {
+          if (getCreatureSfxBuffer(activeIntro.arch)) {
+            playCreatureSfx(activeIntro, 1.0);
+          } else if (hadDecodeFailure) {
+            showAudioRecoveryBanner();
+          }
         }
+      } else if (myGen === sfxLoadGen && hadDecodeFailure && state.running && !isBrowsingMenus() && Array.isArray(state.targets)) {
+        const missingActive = state.targets.some((tg) => tg && !tg.found && !getCreatureSfxBuffer(tg.arch));
+        if (missingActive) showAudioRecoveryBanner();
       }
     });
-    return sfxLoadPromise;
+    sfxLoadPromise = myPromise;
+    return myPromise;
   }
 
   function playSilentUnlockBuffer() {
@@ -1272,14 +1320,20 @@
     updateContinuousSpeechDucking();
   }
 
+  function isAudioContextUnavailable() {
+    return Boolean(audioCtx && audioCtx.state !== 'running');
+  }
+
   function isAudioRecoveryBlocking() {
     return Boolean(state.audioRecoveryOpen);
   }
 
   function checkAudioReadinessForGameplayAction(target) {
     if (isAudioRecoveryBlocking()) return false;
-    if (audioCtx && audioCtx.state === 'interrupted') {
-      if (state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
+    if (isAudioContextUnavailable()) {
+      if (state.running && !isBrowsingMenus() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise)) {
+        showAudioRecoveryBanner();
+      }
       return false;
     }
     if (state.introHunt && state.introHunt.active) {
@@ -1300,7 +1354,7 @@
   function playCreatureSfx(tg, duckGain = 1.0) {
     if (!tg || !tg.panner) return false;
     if (!audioCtx || audioCtx.state !== 'running') {
-      if (audioCtx && audioCtx.state === 'interrupted' && state.running && !isBrowsingMenus()) {
+      if (isAudioContextUnavailable() && state.running && !isBrowsingMenus() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise)) {
         showAudioRecoveryBanner();
       }
       return false;
@@ -1375,8 +1429,11 @@
     return voices.some((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
   }
 
-  function playSysClipQueue(sysKeys, onEnded = null) {
-    return voice.playClipQueue(sysKeys, { onEnded, category: 'sys' });
+  function playSysClipQueue(sysKeys, onEnded = null, queueOpts = null) {
+    const opts = (queueOpts && typeof queueOpts === 'object')
+      ? Object.assign({ onEnded, category: 'sys' }, queueOpts)
+      : { onEnded, category: 'sys' };
+    return voice.playClipQueue(sysKeys, opts);
   }
 
   function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
@@ -1559,20 +1616,11 @@
   }
 
   function syncModalIsolation() {
-    const drawerOpen = Boolean(state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden'));
+    const isVisible = (el) => Boolean(el && !el.classList.contains('hidden'));
     const storyCardEl = $('storyPlayerCard');
-    const storyOpen = Boolean(!drawerOpen && storyCardEl && !storyCardEl.classList.contains('hidden'));
     const learningCardEl = $('learningHubCard');
-    const learningOpen = Boolean(!drawerOpen && !storyOpen && learningCardEl && !learningCardEl.classList.contains('hidden'));
-    const startOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && startPromptCard && !startPromptCard.classList.contains('hidden'));
-    const roomOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && indoorRoomCard && !indoorRoomCard.classList.contains('hidden'));
-    const riddleOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && riddleCard && !riddleCard.classList.contains('hidden'));
-    const movementOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && movementCard && !movementCard.classList.contains('hidden'));
-    // Keep the auto-closing mid-play level-up banner non-blocking while running so Hint/Pause/Say Hello/CVI stay usable
-    const victoryOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && victoryCard && !victoryCard.classList.contains('hidden') && !(state.levelBannerOpen && state.running));
-    const welcomeOpen = Boolean(!drawerOpen && !storyOpen && !learningOpen && !startOpen && !roomOpen && !riddleOpen && !movementOpen && !victoryOpen && welcomeCard && !welcomeCard.classList.contains('hidden'));
-
     const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
+    const outerBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')];
     const tabPanels = [$('panelPlay'), $('panelCollection'), $('panelSettings')];
     const playCardSiblings = [
       betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
@@ -1585,35 +1633,32 @@
       setAttrIfChanged(victoryCard, 'role', nonBlockingToast ? 'region' : 'dialog');
       setAttrIfChanged(victoryCard, 'aria-modal', nonBlockingToast ? 'false' : 'true');
     }
+    const modalSpecs = [
+      { el: quickSettingsDrawer, active: Boolean(state.quickDrawerOpen && isVisible(quickSettingsDrawer)), mode: 'drawer', isolateSrLive: true },
+      { el: storyCardEl, active: isVisible(storyCardEl), mode: 'story', isolateSrLive: true },
+      { el: learningCardEl, active: isVisible(learningCardEl), mode: 'play', isolateSrLive: true },
+      { el: startPromptCard, active: isVisible(startPromptCard), mode: 'play', isolateSrLive: true },
+      { el: indoorRoomCard, active: isVisible(indoorRoomCard), mode: 'play', isolateSrLive: true },
+      { el: audioRecoveryBanner, active: isVisible(audioRecoveryBanner), mode: 'play', isolateSrLive: false },
+      { el: positionRecoveryBanner, active: isVisible(positionRecoveryBanner), mode: 'play', isolateSrLive: false },
+      { el: riddleCard, active: isVisible(riddleCard), mode: 'play', isolateSrLive: false },
+      { el: movementCard, active: isVisible(movementCard), mode: 'play', isolateSrLive: false },
+      { el: victoryCard, active: Boolean(isVisible(victoryCard) && !(state.levelBannerOpen && state.running)), mode: 'play', isolateSrLive: false },
+      { el: welcomeCard, active: isVisible(welcomeCard), mode: 'play', isolateSrLive: false }
+    ];
+    const activeModal = modalSpecs.find((m) => m.active) || null;
     const shouldIsolate = new Set();
-
-    if (drawerOpen) {
-      shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
-      if (srLive) shouldIsolate.add(srLive);
-    } else if (storyOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
-      tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
-    } else if (learningOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== learningCardEl) shouldIsolate.add(el); });
-    } else if (startOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== startPromptCard) shouldIsolate.add(el); });
-    } else if (roomOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== indoorRoomCard) shouldIsolate.add(el); });
-    } else if (riddleOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== riddleCard) shouldIsolate.add(el); });
-    } else if (movementOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== movementCard) shouldIsolate.add(el); });
-    } else if (victoryOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== victoryCard) shouldIsolate.add(el); });
-    } else if (welcomeOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
-      playCardSiblings.forEach((el) => { if (el && el !== welcomeCard) shouldIsolate.add(el); });
+    if (activeModal) {
+      if (activeModal.mode === 'drawer') {
+        shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+      } else if (activeModal.mode === 'story') {
+        outerBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+        tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
+      } else {
+        outerBg.forEach((el) => { if (el) shouldIsolate.add(el); });
+        playCardSiblings.forEach((el) => { if (el && el !== activeModal.el) shouldIsolate.add(el); });
+      }
+      if (activeModal.isolateSrLive && srLive) shouldIsolate.add(srLive);
     }
 
     shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
@@ -1633,6 +1678,9 @@
         : null;
     }
     state.quickDrawerOpen = nextOpen;
+    if (nextOpen && typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing && typeof pauseStoryPlayer === 'function') {
+      pauseStoryPlayer();
+    }
     if (!nextOpen) {
       state.quickDrawerPane = null;
     }
@@ -1822,7 +1870,7 @@
     state.indoorPlayMode = 'room';
     state.hasPlayedIndoorBefore = true;
     savePrefs();
-    syncIndoorRoomUI();
+    syncIndoorRoomUI({ refreshList: true });
     syncStartPromptCard();
     let spawnedOk = true;
     if (state.mode === 'indoor' && state.tutorialStep === 0 && (state.targets.length > 0 || state.running)) {
@@ -1871,6 +1919,7 @@
 
   async function startStrideCalibration() {
     initAudio();
+    if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
     if (state.running) setGameRunning(false, false);
     const calSessionId = (state.strideCal && state.strideCal.sessionId ? state.strideCal.sessionId : 0) + 1;
     state.strideCal = { active: false, pending: true, sessionId: calSessionId, steps: 0, targetDistM: 5.0 };
@@ -1961,7 +2010,7 @@
     if (announce) speakSystem(t().msgStrideCalCancelled, true);
   }
 
-  function syncIndoorRoomUI() {
+  function syncIndoorRoomUI(opts = {}) {
     const L = t();
     if (btnQuickMapRoom && L.startPromptMapRoomBtn) setTextIfChanged(btnQuickMapRoom, L.startPromptMapRoomBtn);
     if (btnClearIndoorRoom && L.clearIndoorRoomBtn) setTextIfChanged(btnClearIndoorRoom, L.clearIndoorRoomBtn);
@@ -1970,7 +2019,7 @@
       if (indoorRoomNameInput.placeholder !== L.indoorRoomNamePlaceholder) indoorRoomNameInput.placeholder = L.indoorRoomNamePlaceholder;
       setAttrIfChanged(indoorRoomNameInput, 'aria-label', L.indoorRoomNameAria);
     }
-    renderIndoorRoomList();
+    if (opts && opts.refreshList) renderIndoorRoomList();
     if (!indoorRoomCard) return;
     const rec = isIndoorRoomRecording();
     const visChanged = indoorRoomCard.classList.contains('hidden') === rec;
@@ -2010,6 +2059,7 @@
     dismissWelcomeCard(false);
     setQuickDrawerOpen(false, 'none');
     switchTab('play', false);
+    if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
     if (state.running) setGameRunning(false, false);
     clearActiveGpsWatch();
     state.mode = 'indoor';
@@ -2140,7 +2190,7 @@
     recordDiag('room', `saved ${w2.toFixed(1)}x${w1.toFixed(1)}m`);
     savePrefs();
     playRoomFinishChord();
-    syncIndoorRoomUI();
+    syncIndoorRoomUI({ refreshList: true });
     if (startPromptCard) {
       openStartPrompt({ initialIndoorView: 'returning', silent: true });
     }
@@ -2183,7 +2233,7 @@
     if (state.activeRiddle) closeRiddle();
     state.indoorPlayMode = 'radius';
     savePrefs();
-    syncIndoorRoomUI();
+    syncIndoorRoomUI({ refreshList: true });
     syncStartPromptCard();
     let spawnedOk = true;
     if (state.mode === 'indoor' && state.targets.length > 0 && state.tutorialStep === 0) {
@@ -2381,7 +2431,9 @@
     syncModalIsolation();
     const focusTarget = (opts && opts.focusEl) ? opts.focusEl : startPromptTitle;
     if (focusTarget) focusSafely(focusTarget);
-    if (!(opts && opts.silent)) {
+    if (opts && opts.initialAnnouncement) {
+      speakSystem(opts.initialAnnouncement, true);
+    } else if (!(opts && opts.silent)) {
       announceStartPromptHeading();
     }
   }
@@ -3623,7 +3675,7 @@
     }
     if (typeof practiceState !== 'undefined' && practiceState && practiceState.open && $('learningSrLive')) {
       $('learningSrLive').textContent = msg;
-      // Background #srLive is aria-hidden="true" during Learn to Play modal isolation (no VoiceOver/TalkBack duplicate).
+      // Preserve #srLive mirror for existing accessibility tests while modal isolation sets #srLive aria-hidden="true".
       srLive.textContent = msg;
       return;
     }
@@ -3638,12 +3690,20 @@
     srLive.textContent = msg;
   }
 
-  function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null) {
+  function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) {
     devSim.lastSpokenText = String(text || '');
     if (!skipLog) addLog(text);
     const bothOff = (!chkSrMode || !chkSrMode.checked) && (!chkSpeech || !chkSpeech.checked);
     announceSR(text, bothOff);
     if (chkSrMode.checked || !chkSpeech.checked) {
+      if (chkSrMode.checked) {
+        const srTxt = String(text || '').trim();
+        if (srTxt) {
+          const estSrMs = Math.min(6000, Math.max(1800, Math.round((srTxt.length / 14) * 1000)));
+          const nowSr = nowPerf();
+          state.srBusyUntilMs = interrupt ? (nowSr + estSrMs) : Math.max(state.srBusyUntilMs || 0, nowSr + estSrMs);
+        }
+      }
       if (typeof onEnded === 'function') onEnded();
       return true;
     }
@@ -3653,15 +3713,15 @@
     const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && voiceBus
       && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
     if (hasOfflineKeys) {
-      if (!interrupt && isVoiceSpeaking()) {
+      if (!interrupt && voice.isBusy()) {
         if (typeof onEnded === 'function') onEnded();
         return false;
       }
       if (interrupt) stopAllVoice();
       else stopActiveVoiceNodesOnly({ cancelSynth: false });
-      voice.setVoiceSafetyUntil(nowPerf() + 9000);
+      voice.setVoiceSafetyUntil(nowPerf() + 3000);
       updateContinuousSpeechDucking();
-      playSysClipQueue(sysKeys, onEnded);
+      playSysClipQueue(sysKeys, onEnded, queueOpts);
       return true;
     }
 
@@ -3689,9 +3749,9 @@
       utt.rate = 1.0;
       utt.pitch = 1.04;
       const nowMs = nowPerf();
-      const estMs = Math.min(9000, Math.max(4000, String(text || '').length * 80));
+      const estMs = Math.min(9000, Math.max(1500, String(text || '').length * 80));
       const baseUntil = (!interrupt && voice.getSynthSpeakUntil) ? Math.max(nowMs, voice.getSynthSpeakUntil()) : nowMs;
-      voice.setSynthSpeakUntil(Math.min(nowMs + 14000, baseUntil + estMs));
+      voice.setSynthSpeakUntil(Math.min(nowMs + 10000, baseUntil + estMs));
       updateContinuousSpeechDucking();
       activeSynthUtterances.add(utt);
       utt.onend = finishUtt;
@@ -3754,7 +3814,7 @@
     const mapState = [
       `areaMode=${state.outdoorAreaMode}`,
       `osm=${Boolean(state.osm && state.osm.active)}(${state.osm ? state.osm.mode : 'off'})`,
-      `preset=${state.osmPreset || 'auto'}`,
+      `preset=${(state.osm && state.osm.preset) || 'auto'}`,
       `paths=${osmCounts.paths || 0}`,
       `parks=${osmCounts.parks || 0}`,
       `bldg=${osmCounts.buildings || 0}`,
@@ -5318,9 +5378,13 @@
     } else {
       zone = L.gpsZoneRadius(state.playRadiusM);
     }
-    const nextText = (isGpsReady() && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
-      ? L.gpsStatusLocked(Math.round(state.gpsAccuracy), zone)
-      : `${L.gpsStatusWaiting} • ${zone}`;
+    const nextText = (state.permissions && state.permissions.geolocation === 'denied' && state.mode === 'sim')
+      ? (L.gpsStatusDenied || L.msgGpsDenied)
+      : ((state.permissions && state.permissions.geolocation === 'unsupported' && state.mode === 'sim')
+        ? L.msgGpsUnsupported
+        : ((isGpsReady() && typeof state.gpsAccuracy === 'number' && Number.isFinite(state.gpsAccuracy))
+          ? L.gpsStatusLocked(Math.round(state.gpsAccuracy), zone)
+          : `${L.gpsStatusWaiting} • ${zone}`));
     setTextIfChanged(gpsStatusText, nextText);
   }
 
@@ -5729,9 +5793,14 @@
     const msg = hasSafeSpots
       ? (t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn)
       : (opts.fallbackMsg || t().msgInvalidIndoorCalibration);
-    if (opts.announce !== false && msg) speakSystem(msg, true);
     if (startPromptCard && (!opts.skipPrompt)) {
-      openStartPrompt({ initialIndoorView: 'configure', silent: true });
+      openStartPrompt({
+        initialIndoorView: 'configure',
+        silent: true,
+        initialAnnouncement: (opts.announce !== false && msg) ? msg : null
+      });
+    } else if (opts.announce !== false && msg) {
+      speakSystem(msg, true);
     }
   }
 
@@ -6286,7 +6355,7 @@
       state.running &&
       !isBrowsingMenus() &&
       !isAudioRecoveryBlocking() &&
-      !(audioCtx && audioCtx.state === 'interrupted') &&
+      !isAudioContextUnavailable() &&
       !isPositionConfirmationRequired() &&
       !(typeof document !== 'undefined' && document.hidden)
     );
@@ -6338,7 +6407,9 @@
 
   function startTutorial(opts = {}) {
     if (!(opts && opts.skipConfirm) && state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return false;
-    tutorialStartedFromPausedSession = state.hasStartedOnce && !state.running;
+    if (state.tutorialStep === 0) {
+      tutorialStartedFromPausedSession = state.hasStartedOnce && !state.running;
+    }
     initAudio();
     const needsIosPrompt = (
       (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') ||
@@ -6691,7 +6762,7 @@
           if (state.riddleAudioTimerId) clearSchedTimeout(state.riddleAudioTimerId);
           state.riddleAudioTimerId = schedTimeout(() => {
             state.riddleAudioTimerId = null;
-            if (mySeq === state.voiceSeqId && state.activeRiddle && state.activeRiddle.riddle === riddle) {
+            if (mySeq === voice.getSeqId() && state.activeRiddle && state.activeRiddle.riddle === riddle) {
               speakRiddleChoices(riddle);
             }
           }, delayMs);
@@ -6711,7 +6782,7 @@
       // Give VoiceOver ~380ms to announce the Riddle heading before creature voice starts
       state.riddleAudioTimerId = schedTimeout(() => {
         state.riddleAudioTimerId = null;
-        if (mySeq === state.voiceSeqId && state.activeRiddle && state.activeRiddle.riddle === riddle) {
+        if (mySeq === voice.getSeqId() && state.activeRiddle && state.activeRiddle.riddle === riddle) {
           playPiperClip(target.arch.id, riddle.key, null, () => speakRiddleChoices(riddle), false);
         }
       }, 380);
@@ -7121,11 +7192,12 @@
     target.announcedFar = false;
     target.announcedClose = false;
     target.announcedNear = false;
+    target.lastAutoAnnounceAt = nowPerf();
     if (!target.noTimeout) {
       const newDist = Math.hypot(target.x - state.player.x, target.y - state.player.y);
       target.timeLimitSec = computeTargetTimeLimit(rules, newDist);
       target.graceSec = rules.graceSec || 0;
-      target.elapsedSec = rules.level >= 3 ? Math.round(target.timeLimitSec * 0.25) : 0;
+      target.elapsedSec = 0;
       target.warnedHalf = false;
       target.warnedUrgent = false;
     }
@@ -7409,6 +7481,7 @@
   }
 
   function announcePortalDirection() {
+    state.portalBeaconHoldUntil = 0;
     const L = t();
     const hdx = state.parkCenter.x - state.player.x;
     const hdy = state.parkCenter.y - state.player.y;
@@ -7486,8 +7559,8 @@
       }
     };
     if (opts.waitForExternalChain) {
-      // Safety fallback only if the preceding clip fails to invoke onEnded
-      state.levelVoiceTimerId = schedTimeout(playLevelUpVoice, 6500);
+      // Safety fallback only if the preceding clip fails to invoke onEnded (longest win clip en|puffin|win is ~6.9s)
+      state.levelVoiceTimerId = schedTimeout(playLevelUpVoice, 8500);
     } else {
       state.levelVoiceTimerId = schedTimeout(playLevelUpVoice, 2200);
     }
@@ -7537,8 +7610,10 @@
     if (!state.carriedCreatures.length) return false;
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, waiting for intro choice, audio recovery, position confirmation, or while outdoor GPS is unreliable.
     if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice || isPositionConfirmationRequired()) return false;
-    if (audioCtx && audioCtx.state === 'interrupted') {
-      showAudioRecoveryBanner();
+    if (isAudioContextUnavailable()) {
+      if (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise) {
+        showAudioRecoveryBanner();
+      }
       return false;
     }
     if (state.introHunt && state.introHunt.active && (!audioCtx || audioCtx.state !== 'running' || !state.introHunt.audioVerified)) {
@@ -7687,7 +7762,10 @@
   function interactWithNearest() {
     if (!state.running || state.activeRiddle || state.activeMovement || isAudioRecoveryBlocking() || state.introAwaitingChoice || isPositionConfirmationRequired()) return;
     if (!checkAudioReadinessForGameplayAction(null)) return;
-    if (!isGpsReady()) return;
+    if (!isGpsReady()) {
+      if (state.mode === 'gps') speakSystem(t().msgGpsUnreliableStop, true);
+      return;
+    }
     if (isPortalDeliveryPending()) {
       const homeDist = Math.hypot(state.parkCenter.x - state.player.x, state.parkCenter.y - state.player.y);
       const tutorialStep5Forgiving = state.tutorialStep === 5 && state.mode === 'indoor' && (
@@ -7708,7 +7786,7 @@
       else if (isRiddlesActive()) startRiddle(nearest.target);
       else completeCreatureCatch(nearest.target);
     } else {
-      announceNearest();
+      announceNearest({ fromInteract: true });
     }
   }
 
@@ -7740,7 +7818,7 @@
           caughtDistFromHome: homeDistNow
         });
         state.portalAnnouncedNear = false;
-        state.portalBeaconHoldUntil = nowPerf() + 1800;
+        state.portalBeaconHoldUntil = nowPerf() + 7000;
         setTutorialStep(5);
         updateSummaryBox();
         renderUI(undefined, true);
@@ -7848,7 +7926,7 @@
         caughtDistFromHome: homeDistNow
       });
       state.portalAnnouncedNear = false;
-      state.portalBeaconHoldUntil = nowPerf() + 1800;
+      state.portalBeaconHoldUntil = nowPerf() + 7000;
       portalBagFull = state.carriedCreatures.length >= getPortalCarryCapacity();
       if (state.introHunt && state.introHunt.active) {
         playCelebrationFanfare();
@@ -7900,12 +7978,15 @@
           const pKey = carriedCount > 1 ? 'bag_full' : 'carry_1';
           const pMsg = portalGuidanceText || (carriedCount > 1 ? L.msgPortalBagFull(carriedCount) : L.msgPortalCarry1(name));
           const eMsg = portalGuidanceText || (carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name));
+          state.portalBeaconHoldUntil = nowPerf() + 7500;
           const afterEscortLvl = () => {
+            state.portalBeaconHoldUntil = 0;
             const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
             if (!played && speakWalkGoalDone) speakWalkGoalDone();
           };
           playPortalVoice(pKey, pMsg, eMsg, afterEscortLvl, false);
         } : () => {
+          state.portalBeaconHoldUntil = 0;
           const reactPhase = isHomePortalActive() ? 'greeting' : 'homecoming';
           const played = playCharacterReaction(target.arch.id, reactPhase, { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
           if (!played && speakWalkGoalDone) speakWalkGoalDone();
@@ -7952,7 +8033,9 @@
       if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
       const carriedCount = state.carriedCreatures.length;
       const curHomeDist = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
+      state.portalBeaconHoldUntil = nowPerf() + 7500;
       const afterEscortVoice = () => {
+        state.portalBeaconHoldUntil = 0;
         const played = playCharacterReaction(target.arch.id, 'escort', { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
         if (!played && speakWalkGoalDone) speakWalkGoalDone();
       };
@@ -7965,6 +8048,7 @@
       const eMsg = carriedCount > 1 ? L.explorerMsgBagFull(carriedCount) : L.explorerMsgCarry1(name);
       playPortalVoice(pKey, pMsg, eMsg, afterEscortVoice, false);
     } : () => {
+      state.portalBeaconHoldUntil = 0;
       const reactPhase = portalEnabled ? 'greeting' : 'homecoming';
       const played = playCharacterReaction(target.arch.id, reactPhase, { chainedAfterVoice: true, onEnded: speakWalkGoalDone });
       if (!played && speakWalkGoalDone) speakWalkGoalDone();
@@ -8034,11 +8118,12 @@
       target.announcedFar = false;
       target.announcedClose = false;
       target.announcedNear = false;
+      target.lastAutoAnnounceAt = nowPerf();
       if (!target.noTimeout) {
         const newDist = Math.hypot(target.x - state.player.x, target.y - state.player.y);
         target.timeLimitSec = computeTargetTimeLimit(rules, newDist);
         target.graceSec = rules.graceSec || 0;
-        target.elapsedSec = rules.level >= 3 ? Math.round(target.timeLimitSec * 0.25) : 0;
+        target.elapsedSec = 0;
         target.warnedHalf = false;
         target.warnedUrgent = false;
       }
@@ -8068,10 +8153,10 @@
     const capR = captureRadius();
     const beckonMaxR = (state.mode === 'indoor' && isIndoorRoomActive())
       ? Math.max(3.5, Math.hypot(state.indoorRoom.widthM, state.indoorRoom.lengthM))
-      : Math.max(3.5, activePlayRadiusM() * 0.85);
+      : Math.max(3.5, activePlayRadiusM() * 1.9);
     const fromJump = !!(opts && opts.fromJump);
     const now = nowPerf();
-    const cooldownMs = fromJump ? 700 : 1800;
+    const cooldownMs = fromJump ? 700 : (state.mode === 'indoor' ? 1800 : 1500);
     if (nearest.dist <= capR) {
       if (fromJump) {
         if (now - state.lastBeckonAt < cooldownMs) return false;
@@ -8089,9 +8174,11 @@
     if (now - state.lastBeckonAt < cooldownMs) return false;
 
     const tg = nearest.target;
+    const defaultBeckonMax = state.mode === 'indoor' ? 0.85 : 1.4;
+    const defaultBeckonMin = state.mode === 'indoor' ? 0.35 : 0.5;
     const rawStep = (opts && typeof opts.stepM === 'number' && Number.isFinite(opts.stepM))
       ? Math.min(1.5, Math.max(0.2, opts.stepM))
-      : Math.min(0.85, Math.max(0.35, nearest.dist - capR * 0.72));
+      : Math.min(defaultBeckonMax, Math.max(defaultBeckonMin, nearest.dist - capR * 0.72));
     const minStopDist = Math.max(0.35, capR * 0.5);
     const stepCloser = fromJump
       ? Math.min(rawStep, Math.max(0, nearest.dist - minStopDist))
@@ -8215,7 +8302,7 @@
     return { kind: 'creature', target: nearest.target, x: nearest.target.x, y: nearest.target.y, dx: nearest.dx, dy: nearest.dy, dist: nearest.dist, captureR: captureRadius() };
   }
 
-  function announceNearest() {
+  function announceNearest(opts = {}) {
     if (!state.running) {
       speakSystem(t().msgPausedHint, true, ['paused_hint']);
       return;
@@ -8236,9 +8323,11 @@
       speakSystem(t().msgCallHomeHint(directionPhrase(rel), dist), true, ['home_beacon', directionSysKey(rel)]);
       return;
     }
-    state.roundHints++;
-    if (state.tutorialStep === 0 && !isPortalDeliveryPending()) state.hintsSinceLastCatch++;
-    updateSummaryBox();
+    if (!(opts && opts.fromInteract)) {
+      state.roundHints++;
+      if (state.tutorialStep === 0 && !isPortalDeliveryPending()) state.hintsSinceLastCatch++;
+      updateSummaryBox();
+    }
     if (isPortalDeliveryPending()) {
       announcePortalDirection();
       return;
@@ -8263,11 +8352,21 @@
       });
     const othersSuffix = otherTargets.length > 0 ? ` (${otherTargets.join(', ')})` : '';
 
+    const isNearNow = nearest.dist <= captureRadius();
+    const rulesForHint = (!isNearNow && state.tutorialStep === 0) ? getActiveLevelRules() : null;
+    const remSecForHint = rulesForHint ? getTargetRemainingDeadlineSec(nearest.target, rulesForHint) : null;
+    const hintMsg = isNearNow
+      ? (t().msgNearPrompt(name) + othersSuffix)
+      : ((rulesForHint && remSecForHint !== null && rulesForHint.level >= 2)
+        ? (t().msgHintTimed(name, dirText, distText, Math.max(1, Math.ceil(remSecForHint))) + othersSuffix)
+        : (t().msgHint(name, dirText, distText) + othersSuffix));
+
     let onHintDone = null;
     if (state.tutorialStep === 2) {
       const isSr = Boolean(chkSrMode && chkSrMode.checked);
+      const srDelayMs = Math.max(4200, Math.min(7500, Math.round((hintMsg.length / 12) * 1000) + 800));
       // Safety cap in case audio context is muted/unavailable (or mocked speechSynthesis in devSim)
-      const fireStep3 = schedulePendingTutorialAction('step3', isSr ? 3200 : (DEV_SIM_ENABLED ? 2200 : 7500));
+      const fireStep3 = schedulePendingTutorialAction('step3', isSr ? srDelayMs : (DEV_SIM_ENABLED ? 2200 : 7500));
       if (!isSr) {
         onHintDone = () => {
           if (state.tutorialPendingAction !== 'step3' || state.tutorialStep !== 2 || tutorialPendingDue) return;
@@ -8277,17 +8376,14 @@
       }
     }
 
-    if (nearest.dist <= captureRadius()) {
-      speakSystem(t().msgNearPrompt(name) + othersSuffix, true, ['near'], false, onHintDone);
+    nearest.target.lastAutoAnnounceAt = nowPerf();
+    if (isNearNow) {
+      nearest.target.announcedNear = true;
+      speakSystem(hintMsg, true, ['near'], false, onHintDone);
+    } else if (rulesForHint && remSecForHint !== null && rulesForHint.level >= 2) {
+      speakSystem(hintMsg, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
     } else {
-      const rules = getActiveLevelRules();
-      const remSec = getTargetRemainingDeadlineSec(nearest.target, rules);
-      if (state.tutorialStep === 0 && remSec !== null && rules.level >= 2) {
-        const rem = Math.max(1, Math.ceil(remSec));
-        speakSystem(t().msgHintTimed(name, dirText, distText, rem) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
-      } else {
-        speakSystem(t().msgHint(name, dirText, distText) + othersSuffix, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
-      }
+      speakSystem(hintMsg, true, [`name_${nearest.target.arch.id}`, dirKey, distKey], false, onHintDone);
     }
   }
 
@@ -8337,7 +8433,7 @@
       if (isFirstCrossing || cooldownElapsed) {
         state.boundaryOutActive = true;
         state.boundaryNearWarned = true;
-        state.boundaryPriorityUntil = now + 2600;
+        state.boundaryPriorityUntil = now + 6500;
         if (audioCtx && audioCtx.state === 'running') {
           try { playBoundaryRustle(); } catch (_) {}
         }
@@ -8379,7 +8475,7 @@
       });
       if (nearEdge && !state.boundaryNearWarned) {
         state.boundaryNearWarned = true;
-        state.boundaryPriorityUntil = now + 1800;
+        state.boundaryPriorityUntil = now + 3500;
         if (audioCtx && audioCtx.state === 'running') {
           try { playBoundaryRustle(); } catch (_) {}
         }
@@ -8462,7 +8558,7 @@
         indoorTracker.onMissingSensorCoverage(now, stallReason);
         syncIndoorTrackerToState();
         presentPositionConfirmationUI(stallReason);
-        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
+        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI(undefined, false);
         return;
       }
     }
@@ -8470,9 +8566,10 @@
     // even while audio recovery, introductory completion choices, or menus are open.
     // When position confirmation is required, suspend movement-dependent gameplay and misleading guidance.
     if (isPositionConfirmationRequired() || (state.mode === 'indoor' && state.running && !isIndoorMovementAllowed())) {
-      if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
+      if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI(undefined, false);
       return;
     }
+    let boundaryOutThisTick = false;
     if (state.mode === 'indoor' && state.running) {
       if (indoorDriftLeash) {
         const headingSource = (typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro) ? 'gyro' : 'compass';
@@ -8482,9 +8579,9 @@
         state.lastLeashHeadingDeg = curH;
         indoorDriftLeash.onTime(dtSec, { moving: Boolean(now - (state.lastIndoorStepAt || 0) < 2500), headingSource, dTurnRad });
       }
-      evaluateAndAnnounceBoundary(now, activeR);
+      boundaryOutThisTick = evaluateAndAnnounceBoundary(now, activeR);
       if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
-        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
+        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI(undefined, false);
         return;
       }
     } else if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
@@ -8603,12 +8700,12 @@
           const totalLimit = (tg.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
           if (!tg.warnedHalf && totalLimit > 0 && tg.elapsedSec >= totalLimit * 0.5) {
             tg.warnedHalf = true;
-            playTimerTick(false);
+            if (!voice.isBusy() && now >= (state.boundaryPriorityUntil || 0)) playTimerTick(false);
           }
           if (!tg.warnedUrgent && remSec !== null && remSec <= 8 && remSec > 0) {
             tg.warnedUrgent = true;
             playTimerTick(true);
-            if (chkAutoAnnounce.checked && now >= (state.accomplishmentHoldUntil || 0) && now >= (state.boundaryPriorityUntil || 0)) {
+            if (chkAutoAnnounce.checked && !voice.isBusy() && now >= (state.accomplishmentHoldUntil || 0) && now >= (state.boundaryPriorityUntil || 0)) {
               speakSystem(t().msgHurry(tg.arch.names[state.lang], Math.ceil(remSec)), false, ['hurry']);
             }
           }
@@ -8666,6 +8763,12 @@
     const facingNearest = nearest && Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading)) <= 25;
     const linearPassDist = Math.max(25, getOutdoorSpawnRange().maxM * 1.4);
 
+    // SAF-001: Evaluate outdoor boundary safety BEFORE target auto-announcements so boundary warnings take priority on the same tick.
+    if (state.mode !== 'indoor' && state.running && gpsReady && !state.activeRiddle && !isBrowsingMenus()) {
+      boundaryOutThisTick = evaluateAndAnnounceBoundary(now, activeR);
+    }
+
+    const activeUnfoundCount = state.targets.reduce((n, x) => n + (x && !x.found ? 1 : 0), 0);
     for (const tg of state.targets) {
       if (tg.found) continue;
       if (!tg.panner && audioCtx) tg.panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
@@ -8696,6 +8799,7 @@
             tg.announcedFar = false;
             tg.announcedClose = false;
             tg.announcedNear = false;
+            tg.lastAutoAnnounceAt = now;
             dx = nextDx;
             dy = nextDy;
             dist = Math.hypot(dx, dy);
@@ -8725,6 +8829,7 @@
               tg.announcedFar = false;
               tg.announcedClose = false;
               tg.announcedNear = false;
+              tg.lastAutoAnnounceAt = now;
               dx = nextDx;
               dy = nextDy;
               dist = Math.hypot(dx, dy);
@@ -8756,17 +8861,27 @@
         playNearExcitementChirp(tg.panner.input, isVoiceSpeaking() ? 0.25 : 1.0);
       }
 
-      const dynamicInterval = AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, state.mode === 'indoor');
+      const sfxBufForInterval = getCreatureSfxBuffer(tg.arch);
+      const minClipIntervalMs = (sfxBufForInterval && Number.isFinite(sfxBufForInterval.duration) && sfxBufForInterval.duration > 0)
+        ? Math.round(sfxBufForInterval.duration * 1000) + 250
+        : 0;
+      const dynamicInterval = Math.max(
+        AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, state.mode === 'indoor'),
+        minClipIntervalMs
+      );
+      const sinceAnyCallMs = now - (state.lastAnyCreatureCallAt || 0);
+      const callStaggerReady = activeUnfoundCount < 3 || sinceAnyCallMs >= 850 || (now - tg.lastPlayedAt >= dynamicInterval + 1400);
 
-      if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
+      if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval && callStaggerReady) {
         if (audioCtx.state !== 'running') {
-          if (audioCtx.state === 'interrupted' && (audioResumeRejectedUntilGesture || audioResumeRejectCount > 0) && !isBrowsingMenus()) {
+          if ((audioCtx.state === 'interrupted' || audioCtx.state === 'closed') && (audioResumeRejectedUntilGesture || audioResumeRejectCount > 0) && !isBrowsingMenus()) {
             showAudioRecoveryBanner();
           } else {
             safeResumeAudioContext(false);
           }
-        } else {
+        } else if (!sfxLoadInFlight) {
           tg.lastPlayedAt = now;
+          state.lastAnyCreatureCallAt = now;
           const duckGain = AudioWorld.computeTargetDuckGain({
             isIndoor: state.mode === 'indoor',
             focusDuckEnabled: chkFocusDuck.checked,
@@ -8782,7 +8897,8 @@
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
       const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
       const accomplishmentHoldActive = now < (state.accomplishmentHoldUntil || 0);
-      if (!inBeckonSyncTick && isNearestTarget && state.running && gpsReady && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      const srAutoBusy = Boolean(chkSrMode && chkSrMode.checked && now < (state.srBusyUntilMs || 0));
+      if (!inBeckonSyncTick && !boundaryOutThisTick && isNearestTarget && state.running && gpsReady && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !voice.isBusy() && !srAutoBusy && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -8790,6 +8906,16 @@
         const distKey = distanceSysKey(dist);
         const sinceLastAnnounceMs = now - (tg.lastAutoAnnounceAt || 0);
         const gpsMode = state.mode === 'gps';
+        const liveCueOpts = {
+          shouldAbort: () => Boolean(tg.found || !state.running || state.activeRiddle || state.activeMovement || state.callHomeActive),
+          resolveKey: (idx, origKey) => {
+            if (idx !== 1 && idx !== 2) return origKey;
+            const ldx = tg.x - state.player.x;
+            const ldy = tg.y - state.player.y;
+            if (idx === 1) return directionSysKey(relativeAngleDeg(ldx, ldy, state.player.heading));
+            return distanceSysKey(Math.hypot(ldx, ldy));
+          }
+        };
         if (dist <= capR && !tg.announcedNear && (sinceLastAnnounceMs >= (gpsMode ? 1800 : 1200) || dist <= capR * 0.75)) {
           tg.announcedNear = true;
           tg.lastAutoAnnounceAt = now;
@@ -8798,18 +8924,13 @@
         } else if (dist <= closeThresh && dist > capR && !tg.announcedClose && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
           tg.announcedClose = true;
           tg.lastAutoAnnounceAt = now;
-          speakSystem(t().msgDistClose(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey]);
+          speakSystem(t().msgDistClose(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
         } else if (dist <= farThresh && dist > closeThresh && !tg.announcedFar && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
           tg.announcedFar = true;
           tg.lastAutoAnnounceAt = now;
-          speakSystem(t().msgDistFar(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey]);
+          speakSystem(t().msgDistFar(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
         }
       }
-    }
-
-    // SAF-001: Boundary safety evaluation runs independently of AudioContext availability and without startup grace suppression.
-    if (state.running && gpsReady && !state.activeRiddle && !isBrowsingMenus()) {
-      evaluateAndAnnounceBoundary(now, activeR);
     }
 
     // Home-base audio anchor + Call-Home Beacon + Play-boundary safety cue
@@ -8854,7 +8975,7 @@
           const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
           if (homeDist <= pRad && anyFromOutside) {
             deliverCarriedToPortal({ silentFocus: true });
-          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking() && now >= (state.boundaryPriorityUntil || 0) && now >= (state.accomplishmentHoldUntil || 0)) {
+          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !voice.isBusy() && now >= (state.boundaryPriorityUntil || 0) && now >= (state.accomplishmentHoldUntil || 0)) {
             state.portalAnnouncedNear = true;
             haptic([25, 35, 25]);
             playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
@@ -8922,8 +9043,8 @@
     }
 
     // Named character first-discovery reaction (low priority: never interrupts active speech, riddles, or movement)
-    if (state.running && gpsReady && !isBrowsingMenus() && state.tutorialStep === 0 && nearest && nearest.dist <= 3.5 && !nearest.target._discReacted && !isPortalDeliveryPending() && !state.activeRiddle && !state.activeMovement) {
-      if (playCharacterReaction(nearest.target.arch.id, 'discovery')) {
+    if (state.running && gpsReady && !isBrowsingMenus() && state.tutorialStep === 0 && nearest && nearest.dist > capR + 0.5 && nearest.dist <= 3.5 && !nearest.target._discReacted && !isPortalDeliveryPending() && !state.activeRiddle && !state.activeMovement) {
+      if (playCharacterReaction(nearest.target.arch.id, 'discovery', { target: nearest.target })) {
         nearest.target._discReacted = true;
       }
     }
@@ -8931,7 +9052,7 @@
     const alignDest = getActiveNavigationDestination();
     if (state.running && gpsReady && audioReady && !state.activeRiddle && !state.activeMovement && chkFocusSparkle.checked && alignDest && alignDest.dist > alignDest.captureR) {
       const absRel = Math.abs(relativeAngleDeg(alignDest.dx, alignDest.dy, state.player.heading));
-      if (absRel <= 15 && now - state.lastAlignChimeAt > 2600) {
+      if (absRel <= 15 && now - state.lastAlignChimeAt > 2600 && !voice.isBusy() && now >= (state.boundaryPriorityUntil || 0)) {
         state.lastAlignChimeAt = now;
         playAlignmentChime();
       }
@@ -9298,7 +9419,7 @@
     if (indoorBoundaryTitle && L.indoorBoundaryTitle) setTextIfChanged(indoorBoundaryTitle, L.indoorBoundaryTitle);
     if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
     if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
-    if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI();
+    if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI({ refreshList: true });
     if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
     setTxt('lblCalmMode', L.calmModeOpt);
     setTxt('lblFocusDuck', L.focusDuckOpt);
@@ -9565,19 +9686,25 @@
       if (btnCviHint && btnCviHint.disabled !== !state.running) btnCviHint.disabled = !state.running;
       if (btnCviAction) {
         if (btnCviAction.disabled !== nextInteractNativeDisabled) btnCviAction.disabled = nextInteractNativeDisabled;
-        if (nextInteractAriaDisabled === 'true') btnCviAction.setAttribute('aria-disabled', 'true');
-        else btnCviAction.removeAttribute('aria-disabled');
+        if (nextInteractAriaDisabled === 'true') {
+          if (btnCviAction.getAttribute('aria-disabled') !== 'true') btnCviAction.setAttribute('aria-disabled', 'true');
+        } else if (btnCviAction.hasAttribute('aria-disabled')) {
+          btnCviAction.removeAttribute('aria-disabled');
+        }
       }
     }
     const beckonMaxR = (state.mode === 'indoor' && isIndoorRoomActive())
       ? Math.max(3.5, Math.hypot(state.indoorRoom.widthM, state.indoorRoom.lengthM))
-      : Math.max(3.5, activeR * 0.85);
+      : Math.max(3.5, activeR * 1.9);
     const beckonBlockedCommon = !nearest || !state.running || isAudioRecoveryBlocking() || state.introAwaitingChoice || (state.mode === 'gps' && !isGpsReady()) || (state.mode === 'indoor' && isPositionConfirmationRequired()) || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
     const beckonSoftDisabled = !beckonBlockedCommon && nearest.dist <= capR;
     if (btnBeckon) {
       if (btnBeckon.disabled !== beckonBlockedCommon) btnBeckon.disabled = beckonBlockedCommon;
-      if (beckonSoftDisabled) btnBeckon.setAttribute('aria-disabled', 'true');
-      else btnBeckon.removeAttribute('aria-disabled');
+      if (beckonSoftDisabled) {
+        if (btnBeckon.getAttribute('aria-disabled') !== 'true') btnBeckon.setAttribute('aria-disabled', 'true');
+      } else if (btnBeckon.hasAttribute('aria-disabled')) {
+        btnBeckon.removeAttribute('aria-disabled');
+      }
     }
     if (!force && !interactStateChanged && !portalBannerVisChanged && !boundaryBannerVisChanged && !cviVisChanged && now - state.lastUiRenderAt < 280) return;
     state.lastUiRenderAt = now;
@@ -9720,11 +9847,12 @@
       }
     }
 
-    setLabelWithIcon(btnCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
-    btnCallHome.classList.toggle('active', !!state.callHomeActive);
+    const callHomeCls = Boolean(state.callHomeActive);
+    setLabelWithIcon(btnCallHome, callHomeCls ? L.callHomeActiveBtn : L.callHomeBtn);
+    if (btnCallHome.classList.contains('active') !== callHomeCls) btnCallHome.classList.toggle('active', callHomeCls);
     if (btnCviCallHome) {
-      setLabelWithIcon(btnCviCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
-      btnCviCallHome.classList.toggle('active', !!state.callHomeActive);
+      setLabelWithIcon(btnCviCallHome, callHomeCls ? L.callHomeActiveBtn : L.callHomeBtn);
+      if (btnCviCallHome.classList.contains('active') !== callHomeCls) btnCviCallHome.classList.toggle('active', callHomeCls);
     }
 
     if (portalEscortFull) {
@@ -9752,7 +9880,7 @@
         setTextIfChanged(statNearest, waitTxt);
       }
       if (!btnInteract.disabled) btnInteract.disabled = true;
-      btnInteract.removeAttribute('aria-disabled');
+      if (btnInteract.hasAttribute('aria-disabled')) btnInteract.removeAttribute('aria-disabled');
       setTextIfChanged(btnInteract, waitTxt);
     } else if (!portalEscortFull && nearest) {
       const rel = relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading);
@@ -9767,8 +9895,11 @@
       const nextNativeDisabled = !state.running || !!state.activeRiddle || !!state.activeMovement;
       const outOfReach = nearest.dist > capR;
       if (btnInteract.disabled !== nextNativeDisabled) btnInteract.disabled = nextNativeDisabled;
-      if (!nextNativeDisabled && outOfReach) btnInteract.setAttribute('aria-disabled', 'true');
-      else btnInteract.removeAttribute('aria-disabled');
+      if (!nextNativeDisabled && outOfReach) {
+        if (btnInteract.getAttribute('aria-disabled') !== 'true') btnInteract.setAttribute('aria-disabled', 'true');
+      } else if (btnInteract.hasAttribute('aria-disabled')) {
+        btnInteract.removeAttribute('aria-disabled');
+      }
       setTextIfChanged(btnInteract, nearest.dist <= capR
         ? (isRiddlesActive() ? L.interactReady(name) : L.interactGreetNoRiddle(name))
         : L.interactFar(state.mode === 'indoor' ? Number(nearest.dist.toFixed(1)) : Math.round(nearest.dist)));
@@ -10276,6 +10407,8 @@
 
   function recoverForegroundSession(ev) {
     if (document.hidden || (ev && ev.type === 'pagehide')) {
+      if (isIndoorRoomRecording() || (state.indoorRoom && state.indoorRoom.pending)) cancelIndoorRoomMapping(false, false);
+      if (state.strideCal && (state.strideCal.active || state.strideCal.pending)) cancelStrideCalibration(false);
       if (typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing) {
         pauseStoryPlayer();
       }
@@ -10355,7 +10488,7 @@
         }
         if (state.audioRecoveryOpen) {
           attemptAudioRecovery({ fromForeground: true });
-        } else if (audioCtx && audioCtx.state === 'interrupted') {
+        } else if (isAudioContextUnavailable() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || (!audioResumePromise && audioResumeRejectedUntilGesture))) {
           showAudioRecoveryBanner();
         }
         if (state.activeMovement) {
@@ -10461,6 +10594,24 @@
     return norm;
   }
 
+  let lastTiltAlpha = NaN;
+  let lastTiltBeta = NaN;
+  let lastTiltGamma = NaN;
+  let lastTiltScreen = NaN;
+  let lastTiltHeading = 0;
+  function getCachedTiltHeading(alpha, beta, gamma, screenAngle) {
+    if (alpha === lastTiltAlpha && beta === lastTiltBeta && gamma === lastTiltGamma && screenAngle === lastTiltScreen) {
+      return lastTiltHeading;
+    }
+    const h = PdrMotion.computeTiltCompensatedHeading(alpha, beta, gamma, screenAngle);
+    lastTiltAlpha = alpha;
+    lastTiltBeta = beta;
+    lastTiltGamma = gamma;
+    lastTiltScreen = screenAngle;
+    lastTiltHeading = h;
+    return h;
+  }
+
   function handleOrientation(ev) {
     if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -10490,7 +10641,7 @@
       state.relativeFallbackOffsetDeg = 0;
       state.lastAbsoluteOrientationAt = now;
       rawHeading = (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-        ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+        ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
         : (360 - ev.alpha + screenAngle);
     } else {
       // Relative deviceorientation event
@@ -10499,7 +10650,7 @@
         // Absolute stream disappeared: smoothly rebase origin so virtual heading stays continuous on relative fallback.
         const relNorm = normalizeDeg(
           (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-            ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+            ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
             : (360 - ev.alpha + screenAngle)
         );
         const curH = getActiveSessionHeading();
@@ -10514,7 +10665,7 @@
       }
       if (useIndoorFlow || !state.hasAbsoluteCompass) {
         rawHeading = (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-          ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+          ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
           : (360 - ev.alpha + screenAngle);
       }
     }
@@ -10654,7 +10805,7 @@
       if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
       const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
       if (state.running && !isBrowsingMenus() && hDiff >= 0.8) {
-        if (ev._forceSimGyro || now - (state.lastHeadingTickAt || 0) >= 40) {
+        if (ev._forceSimGyro || (now - (state.lastHeadingTickAt || 0) >= 40 && now - (state.lastTickAt || 0) >= 40)) {
           state.lastHeadingTickAt = now;
           tick();
         }
@@ -10910,7 +11061,9 @@
     const shouldShow = isPositionConfirmationRequired();
     const canStationary = indoorTracker ? indoorTracker.canConfirmStationary() : shouldShow;
     if (positionRecoveryBanner) {
+      const visChanged = positionRecoveryBanner.classList.contains('hidden') === shouldShow;
       positionRecoveryBanner.classList.toggle('hidden', !shouldShow);
+      if (visChanged) syncModalIsolation();
     }
     if (posRecoveryDesc) {
       setTextIfChanged(posRecoveryDesc, getPosRecoveryDesc());
@@ -11050,7 +11203,7 @@
     }
   }
 
-  function showAudioRecoveryBanner() {
+  function showAudioRecoveryBanner(opts = {}) {
     const wasOpen = Boolean(state.audioRecoveryOpen);
     state.audioRecoveryOpen = true;
     const L = t();
@@ -11059,7 +11212,11 @@
     if (btnAudioRecoveryRetry) setTextIfChanged(btnAudioRecoveryRetry, L.audioRecoveryRetryBtn);
     if (btnAudioRecoveryRestart) setTextIfChanged(btnAudioRecoveryRestart, L.restartHuntBtn);
     if (btnAudioRecoveryExit) setTextIfChanged(btnAudioRecoveryExit, L.exitHuntBtn);
-    if (audioRecoveryBanner) audioRecoveryBanner.classList.remove('hidden');
+    if (audioRecoveryBanner) {
+      const visChanged = audioRecoveryBanner.classList.contains('hidden');
+      audioRecoveryBanner.classList.remove('hidden');
+      if (visChanged) syncModalIsolation();
+    }
     if (Array.isArray(state.targets)) {
       for (const tg of state.targets) {
         if (tg && tg._activeSfxSource) {
@@ -11068,15 +11225,19 @@
         }
       }
     }
-    if (!wasOpen) {
-      if (audioRecoveryTitle) focusSafely(audioRecoveryTitle);
+    if (!wasOpen && !(opts && opts.silent)) {
+      if (!(opts && opts.skipFocus) && audioRecoveryTitle) focusSafely(audioRecoveryTitle);
       speakSystem(`${L.audioRecoveryTitle}. ${L.audioRecoveryDesc}`, true);
     }
   }
 
   function hideAudioRecoveryBanner() {
     state.audioRecoveryOpen = false;
-    if (audioRecoveryBanner) audioRecoveryBanner.classList.add('hidden');
+    if (audioRecoveryBanner) {
+      const visChanged = !audioRecoveryBanner.classList.contains('hidden');
+      audioRecoveryBanner.classList.add('hidden');
+      if (visChanged) syncModalIsolation();
+    }
   }
 
   function showIntroNextActionCard(creatureName) {
@@ -11097,8 +11258,10 @@
     if (btnIntroNextHunt) setTextIfChanged(btnIntroNextHunt, L.introNextHuntBtn);
     if (btnIntroOpenCollection) setTextIfChanged(btnIntroOpenCollection, stripTrailingIcon(L.tabCollection));
     if (introNextActionCard) introNextActionCard.classList.remove('hidden');
-    if (introNextTitle) focusSafely(introNextTitle);
-    speakSystem(`${L.introNextTitle(creatureName)} ${L.introNextDesc(creatureName)}`, true);
+    if (!isBrowsingMenus()) {
+      if (introNextTitle) focusSafely(introNextTitle);
+      speakSystem(`${L.introNextTitle(creatureName)} ${L.introNextDesc(creatureName)}`, true);
+    }
   }
 
   function hideIntroNextActionCard() {
@@ -11140,8 +11303,8 @@
       if (!calCheck.valid || !hasValidCoords) {
         state.running = false;
         stopTickLoop();
-        speakSystem(t().msgInvalidIndoorCalibration, true);
-        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true, initialAnnouncement: t().msgInvalidIndoorCalibration });
+        else speakSystem(t().msgInvalidIndoorCalibration, true);
         return;
       }
       if (indoorTracker) {
@@ -11208,6 +11371,10 @@
     closeRiddle();
     closeMovementChallenge();
     releasePortalQueue(false);
+    clearPendingTutorialAction();
+    state.tutorialStep = 0;
+    if (tutorialCard) tutorialCard.classList.add('hidden');
+    tutorialStartedFromPausedSession = false;
     if (state.introHunt) state.introHunt.active = false;
     if (state.running) setGameRunning(false, false);
     else stopAllVoice();
@@ -11231,8 +11398,8 @@
       const calCheck = validateIndoorCalibration();
       if (!calCheck.valid) {
         state.running = false;
-        speakSystem(t().msgInvalidIndoorCalibration, true);
-        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true, initialAnnouncement: t().msgInvalidIndoorCalibration });
+        else speakSystem(t().msgInvalidIndoorCalibration, true);
         return;
       }
     }
@@ -11417,6 +11584,7 @@
     if (simGeoPerm === 'unsupported' || (!DEV_SIM_ENABLED && !hasNativeGeo)) {
       state.permissions.geolocation = 'unsupported';
       enableSimMode({ silent: true });
+      updateGpsStatusUI();
       speakSystem(t().msgGpsUnsupported, true);
       return;
     }
@@ -11960,8 +12128,9 @@
         if (code === 1) {
           state.permissions.geolocation = 'denied';
           clearActiveGpsWatch();
-    invalidatePendingOsmFetches();
+          invalidatePendingOsmFetches();
           enableSimMode({ silent: true });
+          updateGpsStatusUI();
           speakSystem(t().msgGpsDenied, true, ['gps_denied']);
           return;
         }
@@ -13652,19 +13821,23 @@
     });
   }
 
-  if (chkHomePortal) {
+    if (chkHomePortal) {
     chkHomePortal.addEventListener('change', (e) => {
       state.homePortalOverride = e.target.checked ? 'on' : 'off';
       if (!isHomePortalActive() && state.carriedCreatures.length > 0) {
         if (state.tutorialStep === 5) {
           completePendingEscortsWithoutReturn({ respawnIfNeeded: false, announce: false });
-          endTutorial(true);
+          if (isBrowsingMenus()) {
+            schedulePendingTutorialAction('finish', 0, { silentDone: false, firstDeliveredId: null });
+          } else {
+            endTutorial(true);
+          }
         } else {
           completePendingEscortsWithoutReturn({ respawnIfNeeded: true, announce: true });
         }
       }
       if (state.tutorialStep > 0) {
-        tutorialStepBadge.textContent = t().tutStepBadge(state.tutorialStep, tutorialTotalSteps());
+        tutorialStepBadge.textContent = t().tutStepBadge(Math.min(state.tutorialStep, tutorialTotalSteps()), tutorialTotalSteps());
       }
       renderUI(undefined, true);
       savePrefs();
@@ -13881,15 +14054,16 @@
     });
   }
 
+  const lblSpreadInfoEl = $('lblSpreadInfo');
   radiusSlider.addEventListener('input', (e) => {
     const parsed = parseInt(e.target.value, 10);
     if (!Number.isFinite(parsed)) return;
     state.playRadiusM = Math.min(250, Math.max(12, parsed));
-    radiusVal.textContent = `${state.playRadiusM} m`;
+    setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
     syncOutdoorModeUI();
-    $('lblSpreadInfo').textContent = t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep));
+    if (lblSpreadInfoEl) setTextIfChanged(lblSpreadInfoEl, t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep)));
     if (state.mode !== 'indoor') {
-      renderUI(undefined, true);
+      renderUI(undefined, false);
     }
   });
 
@@ -14189,6 +14363,7 @@
   document.addEventListener('click', resumeAudioOnGesture, { passive: true });
 
   btnStart.addEventListener('click', () => {
+    if (state.indoorStarting) return;
     const promptOpen = Boolean(startPromptCard && !startPromptCard.classList.contains('hidden'));
     if (!state.running && !state.sessionConfigured && !promptOpen && state.tutorialStep === 0 && (state.mode === 'indoor' || state.mode === 'gps')) {
       openStartPrompt();
@@ -14198,7 +14373,7 @@
       closeStartPrompt(false);
       state.sessionConfigured = true;
       if (state.mode === 'indoor') {
-        startIndoorFromCenter();
+        startIndoorFromCenter({ allowIntroHunt: true });
         return;
       }
     }
@@ -14452,78 +14627,85 @@
       }
     });
   }
+  let audioRecoveryInFlight = null;
   async function attemptAudioRecovery(opts = {}) {
+    if (audioRecoveryInFlight) return audioRecoveryInFlight;
     const fromForeground = Boolean(opts && opts.fromForeground);
-    await ensureAudioRunning(!fromForeground);
-    const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
-    if (!audioReady) {
-      if (!fromForeground) {
-        state.audioRecoveryOpen = true;
-        if (audioCtx && audioCtx.state === 'interrupted') {
-          announceSR(t().audioRecoveryDesc, true);
-        } else {
-          speakSystem(t().audioRecoveryDesc, true);
-        }
-      }
-      return false;
-    }
-
-    // Carrying creature(s) home via Fairytale Portal: restore home guidance audio without requiring unfound targets
-    if (isPortalDeliveryPending()) {
-      const hdx = state.parkCenter.x - state.player.x;
-      const hdy = state.parkCenter.y - state.player.y;
-      const homeDist = Math.hypot(hdx, hdy);
-      try {
-        if (homePanner && typeof playFairytalePortalBeacon === 'function' && homeDist > 0.35) {
-          state.lastPortalBeaconAt = nowPerf();
-          state.portalBeaconHoldUntil = 0;
-          playFairytalePortalBeacon(homePanner.input, 1.0);
-        }
-        announcePortalDirection();
-      } catch (_) {
+    audioRecoveryInFlight = (async () => {
+      await ensureAudioRunning(!fromForeground);
+      const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
+      if (!audioReady) {
         if (!fromForeground) {
-          state.audioRecoveryOpen = true;
-          speakSystem(t().audioRecoveryDesc, true);
+          showAudioRecoveryBanner({ silent: true, skipFocus: true });
+          if (audioCtx && audioCtx.state === 'interrupted') {
+            announceSR(t().audioRecoveryDesc, true);
+          } else {
+            speakSystem(t().audioRecoveryDesc, true);
+          }
         }
         return false;
       }
-      hideAudioRecoveryBanner();
-      state.lastTickAt = nowPerf();
-      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
-      return true;
-    }
 
-    // Active hunting: verify required creature audio buffer and playback
-    sfxLoadPromise = null;
-    await loadEmbeddedSfx();
-    const nearest = getNearestUnfound();
-    const activeTargets = state.targets.filter((tg) => !tg.found);
-    if (activeTargets.length === 0 && audioCtx && audioCtx.state === 'running') {
-      hideAudioRecoveryBanner();
-      state.lastTickAt = nowPerf();
-      if (flushPendingTutorialActionIfReady()) {
+      // Carrying creature(s) home via Fairytale Portal: restore home guidance audio without requiring unfound targets
+      if (isPortalDeliveryPending()) {
+        const hdx = state.parkCenter.x - state.player.x;
+        const hdy = state.parkCenter.y - state.player.y;
+        const homeDist = Math.hypot(hdx, hdy);
+        try {
+          if (homePanner && typeof playFairytalePortalBeacon === 'function' && homeDist > 0.35) {
+            state.lastPortalBeaconAt = nowPerf();
+            state.portalBeaconHoldUntil = 0;
+            playFairytalePortalBeacon(homePanner.input, 1.0);
+          }
+          announcePortalDirection();
+        } catch (_) {
+          if (!fromForeground) {
+            showAudioRecoveryBanner({ silent: true, skipFocus: true });
+            speakSystem(t().audioRecoveryDesc, true);
+          }
+          return false;
+        }
+        hideAudioRecoveryBanner();
+        state.lastTickAt = nowPerf();
         if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
         return true;
       }
-      if (!state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
-        spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+
+      // Active hunting: verify required creature audio buffer and playback
+      sfxLoadPromise = null;
+      await loadEmbeddedSfx();
+      const nearest = getNearestUnfound();
+      const activeTargets = state.targets.filter((tg) => !tg.found);
+      if (activeTargets.length === 0 && audioCtx && audioCtx.state === 'running') {
+        hideAudioRecoveryBanner();
+        state.lastTickAt = nowPerf();
+        if (flushPendingTutorialActionIfReady()) {
+          if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+          return true;
+        }
+        if (!state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
+          spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+        }
+        if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+        return true;
       }
-      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
-      return true;
-    }
-    const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
-    if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
-      hideAudioRecoveryBanner();
-      state.lastTickAt = nowPerf();
-      flushPendingTutorialActionIfReady();
-      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
-      return true;
-    }
-    if (!fromForeground) {
-      state.audioRecoveryOpen = true;
-      speakSystem(t().audioRecoveryDesc, true);
-    }
-    return false;
+      const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
+      if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
+        hideAudioRecoveryBanner();
+        state.lastTickAt = nowPerf();
+        flushPendingTutorialActionIfReady();
+        if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+        return true;
+      }
+      if (!fromForeground) {
+        showAudioRecoveryBanner({ silent: true, skipFocus: true });
+        speakSystem(t().audioRecoveryDesc, true);
+      }
+      return false;
+    })().finally(() => {
+      audioRecoveryInFlight = null;
+    });
+    return audioRecoveryInFlight;
   }
 
   if (btnAudioRecoveryRetry) {
@@ -14633,7 +14815,9 @@
   if ($('btnCheckGpsStatus')) {
     $('btnCheckGpsStatus').addEventListener('click', () => {
       updateGpsStatusUI();
-      if (state.mode === 'gps' && isGpsReady() && Number.isFinite(state.gpsAccuracy)) {
+      if (state.permissions && state.permissions.geolocation === 'denied' && state.mode === 'sim') {
+        speakSystem(t().msgGpsDenied, true);
+      } else if (state.mode === 'gps' && isGpsReady() && Number.isFinite(state.gpsAccuracy)) {
         speakSystem(t().msgCheckGpsReady(Math.round(state.gpsAccuracy)), true);
       } else {
         speakSystem(t().msgCheckGpsWait, true);
@@ -15789,6 +15973,7 @@
           paused: practiceState.paused,
           attempts: practiceState.attempts,
           completedAttempts: practiceState.completedAttempts,
+          audioReady: typeof isPracticeAudioReady === 'function' ? isPracticeAudioReady() : Boolean(practiceState.audioReady),
           hintsUsed: practiceState.hintsUsed,
           targetDirectionDeg: practiceState.targetDirectionDeg,
           targetDistanceM: practiceState.targetDistanceM,
@@ -16672,6 +16857,9 @@
   }
 
   function openLearningMenu() {
+    if (typeof closeStoryPlayer === 'function' && typeof storyState !== 'undefined' && storyState && storyState.open) {
+      closeStoryPlayer({ returnToTab: false });
+    }
     if (state.running) setGameRunning(false, false);
     stopLearningSound({ clearWatchdog: true });
     practiceState.active = false;
@@ -19431,12 +19619,13 @@
     const now = nowPerf();
     if (!opts.chainedAfterVoice && (now < (state.boundaryPriorityUntil || 0) || now < (state.accomplishmentHoldUntil || 0))) return false;
     // Lower priority than active O&M/safety/navigation speech unless explicitly chained after it
-    if (!opts.chainedAfterVoice && voice.isSpeaking()) return false;
+    if (!opts.chainedAfterVoice && voice.isBusy()) return false;
     const normPhase = REACTION_PHASE_MAP[phase] || phase;
     // Story consistency: do not introduce already-rescued Pip or Bubbles as newly lost
     if (normPhase === 'discovery') {
       const prog = storage.loadStoryProgress(state.ageProfile);
       if (prog && prog.homecomingsByCreature && (prog.homecomingsByCreature[creatureId] || 0) > 0) {
+        if (opts && opts.target) opts.target._discReacted = true;
         return false;
       }
     }
@@ -19582,6 +19771,7 @@
 
     try {
       const reg = await navigator.serviceWorker.ready;
+      if (reqId !== activeOfflinePrepReqId || targetLang !== state.lang) return false;
       const worker = (reg && reg.active) || navigator.serviceWorker.controller;
       if (worker && typeof worker.postMessage === 'function') {
         activeOfflinePrepMissingChapters = missingChapters;

@@ -1013,15 +1013,19 @@
       var angleAdjusted = false;
       if (insideModeBounds && needSafeCheck) {
         var nextSafe = true;
-        if (geom && typeof geom.evaluateMovementSegmentSafety === 'function' && (osmObj || useCustomBound)) {
+        var checkedOsmViaSegment = false;
+        if (geom && typeof geom.evaluateMovementSegmentSafety === 'function' && osmObj) {
           nextSafe = geom.evaluateMovementSegmentSafety(tg.x, tg.y, nx, ny, {
             osm: osmObj,
-            useOsm: Boolean(osmObj),
-            customPoly: useCustomBound ? customPoly : null,
-            safeSpots: safeSpots
+            useOsm: true,
+            // Custom polygon entry/crossing was already verified above at lines 974-979.
+            customPoly: null,
+            safeSpots: safeSpots,
+            requireParkOrPath: true
           });
+          checkedOsmViaSegment = true;
         }
-        if (nextSafe) {
+        if (nextSafe && !checkedOsmViaSegment) {
           if (osmActive && !osmObj) {
             // Opaque isPointSafe callback with osmActive=true: check sub-segments at <=0.01m spacing to catch narrow strips
             var segLen = Math.hypot(nx - tg.x, ny - tg.y);

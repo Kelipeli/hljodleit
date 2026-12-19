@@ -209,26 +209,31 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
   describe('Section 6, 7 & 8: O&M Assisted Rescues, Easy Difficulty Rules & Consistent Timers', () => {
     it('5. Assisted Beckon Closer rescue is classified as assisted and excluded from independent O&M efficiency averages', () => {
       const env = setupEnv('en', 'adult');
-      startIndoorGame(env, { riddles: false, movement: false, portal: false });
+      try {
+        startIndoorGame(env, { riddles: false, movement: false, portal: false });
 
-      env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
-      env.dev.spawnEncounter({ creatureId: 'owl', distM: 2.5, bearingRelDeg: 0 });
-      // Beckon creature closer without walking
-      env.dev.actions.beckon();
-      env.dev.advanceTime(2000);
-      env.dev.actions.beckon();
-      env.dev.advanceTime(2000);
-      env.dev.actions.beckon();
-      env.dev.advanceTime(2000);
-      // Now interact at close range
-      const tg = env.dev.getState().targets.find((t) => !t.found);
-      env.dev.setPlayer({ x: tg.x, y: tg.y, heading: 0 });
-      env.dev.actions.interact();
+        env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
+        env.dev.spawnEncounter({ creatureId: 'owl', distM: 3.8, bearingRelDeg: 0 });
+        // Beckon creature closer without walking (3 x 0.85m = 2.55m -> stays outside 1.0m capR until explicit interact)
+        env.dev.actions.beckon();
+        env.dev.advanceTime(2000);
+        env.dev.actions.beckon();
+        env.dev.advanceTime(2000);
+        env.dev.actions.beckon();
+        env.dev.advanceTime(2000);
+        // Now interact at close range
+        const tg = env.dev.getState().targets.find((t) => !t.found);
+        assert.ok(tg, 'Owl must still be unfound prior to explicit interact');
+        env.dev.setPlayer({ x: tg.x, y: tg.y, heading: 0 });
+        env.dev.actions.interact();
 
-      const st = env.dev.getState();
-      assert.equal(st.catchesTotal, 1, 'Assisted rescue still counts as a completed rescue');
-      assert.equal(st.omEfficiencyCount, 0, 'Assisted rescue must be excluded from independent efficiency averages');
-      assert.equal(st.omLastNavigationType, 'assisted');
+        const st = env.dev.getState();
+        assert.equal(st.catchesTotal, 1, 'Assisted rescue still counts as a completed rescue');
+        assert.equal(st.omEfficiencyCount, 0, 'Assisted rescue must be excluded from independent efficiency averages');
+        assert.equal(st.omLastNavigationType, 'assisted');
+      } finally {
+        env.cleanup();
+      }
     });
 
     it('6. Easy difficulty keeps creatures stationary, caps simultaneous creatures at 2, and prevents time-based escapes across all levels', () => {

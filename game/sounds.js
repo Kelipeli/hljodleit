@@ -107,8 +107,8 @@
 
     function playBoundaryRustle() {
       const ctx = getCtx();
-      const sfx = getSfxBus();
-      if (!ctx || !sfx) return;
+      const out = getVoiceBus() || getSfxBus();
+      if (!ctx || !out) return;
       const now = ctx.currentTime;
       const src = ctx.createBufferSource();
       src.buffer = audio.createNoiseBuffer(ctx, 1.2);
@@ -121,7 +121,7 @@
       g.gain.setValueAtTime(0.001, now);
       g.gain.linearRampToValueAtTime(0.14, now + 0.1);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
-      src.connect(bp).connect(g).connect(sfx);
+      src.connect(bp).connect(g).connect(out);
       src.start(now);
       src.stop(now + 0.6);
     }

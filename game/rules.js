@@ -112,8 +112,8 @@
 
   function computeTargetTimeLimit(rules, distFromPlayerM, mode) {
     var d = Math.max(0, distFromPlayerM || 0);
-    var travelAllowance = mode === 'gps'
-      ? Math.round(d / 0.80) + 12
+    var travelAllowance = (mode === 'gps' || mode === 'sim')
+      ? Math.round(d / 0.55) + 15
       : Math.round(Math.min(18, d * 0.12));
     return Math.max(10, Math.round(rules.baseTimeSec * rules.timeScale) + travelAllowance);
   }

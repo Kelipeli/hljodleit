@@ -15,16 +15,6 @@ const OPTIONAL_ASSETS = [
   './HOW_TO_PLAY_DA.txt'
 ];
 
-function isValidJsonResponse(res) {
-  if (!res || !res.ok) return false;
-  const ct = res.headers && typeof res.headers.get === 'function'
-    ? String(res.headers.get('content-type') || '').toLowerCase()
-    : '';
-  // Allow empty content-type only when test/local server omits it, but reject HTML captive-portal responses
-  if (ct.includes('text/html')) return false;
-  return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
-}
-
 async function sha256HexBytes(buf) {
   if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return null;
   const digest = await crypto.subtle.digest('SHA-256', buf);

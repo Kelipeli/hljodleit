@@ -201,6 +201,10 @@
       }
     }
 
+    function isSafeMapKey(k) {
+      return typeof k === 'string' && k.length > 0 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+    }
+
     function loadUsedIdMap(key) {
       try {
         var raw = JSON.parse(safeGet(key, 'null'));
@@ -210,6 +214,7 @@
           for (var i = 0; i < entries.length; i++) {
             var k = entries[i][0];
             var v = entries[i][1];
+            if (!isSafeMapKey(k)) continue;
             if (Array.isArray(v)) {
               clean[k] = v.filter(function (x) { return typeof x === 'string'; }).slice(-120);
             }
@@ -290,7 +295,7 @@
         for (var i = 0; i < entries.length; i++) {
           var k = entries[i][0];
           var v = entries[i][1];
-          if (allowSet && !allowSet.has(k)) {
+          if (!isSafeMapKey(k) || (allowSet && !allowSet.has(k))) {
             filteredOutAny = true;
             continue;
           }
@@ -312,12 +317,14 @@
     }
 
     function recordDiscovery(creatureId) {
+      if (!isSafeMapKey(creatureId)) return loadCollection();
       // Ensure fresh players have an explicit story progress record so a first discovery never triggers legacy migration
       if (!safeGet(KEYS.STORY_PROGRESS, '')) {
         saveStoryProgress(loadStoryProgress());
       }
       var col = loadCollection();
-      col.counts[creatureId] = (col.counts[creatureId] || 0) + 1;
+      var prevCount = Object.prototype.hasOwnProperty.call(col.counts, creatureId) ? col.counts[creatureId] : 0;
+      col.counts[creatureId] = prevCount + 1;
       col.total = (col.total || 0) + 1;
       safeSet(KEYS.COLLECTION, col);
       return col;
@@ -484,9 +491,12 @@
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
         var clean = {};
         Object.keys(parsed).forEach(function (k) {
+          if (!isSafeMapKey(k)) return;
           var v = parsed[k];
           if (!v || typeof v !== 'object') return;
-          clean[String(k).slice(0, 40)] = {
+          var safeId = String(k).slice(0, 40);
+          if (!isSafeMapKey(safeId)) return;
+          clean[safeId] = {
             attempts: toNonNegInt(v.attempts),
             completed: toNonNegInt(v.completed),
             hintsUsed: toNonNegInt(v.hintsUsed),
@@ -601,6 +611,7 @@
       def.totalHomecomings = toNonNegInt(raw.totalHomecomings);
       if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
         Object.keys(raw.homecomingsByCreature).forEach(function (k) {
+          if (!isSafeMapKey(k)) return;
           var n = toNonNegInt(raw.homecomingsByCreature[k]);
           if (n > 0) def.homecomingsByCreature[String(k).slice(0, 24)] = n;
         });
@@ -622,18 +633,21 @@
           sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
           eventIdx: toNonNegInt(raw.checkpoint.eventIdx),
           branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null,
-          eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null
+          eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null,
+          updatedAt: toNonNegInt(raw.checkpoint.updatedAt)
         };
       }
       if (raw.checkpoints && typeof raw.checkpoints === 'object' && !Array.isArray(raw.checkpoints)) {
         Object.keys(raw.checkpoints).forEach(function (sid) {
+          if (!isSafeMapKey(sid)) return;
           var item = raw.checkpoints[sid];
           if (item && typeof item === 'object' && typeof item.sceneId === 'string') {
             def.checkpoints[String(sid).slice(0, 32)] = {
               sceneId: String(item.sceneId).slice(0, 32),
               eventIdx: toNonNegInt(item.eventIdx),
               branchId: typeof item.branchId === 'string' ? item.branchId.slice(0, 32) : null,
-              eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null
+              eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null,
+              updatedAt: toNonNegInt(item.updatedAt)
             };
           }
         });

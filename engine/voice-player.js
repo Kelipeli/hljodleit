@@ -54,6 +54,12 @@
     var ensureAudioRunning = typeof cfg.ensureAudioRunning === 'function' ? cfg.ensureAudioRunning : function () { return Promise.resolve(); };
     var onSfxUpdated = typeof cfg.onSfxUpdated === 'function' ? cfg.onSfxUpdated : null;
     var onStopAll = typeof cfg.onStopAll === 'function' ? cfg.onStopAll : null;
+    var onStateChange = typeof cfg.onStateChange === 'function' ? cfg.onStateChange : null;
+    function notifyStateChange() {
+      if (onStateChange) {
+        try { onStateChange(); } catch (_) {}
+      }
+    }
     var nowPerf = typeof cfg.nowPerf === 'function'
       ? cfg.nowPerf
       : function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); };
@@ -191,14 +197,12 @@
     function hasLangAudio(lang) {
       var prefix = lang + '|';
       if (bundle && bundle.tts) {
-        var keys = Object.keys(bundle.tts);
-        for (var i = 0; i < keys.length; i++) {
-          if (keys[i].startsWith(prefix)) return true;
+        for (var k in bundle.tts) {
+          if (Object.prototype.hasOwnProperty.call(bundle.tts, k) && k.startsWith(prefix)) return true;
         }
       }
-      var bKeys = Object.keys(binaryClipMap);
-      for (var j = 0; j < bKeys.length; j++) {
-        if (bKeys[j].startsWith(prefix)) return true;
+      for (var bk in binaryClipMap) {
+        if (Object.prototype.hasOwnProperty.call(binaryClipMap, bk) && bk.startsWith(prefix)) return true;
       }
       return false;
     }
@@ -341,6 +345,12 @@
             delete binaryPackPromises[pid];
             return false;
           }
+        }
+        // Re-check stale language after async SHA-256 verification so mid-hash language switches drop obsolete packs.
+        if (packSpec.kind === 'tts' && packSpec.lang && getLang() && packSpec.lang !== getLang()) {
+          packStates[pid] = { status: 'unloaded', error: 'stale_lang' };
+          delete binaryPackPromises[pid];
+          return false;
         }
         if (!registerBinaryPack(idxObj, binBuf, packSpec)) {
           packStates[pid] = { status: 'failed', error: 'register_failed' };
@@ -711,6 +721,8 @@
       var options = (opts && typeof opts === 'object') ? opts : {};
       var onEnded = typeof options.onEnded === 'function' ? options.onEnded : null;
       var category = options.category || 'sys';
+      var resolveKey = typeof options.resolveKey === 'function' ? options.resolveKey : null;
+      var shouldAbort = typeof options.shouldAbort === 'function' ? options.shouldAbort : null;
       if (!isSpeechAllowed() || !Array.isArray(sysKeys) || !sysKeys.length) {
         if (onEnded) onEnded();
         return;
@@ -727,7 +739,7 @@
         }
       };
       currentVoiceCancel = queueSentinel;
-      voiceSafetyUntil = nowPerf() + 9000;
+      voiceSafetyUntil = nowPerf() + 3000;
       try {
         var targetLang = getLang();
         await ensureAudioRunning();
@@ -741,8 +753,9 @@
           return;
         }
         for (var i = 0; i < sysKeys.length; i++) {
-          if (cancelled || mySeq !== seqId) return;
-          var key = sysKeys[i];
+          if (cancelled || mySeq !== seqId || (shouldAbort && shouldAbort(i))) return;
+          var key = resolveKey ? resolveKey(i, sysKeys[i]) : sysKeys[i];
+          if (!key) continue;
           var clipId = targetLang + '|' + category + '|' + key;
           if (!hasClipData(clipId)) continue;
           try {
@@ -751,10 +764,10 @@
               var rawArr = getClipArrayBuffer(clipId);
               if (!rawArr || !rawArr.byteLength) continue;
               var qDecoded = await decodeAudioWithTimeout(ctx, rawArr, function (fn) { activeQueueDecodeCancel = fn; });
-              if (cancelled || mySeq !== seqId) return;
+              if (cancelled || mySeq !== seqId || (shouldAbort && shouldAbort(i))) return;
               clipBuf = ttsCache.set(clipId, qDecoded);
             }
-            if (cancelled || mySeq !== seqId) return;
+            if (cancelled || mySeq !== seqId || (shouldAbort && shouldAbort(i))) return;
             ttsCache.protect(clipId);
             await new Promise(function (resolve) {
               var settled = false;
@@ -766,6 +779,7 @@
                 ttsCache.unprotect(clipId);
                 if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
                 if (currentVoiceCancel === cancelCurrent) currentVoiceCancel = null;
+                notifyStateChange();
                 resolve();
               };
               cancelCurrent = function () { cancelled = true; finish(); };
@@ -778,7 +792,7 @@
               g.gain.value = 1.15;
               src.connect(g).connect(bus);
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
-              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(600, clipMs + 400));
               currentVoiceSource = src;
               var isLast = i >= sysKeys.length - 1;
               src.onended = function () {
@@ -793,6 +807,7 @@
         if (!cancelled && mySeq === seqId && onEnded) onEnded();
       } finally {
         if (currentVoiceCancel === queueSentinel) currentVoiceCancel = null;
+        notifyStateChange();
       }
     }
 
@@ -833,7 +848,7 @@
       pendingPlayCount++;
       activePendingReleases.push(releasePending);
       try {
-        voiceSafetyUntil = nowPerf() + 9000;
+        voiceSafetyUntil = nowPerf() + 3000;
         await ensureAudioRunning();
         if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
 
@@ -870,6 +885,11 @@
                 fallbackReason = 'audio_interrupted';
                 throw new Error('AudioContext not running: ' + ctx.state);
               }
+              if (currentVoiceCancel) {
+                var prevCancel = currentVoiceCancel;
+                currentVoiceCancel = null;
+                try { prevCancel(); } catch (_) {}
+              }
               stopActiveNodesOnly();
               ttsCache.protect(clipId);
               var src = ctx.createBufferSource();
@@ -881,15 +901,17 @@
               src.onended = function () {
                 ttsCache.unprotect(clipId);
                 if (currentVoiceSource === src) currentVoiceSource = null;
+                notifyStateChange();
                 if (mySeq === seqId && onEnded) onEnded();
               };
               src.start();
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
-              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(600, clipMs + 400));
               currentVoiceSource = src;
               return true;
             } catch (err) {
               ttsCache.unprotect(clipId);
+              notifyStateChange();
               if (mySeq !== seqId) return false;
               if (typeof console !== 'undefined' && console.warn) {
                 console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);

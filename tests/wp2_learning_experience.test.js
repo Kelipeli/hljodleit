@@ -649,15 +649,22 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
 
     it('36. SKL-013: Selective Listening offers Hear Target Only control and completes on alignment', async () => {
       const env = setupEnv('en');
+      const waitPracticeAudioReady = async () => {
+        const deadline = Date.now() + 1500;
+        while (Date.now() < deadline) {
+          if (env.dev.learning.getState().audioReady) return;
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      };
       try {
         const doc = env.document;
         env.dev.learning.openHub();
         env.dev.learning.startExercise('selective_listening', 'learn');
-        await new Promise((r) => setTimeout(r, 25));
+        await waitPracticeAudioReady();
         const soloBtn = doc.getElementById('learningExActions').children[0];
         assert.ok(soloBtn && /target/i.test(soloBtn.textContent));
         soloBtn.click();
-        await new Promise((r) => setTimeout(r, 25));
+        await waitPracticeAudioReady();
         const tgt = env.dev.learning.getState().targetDirectionDeg;
         emitCompassTurn(env, 0, tgt, 5);
         env.dev.advanceTime(600);

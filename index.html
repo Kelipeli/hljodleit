@@ -1950,7 +1950,7 @@
         </section>
 
         <!-- Victory / Level-Up Celebration Card -->
-        <section class="card victory-card hidden" id="victoryCard" role="dialog" aria-modal="true" aria-label="Sigur" style="margin-bottom: 14px;">
+        <section class="card victory-card hidden" id="victoryCard" role="dialog" aria-modal="true" aria-labelledby="victoryTitle" style="margin-bottom: 14px;">
           <h2 id="victoryTitle" tabindex="-1">Allar verur fundnar! 🏆</h2>
           <p id="victoryStats" style="margin:0; color:#dcfce7; font-size:0.98rem;"></p>
           <p id="victoryRule" style="margin:0; color:#bae6fd; font-size:0.9rem;"></p>
@@ -2011,7 +2011,7 @@
         </section>
 
         <!-- Accessible Audio Failure Recovery Banner (prevents hunting an inaudible target) -->
-        <section class="card indoor-boundary-banner hidden" id="audioRecoveryBanner" role="region" aria-labelledby="audioRecoveryTitle" style="margin-bottom: 14px;">
+        <section class="card indoor-boundary-banner hidden" id="audioRecoveryBanner" role="alertdialog" aria-modal="true" aria-labelledby="audioRecoveryTitle" aria-describedby="audioRecoveryDesc" style="margin-bottom: 14px;">
           <h2 id="audioRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Hljóð verunnar vantar</h2>
           <p id="audioRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
           <div class="btn-row">
@@ -2022,7 +2022,7 @@
         </section>
 
         <!-- Accessible Position Recovery Banner (shown when unobserved indoor movement may have occurred) -->
-        <section class="card indoor-boundary-banner hidden" id="positionRecoveryBanner" role="region" aria-labelledby="posRecoveryTitle" style="margin-bottom: 14px;">
+        <section class="card indoor-boundary-banner hidden" id="positionRecoveryBanner" role="alertdialog" aria-modal="true" aria-labelledby="posRecoveryTitle" aria-describedby="posRecoveryDesc" style="margin-bottom: 14px;">
           <h2 id="posRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Staðfestu staðsetningu</h2>
           <p id="posRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
           <div class="btn-row">

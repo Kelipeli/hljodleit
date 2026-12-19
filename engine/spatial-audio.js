@@ -70,6 +70,25 @@
     }
 
     update(distMeters, relDeg, playRadiusM, useHeadShadow = true, isIndoor = false) {
+      const safeRelDeg = (typeof relDeg === 'number' && Number.isFinite(relDeg)) ? relDeg : 0;
+      const hsFlag = Boolean(useHeadShadow);
+      const indoorFlag = Boolean(isIndoor);
+      if (
+        this.initialized &&
+        Math.abs(distMeters - this._lastDist) < 1e-3 &&
+        Math.abs(safeRelDeg - this._lastRel) < 0.05 &&
+        playRadiusM === this._lastPlayR &&
+        hsFlag === this._lastHS &&
+        indoorFlag === this._lastIn
+      ) {
+        return;
+      }
+      this._lastDist = distMeters;
+      this._lastRel = safeRelDeg;
+      this._lastPlayR = playRadiusM;
+      this._lastHS = hsFlag;
+      this._lastIn = indoorFlag;
+
       const now = Number.isFinite(this.ctx.currentTime) ? this.ctx.currentTime : 0;
       const setParam = (param, val, tc) => {
         if (!Number.isFinite(val)) return;
@@ -77,12 +96,11 @@
         else param.setTargetAtTime(val, now, tc);
       };
 
-      const safeRelDeg = (typeof relDeg === 'number' && Number.isFinite(relDeg)) ? relDeg : 0;
       const relRad = (safeRelDeg * Math.PI) / 180;
       const sinA = Math.sin(relRad);
       const cosA = Math.cos(relRad);
 
-      const { atten, airHz, wetRatio } = computeDistanceCues(distMeters, playRadiusM, Boolean(isIndoor));
+      const { atten, airHz, wetRatio } = computeDistanceCues(distMeters, playRadiusM, indoorFlag);
       setParam(this.distGain.gain, atten, 0.04);
       if (this.wetSend) {
         setParam(this.wetSend.gain, wetRatio, 0.05);

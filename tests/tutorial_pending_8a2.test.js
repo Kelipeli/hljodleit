@@ -85,7 +85,7 @@ function advanceIndoorTutorialToStep5AndDeliver(env) {
   const doc = env.document;
   advanceIndoorTutorialToStep2(env);
   doc.getElementById('btnAnnounce').click();
-  env.dev.advanceTime(doc.getElementById('chkSrMode').checked ? 3400 : 2500, 100);
+  env.dev.advanceTime(doc.getElementById('chkSrMode').checked ? 5800 : 2500, 100);
   assert.equal(env.dev.getState().tutorialStep, 3, 'Hint must advance tutorial to Step 3');
   let guard = 0;
   while (env.dev.getState().tutorialStep === 3 && guard++ < 20) {
@@ -389,7 +389,7 @@ describe('Assignment 8A.2: Tutorial pending-action reliability across UI & lifec
       const srEl = doc.getElementById('srLive');
       const tutBadge = doc.getElementById('tutorialStepBadge');
       doc.getElementById('btnAnnounce').click();
-      env.dev.advanceTime(3400, 100);
+      env.dev.advanceTime(5800, 100);
       let guard = 0;
       while (env.dev.getState().tutorialStep === 3 && guard++ < 20) env.dev.walkTowardCreature(0, 0.6);
       doc.getElementById('btnInteract').click();
@@ -421,7 +421,7 @@ describe('Assignment 8A.2: Tutorial pending-action reliability across UI & lifec
       await enterIndoorTutorial(env2);
       advanceIndoorTutorialToStep2(env2);
       env2.document.getElementById('btnAnnounce').click();
-      env2.dev.advanceTime(3400, 100);
+      env2.dev.advanceTime(5800, 100);
       let guard = 0;
       while (env2.dev.getState().tutorialStep === 3 && guard++ < 20) env2.dev.walkTowardCreature(0, 0.6);
       env2.document.getElementById('btnInteract').click();
@@ -505,7 +505,7 @@ describe('Assignment 8A.2: Tutorial pending-action reliability across UI & lifec
       doc.getElementById('tabCollection').click();
       env.dev.advanceTime(1200, 100);
       doc.getElementById('tabSettings').click();
-      env.dev.advanceTime(1500, 100);
+      env.dev.advanceTime(3600, 100);
 
       assert.equal(env.dev.getState().tutorialStep, 2, 'step3 must NOT fire while Settings/Collection is open');
       assert.equal(srEl.textContent, srBefore, '#srLive must NOT mutate while browsing menus during step3 timer');
@@ -538,7 +538,7 @@ describe('Assignment 8A.2: Tutorial pending-action reliability across UI & lifec
       env.dev.advanceTime(200, 50);
       doc.getElementById('btnQuickSettings').click();
       const srBefore = srEl.textContent;
-      env.dev.advanceTime(3500, 100);
+      env.dev.advanceTime(5800, 100);
       assert.equal(env.dev.getState().tutorialStep, 2, 'step3 must stay deferred while Quick Settings is open');
       assert.equal(srEl.textContent, srBefore, '#srLive must NOT mutate while Quick Settings is open');
       doc.getElementById('btnCloseQuickSettings').click();
