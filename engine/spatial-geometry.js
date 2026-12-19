@@ -183,12 +183,24 @@
   function isPolygonSelfIntersecting(poly) {
     const n = Array.isArray(poly) ? poly.length : 0;
     if (n < 4) return false;
+    const eps = 1e-6;
     for (let i = 0; i < n; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % n];
       for (let j = i + 2; j < n; j++) {
         if (i === 0 && j === n - 1) continue;
-        if (segmentsProperlyIntersect(a, b, poly[j], poly[(j + 1) % n])) return true;
+        const c = poly[j];
+        const d = poly[(j + 1) % n];
+        if (segmentsProperlyIntersect(a, b, c, d)) return true;
+        // Catch vertex-touching figure-8s and vertex-on-edge pinches between non-adjacent edges
+        if (
+          pointToSegmentDist(a.x, a.y, c.x, c.y, d.x, d.y) <= eps ||
+          pointToSegmentDist(b.x, b.y, c.x, c.y, d.x, d.y) <= eps ||
+          pointToSegmentDist(c.x, c.y, a.x, a.y, b.x, b.y) <= eps ||
+          pointToSegmentDist(d.x, d.y, a.x, a.y, b.x, b.y) <= eps
+        ) {
+          return true;
+        }
       }
     }
     return false;
@@ -843,9 +855,21 @@
           if (pointNearBbox(x, y, st, 2.5) && pointToPolylineDist(x, y, st) <= 2.5) return false;
         }
       }
-      if (forSpawn && streetLines.length > 0 && refPt && Number.isFinite(refPt.x) && Number.isFinite(refPt.y)) {
+      if (forSpawn && refPt && Number.isFinite(refPt.x) && Number.isFinite(refPt.y)) {
         for (const road of streetLines) {
           if (segNearBbox(refPt.x, refPt.y, x, y, road) && segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
+        }
+        for (const road of majorStreetLines) {
+          if (segNearBbox(refPt.x, refPt.y, x, y, road) && segmentIntersectsPolyline(refPt.x, refPt.y, x, y, road)) return false;
+        }
+        for (const bar of barrierLines) {
+          if (segNearBbox(refPt.x, refPt.y, x, y, bar) && segmentIntersectsPolyline(refPt.x, refPt.y, x, y, bar)) return false;
+        }
+        for (const poly of hazards) {
+          if (!Array.isArray(poly) || poly.length < 3 || !segNearBbox(refPt.x, refPt.y, x, y, poly)) continue;
+          if (pointInPolygon(refPt.x, refPt.y, poly)) continue;
+          const closed = poly.concat([poly[0]]);
+          if (segmentIntersectsPolyline(refPt.x, refPt.y, x, y, closed)) return false;
         }
       }
     }

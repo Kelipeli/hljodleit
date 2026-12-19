@@ -303,7 +303,8 @@
     parkCenter: { x: 0, y: 0 },
     strideM: 0.52,
     indoorOriginDeg: null,
-    lastBeckonAt: 0,
+    lastBeckonAt: -Infinity,
+    lastNoSafeSpawnAnnouncedAt: -Infinity,
     tutorialStartDist: 0,
     radarEditMode: false,
     safeSpots: [],
@@ -990,7 +991,7 @@
     if (state.tutorialStep > 0) return state.mode === 'indoor' ? 1.25 : (state.mode === 'gps' ? 4.2 : 2.2);
     const rules = getActiveLevelRules();
     if (state.mode === 'indoor') {
-      return Math.max(0.8, Math.min(1.8, state.indoorCatchRadiusM || 1.0));
+      return Math.max(0.8, Math.min(1.5, state.indoorCatchRadiusM || 1.0));
     }
     // Decoupled from playRadiusM so changing boundary size never shifts catch difficulty;
     // dynamically padded for live GPS accuracy so tree-cover jitter never blocks a catch,
@@ -1738,6 +1739,7 @@
     const rooms = loadSavedIndoorRooms();
     const found = rooms.find((r) => r.id === id);
     if (!found) return false;
+    if (state.activeRiddle) closeRiddle();
     state.indoorRoom.name = found.name;
     state.indoorRoom.widthM = found.widthM;
     state.indoorRoom.lengthM = found.lengthM;
@@ -1749,11 +1751,14 @@
     savePrefs();
     syncIndoorRoomUI();
     syncStartPromptCard();
-    if (state.mode === 'indoor' && state.targets.length > 0 && state.tutorialStep === 0) {
-      spawnParkTargets(false);
+    let spawnedOk = true;
+    if (state.mode === 'indoor' && state.tutorialStep === 0 && (state.targets.length > 0 || state.running)) {
+      spawnedOk = spawnParkTargets(false);
     }
     renderUI(undefined, true);
-    speakSystem(t().msgRoomLoaded(found.name, found.widthM.toFixed(1), found.lengthM.toFixed(1)), true, ['room_done']);
+    if (spawnedOk) {
+      speakSystem(t().msgRoomLoaded(found.name, found.widthM.toFixed(1), found.lengthM.toFixed(1)), true, ['room_done']);
+    }
     return true;
   }
 
@@ -2019,6 +2024,11 @@
       speakSystem(t().msgRoomBelowMin(w1.toFixed(1)), true);
       return false;
     }
+    const capR = Math.max(0.8, Math.min(1.5, state.indoorCatchRadiusM || 1.0));
+    if (Math.hypot((w2 / 2) * 0.90, (w1 / 2) * 0.90) <= capR) {
+      speakSystem(t().msgInvalidIndoorCalibration, true);
+      return false;
+    }
     const existingRooms = loadSavedIndoorRooms();
     const rawRoomName = indoorRoomNameInput ? indoorRoomNameInput.value.trim() : '';
     const roomName = rawRoomName || t().indoorRoomDefaultName(existingRooms.length + 1);
@@ -2084,15 +2094,17 @@
   }
 
   function clearIndoorRoomMode(announce = true) {
+    if (state.activeRiddle) closeRiddle();
     state.indoorPlayMode = 'radius';
     savePrefs();
     syncIndoorRoomUI();
     syncStartPromptCard();
+    let spawnedOk = true;
     if (state.mode === 'indoor' && state.targets.length > 0 && state.tutorialStep === 0) {
-      spawnParkTargets(false);
+      spawnedOk = spawnParkTargets(false);
     }
     renderUI(undefined, true);
-    if (announce) speakSystem(t().msgRoomSwitchedRadius, true);
+    if (announce && spawnedOk) speakSystem(t().msgRoomSwitchedRadius, true);
   }
 
   let startPromptSnapshot = null;
@@ -2395,6 +2407,16 @@
     if (typeof syncSliderAria === 'function') syncSliderAria();
     if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
     if (typeof renderUI === 'function') renderUI(undefined, true);
+    if (state.deferredPortalRespawn && !isPortalDeliveryPending() && state.tutorialStep === 0) {
+      const def = state.deferredPortalRespawn;
+      state.deferredPortalRespawn = null;
+      const activeLeft = state.targets.filter((tg) => !tg.found).length;
+      if (def.spawnFullWave) {
+        spawnParkTargets(false, { keepBanner: state.levelBannerOpen, keepParkCenter: isHomePortalActive() });
+      } else if (activeLeft + state.pendingRespawns.length < getActiveLevelRules().maxActive) {
+        scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
+      }
+    }
     if (opts && opts.save && typeof savePrefs === 'function') savePrefs();
   }
 
@@ -3257,13 +3279,14 @@
         const isIndoor = state.mode === 'indoor';
         const roomActive = isIndoor && isIndoorRoomActive();
         const modeMismatch = Boolean(isIndoor && rt.mode === 'gps');
-        const outOfRange = Array.isArray(rt.targets) && rt.targets.some((pt) => {
+        const emptyTargets = !Array.isArray(rt.targets) || rt.targets.length === 0;
+        const outOfRange = emptyTargets || rt.targets.some((pt) => {
           if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return true;
           if (roomActive) {
-            return Math.abs(pt.x) > state.indoorRoom.halfW + 0.5 || Math.abs(pt.y) > state.indoorRoom.halfL + 0.5;
+            return Math.abs(pt.x) > state.indoorRoom.halfW * 0.90 + 1e-6 || Math.abs(pt.y) > state.indoorRoom.halfL * 0.90 + 1e-6;
           }
           if (isIndoor) {
-            return Math.hypot(pt.x, pt.y) > Math.max(curRadius, 15) + 0.5;
+            return Math.hypot(pt.x, pt.y) > Math.max(0.25, (state.indoorRadiusM || curRadius) * 0.90) + 1e-6;
           }
           return false;
         });
@@ -3273,27 +3296,24 @@
         }
         clearTargets();
         dismissLevelBanner();
-        if (state.mode === 'indoor' && rt.radius <= 20) {
-          state.indoorRadiusM = Math.max(2, rt.radius);
-          if (indoorRadiusSlider) indoorRadiusSlider.value = String(state.indoorRadiusM);
-        } else {
+        if (!isIndoor) {
           state.playRadiusM = Math.min(250, Math.max(12, Math.round(rt.radius || state.playRadiusM)));
           radiusSlider.value = String(state.playRadiusM);
-        }
-        syncSliderAria();
-        state.parkCenter = { x: state.player.x, y: state.player.y };
-        if (Array.isArray(rt.safeSpots)) {
-          state.safeSpots = rt.safeSpots
-            .filter((sp) => sp && typeof sp.x === 'number' && Number.isFinite(sp.x) && typeof sp.y === 'number' && Number.isFinite(sp.y))
-            .map((sp, spIdx) => ({
-              id: sp.id || `sp-${spIdx}`,
-              name: String(sp.name || L.safeSpotDefaultName(spIdx + 1)),
-              x: sp.x,
-              y: sp.y,
-              radius: Math.min(25, Math.max(0.5, Number(sp.radius) || 2.5))
-            }));
-          if (typeof renderSafeSpots === 'function') renderSafeSpots();
-          savePrefs();
+          syncSliderAria();
+          state.parkCenter = { x: state.player.x, y: state.player.y };
+          if (Array.isArray(rt.safeSpots)) {
+            state.safeSpots = rt.safeSpots
+              .filter((sp) => sp && typeof sp.x === 'number' && Number.isFinite(sp.x) && typeof sp.y === 'number' && Number.isFinite(sp.y))
+              .map((sp, spIdx) => ({
+                id: sp.id || `sp-${spIdx}`,
+                name: String(sp.name || L.safeSpotDefaultName(spIdx + 1)),
+                x: sp.x,
+                y: sp.y,
+                radius: Math.min(25, Math.max(0.5, Number(sp.radius) || 2.5))
+              }));
+            if (typeof renderSafeSpots === 'function') renderSafeSpots();
+            savePrefs();
+          }
         }
         if (rt.osm && rt.osm.active) {
           const srcOsm = rt.osm;
@@ -3367,6 +3387,10 @@
   }
 
   function saveCurrentRoute() {
+    if (!Array.isArray(state.targets) || state.targets.length === 0) {
+      speakSystem(t().msgRouteIncompatible, true);
+      return;
+    }
     const routes = loadSavedRoutes();
     const customName = routeNameInput && routeNameInput.value ? routeNameInput.value.trim() : '';
     const name = customName || `#${routes.length + 1} (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
@@ -3831,15 +3855,16 @@
       if (cz) { cz.localPoly = []; cz.metrics = null; }
       return false;
     }
-    if (!state.gpsOrigin) {
+    const hasRealOrigin = Boolean(state.gpsOrigin);
+    if (!hasRealOrigin && state.mode === 'sim') {
       state.gpsOrigin = { lat: cz.activeZone.home.lat, lon: cz.activeZone.home.lon };
     }
-    const origin = state.gpsOrigin;
+    const origin = state.gpsOrigin || { lat: cz.activeZone.home.lat, lon: cz.activeZone.home.lon };
     const localPoly = cz.activeZone.corners.map((c) => gpsToMeters(c.lat, c.lon, origin));
     const localHome = gpsToMeters(cz.activeZone.home.lat, cz.activeZone.home.lon, origin);
     cz.localPoly = localPoly;
     cz.metrics = computePolygonMetrics(localPoly, localHome);
-    if (state.mode !== 'indoor' && state.outdoorAreaMode === 'custom') {
+    if (state.mode !== 'indoor' && state.outdoorAreaMode === 'custom' && (hasRealOrigin || state.mode === 'sim')) {
       state.parkCenter = { x: localHome.x, y: localHome.y };
     }
     return true;
@@ -4209,7 +4234,8 @@
   function deleteCustomZoneById(id) {
     const hadFocus = isFocusInside(customZoneList);
     storage.deleteCustomZoneRecord(id, (n) => t().customZoneDefaultName(n));
-    if (state.customZone.activeZoneId === id) {
+    const deletedActive = state.customZone.activeZoneId === id;
+    if (deletedActive) {
       state.customZone.activeZoneId = null;
       state.customZone.activeZone = null;
       state.customZone.localPoly = [];
@@ -4218,6 +4244,9 @@
     }
     lastCustomZonesSig = '';
     renderCustomZoneUI();
+    if (deletedActive && state.mode !== 'indoor' && state.tutorialStep === 0 && (state.targets.length > 0 || state.running)) {
+      spawnParkTargets(false);
+    }
     updateGpsStatusUI();
     renderUI(undefined, true);
     speakSystem(t().msgZoneDeleted, true);
@@ -4240,12 +4269,14 @@
       if (lr) lr.localLine = [];
       return false;
     }
-    if (!state.gpsOrigin) {
+    const hasRealOrigin = Boolean(state.gpsOrigin);
+    if (!hasRealOrigin && state.mode === 'sim') {
       state.gpsOrigin = { lat: lr.activeRoute.points[0].lat, lon: lr.activeRoute.points[0].lon };
     }
-    lr.localLine = lr.activeRoute.points.map((p) => gpsToMeters(p.lat, p.lon, state.gpsOrigin));
+    const origin = state.gpsOrigin || { lat: lr.activeRoute.points[0].lat, lon: lr.activeRoute.points[0].lon };
+    lr.localLine = lr.activeRoute.points.map((p) => gpsToMeters(p.lat, p.lon, origin));
     lr.turnVertices = getPolylineTurnVertices(lr.localLine, 22);
-    if (opts.anchorHome && state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && isHomePortalActive() && lr.localLine.length >= 2) {
+    if (opts.anchorHome && state.mode !== 'indoor' && state.outdoorAreaMode === 'linear' && isHomePortalActive() && lr.localLine.length >= 2 && (hasRealOrigin || state.mode === 'sim')) {
       state.parkCenter = { x: lr.localLine[0].x, y: lr.localLine[0].y };
     }
     return true;
@@ -4586,7 +4617,8 @@
   function deleteLinearRouteById(id) {
     const hadFocus = isFocusInside(linearRouteList);
     storage.deleteLinearRouteRecord(id, (n) => t().linearRouteDefaultName(n));
-    if (state.linearRoute.activeRouteId === id) {
+    const deletedActive = state.linearRoute.activeRouteId === id;
+    if (deletedActive) {
       state.linearRoute.activeRouteId = null;
       state.linearRoute.activeRoute = null;
       state.linearRoute.localLine = [];
@@ -4598,6 +4630,9 @@
     }
     lastLinearRoutesSig = '';
     renderLinearRouteUI();
+    if (deletedActive && state.mode !== 'indoor' && state.tutorialStep === 0 && (state.targets.length > 0 || state.running)) {
+      spawnParkTargets(false);
+    }
     updateGpsStatusUI();
     renderUI(undefined, true);
     speakSystem(t().msgLinearDeleted, true);
@@ -5097,9 +5132,10 @@
     if (opts.quiet || state.tutorialStep !== 0 || state.targets.length === 0 || state.mode === 'indoor') return false;
     const playerMovedM = Math.hypot((state.player.x || 0) - (state.parkCenter.x || 0), (state.player.y || 0) - (state.parkCenter.y || 0));
     const usingRecordedArea = (state.outdoorAreaMode === 'linear' && hasActiveLinearRoute()) || (state.outdoorAreaMode === 'custom' && hasActiveCustomZone());
+    const hasUnsafeTarget = state.targets.some((tg) => !tg.found && !isPointSafe(tg.x, tg.y, false));
     const noCatchesYet = state.catchesTotal === 0 && !state.targets.some((tg) => tg.found);
-    if (opts.forceRespawn || ((state.running || noCatchesYet) && playerMovedM <= 2.5 && !usingRecordedArea)) {
-      spawnParkTargets(false);
+    if (opts.forceRespawn || hasUnsafeTarget || ((state.running || noCatchesYet) && playerMovedM <= 2.5 && !usingRecordedArea)) {
+      spawnParkTargets(false, { keepParkCenter: usingRecordedArea });
       return true;
     }
     return false;
@@ -5118,9 +5154,14 @@
     state.osm.origin = origin || null;
     state.osm.isOfflinePack = false;
     state.osm.autoOfflinePack = '';
+    if (state.osm.autoFlippedPathsOnly) {
+      state.osm.mode = 'parks_paths';
+      state.osm.autoFlippedPathsOnly = false;
+      if (osmModeSelect) setValIfChanged(osmModeSelect, 'parks_paths');
+    }
     const total = state.osm.counts.parks + state.osm.counts.paths + state.osm.counts.hazards +
       state.osm.streetLines.length + state.osm.barrierLines.length;
-    state.osm.active = total > 0;
+    state.osm.active = total > 0 && state.osm.mode !== 'off';
     if (state.osm.active) {
       state.osm.statusKey = 'osmStatusReady';
       state.osm.statusArgs = [
@@ -5420,7 +5461,9 @@
         const removed = state.safeSpots.splice(idx, 1)[0];
         renderSafeSpots();
         savePrefs();
-        if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: false });
+        const wasRunning = state.running;
+        if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: true });
+        const enteredRecovery = wasRunning && !state.running;
         renderUI();
         if (hadFocus) {
           const remaining = safeSpotList ? safeSpotList.querySelectorAll('button') : [];
@@ -5430,7 +5473,7 @@
         if (removed) {
           const rmMsg = `${L.safeSpotRemoveBtn}: ${removed.name}`;
           addLog(rmMsg);
-          speakSystem(rmMsg, true);
+          if (!enteredRecovery) speakSystem(rmMsg, true);
         }
       });
       item.appendChild(info);
@@ -5455,11 +5498,13 @@
     if (safeSpotNameInput) safeSpotNameInput.value = '';
     renderSafeSpots();
     savePrefs();
-    if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: false });
+    const wasRunning = state.running;
+    if (state.mode === 'indoor') reconcileIndoorTargetsAfterConfigChange({ announce: true });
+    const enteredRecovery = wasRunning && !state.running;
     renderUI();
     const addedMsg = L.msgSafeSpotAdded(name, r);
     addLog(addedMsg);
-    speakSystem(addedMsg, true);
+    if (!enteredRecovery) speakSystem(addedMsg, true);
     return spot;
   }
 
@@ -5582,16 +5627,25 @@
     if (state.mode !== 'indoor' || state.tutorialStep > 0) return;
     const activeTargets = state.targets.filter((tg) => !tg.found);
     if (activeTargets.length === 0) return;
-    const isTargetValid = (tg) => isPointInsideIndoorPlacementBounds(tg.x, tg.y) && isPointSafe(tg.x, tg.y, true);
+    const capR = captureRadius();
+    const px = Number.isFinite(state.player.x) ? state.player.x : 0;
+    const py = Number.isFinite(state.player.y) ? state.player.y : 0;
+    const isTargetValid = (tg) => {
+      if (!isPointInsideIndoorPlacementBounds(tg.x, tg.y) || !isPointSafe(tg.x, tg.y, true)) return false;
+      if (opts.checkCaptureRadius && Math.hypot(tg.x - px, tg.y - py) <= capR) return false;
+      return true;
+    };
     const invalidTargets = activeTargets.filter((tg) => !isTargetValid(tg));
     if (invalidTargets.length === 0) return;
 
     if (state.introHunt && state.introHunt.active) {
       const pos = computeIntroductoryIndoorPosition();
       if (!pos) {
+        if (state.activeRiddle) closeRiddle();
         enterIndoorNoValidPlacementRecovery({ clearUnfound: true, announce: opts.announce !== false });
         return;
       }
+      if (state.activeRiddle && state.activeRiddle.target === invalidTargets[0]) closeRiddle();
       invalidTargets[0].x = pos.x;
       invalidTargets[0].y = pos.y;
       return;
@@ -5606,6 +5660,11 @@
     for (const tg of invalidTargets) {
       const nextPos = AudioWorld.pickScurryPosition(occupied, protocol, ctx);
       if (nextPos && isPointInsideIndoorPlacementBounds(nextPos.x, nextPos.y) && isPointSafe(nextPos.x, nextPos.y, true)) {
+        if (opts.checkCaptureRadius && Math.hypot(nextPos.x - px, nextPos.y - py) <= capR) {
+          // Only keep creature at current valid spot if no point exists beyond enlarged capture radius
+          if (isPointInsideIndoorPlacementBounds(tg.x, tg.y) && isPointSafe(tg.x, tg.y, true)) continue;
+        }
+        if (state.activeRiddle && state.activeRiddle.target === tg) closeRiddle();
         tg.x = nextPos.x;
         tg.y = nextPos.y;
         tg._lastSafeX = nextPos.x;
@@ -5617,6 +5676,7 @@
     }
 
     if (unplaceable.size > 0) {
+      if (state.activeRiddle && unplaceable.has(state.activeRiddle.target)) closeRiddle();
       state.targets = state.targets.filter((tg) => {
         if (unplaceable.has(tg)) {
           if (tg.panner) tg.panner.disconnect();
@@ -5784,7 +5844,7 @@
         const pos = computeIntroductoryIndoorPosition();
         if (!pos) {
           enterIndoorNoValidPlacementRecovery({ clearUnfound: true });
-          return;
+          return false;
         }
         state.targets.push(createTarget(pipArch, pos.x, pos.y, rules, {
           uid: `intro-${pipArch.id}-${nowEpoch()}`,
@@ -5793,7 +5853,7 @@
         }));
         if (!isBrowsingMenus()) renderUI();
         resetRoundStats();
-        return;
+        return true;
       }
     }
     const ROUND_SIZE = Math.min(rules.maxActive, CREATURES.length);
@@ -5820,33 +5880,38 @@
     if (positions.length === 0) {
       if (state.mode === 'indoor') {
         enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn });
-      } else if (state.running && !isBrowsingMenus()) {
-        speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+      } else {
+        state.running = false;
+        stopTickLoop();
+        btnStart.classList.remove('warn');
+        btnStart.classList.add('primary');
+        btnAnnounce.disabled = true;
+        setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+        syncSessionControlRow();
+        if (!isBrowsingMenus()) {
+          speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+        }
       }
+      return false;
     } else if (announce && state.running && !isBrowsingMenus()) {
       speakSystem(t().msgStartDyn(state.targets.length, isRiddlesActive()), true, ['start_round']);
     }
+    return true;
   }
 
   function scheduleRespawn(delaySec, reason, avoidArchId) {
     state.pendingRespawns.push({
       remainingSec: Math.max(0.5, delaySec || 2.0),
       reason,
-      avoidArchId
+      avoidArchId,
+      retryCount: 0
     });
   }
 
   function spawnSingleCreature(avoidArchId, reason) {
     const rules = getActiveLevelRules();
-    // Remove oldest caught target pill so list size stays bounded at maxActive
-    const foundIdx = state.targets.findIndex((tg) => tg.found);
-    if (foundIdx >= 0) {
-      if (state.targets[foundIdx].panner) state.targets[foundIdx].panner.disconnect();
-      state.targets.splice(foundIdx, 1);
-    }
-
     const activeTargets = state.targets.filter((tg) => !tg.found);
-    if (activeTargets.length >= rules.maxActive) return;
+    if (activeTargets.length >= rules.maxActive) return true;
 
     const activeIds = new Set(activeTargets.map((tg) => tg.arch.id));
     const col = loadCollection();
@@ -5869,12 +5934,21 @@
     if (!pos) {
       recordDiag('spawn', `no_safe_spot reason=${reason || 'respawn'}`);
       const nowSp = nowPerf();
-      if (activeTargets.length === 0 && state.running && !isBrowsingMenus() && (nowSp - (state.lastNoSafeSpawnAnnouncedAt || 0) >= 12000)) {
+      const lastAnn = Number.isFinite(state.lastNoSafeSpawnAnnouncedAt) ? state.lastNoSafeSpawnAnnouncedAt : -Infinity;
+      if (activeTargets.length === 0 && state.running && !isBrowsingMenus() && (nowSp - lastAnn >= 12000)) {
         state.lastNoSafeSpawnAnnouncedAt = nowSp;
         speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
       }
-      return;
+      return false;
     }
+
+    // Only remove oldest caught target pill once a valid replacement position exists
+    const foundIdx = state.targets.findIndex((tg) => tg.found);
+    if (foundIdx >= 0) {
+      if (state.targets[foundIdx].panner) state.targets[foundIdx].panner.disconnect();
+      state.targets.splice(foundIdx, 1);
+    }
+
     const tg = createTarget(arch, pos.x, pos.y, rules);
 
     if (tg.panner && audioCtx) {
@@ -5890,6 +5964,7 @@
     state.targets.push(tg);
     addLog(t().logRespawn(arch.names[state.lang], reason));
     if (!isBrowsingMenus()) renderUI();
+    return true;
   }
 
   function refreshActiveTimersOnCatch(rules) {
@@ -6176,18 +6251,54 @@
     state.lastTickAt = nowPerf();
 
     let tutDist = state.mode === 'indoor' ? 3.0 : (state.mode === 'gps' ? 10.0 : 5.5);
+    const rightRad = (normalizeDeg(initialHeading + 90) * Math.PI) / 180;
+    let tutX = Math.sin(rightRad) * tutDist;
+    let tutY = Math.cos(rightRad) * tutDist;
     if (state.mode === 'indoor') {
+      const safeHalfW = isIndoorRoomActive() ? Math.max(0, state.indoorRoom.halfW * 0.90) : null;
+      const safeHalfL = isIndoorRoomActive() ? Math.max(0, state.indoorRoom.halfL * 0.90) : null;
+      const maxR = Math.max(0, (state.indoorRadiusM || 4) * 0.90);
       if (isIndoorRoomActive()) {
-        const maxRoomReach = Math.max(0.8, Math.min(state.indoorRoom.halfW || 2, state.indoorRoom.halfL || 2) * 0.85);
-        tutDist = Math.min(tutDist, maxRoomReach);
+        const dx = Math.sin(rightRad);
+        const dy = Math.cos(rightRad);
+        const tX = Math.abs(dx) > 1e-6 ? safeHalfW / Math.abs(dx) : Infinity;
+        const tY = Math.abs(dy) > 1e-6 ? safeHalfL / Math.abs(dy) : Infinity;
+        const tBound = Math.min(tX, tY);
+        tutDist = Math.min(tutDist, Math.max(0, tBound));
       } else {
-        tutDist = Math.min(tutDist, Math.max(1.2, (state.indoorRadiusM || 4) * 0.85));
+        tutDist = Math.min(tutDist, maxR);
+      }
+      tutX = Math.sin(rightRad) * tutDist;
+      tutY = Math.cos(rightRad) * tutDist;
+      const hasSafeSpots = Array.isArray(state.safeSpots) && state.safeSpots.length > 0;
+      if (hasSafeSpots || !isPointInsideIndoorPlacementBounds(tutX, tutY) || !isPointSafe(tutX, tutY, true)) {
+        const validPt = computeIntroductoryIndoorPosition();
+        if (validPt) {
+          tutX = validPt.x;
+          tutY = validPt.y;
+          tutDist = Math.hypot(tutX - state.player.x, tutY - state.player.y);
+        } else if (hasSafeSpots) {
+          // Pick best in-bounds safe spot point even if inside tutorial capture radius
+          let bestSpot = null;
+          let bestD = -1;
+          for (const sp of state.safeSpots) {
+            if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
+            if (isPointInsideIndoorPlacementBounds(sp.x, sp.y) && isPointSafe(sp.x, sp.y, true)) {
+              const d = Math.hypot(sp.x, sp.y);
+              if (d > bestD) { bestD = d; bestSpot = { x: sp.x, y: sp.y }; }
+            }
+          }
+          if (!bestSpot) {
+            enterIndoorNoValidPlacementRecovery({ clearUnfound: true });
+            return;
+          }
+          tutX = bestSpot.x;
+          tutY = bestSpot.y;
+          tutDist = bestD;
+        }
       }
     }
     state.tutorialStartDist = tutDist;
-    const rightRad = (normalizeDeg(initialHeading + 90) * Math.PI) / 180;
-    const tutX = Math.sin(rightRad) * tutDist;
-    const tutY = Math.cos(rightRad) * tutDist;
     const arch = getCreatureById('cricket');
     state.targets.push(createTarget(arch, tutX, tutY, getActiveLevelRules(), {
       uid: `tutorial-cricket-${nowEpoch()}`,
@@ -7037,7 +7148,7 @@
       const activeLeft = state.targets.filter((tg) => !tg.found).length;
       if (def.spawnFullWave) {
         spawnParkTargets(false, { keepBanner: state.levelBannerOpen, keepParkCenter: isHomePortalActive() });
-      } else if (activeLeft === 0 && state.pendingRespawns.length === 0) {
+      } else if (activeLeft + state.pendingRespawns.length < getActiveLevelRules().maxActive) {
         scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
       }
     }
@@ -7399,6 +7510,7 @@
   }
 
   function completeCreatureCatch(target) {
+    if (!target || target.found) return;
     const L = t();
     const name = target.arch.names[state.lang];
     target.found = true;
@@ -7671,7 +7783,14 @@
 
   function submitRiddleAnswer(choiceIdx) {
     if (!state.activeRiddle || !state.running) return;
+    if (state.mode === 'gps' && !isGpsReady()) return;
+    if (state.mode === 'indoor' && isPositionConfirmationRequired()) return;
+    if (isAudioRecoveryBlocking()) return;
     const { target, riddle } = state.activeRiddle;
+    if (!target || target.found || !state.targets.includes(target)) {
+      closeRiddle();
+      return;
+    }
     const name = target.arch.names[state.lang];
     state.roundAttempts++;
 
@@ -7733,25 +7852,35 @@
     return `${m.toFixed(2).replace(/0$/, '')} m`;
   }
 
+  let inBeckonSyncTick = false;
+
   function beckonNearestCreature(opts = {}) {
     if (!state.running || state.activeRiddle || state.activeMovement || isPortalDeliveryPending()) return false;
+    if (isAudioRecoveryBlocking() || state.introAwaitingChoice) return false;
+    if (audioCtx && audioCtx.state === 'interrupted') return false;
     if (state.mode === 'gps' && !isGpsReady()) return false;
     if (state.mode === 'indoor' && isPositionConfirmationRequired()) return false;
     const nearest = getNearestUnfound();
     if (!nearest) return false;
     const capR = captureRadius();
+    const beckonMaxR = Math.max(3.5, activePlayRadiusM() * 0.85);
     const fromJump = !!(opts && opts.fromJump);
-    if (nearest.dist <= capR) {
-      if (fromJump) {
-        playJumpNearChime();
-        speakSystem(t().msgNearPrompt(nearest.target.arch.names[state.lang]), true, ['near']);
-        return true;
-      }
-      interactWithNearest();
-      return true;
-    }
     const now = nowPerf();
     const cooldownMs = fromJump ? 700 : 1800;
+    if (nearest.dist <= capR) {
+      if (fromJump) {
+        if (now - state.lastBeckonAt < cooldownMs) return false;
+        state.lastBeckonAt = now;
+        playJumpNearChime();
+        addLog(t().msgNearPrompt(nearest.target.arch.names[state.lang]));
+        announceSR(t().msgNearPrompt(nearest.target.arch.names[state.lang]));
+        return true;
+      }
+      const beforeCatch = state.catchesTotal;
+      interactWithNearest();
+      return state.catchesTotal > beforeCatch || Boolean(state.activeRiddle) || Boolean(state.activeMovement);
+    }
+    if (nearest.dist > beckonMaxR) return false;
     if (now - state.lastBeckonAt < cooldownMs) return false;
 
     const tg = nearest.target;
@@ -7761,7 +7890,7 @@
     const minStopDist = Math.max(0.35, capR * 0.5);
     const stepCloser = fromJump
       ? Math.min(rawStep, Math.max(0, nearest.dist - minStopDist))
-      : rawStep;
+      : Math.min(rawStep, Math.max(0, nearest.dist - 0.1));
     const ux = nearest.dx / Math.max(0.01, nearest.dist);
     const uy = nearest.dy / Math.max(0.01, nearest.dist);
 
@@ -7788,6 +7917,7 @@
       return isPointSafe(cx, cy, false);
     };
 
+    const reducesPlayerDist = (cx, cy) => Math.hypot(cx - state.player.x, cy - state.player.y) < nearest.dist - 0.015;
     let nextPos = null;
     for (const frac of [1.0, 0.5, 0.25]) {
       let cx = tg.x - ux * stepCloser * frac;
@@ -7798,31 +7928,33 @@
           cx = proj.x;
           cy = proj.y;
         }
+        if (Math.hypot(cx - tg.x, cy - tg.y) <= 0.02 || !reducesPlayerDist(cx, cy)) continue;
       }
-      if (isBeckonCandidateValid(cx, cy)) {
+      if (isBeckonCandidateValid(cx, cy) && reducesPlayerDist(cx, cy)) {
         nextPos = { x: cx, y: cy };
         break;
       }
-      // If drifted indoor player is outside placement bounds, project candidate onto the valid indoor boundary.
+      // If drifted indoor player is outside placement bounds, project candidate onto the valid indoor boundary (only if closer to player).
       if (state.mode === 'indoor') {
+        const center = state.parkCenter || { x: 0, y: 0 };
         if (isIndoorRoomActive()) {
-          const maxX = Math.max(0.3, state.indoorRoom.halfW * 0.84);
-          const maxY = Math.max(0.3, state.indoorRoom.halfL * 0.84);
-          const clampedX = Math.max(-maxX, Math.min(maxX, cx));
-          const clampedY = Math.max(-maxY, Math.min(maxY, cy));
-          if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.05 && isBeckonCandidateValid(clampedX, clampedY)) {
+          const maxX = Math.max(0.3, state.indoorRoom.halfW * 0.90);
+          const maxY = Math.max(0.3, state.indoorRoom.halfL * 0.90);
+          const clampedX = Math.max(center.x - maxX, Math.min(center.x + maxX, cx));
+          const clampedY = Math.max(center.y - maxY, Math.min(center.y + maxY, cy));
+          if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.02 && reducesPlayerDist(clampedX, clampedY) && isBeckonCandidateValid(clampedX, clampedY)) {
             nextPos = { x: clampedX, y: clampedY };
             break;
           }
         } else {
           const maxR = Math.max(0.3, activePlayRadiusM() * 0.90);
-          const relX = cx - state.parkCenter.x;
-          const relY = cy - state.parkCenter.y;
+          const relX = cx - center.x;
+          const relY = cy - center.y;
           const relDist = Math.hypot(relX, relY);
           if (relDist > maxR && relDist > 1e-6) {
-            const clampedX = state.parkCenter.x + (relX / relDist) * maxR;
-            const clampedY = state.parkCenter.y + (relY / relDist) * maxR;
-            if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.05 && isBeckonCandidateValid(clampedX, clampedY)) {
+            const clampedX = center.x + (relX / relDist) * maxR;
+            const clampedY = center.y + (relY / relDist) * maxR;
+            if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.02 && reducesPlayerDist(clampedX, clampedY) && isBeckonCandidateValid(clampedX, clampedY)) {
               nextPos = { x: clampedX, y: clampedY };
               break;
             }
@@ -7838,6 +7970,7 @@
     tg._lastSafeX = nextPos.x;
     tg._lastSafeY = nextPos.y;
     tg.assisted = true;
+    tg.lastAutoAnnounceAt = now;
 
     playBeckonChime();
     haptic(25);
@@ -7851,7 +7984,12 @@
     } else {
       speakSystem(msg, true, [`name_${tg.arch.id}`, 'beckoned']);
     }
-    tick();
+    inBeckonSyncTick = true;
+    try {
+      tick();
+    } finally {
+      inBeckonSyncTick = false;
+    }
     renderUI(undefined, true);
     return true;
   }
@@ -8164,12 +8302,27 @@
       !state.activeRiddle &&
       !state.activeMovement &&
       !state.levelBannerOpen &&
-      state.targets.length > 0 &&
-      state.targets.every((tg) => tg.found) &&
       state.pendingRespawns.length === 0 &&
       !state.deferredPortalRespawn
     ) {
-      spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+      if (state.targets.length > 0 && state.targets.every((tg) => tg.found)) {
+        state.emptyHuntElapsedSec = 0;
+        if (!spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' })) {
+          return;
+        }
+      } else if (state.targets.length === 0 && state.running) {
+        state.emptyHuntElapsedSec = (state.emptyHuntElapsedSec || 0) + dtSec;
+        if (state.emptyHuntElapsedSec >= 2.0) {
+          state.emptyHuntElapsedSec = 0;
+          if (!spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' })) {
+            return;
+          }
+        }
+      } else {
+        state.emptyHuntElapsedSec = 0;
+      }
+    } else {
+      state.emptyHuntElapsedSec = 0;
     }
     const audioReady = !audioCtx || audioCtx.state === 'running';
     const gpsReady = isGpsReady();
@@ -8204,12 +8357,35 @@
       && !state.settingsOpen && !state.collectionOpen && !state.quickDrawerOpen && !state.levelBannerOpen && !state.callHomeActive && !portalEscortFull;
 
     // Per-level Respawn Protocol & Catch-Speed Timers (paused during riddles/modals/call-home)
-    if (timersActive) {
+    if (timersActive && !inBeckonSyncTick) {
       for (let i = state.pendingRespawns.length - 1; i >= 0; i--) {
         state.pendingRespawns[i].remainingSec -= dtSec;
         if (state.pendingRespawns[i].remainingSec <= 0) {
-          const item = state.pendingRespawns.splice(i, 1)[0];
-          spawnSingleCreature(item.avoidArchId, item.reason);
+          const item = state.pendingRespawns[i];
+          const spawnedOk = spawnSingleCreature(item.avoidArchId, item.reason);
+          if (spawnedOk) {
+            state.pendingRespawns.splice(i, 1);
+          } else {
+            const nextRetry = (item.retryCount || 0) + 1;
+            item.retryCount = nextRetry;
+            item.remainingSec = Math.min(8, 1.5 * Math.pow(2, Math.min(nextRetry - 1, 2)));
+            const activeLeft = state.targets.filter((tg) => !tg.found).length;
+            if (nextRetry >= 3 && activeLeft === 0) {
+              if (state.mode === 'indoor') {
+                enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn });
+              } else {
+                state.running = false;
+                stopTickLoop();
+                btnStart.classList.remove('warn');
+                btnStart.classList.add('primary');
+                btnAnnounce.disabled = true;
+                setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
+                syncSessionControlRow();
+                if (!isBrowsingMenus()) speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
+              }
+              return;
+            }
+          }
         }
       }
 
@@ -8403,7 +8579,7 @@
       const isNearestTarget = Boolean(nearest && nearest.target === tg);
       const boundaryPriorityActive = now < (state.boundaryPriorityUntil || 0);
       const accomplishmentHoldActive = now < (state.accomplishmentHoldUntil || 0);
-      if (isNearestTarget && state.running && gpsReady && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
+      if (!inBeckonSyncTick && isNearestTarget && state.running && gpsReady && state.activeTab === 'play' && !state.quickDrawerOpen && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !isVoiceSpeaking() && state.tutorialStep === 0 && chkAutoAnnounce.checked) {
         const name = tg.arch.names[state.lang];
         const dirText = directionPhrase(relDeg);
         const dirKey = directionSysKey(relDeg);
@@ -9180,9 +9356,12 @@
       }
     }
     const beckonMaxR = Math.max(3.5, activeR * 0.85);
-    const nextBeckonDisabled = !nearest || !state.running || (state.mode === 'gps' && !isGpsReady()) || (state.mode === 'indoor' && isPositionConfirmationRequired()) || nearest.dist <= capR || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
-    if (btnBeckon && btnBeckon.disabled !== nextBeckonDisabled) {
-      btnBeckon.disabled = nextBeckonDisabled;
+    const beckonBlockedCommon = !nearest || !state.running || isAudioRecoveryBlocking() || state.introAwaitingChoice || (state.mode === 'gps' && !isGpsReady()) || (state.mode === 'indoor' && isPositionConfirmationRequired()) || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
+    const beckonSoftDisabled = !beckonBlockedCommon && nearest.dist <= capR;
+    if (btnBeckon) {
+      if (btnBeckon.disabled !== beckonBlockedCommon) btnBeckon.disabled = beckonBlockedCommon;
+      if (beckonSoftDisabled) btnBeckon.setAttribute('aria-disabled', 'true');
+      else btnBeckon.removeAttribute('aria-disabled');
     }
     if (!force && !interactStateChanged && !portalBannerVisChanged && !boundaryBannerVisChanged && !cviVisChanged && now - state.lastUiRenderAt < 280) return;
     state.lastUiRenderAt = now;
@@ -10286,9 +10465,11 @@
       }
     }
     const activeLeft = state.targets.filter((tg) => !tg.found).length;
-    if (activeLeft === 0 && state.pendingRespawns.length === 0) {
-      spawnParkTargets(false);
+    let spawnedOk = true;
+    if (activeLeft === 0 && state.pendingRespawns.length === 0 && !state.introAwaitingChoice && !isPortalDeliveryPending()) {
+      spawnedOk = spawnParkTargets(false);
     }
+    if (!spawnedOk) return driftM;
     playHomeCheckInChime();
     tick();
     renderUI(undefined, true);
@@ -10402,7 +10583,7 @@
   }
 
   function validateIndoorCalibration() {
-    const capR = Math.max(0.8, Math.min(1.8, state.indoorCatchRadiusM || 1.0));
+    const capR = Math.max(0.8, Math.min(1.5, state.indoorCatchRadiusM || 1.0));
     if (state.indoorPlayMode === 'room') {
       const w = Number(state.indoorRoom && state.indoorRoom.widthM);
       const l = Number(state.indoorRoom && state.indoorRoom.lengthM);
@@ -10682,7 +10863,18 @@
   function restartCurrentHunt() {
     stopAllVoice();
     const wasAudioRecovery = Boolean(state.audioRecoveryOpen);
-    hideAudioRecoveryBanner();
+    const audioInterrupted = Boolean(audioCtx && audioCtx.state === 'interrupted');
+    if (state.tutorialStep > 0) {
+      if (state.tutorialTimerId) {
+        clearSchedTimeout(state.tutorialTimerId);
+        state.tutorialTimerId = null;
+      }
+      state.tutorialPendingAction = null;
+      state.tutorialStep = 0;
+      if (tutorialCard) tutorialCard.classList.add('hidden');
+      tutorialStartedFromPausedSession = false;
+    }
+    if (!audioInterrupted) hideAudioRecoveryBanner();
     hideIntroNextActionCard();
     closeRiddle();
     closeMovementChallenge();
@@ -10726,15 +10918,16 @@
     btnAnnounce.disabled = false;
     setLabelWithIcon(btnStart, t().pause);
     startTickLoop();
-    spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+    const spawnedOk = spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
     syncSessionControlRow();
     syncPositionRecoveryUI();
     renderUI(undefined, true);
+    if (!spawnedOk) return;
     if (keepPosConfirmation) {
       presentPositionConfirmationUI(restartConfirmReason);
       return;
     }
-    if (wasAudioRecovery) {
+    if (wasAudioRecovery || audioInterrupted) {
       sfxLoadPromise = null;
       loadEmbeddedSfx().then(() => {
         if (state.running) tick();
@@ -12786,7 +12979,7 @@
     indoorCatchSlider.addEventListener('change', () => {
       savePrefs();
       if (state.mode === 'indoor') {
-        reconcileIndoorTargetsAfterConfigChange();
+        reconcileIndoorTargetsAfterConfigChange({ checkCaptureRadius: true });
       }
       renderUI(undefined, true);
     });
@@ -13403,17 +13596,42 @@
   radiusSlider.addEventListener('change', () => {
     savePrefs();
     addLog(t().msgRadiusSet(state.playRadiusM));
-    if (state.mode === 'indoor' || state.outdoorAreaMode !== 'radius') return;
-    // Decoupled from spawn distance: never move creatures that are already inside the boundary;
-    // only pull back any creature that now sits outside a newly shrunk playRadiusM circle.
-    const maxBound = Math.max(captureRadius() + 2, state.playRadiusM * 0.96);
+    if (state.mode === 'indoor' || !isOutdoorCircularRadiusActive()) return;
+    const capR = captureRadius();
+    const maxBound = Math.max(capR + 2, state.playRadiusM * 0.96);
+    const activeOthers = [];
     for (const tg of state.targets) {
       if (tg.found) continue;
       const dHome = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-      if (dHome > maxBound) {
-        const scale = maxBound / dHome;
-        tg.x = state.parkCenter.x + (tg.x - state.parkCenter.x) * scale;
-        tg.y = state.parkCenter.y + (tg.y - state.parkCenter.y) * scale;
+      if (dHome <= maxBound && isPointSafe(tg.x, tg.y, false)) {
+        activeOthers.push(tg);
+        continue;
+      }
+      const scale = dHome > 1e-6 ? (maxBound / dHome) : 1;
+      const candX = dHome > maxBound ? (state.parkCenter.x + (tg.x - state.parkCenter.x) * scale) : tg.x;
+      const candY = dHome > maxBound ? (state.parkCenter.y + (tg.y - state.parkCenter.y) * scale) : tg.y;
+      const candDPlayer = Math.hypot(candX - state.player.x, candY - state.player.y);
+      const minPeer = activeOthers.reduce((m, o) => Math.min(m, Math.hypot(candX - o.x, candY - o.y)), Infinity);
+      if (isPointSafe(candX, candY, true) && candDPlayer > capR && minPeer >= 2.0) {
+        tg.x = candX;
+        tg.y = candY;
+        tg._lastSafeX = candX;
+        tg._lastSafeY = candY;
+        activeOthers.push(tg);
+      } else {
+        const nextPos = pickOutdoorPosition(state.player, activeOthers, { forceRadiusBound: true });
+        if (nextPos) {
+          tg.x = nextPos.x;
+          tg.y = nextPos.y;
+          tg._lastSafeX = nextPos.x;
+          tg._lastSafeY = nextPos.y;
+          activeOthers.push(tg);
+        } else {
+          tg.x = candX;
+          tg.y = candY;
+          tg._lastSafeX = isPointSafe(candX, candY, false) ? candX : NaN;
+          tg._lastSafeY = isPointSafe(candX, candY, false) ? candY : NaN;
+        }
       }
     }
     renderUI(undefined, true);
@@ -13447,6 +13665,13 @@
     recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
     if (shouldRun && !state.running) {
+      if (state.mode === 'indoor') {
+        const calCheck = validateIndoorCalibration();
+        if (!calCheck.valid) {
+          enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgInvalidIndoorCalibration });
+          return;
+        }
+      }
       if (isOutdoorRecordingActive() && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t().msgRecordingActiveWarn)) {
         return;
       }
@@ -13538,13 +13763,17 @@
         (!state.introAwaitingChoice && !isPortalDeliveryPending() && state.pendingRespawns.length === 0 && state.targets.every((tg) => tg.found))
       ) {
         state.hasStartedOnce = true;
-        spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
+        if (!spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' })) {
+          return;
+        }
       } else if (!state.hasStartedOnce) {
         state.hasStartedOnce = true;
         state.om.walkedSinceCatch = 0;
         const preWalkDist = Math.hypot(state.player.x - state.parkCenter.x, state.player.y - state.parkCenter.y);
         if (state.mode === 'gps' && state.outdoorAreaMode === 'radius' && preWalkDist > 3) {
-          spawnParkTargets(true);
+          if (!spawnParkTargets(true)) {
+            return;
+          }
         } else {
           const activeCnt = state.targets.filter((x) => !x.found).length;
           speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()), true, ['start_round']);
@@ -13942,6 +14171,12 @@
     await loadEmbeddedSfx();
     const nearest = getNearestUnfound();
     const activeTargets = state.targets.filter((tg) => !tg.found);
+    if (activeTargets.length === 0 && (state.pendingRespawns.length > 0 || state.deferredPortalRespawn) && audioCtx && audioCtx.state === 'running') {
+      hideAudioRecoveryBanner();
+      state.lastTickAt = nowPerf();
+      if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+      return true;
+    }
     const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
     if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
       hideAudioRecoveryBanner();
@@ -14013,7 +14248,8 @@
       state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
       state.introHuntCompleted = true;
       savePrefs();
-      spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+      const spawnedOk = spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+      if (!spawnedOk) return;
       if (!state.running) setGameRunning(true, false);
       else {
         state.lastTickAt = nowPerf();
@@ -14134,14 +14370,17 @@
     osmModeSelect.addEventListener('change', (e) => {
       state.osm.mode = e.target.value;
       state.osm.autoFlippedPathsOnly = false;
-      if (state.osm.mode === 'off') invalidatePendingOsmFetches();
+      if (state.osm.mode === 'off') {
+        invalidatePendingOsmFetches();
+        state.osm.active = false;
+      }
       savePrefs();
       updateOsmStatusUI();
       syncOutdoorModeUI();
       if (state.mode !== 'indoor') {
         if (state.osm.mode !== 'off' && !state.osm.active) {
           fetchOsmMapForOrigin(state.gpsOrigin || null, { forceRespawn: true, manual: true });
-        } else if (state.tutorialStep === 0 && state.targets.length > 0) {
+        } else if (state.tutorialStep === 0) {
           spawnParkTargets(false);
         }
       }
@@ -16687,9 +16926,7 @@
     }
     // Check available space (practice capture radius + stride-aware stopping margin) before starting walking exercises
     const availSpaceM = getPracticeAvailSpaceM();
-    const minWalkingSpaceM = ex.id === 'practice_adventure'
-      ? 1.95
-      : (Math.max(getPracticeCaptureRadiusM(), state.mode === 'indoor' ? captureRadius() : 0.85) + getPracticeBoundaryMarginM() + 0.25);
+    const minWalkingSpaceM = (Math.max(getPracticeCaptureRadiusM(), state.mode === 'indoor' ? captureRadius() : 0.85) + getPracticeBoundaryMarginM() + 0.25);
     if (ex.requiresWalking && availSpaceM < minWalkingSpaceM) {
       speakSystem(Llearn().spaceTooSmall, true);
       startPracticeSession('turn_to_sound', practiceState.difficulty);
@@ -17126,7 +17363,7 @@
       }
     } else if (exId === 'practice_adventure') {
       const maxSpace = getRemainingPracticeSpaceM(curX, curY);
-      const dist = Math.max(1.5, Math.min(2.1, maxSpace - getPracticeBoundaryMarginM() - 0.15));
+      const dist = Math.max(0.5, Math.min(2.1, maxSpace - getPracticeBoundaryMarginM() - 0.15));
       practiceState.adventureStage = 0;
       practiceState.adventureGreetDistM = 0;
       practiceState.adventureGreetSteps = 0;

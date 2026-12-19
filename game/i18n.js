@@ -3083,7 +3083,7 @@
           msgStoryChapterUnlocked: (num, title) => `Nyt historiekapitel låst op! Kapitel ${num}, ${title}, er klar i din Samling.`,
           msgAdultCatchAssisted: (name, streak) => `Du fandt ${name} med hjælp. Stime: ${streak}.`,
           msgAdultCatchShort: (name, streak) => `Du fandt ${name}. Stime: ${streak}.`,
-          adultCatchToastAssisted: 'Hjulpne redning',
+          adultCatchToastAssisted: 'Hjulpen redning',
           adultCatchToastShort: 'Reddet',
           msgNoSafeSpawnRecover: 'Ingen sikker placering blev fundet inden for dine valgte grænser. Prøv igen, skift legeområde i Indstillinger, eller gå hjem.',
           msgForegroundResumeReminder: (obj) => obj ? `Velkommen tilbage. ${obj}` : 'Velkommen tilbage. Dit eventyr fortsætter.',

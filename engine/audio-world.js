@@ -130,6 +130,7 @@
       }
       var sc = (extraBonus || 0) - distErr * 35 + Math.min(minOther, minOtherSep * 1.5) * 4;
       if (minOther >= minOtherSep) sc += 120;
+      else if (otherList.length > 0 && minOther < 2.0) sc -= (2.0 - minOther) * 60;
       return sc;
     };
 
@@ -150,8 +151,9 @@
         (osm.avoidStairs && osm.stairPaths && osm.stairPaths.length > 0)
       )
     );
+    var hasCallerSafeSpots = Array.isArray(c.safeSpots) && c.safeSpots.length > 0;
     var isSampledPathPointSafe = function (x, y) {
-      if (!hasObstacleLayers && osm && osm.active && osm.mode !== 'off' && hasOsmPaths) return true;
+      if (!hasObstacleLayers && !hasCallerSafeSpots && osm && osm.active && osm.mode !== 'off' && hasOsmPaths) return true;
       return isPointSafe(x, y, true);
     };
     var isPointHazardSafe = function (x, y) {
@@ -297,14 +299,24 @@
       }
       var cBest = null;
       var cBestScore = -Infinity;
+      var cFallback = null;
+      var cFallbackScore = -Infinity;
+      var considerCustomCand = function (ux, uy, extraBonus) {
+        var ud = Math.hypot(ux - anchor.x, uy - anchor.y);
+        var usc = scoreCandidate(ux, uy, extraBonus);
+        if (ud > capR + 0.02) {
+          if (usc > cBestScore) { cBestScore = usc; cBest = { x: ux, y: uy }; }
+        } else if (usc > cFallbackScore) {
+          cFallbackScore = usc; cFallback = { x: ux, y: uy };
+        }
+      };
       for (var cs = 0; cs < 64; cs++) {
         var ang = rand() * Math.PI * 2;
         var cd = exact ? cMin : (cMin + rand() * (cMax - cMin));
         var ccx = anchor.x + Math.sin(ang) * cd;
         var ccy = anchor.y + Math.cos(ang) * cd;
         if (!isInsidePolygonWithInset(ccx, ccy, poly, safeInset) || !isPointSafe(ccx, ccy, true)) continue;
-        var csc = scoreCandidate(ccx, ccy, 80 + rand() * 25);
-        if (csc > cBestScore) { cBestScore = csc; cBest = { x: ccx, y: ccy }; }
+        considerCustomCand(ccx, ccy, 80 + rand() * 25);
       }
       var insets = [safeInset, 0.4, 1e-6];
       for (var ii = 0; ii < insets.length; ii++) {
@@ -317,11 +329,11 @@
           if (!isPointSafe(ucx, ucy, true)) continue;
           var ud = Math.hypot(ucx - anchor.x, ucy - anchor.y);
           if (ud < capR + 0.5 && us < 70) continue;
-          var usc = scoreCandidate(ucx, ucy, rand() * 25);
-          if (usc > cBestScore) { cBestScore = usc; cBest = { x: ucx, y: ucy }; }
+          considerCustomCand(ucx, ucy, rand() * 25);
         }
       }
       if (cBest) return cBest;
+      if (cFallback) return cFallback;
       var safeCenterPt = (metrics && metrics.safeCenter && isInsidePolygonWithInset(metrics.safeCenter.x, metrics.safeCenter.y, poly, 1e-6))
         ? metrics.safeCenter
         : (geom && typeof geom.findSafeInteriorPoint === 'function' ? geom.findSafeInteriorPoint(poly, null) : null);
@@ -404,9 +416,11 @@
         var fromHome = Math.hypot(rcx - homeCenter.x, rcy - homeCenter.y);
         if (fromHome > playBound) {
           if (rs < 36) continue;
-          var scHome = playBound / fromHome;
-          rcx = homeCenter.x + (rcx - homeCenter.x) * scHome;
-          rcy = homeCenter.y + (rcy - homeCenter.y) * scHome;
+          // Distribute clamped circle-rim candidates around the full circle when anchor sits outside playBound
+          var rimAng = (otherList.length > 0 || rs >= 40) ? (rand() * Math.PI * 2) : Math.atan2(rcx - homeCenter.x, rcy - homeCenter.y);
+          var rimFrac = rs >= 42 ? (0.45 + rand() * 0.55) : 1.0;
+          rcx = homeCenter.x + Math.sin(rimAng) * playBound * rimFrac;
+          rcy = homeCenter.y + Math.cos(rimAng) * playBound * rimFrac;
         }
       }
       if (isPointSafe(rcx, rcy, true)) {
@@ -472,7 +486,9 @@
     };
 
     var room = normalizeRoom(c.indoorRoom);
+    var playerPos = (c.playerPos && Number.isFinite(c.playerPos.x) && Number.isFinite(c.playerPos.y)) ? c.playerPos : center;
     var capR = Number.isFinite(c.captureRadiusM) ? c.captureRadiusM : 1.3;
+    var minOutsidePlayerDist = capR + 0.02;
     var indoorMaxR = (c.isIndoor && Number.isFinite(protocol.radiusM))
       ? Math.min(maxFromCenter, Math.max(0.25, protocol.radiusM * 0.90))
       : maxFromCenter;
@@ -496,12 +512,65 @@
       if (hasSafeSpots && !isPointInSafeSpots(x, y, safeSpots)) return false;
       return true;
     };
+    var buildDeterministicIndoorCandidates = function () {
+      var list = [];
+      if (hasSafeSpots) {
+        for (var si = 0; si < safeSpots.length; si++) {
+          var sp = safeSpots[si];
+          if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
+          list.push({ x: sp.x, y: sp.y });
+          for (var fracIdx = 0; fracIdx < 2; fracIdx++) {
+            var rf = fracIdx === 0 ? 0.95 : 0.65;
+            for (var deg = 0; deg < 360; deg += 30) {
+              var dr = (deg * Math.PI) / 180;
+              list.push({ x: sp.x + Math.sin(dr) * sp.radius * rf, y: sp.y + Math.cos(dr) * sp.radius * rf });
+            }
+          }
+        }
+        return list;
+      }
+      if (room) {
+        var dhw = indoorRectHalfBound(room.halfW, 0.90);
+        var dhl = indoorRectHalfBound(room.halfL, 0.90);
+        for (var sx = -1; sx <= 1; sx += 1) {
+          for (var sy = -1; sy <= 1; sy += 1) {
+            if (sx === 0 && sy === 0) continue;
+            list.push({ x: center.x + sx * dhw, y: center.y + sy * dhl });
+          }
+        }
+        return list;
+      }
+      if (c.isIndoor) {
+        for (var cdeg = 0; cdeg < 360; cdeg += 30) {
+          var cr = (cdeg * Math.PI) / 180;
+          list.push({ x: center.x + Math.sin(cr) * effectiveMaxFromCenter, y: center.y + Math.cos(cr) * effectiveMaxFromCenter });
+        }
+      }
+      return list;
+    };
+    var detIndoorCandidates = null;
+    var scoreIndoorPeer = function (cand, curBestPt, curBestScore) {
+      if (placed.length === 0) {
+        var dp = Math.hypot(cand.x - playerPos.x, cand.y - playerPos.y);
+        if (dp > curBestScore) return { pt: cand, score: dp };
+        return { pt: curBestPt, score: curBestScore };
+      }
+      var minNeighborDist = Infinity;
+      for (var pi = 0; pi < placed.length; pi++) {
+        var nd = Math.hypot(cand.x - placed[pi].x, cand.y - placed[pi].y);
+        if (nd < minNeighborDist) minNeighborDist = nd;
+      }
+      if (minNeighborDist > curBestScore) return { pt: cand, score: minNeighborDist };
+      return { pt: curBestPt, score: curBestScore };
+    };
 
     for (var i = 0; i < n; i++) {
       var sectorIdx = sectors[i];
       var sSpan = 360 / Math.max(1, n);
       var bestPt = null;
       var bestScore = -1;
+      var fallbackPt = null;
+      var fallbackScore = -1;
       var attempts = 44;
       for (var s = 0; s < attempts; s++) {
         var cand;
@@ -509,14 +578,13 @@
           cand = sampleInSafeSpot();
           if (!insideIndoorBound(cand.x, cand.y)) continue;
         } else if (room) {
-          var hw = indoorRectHalfBound(room.halfW, 0.84);
-          var hl = indoorRectHalfBound(room.halfL, 0.84);
+          var fracBound = s >= attempts - 10 ? 0.90 : 0.84;
+          var hw = indoorRectHalfBound(room.halfW, fracBound);
+          var hl = indoorRectHalfBound(room.halfL, fracBound);
           cand = {
             x: center.x + (rand() * 2 - 1) * hw,
             y: center.y + (rand() * 2 - 1) * hl
           };
-          var minRoomCenter = Math.min(capR + 0.35, Math.min(room.halfW, room.halfL) * 0.65);
-          if (Math.hypot(cand.x - center.x, cand.y - center.y) < minRoomCenter && s < attempts - 6) continue;
         } else {
           var jitter = (rand() - 0.5) * sSpan * 0.72;
           var angRad = ((baseRotation + sectorIdx * sSpan + jitter) * Math.PI) / 180;
@@ -525,21 +593,38 @@
           cand = { x: center.x + Math.sin(angRad) * dist, y: center.y + Math.cos(angRad) * dist };
         }
         if (!isValidPlacedPoint(cand.x, cand.y)) continue;
-        if (placed.length === 0) {
-          bestPt = cand;
-          break;
-        }
-        var minNeighborDist = Infinity;
-        for (var pi = 0; pi < placed.length; pi++) {
-          var nd = Math.hypot(cand.x - placed[pi].x, cand.y - placed[pi].y);
-          if (nd < minNeighborDist) minNeighborDist = nd;
-        }
-        if (minNeighborDist > bestScore) {
-          bestScore = minNeighborDist;
-          bestPt = cand;
+        var pDist = Math.hypot(cand.x - playerPos.x, cand.y - playerPos.y);
+        if (!c.isIndoor || pDist > minOutsidePlayerDist) {
+          var nextBest = scoreIndoorPeer(cand, bestPt, bestScore);
+          bestPt = nextBest.pt;
+          bestScore = nextBest.score;
+          if (placed.length === 0 && bestScore > minOutsidePlayerDist + 0.2) break;
+        } else {
+          var nextFb = scoreIndoorPeer(cand, fallbackPt, fallbackScore);
+          fallbackPt = nextFb.pt;
+          fallbackScore = nextFb.score;
         }
       }
 
+      if (c.isIndoor && !bestPt) {
+        if (!detIndoorCandidates) detIndoorCandidates = buildDeterministicIndoorCandidates();
+        for (var dci = 0; dci < detIndoorCandidates.length; dci++) {
+          var dc = detIndoorCandidates[dci];
+          if (!isValidPlacedPoint(dc.x, dc.y)) continue;
+          var dcDist = Math.hypot(dc.x - playerPos.x, dc.y - playerPos.y);
+          if (dcDist > minOutsidePlayerDist) {
+            var db = scoreIndoorPeer(dc, bestPt, bestScore);
+            bestPt = db.pt;
+            bestScore = db.score;
+          } else {
+            var df = scoreIndoorPeer(dc, fallbackPt, fallbackScore);
+            fallbackPt = df.pt;
+            fallbackScore = df.score;
+          }
+        }
+      }
+
+      if (!bestPt && fallbackPt) bestPt = fallbackPt;
       if (!bestPt && !c.isIndoor && !hasSafeSpots && c.osm && c.osm.active && c.osm.mode !== 'off' && c.osm.paths && c.osm.paths.length > 0) {
         var path = c.osm.paths[i % c.osm.paths.length];
         var pt = path[Math.floor(rand() * path.length)];
@@ -547,6 +632,13 @@
       }
       if (bestPt) placed.push(bestPt);
     }
+
+    var respectsPlayerClearance = function (oldPt, nx, ny) {
+      if (!c.isIndoor) return true;
+      var oldD = Math.hypot(oldPt.x - playerPos.x, oldPt.y - playerPos.y);
+      if (oldD <= minOutsidePlayerDist) return true;
+      return Math.hypot(nx - playerPos.x, ny - playerPos.y) > minOutsidePlayerDist;
+    };
 
     for (var iter = 0; iter < 16; iter++) {
       for (var a = 0; a < placed.length; a++) {
@@ -562,8 +654,8 @@
             var p1y = placed[a].y - ny * push;
             var p2x = placed[b].x + nx * push;
             var p2y = placed[b].y + ny * push;
-            if (isValidPlacedPoint(p1x, p1y)) { placed[a].x = p1x; placed[a].y = p1y; }
-            if (isValidPlacedPoint(p2x, p2y)) { placed[b].x = p2x; placed[b].y = p2y; }
+            if (isValidPlacedPoint(p1x, p1y) && respectsPlayerClearance(placed[a], p1x, p1y)) { placed[a].x = p1x; placed[a].y = p1y; }
+            if (isValidPlacedPoint(p2x, p2y) && respectsPlayerClearance(placed[b], p2x, p2y)) { placed[b].x = p2x; placed[b].y = p2y; }
           }
         }
       }
@@ -571,8 +663,8 @@
         for (var ci = 0; ci < placed.length; ci++) {
           var clamped;
           if (room) {
-            var chw = indoorRectHalfBound(room.halfW, 0.85);
-            var chl = indoorRectHalfBound(room.halfL, 0.85);
+            var chw = indoorRectHalfBound(room.halfW, 0.90);
+            var chl = indoorRectHalfBound(room.halfL, 0.90);
             clamped = {
               x: Math.max(center.x - chw, Math.min(center.x + chw, placed[ci].x)),
               y: Math.max(center.y - chl, Math.min(center.y + chl, placed[ci].y))
@@ -580,7 +672,7 @@
           } else {
             clamped = clampToRing(placed[ci], center, effectiveMinFromCenter, effectiveMaxFromCenter, rand);
           }
-          if (isValidPlacedPoint(clamped.x, clamped.y)) placed[ci] = clamped;
+          if (isValidPlacedPoint(clamped.x, clamped.y) && respectsPlayerClearance(placed[ci], clamped.x, clamped.y)) placed[ci] = clamped;
         }
       }
     }
@@ -629,6 +721,34 @@
 
     var bestPos = null;
     var bestScore = -Infinity;
+    var bestFallback = null;
+    var bestFallbackScore = -Infinity;
+    var minOutsidePlayerDist = capR + 0.02;
+
+    var considerScurry = function (cx, cy) {
+      if (!isPointSafe(cx, cy, true) || !insideIndoorBound(cx, cy)) return;
+      if (hasSafeSpots && !isPointInSafeSpots(cx, cy, safeSpots)) return;
+      var playerDist = Math.hypot(cx - playerPos.x, cy - playerPos.y);
+      var minOtherDist = maxFromCenter;
+      if (otherList.length) {
+        minOtherDist = Infinity;
+        for (var i = 0; i < otherList.length; i++) {
+          var od = Math.hypot(cx - otherList[i].x, cy - otherList[i].y);
+          if (od < minOtherDist) minOtherDist = od;
+        }
+      }
+      var score = Math.min(playerDist, minOtherDist);
+      if (playerDist >= minPlayerSep && minOtherDist >= minCreatureSep * 0.75) {
+        score += 1000;
+      } else if (playerDist >= minPlayerSep) {
+        score += 400;
+      }
+      if (!c.isIndoor || playerDist > minOutsidePlayerDist) {
+        if (score > bestScore) { bestScore = score; bestPos = { x: cx, y: cy }; }
+      } else if (score > bestFallbackScore) {
+        bestFallbackScore = score; bestFallback = { x: cx, y: cy };
+      }
+    };
 
     for (var s = 0; s < 48; s++) {
       var cx, cy;
@@ -640,8 +760,8 @@
         cy = sp.y + Math.cos(sang) * sr;
         if (!insideIndoorBound(cx, cy)) continue;
       } else if (room) {
-        var hw = indoorRectHalfBound(room.halfW, 0.84);
-        var hl = indoorRectHalfBound(room.halfL, 0.84);
+        var hw = indoorRectHalfBound(room.halfW, s >= 38 ? 0.90 : 0.84);
+        var hl = indoorRectHalfBound(room.halfL, s >= 38 ? 0.90 : 0.84);
         cx = homeCenter.x + (rand() * 2 - 1) * hw;
         cy = homeCenter.y + (rand() * 2 - 1) * hl;
       } else {
@@ -650,31 +770,37 @@
         cx = homeCenter.x + Math.sin(ang) * dist;
         cy = homeCenter.y + Math.cos(ang) * dist;
       }
-      if (!isPointSafe(cx, cy, true) || !insideIndoorBound(cx, cy)) continue;
-      if (hasSafeSpots && !isPointInSafeSpots(cx, cy, safeSpots)) continue;
+      considerScurry(cx, cy);
+    }
 
-      var playerDist = Math.hypot(cx - playerPos.x, cy - playerPos.y);
-      var minOtherDist = maxFromCenter;
-      if (otherList.length) {
-        minOtherDist = Infinity;
-        for (var i = 0; i < otherList.length; i++) {
-          var od = Math.hypot(cx - otherList[i].x, cy - otherList[i].y);
-          if (od < minOtherDist) minOtherDist = od;
+    if (c.isIndoor && !bestPos) {
+      if (hasSafeSpots) {
+        for (var si = 0; si < safeSpots.length; si++) {
+          var spt = safeSpots[si];
+          if (!spt || !Number.isFinite(spt.x) || !Number.isFinite(spt.y) || !Number.isFinite(spt.radius) || spt.radius <= 0) continue;
+          considerScurry(spt.x, spt.y);
+          for (var deg = 0; deg < 360; deg += 30) {
+            var rad = (deg * Math.PI) / 180;
+            considerScurry(spt.x + Math.sin(rad) * spt.radius * 0.95, spt.y + Math.cos(rad) * spt.radius * 0.95);
+          }
+        }
+      } else if (room) {
+        var dhw = indoorRectHalfBound(room.halfW, 0.90);
+        var dhl = indoorRectHalfBound(room.halfL, 0.90);
+        for (var sx = -1; sx <= 1; sx += 1) {
+          for (var sy = -1; sy <= 1; sy += 1) {
+            if (sx === 0 && sy === 0) continue;
+            considerScurry(homeCenter.x + sx * dhw, homeCenter.y + sy * dhl);
+          }
+        }
+      } else {
+        for (var cdeg = 0; cdeg < 360; cdeg += 30) {
+          var crad = (cdeg * Math.PI) / 180;
+          considerScurry(homeCenter.x + Math.sin(crad) * effectiveMaxFromCenter, homeCenter.y + Math.cos(crad) * effectiveMaxFromCenter);
         }
       }
-
-      var score = Math.min(playerDist, minOtherDist);
-      if (playerDist >= minPlayerSep && minOtherDist >= minCreatureSep * 0.75) {
-        score += 1000;
-      } else if (playerDist >= minPlayerSep) {
-        score += 400;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestPos = { x: cx, y: cy };
-      }
     }
-    return bestPos;
+    return bestPos || bestFallback;
   }
 
   function stepTargetsWandering(activeTargets, params) {
