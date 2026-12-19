@@ -124,6 +124,10 @@ function assertFinishedExactlyOnce(env, label, expectHomecomingReaction = true) 
   assert.equal(st.tutorialStep, 0, `${label}: tutorialStep must be 0`);
   assert.equal(st.tutorialPendingAction, null, `${label}: tutorialPendingAction must be null`);
   assert.equal(doc.getElementById('tutorialCard').classList.contains('hidden'), true, `${label}: tutorialCard must be hidden`);
+  const rowWrap = doc.getElementById('sessionControlRowWrap');
+  if (rowWrap) {
+    assert.equal(rowWrap.classList.contains('hidden'), false, `${label}: Restart/Exit row must be visible after tutorial ends`);
+  }
   const realUids = getRealHuntTargetUids(env);
   assert.ok(realUids.length >= 1, `${label}: real hunt targets must spawn`);
   assert.equal(env.dev.story.getProgress().totalHomecomings, 1, `${label}: totalHomecomings must be recorded exactly once`);

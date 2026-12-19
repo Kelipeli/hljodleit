@@ -6580,6 +6580,7 @@
     }
     if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
     tutorialStartedFromPausedSession = false;
+    syncSessionControlRow();
     syncModalIsolation();
     if (hadFocus && !(opts && opts.skipSpawn)) restorePlayFocus();
   }
@@ -14109,6 +14110,7 @@
       startTickLoop();
       setLabelWithIcon(btnStart, t().pause);
       syncChallengePauseUI();
+      syncSessionControlRow();
       applyDisplayVisibility();
       renderUI(undefined, true);
       if (!audioCtx || audioCtx.state !== 'running') {
@@ -14164,6 +14166,7 @@
       const showResumeOnPause = Boolean(state.hasStartedOnce && state.sessionConfigured && hasResumableWork);
       setLabelWithIcon(btnStart, showResumeOnPause ? t().resume : (state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start));
       syncChallengePauseUI();
+      syncSessionControlRow();
       applyDisplayVisibility();
       renderUI(undefined, true);
     }
