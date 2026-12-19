@@ -1813,6 +1813,7 @@
     }
     attachIndoorOrientationListeners();
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
     state.strideCal = { active: true, pending: false, sessionId: calSessionId, steps: 0, targetDistM: 5.0, stepSwings: [] };
     syncStrideCalUI();
     if (btnStrideCalFinish) focusSafely(btnStrideCalFinish);
@@ -1941,6 +1942,7 @@
     state.indoorRoom.legDistM = 0;
     state.indoorRoom.legSteps = 0;
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
     syncIndoorRoomUI();
     if (indoorRoomTitle) focusSafely(indoorRoomTitle);
     const perm = await requestMotionPermissions();
@@ -6125,6 +6127,7 @@
           // and re-announce Step 1 cleanly now that AudioContext and VoiceOver focus are back on the page.
           if (needsIosPrompt && state.tutorialStep === 1 && state.running) {
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
             state.player.x = 0;
             state.player.y = 0;
             state.player.heading = 0;
@@ -6138,6 +6141,7 @@
     if (state.mode === 'indoor') {
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
 
     state.running = true;
     state.hasStartedOnce = true;
@@ -6237,6 +6241,7 @@
         if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
     }
     if (!(opts && opts.skipSpawn)) {
       state.sessionConfigured = true;
@@ -10051,7 +10056,9 @@
         state.hasAbsoluteCompass = false;
       }
       if (useIndoorFlow || !state.hasAbsoluteCompass) {
-        rawHeading = 360 - ev.alpha + screenAngle;
+        rawHeading = (PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
+          ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+          : (360 - ev.alpha + screenAngle);
       }
     }
 
@@ -10666,6 +10673,7 @@
       state.hasAbsoluteCompass = false;
       state.indoorOriginDeg = null;
       if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
       attachIndoorOrientationListeners();
 
       const modeChanged = state.mode !== 'indoor';

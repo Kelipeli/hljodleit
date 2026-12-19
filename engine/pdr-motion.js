@@ -381,6 +381,7 @@
       this.gRef = PDR_DEFAULTS.GRAVITY_NOMINAL_MS2;
       this.lpFast = 0;
       this.lpSlow = 0;
+      this.bpInitialized = false;
       this.bpEnv = 0;
       this.hfEnv = 0;
       this.noiseFloor = 0.08;
@@ -948,6 +949,7 @@
       const bpHp = this.bpHpf.process(vertDyn, dt);
       const bp = this.bpLpf.process(bpHp, dt);
       const hf = this.hfHpf.process(vertDyn, dt);
+      this.bpInitialized = true;
       this.lpFast = bp;
       this.lpSlow = vertDyn - bp;
 
