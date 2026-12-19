@@ -14363,7 +14363,6 @@
   document.addEventListener('click', resumeAudioOnGesture, { passive: true });
 
   btnStart.addEventListener('click', () => {
-    if (state.indoorStarting) return;
     const promptOpen = Boolean(startPromptCard && !startPromptCard.classList.contains('hidden'));
     if (!state.running && !state.sessionConfigured && !promptOpen && state.tutorialStep === 0 && (state.mode === 'indoor' || state.mode === 'gps')) {
       openStartPrompt();

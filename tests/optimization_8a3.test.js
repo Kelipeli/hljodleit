@@ -283,4 +283,45 @@ describe('Assignment 8A.3 optimization and reliability regressions', () => {
     assert.deepEqual(played, ['done']);
     assert.ok(stateChanges >= 1, 'onStateChange must fire on queue completion');
   });
+
+  it('ALPHA-R1 & FOXTROT-C10: second btnStart tap starts introHunt and active btnStart pause is not swallowed while indoorStarting', async () => {
+    const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+    try {
+      const doc = env.document;
+      doc.getElementById('langSelect').value = 'en';
+      doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
+      doc.getElementById('btnWelcomeDone').click();
+      env.dev.permissions.set({ motion: 'granted', orientation: 'granted', geolocation: 'granted' });
+
+      // FOXTROT-C10: first tap opens start prompt; second tap starts introHunt instead of skipping it.
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      doc.getElementById('btnStart').click();
+      // ALPHA-R1: while async enableIndoorMode is pending (indoorStarting === true), if running is true,
+      // btnStart must still pause cleanly instead of silently returning early.
+      env.dev.actions.start();
+      assert.equal(env.dev.getState().running, true);
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().running, false, 'Pause click on btnStart must not be swallowed while indoorStarting');
+
+      // Now verify fresh FOXTROT-C10 flow settles with introHunt active.
+      const env2 = createGameEnv({ devSim: true, search: '?devsim=1' });
+      try {
+        const doc2 = env2.document;
+        doc2.getElementById('langSelect').value = 'en';
+        doc2.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc2.getElementById('langSelect') });
+        doc2.getElementById('btnWelcomeDone').click();
+        env2.dev.permissions.set({ motion: 'granted', orientation: 'granted', geolocation: 'granted' });
+        doc2.getElementById('btnStart').click();
+        doc2.getElementById('btnStart').click();
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(env2.dev.getState().running, true);
+        assert.equal(env2.dev.getState().introHunt.active, true, 'Second btnStart tap while prompt open must preserve introHunt');
+      } finally {
+        env2.cleanup();
+      }
+    } finally {
+      env.cleanup();
+    }
+  });
 });

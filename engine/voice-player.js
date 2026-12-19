@@ -197,12 +197,14 @@
     function hasLangAudio(lang) {
       var prefix = lang + '|';
       if (bundle && bundle.tts) {
-        for (var k in bundle.tts) {
-          if (Object.prototype.hasOwnProperty.call(bundle.tts, k) && k.startsWith(prefix)) return true;
+        var keys = Object.keys(bundle.tts);
+        for (var i = 0; i < keys.length; i++) {
+          if (keys[i].startsWith(prefix)) return true;
         }
       }
-      for (var bk in binaryClipMap) {
-        if (Object.prototype.hasOwnProperty.call(binaryClipMap, bk) && bk.startsWith(prefix)) return true;
+      var bKeys = Object.keys(binaryClipMap);
+      for (var j = 0; j < bKeys.length; j++) {
+        if (bKeys[j].startsWith(prefix)) return true;
       }
       return false;
     }
