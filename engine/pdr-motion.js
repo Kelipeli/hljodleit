@@ -752,11 +752,10 @@
       return clampNum(rawLen, baseStrideM * 0.55, baseStrideM * 1.20);
     }
 
-    _isImpulsiveTapOrShake(lobePeakBp, lobePeakVert, lobePeakHfRatio, lobeMaxHfRatio, lobeDurMs) {
+    _isImpulsiveTapOrShake(lobePeakBp, lobePeakVert, lobePeakHfRatio, lobeDurMs) {
       if (lobeDurMs < 72) return true;
       if (lobePeakHfRatio > 1.12) return true;
-      if (lobeMaxHfRatio > 1.35 && lobePeakVert > 2.2) return true;
-      if (lobePeakVert > 2.2 && (lobePeakBp / Math.max(0.01, lobePeakVert)) < 0.38) return true;
+      if (lobePeakVert > 2.2 && (lobePeakBp / Math.max(0.01, lobePeakVert)) < 0.42) return true;
       return false;
     }
 
@@ -1344,7 +1343,7 @@
               : cfg.minGapMs
           );
           const validTiming = lobeDurMs >= cfg.minLobeMs && lobeDurMs <= PDR_DEFAULTS.LOBE_MAX_DUR_MS && gapMs >= minGap;
-          const isTapOrShake = this._isImpulsiveTapOrShake(this.lobePeakBp, this.lobePeakVertAbs, this.lobePeakHfRatio, this.lobeMaxHfRatio, lobeDurMs);
+          const isTapOrShake = this._isImpulsiveTapOrShake(this.lobePeakBp, this.lobePeakVertAbs, this.lobePeakHfRatio, lobeDurMs);
           const horizDominated = this.lobePeakHorizMag > Math.max(4.5, this.lobePeakVertAbs * 3.2) ||
             (this.lobePeakHorizMag > 2.6 && this.lobePeakHorizMag > this.lobePeakVertAbs * 2.2);
 

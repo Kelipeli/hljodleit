@@ -970,7 +970,10 @@ describe('8. Level Progression, Escape Timers, Calm Mode, Call-Home, Boundary Al
 
     // SAF-001: Indoor boundary safety warning triggers at the exact configured indoorRadiusM (no 115% outward enlargement)
     await env.dev.actions.enableIndoor(true);
-    env.dev.advanceTime(9000, 250);
+    for (let t = 0; t < 9000; t += 250) {
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+      env.dev.advanceTime(250);
+    }
     env.dev.setPlayer({ x: 0, y: 6.5 }); // > 5.0m
     env.dev.advanceTime(200);
     assert.ok(/edge of your indoor play area|outside the play area/i.test(env.dev.audio.inspect().lastSpokenText), 'Indoor boundary warning must fire outside indoor circle');
@@ -2021,6 +2024,7 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
         seen.push(r.key);
       }
       env.dev.actions.answerRiddle(r.correct);
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
       env.dev.advanceTime(200);
     }
     assert.equal(seen.length, 27, `Expected 27 unique riddles for frog before wraparound, got ${seen.length}`);
@@ -2805,7 +2809,10 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
     env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0, noTimeout: false });
     env.dev.actions.hint();
-    env.dev.advanceTime(45000, 500);
+    for (let t = 0; t < 45000; t += 500) {
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+      env.dev.advanceTime(500, 500);
+    }
     env.dev.actions.interact();
     env.dev.actions.deliverPortal();
     assert.equal(env.dev.getState().level, 1);
@@ -2813,7 +2820,10 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     env.dev.setPlayer({ x: 0, y: 2.5, heading: 0 });
     env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0, noTimeout: false });
     env.dev.actions.hint();
-    env.dev.advanceTime(45000, 500);
+    for (let t = 0; t < 45000; t += 500) {
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+      env.dev.advanceTime(500, 500);
+    }
     env.dev.actions.interact();
     const preDelivery = env.dev.getState();
     assert.ok(preDelivery.score >= 300 && preDelivery.score < 350, `Expected score in 300..349 before portal bonus, got ${preDelivery.score}`);
@@ -4527,7 +4537,10 @@ describe('19. iPhone Indoor Onboarding, Anti-Drift PDR & Outside-Area Recovery',
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       env.dev.spawnEncounter({ creatureId: 'owl', distM: 2.0, bearingRelDeg: 0, noTimeout: false });
       // Wait well past normal timer on Medium -> Adult must NOT lose creature to rush escape
-      env.dev.advanceTime(90000, 1000);
+      for (let t = 0; t < 90000; t += 1000) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(1000);
+      }
       assert.equal(env.dev.getState().roundEscapes, 0, 'Adult on Medium must never lose creature to a rush escape timer');
       // Walk independently to Melody Owl so O&M directness % is genuinely measured
       env.dev.sensors.walkIndoorSteps(4, { vertAmp: 2.5, intervalMs: 500 });
@@ -6984,9 +6997,15 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 0 });
       await flushVoice();
       env.dev.story.clearReactionHistory();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       await flushVoice();
-      env.dev.advanceTime(4000);
+      for (let t = 0; t < 4000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       let hist = env.dev.story.getReactionHistory();
       assert.ok(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'discovery' && r.clip.startsWith('pip_disc_')),
         `Expected Pip discovery reaction via tick(), got ${JSON.stringify(hist)}`);
@@ -7005,7 +7024,10 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       // 3. Real portal homecoming: return to Home Base (0,0) and deliver -> chains pip_home_01
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       await flushVoice();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       env.dev.actions.interact();
       await flushVoice();
       await flushVoice();
@@ -7017,10 +7039,16 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       env.dev.story.clearReactionHistory();
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       await flushVoice();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       env.dev.spawnEncounter({ creatureId: 'cricket', distM: 2.5, bearingRelDeg: 0 });
       await flushVoice();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       hist = env.dev.story.getReactionHistory();
       assert.equal(hist.some((r) => r.creatureId === 'cricket' && r.phase === 'discovery'), false,
         'Already-rescued Pip must not replay newly-lost discovery reaction');
@@ -7031,10 +7059,16 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       env.dev.story.clearReactionHistory();
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       await flushVoice();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       env.dev.spawnEncounter({ creatureId: 'frog', distM: 2.5, bearingRelDeg: 0 });
       await flushVoice();
-      env.dev.advanceTime(10000);
+      for (let t = 0; t < 10000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       const frogTarget = env.dev.getState().targets[0];
       env.dev.setPlayer({ x: frogTarget.x, y: frogTarget.y - 0.2, heading: 0 });
       await flushVoice();
@@ -7063,7 +7097,10 @@ describe('23. Phase 1 Interactive Fairytale Story, Branching & Character Audio',
       doc.getElementById('toneStyleSelect').dispatchEvent({ type: 'change', target: doc.getElementById('toneStyleSelect') });
       env.dev.story.clearReactionHistory();
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
-      env.dev.advanceTime(4000);
+      for (let t = 0; t < 4000; t += 500) {
+        env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+        env.dev.advanceTime(500);
+      }
       env.dev.spawnEncounter({ creatureId: 'frog', distM: 2.5, bearingRelDeg: 0 });
       const frogExp = env.dev.getState().targets[0];
       env.dev.setPlayer({ x: frogExp.x, y: frogExp.y - 0.2, heading: 0 });

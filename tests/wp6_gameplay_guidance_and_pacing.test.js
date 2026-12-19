@@ -42,6 +42,17 @@ function startIndoorGame(env, { riddles = false, movement = false, portal = true
   env.dev.advanceTime(100);
 }
 
+function advanceWithRestMotion(env, totalMs, stepMs = 500) {
+  for (let t = 0; t < totalMs; t += stepMs) {
+    env.window.dispatchEvent({
+      type: 'devicemotion',
+      accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 },
+      rotationRate: { alpha: 0, beta: 0, gamma: 0 }
+    });
+    env.dev.advanceTime(Math.min(stepMs, totalMs - t));
+  }
+}
+
 describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integration, O&M & Continuous Playthroughs', () => {
   describe('Section 1: Context-Sensitive Return Guidance Following a Rescue', () => {
     it('1. Gives accurate portal return guidance for all 4 cardinal headings and at-home delivery range', () => {
@@ -59,7 +70,7 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
       assert.ok(!/turn around/i.test(srAhead), `Facing Home must NOT say turn around, got: "${srAhead}"`);
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       doc.getElementById('btnDeliverPortal').click();
-      env.dev.advanceTime(3000);
+      advanceWithRestMotion(env, 3000);
 
       // 2) Facing North (0 deg) at (0, 3) -> Home Base is behind! Should say turn around.
       env.dev.setPlayer({ x: 0, y: 3, heading: 0 });
@@ -69,7 +80,7 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
       assert.ok(/turn around|behind/i.test(srBehind), `Home behind must say turn around, got: "${srBehind}"`);
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       doc.getElementById('btnDeliverPortal').click();
-      env.dev.advanceTime(3000);
+      advanceWithRestMotion(env, 3000);
 
       // 3) Facing East (90 deg) at (0, 3) -> Home Base is to the right (3 o'clock / right)!
       env.dev.setPlayer({ x: 0, y: 3, heading: 90 });
@@ -80,7 +91,7 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
       assert.ok(!/turn around/i.test(srRight), `Home to right must NOT say turn around, got: "${srRight}"`);
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       doc.getElementById('btnDeliverPortal').click();
-      env.dev.advanceTime(3000);
+      advanceWithRestMotion(env, 3000);
 
       // 4) Already at Home Base (0, 0) -> tells player to complete delivery without walking away
       env.dev.setPlayer({ x: 0, y: 0, heading: 270 });
@@ -262,7 +273,7 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
 
           // Complete 20 consecutive rescues with portal delivery
           for (let i = 0; i < 20; i++) {
-            env.dev.advanceTime(3200);
+            advanceWithRestMotion(env, 3200);
             let st = env.dev.getState();
             let active = st.targets.filter((t) => !t.found);
             if (!active.length) {

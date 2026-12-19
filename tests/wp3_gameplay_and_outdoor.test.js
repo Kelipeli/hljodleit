@@ -352,7 +352,10 @@ describe('Work Package 3 — Gameplay Reliability, Outdoor GPS Safety & Privacy'
         assert.ok(carriedBefore >= 1, `Must be carrying creature (level=${st9.level}, score=${st9.score}, catches=${st9.catchesTotal}, portal=${doc.getElementById('chkHomePortal').checked}, riddle=${Boolean(st9.activeRiddle)}, mv=${Boolean(st9.activeMovement)})`);
 
         doc.getElementById('btnPlayAgain').click();
-        env.dev.advanceTime(10000);
+        for (let t = 0; t < 10000; t += 500) {
+          env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+          env.dev.advanceTime(500);
+        }
         assert.equal(env.dev.getState().player.x, beforeX, 'Continue must NOT reset player.x to 0');
         assert.equal(env.dev.getState().player.y, beforeY, 'Continue must NOT reset player.y to 0');
         assert.equal(env.dev.getState().carriedCreatures.length, carriedBefore, 'Carried creature must still await delivery');
