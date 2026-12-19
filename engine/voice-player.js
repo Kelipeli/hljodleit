@@ -74,6 +74,10 @@
     var packStates = {};
     var externalSfxPromise = null;
     var externalLegacyPromise = null;
+    var langAudioCache = Object.create(null);
+    function invalidateLangAudioCache() {
+      langAudioCache = Object.create(null);
+    }
 
     function inferChapterFromClipId(clipId) {
       if (!clipId || typeof clipId !== 'string') return 'core';
@@ -120,6 +124,7 @@
     var synthSpeakUntil = 0;
     var synthStartGraceUntil = 0;
     var currentVoiceSource = null;
+    var currentVoiceClipId = null;
     var currentVoiceCancel = null;
     var currentHtmlAudio = null;
     var activePendingReleases = [];
@@ -195,18 +200,26 @@
     }
 
     function hasLangAudio(lang) {
-      var prefix = lang + '|';
+      var key = String(lang || '');
+      if (Object.prototype.hasOwnProperty.call(langAudioCache, key)) {
+        return langAudioCache[key];
+      }
+      var prefix = key + '|';
+      var found = false;
       if (bundle && bundle.tts) {
         var keys = Object.keys(bundle.tts);
         for (var i = 0; i < keys.length; i++) {
-          if (keys[i].startsWith(prefix)) return true;
+          if (keys[i].startsWith(prefix)) { found = true; break; }
         }
       }
-      var bKeys = Object.keys(binaryClipMap);
-      for (var j = 0; j < bKeys.length; j++) {
-        if (bKeys[j].startsWith(prefix)) return true;
+      if (!found) {
+        var bKeys = Object.keys(binaryClipMap);
+        for (var j = 0; j < bKeys.length; j++) {
+          if (bKeys[j].startsWith(prefix)) { found = true; break; }
+        }
       }
-      return false;
+      langAudioCache[key] = found;
+      return found;
     }
 
     function hasClipData(clipId) {
@@ -290,6 +303,7 @@
         entries: idxObj.entries
       };
       packStates[packId] = { status: 'ready', error: null };
+      if (idxObj.kind !== 'sfx') invalidateLangAudioCache();
       var targetMap = idxObj.kind === 'sfx' ? binarySfxMap : binaryClipMap;
       var keys = Object.keys(idxObj.entries);
       for (var i = 0; i < keys.length; i++) {
@@ -431,12 +445,14 @@
         if (pk && pk.kind === 'tts' && pk.lang && pk.lang !== activeLang) {
           delete binaryPacks[pIds[k]];
           delete binaryPackPromises[pIds[k]];
+          delete packStates[pIds[k]];
         }
       }
       var cKeys = Object.keys(binaryClipMap);
       for (var m = 0; m < cKeys.length; m++) {
         if (!cKeys[m].startsWith(keepPrefix)) delete binaryClipMap[cKeys[m]];
       }
+      invalidateLangAudioCache();
     }
 
     function fetchLegacyAudioBundle() {
@@ -450,7 +466,10 @@
             return false;
           }
           if (data.sfx && typeof data.sfx === 'object') Object.assign(bundle.sfx, data.sfx);
-          if (data.tts && typeof data.tts === 'object') Object.assign(bundle.tts, data.tts);
+          if (data.tts && typeof data.tts === 'object') {
+            Object.assign(bundle.tts, data.tts);
+            invalidateLangAudioCache();
+          }
           if (onSfxUpdated) onSfxUpdated();
           return true;
         })
@@ -620,6 +639,7 @@
               if (!data || typeof data !== 'object') { delete audioLangPromises[lang]; return 'err'; }
               if (data.tts && typeof data.tts === 'object') {
                 Object.assign(bundle.tts, data.tts);
+                invalidateLangAudioCache();
                 pruneInactiveLangs(getLang());
               }
               return 'ok';
@@ -663,6 +683,10 @@
         if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending || inGrace)) {
           try { ss.cancel(); } catch (_) {}
         }
+      }
+      if (currentVoiceClipId) {
+        ttsCache.unprotect(currentVoiceClipId);
+        currentVoiceClipId = null;
       }
       if (currentVoiceSource) {
         try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
@@ -740,6 +764,11 @@
           cd();
         }
       };
+      if (currentVoiceCancel) {
+        var prevQueueCancel = currentVoiceCancel;
+        currentVoiceCancel = null;
+        try { prevQueueCancel(); } catch (_) {}
+      }
       currentVoiceCancel = queueSentinel;
       voiceSafetyUntil = nowPerf() + 3000;
       try {
@@ -796,9 +825,13 @@
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 2) * 1000);
               voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(600, clipMs + 400));
               currentVoiceSource = src;
+              currentVoiceClipId = clipId;
               var isLast = i >= sysKeys.length - 1;
               src.onended = function () {
-                if (currentVoiceSource === src) currentVoiceSource = null;
+                if (currentVoiceSource === src) {
+                  currentVoiceSource = null;
+                  if (currentVoiceClipId === clipId) currentVoiceClipId = null;
+                }
                 if (!isLast) gapTimer = setTimeout(finish, 90);
                 else finish();
               };
@@ -902,7 +935,10 @@
               src.connect(g).connect(bus);
               src.onended = function () {
                 ttsCache.unprotect(clipId);
-                if (currentVoiceSource === src) currentVoiceSource = null;
+                if (currentVoiceSource === src) {
+                  currentVoiceSource = null;
+                  if (currentVoiceClipId === clipId) currentVoiceClipId = null;
+                }
                 notifyStateChange();
                 if (mySeq === seqId && onEnded) onEnded();
               };
@@ -910,6 +946,7 @@
               var clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
               voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(600, clipMs + 400));
               currentVoiceSource = src;
+              currentVoiceClipId = clipId;
               return true;
             } catch (err) {
               ttsCache.unprotect(clipId);
@@ -923,14 +960,16 @@
 
           var AudioCtor = (typeof Audio !== 'undefined') ? Audio : (root && root.Audio);
           if (typeof AudioCtor === 'function' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+            var el = null;
+            var blobUrl = null;
             try {
               if (mySeq !== seqId) return false;
               stopActiveNodesOnly();
               var blobBytes = getClipArrayBuffer(clipId);
               if (!blobBytes || !blobBytes.byteLength) throw new Error('Empty clip bytes');
               var blob = new Blob([blobBytes], { type: 'audio/mpeg' });
-              var blobUrl = URL.createObjectURL(blob);
-              var el = new AudioCtor(blobUrl);
+              blobUrl = URL.createObjectURL(blob);
+              el = new AudioCtor(blobUrl);
               el._blobUrl = blobUrl;
               el.playsInline = true;
               var rawVol = Number(getVolume());
@@ -953,12 +992,22 @@
               await el.play();
               if (mySeq !== seqId) {
                 if (currentHtmlAudio === el) stopHtmlFallbackAudio();
+                else {
+                  try { el.pause(); } catch (_) {}
+                  try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                }
                 return false;
               }
               return true;
             } catch (htmlErr) {
+              if (el && currentHtmlAudio === el) stopHtmlFallbackAudio();
+              else {
+                if (el) { try { el.pause(); } catch (_) {} }
+                if (blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+                  try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                }
+              }
               if (mySeq !== seqId) return false;
-              if (currentHtmlAudio === el) stopHtmlFallbackAudio();
               voiceSafetyUntil = 0;
               fallbackReason = resolveFallbackReason(fallbackReason);
               if (typeof console !== 'undefined' && console.warn) {

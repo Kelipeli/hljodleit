@@ -41,10 +41,27 @@
 
     // OpenStreetMap parks, paths & hazard outlines (outdoor)
     if (state.mode !== 'indoor' && state.osm && state.osm.active && state.osm.mode !== 'off') {
+      var halfWorldX = (w / 2) / Math.max(1e-6, scale) + 2;
+      var halfWorldY = (h / 2) / Math.max(1e-6, scale) + 2;
+      var vMinX = state.player.x - halfWorldX;
+      var vMaxX = state.player.x + halfWorldX;
+      var vMinY = state.player.y - halfWorldY;
+      var vMaxY = state.player.y + halfWorldY;
+      var intersectsViewport = function (pts) {
+        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (var i = 0; i < pts.length; i++) {
+          var p = pts[i];
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return !(maxX < vMinX || minX > vMaxX || maxY < vMinY || minY > vMaxY);
+      };
       var toRx = function (wx) { return cx + (wx - state.player.x) * scale; };
       var toRy = function (wy) { return cy - (wy - state.player.y) * scale; };
       var drawPoly = function (poly, fill, stroke) {
-        if (!poly || poly.length < 3) return;
+        if (!poly || poly.length < 3 || !intersectsViewport(poly)) return;
         radarCtx.beginPath();
         radarCtx.moveTo(toRx(poly[0].x), toRy(poly[0].y));
         for (var i = 1; i < poly.length; i++) radarCtx.lineTo(toRx(poly[i].x), toRy(poly[i].y));
@@ -59,13 +76,15 @@
         radarCtx.strokeStyle = stroke;
         radarCtx.lineWidth = width || 1.5;
         radarCtx.beginPath();
+        var drewAny = false;
         for (var li = 0; li < lines.length; li++) {
           var line = lines[li];
-          if (!line || line.length < 2) continue;
+          if (!line || line.length < 2 || !intersectsViewport(line)) continue;
+          drewAny = true;
           radarCtx.moveTo(toRx(line[0].x), toRy(line[0].y));
           for (var i = 1; i < line.length; i++) radarCtx.lineTo(toRx(line[i].x), toRy(line[i].y));
         }
-        radarCtx.stroke();
+        if (drewAny) radarCtx.stroke();
         radarCtx.restore();
       };
       (state.osm.parks || []).forEach(function (p) { drawPoly(p, 'rgba(34, 197, 94, 0.14)', 'rgba(34, 197, 94, 0.35)'); });
@@ -169,9 +188,11 @@
           radarCtx.beginPath();
           radarCtx.arc(px, py, 3.5, 0, Math.PI * 2);
           radarCtx.fill();
-          radarCtx.font = 'bold 9px system-ui';
-          radarCtx.textAlign = 'center';
-          radarCtx.fillText(String(idx + 1), px, py - 6);
+          if (pts.length <= 12) {
+            radarCtx.font = 'bold 9px system-ui';
+            radarCtx.textAlign = 'center';
+            radarCtx.fillText(String(idx + 1), px, py - 6);
+          }
         });
         radarCtx.restore();
       }

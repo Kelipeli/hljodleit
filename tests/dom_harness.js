@@ -81,6 +81,9 @@ class SimElement {
   }
 
   get id() { return this._attrs.id || ''; }
+  [Symbol.for('nodejs.util.inspect.custom')]() {
+    return `SimElement<${this.tagName}${this.id ? '#' + this.id : ''}>`;
+  }
   set id(v) {
     if (this._attrs.id && this.ownerDocument._idMap.get(this._attrs.id) === this) {
       this.ownerDocument._idMap.delete(this._attrs.id);
@@ -98,6 +101,7 @@ class SimElement {
   get children() {
     return this.childNodes.filter((n) => n.nodeType === 1);
   }
+  get parentNode() { return this.parentElement; }
   get firstChild() { return this.childNodes[0] || null; }
   get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; }
 
@@ -534,6 +538,12 @@ class SimDocument {
     if (!this._listeners.has(type)) this._listeners.set(type, []);
     this._listeners.get(type).push(fn);
   }
+  removeEventListener(type, fn) {
+    const arr = this._listeners.get(type);
+    if (!arr) return;
+    const idx = arr.indexOf(fn);
+    if (idx >= 0) arr.splice(idx, 1);
+  }
   dispatchEvent(ev) {
     if (!ev.target) ev.target = this.activeElement || this.body;
     if (typeof ev.preventDefault !== 'function') {
@@ -592,15 +602,20 @@ function computeAccessibleName(el, doc) {
 }
 
 // Mock Web Audio API with full parameter & node inspection
+const MAX_MOCK_AUDIO_PARAM_EVENTS = 500;
 class MockAudioParam {
   constructor(initial = 0) {
     this.value = initial;
     this.events = [];
   }
-  setValueAtTime(v, t) { this.value = v; this.events.push(['set', v, t]); }
-  linearRampToValueAtTime(v, t) { this.value = v; this.events.push(['lin', v, t]); }
-  exponentialRampToValueAtTime(v, t) { this.value = v; this.events.push(['exp', v, t]); }
-  setTargetAtTime(v, t, tc) { this.value = v; this.events.push(['target', v, t, tc]); }
+  _push(ev) {
+    if (this.events.length >= MAX_MOCK_AUDIO_PARAM_EVENTS) this.events.shift();
+    this.events.push(ev);
+  }
+  setValueAtTime(v, t) { this.value = v; this._push(['set', v, t]); }
+  linearRampToValueAtTime(v, t) { this.value = v; this._push(['lin', v, t]); }
+  exponentialRampToValueAtTime(v, t) { this.value = v; this._push(['exp', v, t]); }
+  setTargetAtTime(v, t, tc) { this.value = v; this._push(['target', v, t, tc]); }
 }
 
 class MockAudioNode {
@@ -921,6 +936,22 @@ function createGameEnv(options = {}) {
     };
   }
 
+  const pendingTimeouts = new Set();
+  const seededMath = (typeof options.seed === 'number' && Number.isFinite(options.seed))
+    ? (() => {
+        let a = options.seed >>> 0;
+        const rng = () => {
+          a = (a + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const m = Object.create(Math);
+        m.random = rng;
+        return m;
+      })()
+    : Math;
+
   const AudioCtxCtor = function () {
     const ctx = new MockAudioContext({ startSuspended: options.startAudioSuspended });
     createdAudioContexts.push(ctx);
@@ -975,8 +1006,18 @@ function createGameEnv(options = {}) {
     } : function DeviceMotionEvent() {},
     performance: { now: () => 1000 },
     requestAnimationFrame: (cb) => { cb(); return 1; },
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: (id) => clearTimeout(id),
+    setTimeout: (fn, ms) => {
+      const id = setTimeout(() => {
+        pendingTimeouts.delete(id);
+        fn();
+      }, ms);
+      pendingTimeouts.add(id);
+      return id;
+    },
+    clearTimeout: (id) => {
+      pendingTimeouts.delete(id);
+      clearTimeout(id);
+    },
     setInterval: (fn, ms) => {
       const id = nextIntervalId++;
       intervals.set(id, { fn, ms });
@@ -987,7 +1028,7 @@ function createGameEnv(options = {}) {
     btoa: (bin) => Buffer.from(bin, 'binary').toString('base64'),
     fetch: options.fetch || (async () => ({ ok: false, status: 503, json: async () => ({}) })),
     console,
-    Math,
+    Math: seededMath,
     Date,
     JSON,
     Number,
@@ -1094,6 +1135,8 @@ function createGameEnv(options = {}) {
     computeAccessibleName: (el) => computeAccessibleName(el, doc),
     cleanup() {
       intervals.clear();
+      for (const id of pendingTimeouts) clearTimeout(id);
+      pendingTimeouts.clear();
     }
   };
 }

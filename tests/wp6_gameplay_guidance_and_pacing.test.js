@@ -1,12 +1,17 @@
 'use strict';
 
-const { describe, it } = require('node:test');
+const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { createGameEnv } = require('./dom_harness');
 const Rules = require('../game/rules.js');
+const _activeEnvs = [];
+afterEach(() => {
+  while (_activeEnvs.length) _activeEnvs.pop().cleanup();
+});
 
-function setupEnv(lang = 'en', ageProfile = 'age6to12') {
-  const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+function setupEnv(lang = 'en', ageProfile = 'age6to12', opts = {}) {
+  const env = createGameEnv({ devSim: true, search: '?devsim=1', seed: opts.seed });
+  _activeEnvs.push(env);
   env.dev.advanceTime(10);
   const doc = env.document;
   doc.getElementById('langSelect').value = lang;
@@ -177,7 +182,8 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
         env.dev.advanceTime(2500);
         env.dev.actions.interact();
       }
-      if (!doc.getElementById('riddleCard').classList.contains('hidden')) {
+      assert.equal(doc.getElementById('riddleCard').classList.contains('hidden'), false, 'Tutorial riddle card must open for non-vacuous retry check');
+      {
         const correctIdx = env.dev.getState().activeRiddle.correct;
         const wrongIdx = (correctIdx + 1) % 3;
         doc.getElementById('riddleChoices').querySelectorAll('button')[wrongIdx].click();
@@ -208,7 +214,7 @@ describe('Work Package 6 — Spatial Guidance, Movement Fairness, Story Integrat
 
   describe('Section 6, 7 & 8: O&M Assisted Rescues, Easy Difficulty Rules & Consistent Timers', () => {
     it('5. Assisted Beckon Closer rescue is classified as assisted and excluded from independent O&M efficiency averages', () => {
-      const env = setupEnv('en', 'adult');
+      const env = setupEnv('en', 'adult', { seed: 20260605 });
       try {
         startIndoorGame(env, { riddles: false, movement: false, portal: false });
 

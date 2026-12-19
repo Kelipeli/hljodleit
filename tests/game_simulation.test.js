@@ -2068,6 +2068,7 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
   it('swaps Home Quick-Settings drawer between Indoor and Outdoor panes, updates tutorial button label, and auto-collapses on Start/Tutorial/Tab switch', async () => {
     const env = createGameEnv();
     const doc = env.document;
+    doc.getElementById('btnWelcomeDone').click();
 
     const btnQuick = doc.getElementById('btnQuickSettings');
     const drawer = doc.getElementById('quickSettingsDrawer');
@@ -2080,7 +2081,8 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     assert.equal(btnQuick.getAttribute('aria-expanded'), 'false');
     assert.ok(btnTut.textContent.includes('Innanhúss'), `Expected Indoor tutorial label, got: ${btnTut.textContent}`);
 
-    // Open drawer -> Indoor pane visible, Outdoor pane hidden
+    // Open drawer -> Indoor pane visible, Outdoor pane hidden (focusing mimics real browser button click)
+    btnQuick.focus();
     btnQuick.click();
     assert.equal(drawer.classList.contains('hidden'), false);
     assert.equal(btnQuick.getAttribute('aria-expanded'), 'true');
@@ -2111,7 +2113,7 @@ describe('12. Mode-Aware Quick-Settings Drawer, Age Profiles (<6/6-12/Adult), Ou
     closeBtn.focus();
     closeBtn.click();
     assert.equal(drawer.classList.contains('hidden'), true);
-    assert.equal(doc.activeElement, btnQuick, 'Closing Quick Settings manually must restore focus to toggle button');
+    assert.equal(doc.activeElement && doc.activeElement.id, 'btnQuickSettings', 'Closing Quick Settings manually must restore focus to toggle button');
 
     // Auto-collapses when starting game or switching to Settings tab
     btnQuick.click();

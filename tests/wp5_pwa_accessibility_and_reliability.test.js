@@ -1,6 +1,6 @@
 'use strict';
 
-const { describe, it } = require('node:test');
+const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,9 +11,14 @@ const Storage = require('../game/storage.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const DOCS_DIR = path.join(ROOT, 'docs');
+const _activeEnvs = [];
+afterEach(() => {
+  while (_activeEnvs.length) _activeEnvs.pop().cleanup();
+});
 
 function setupEnv(lang = 'en') {
   const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+  _activeEnvs.push(env);
   env.dev.advanceTime(10);
   const doc = env.document;
   doc.getElementById('langSelect').value = lang;

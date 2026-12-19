@@ -1,4 +1,4 @@
-const { describe, it } = require('node:test');
+const { describe, it, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,8 +6,13 @@ const crypto = require('node:crypto');
 const vm = require('node:vm');
 
 const { createGameEnv } = require('./dom_harness.js');
+const _activeEnvs = [];
+afterEach(() => {
+  while (_activeEnvs.length) _activeEnvs.pop().cleanup();
+});
 const bootGame = (opts = {}) => {
   const env = createGameEnv({ devSim: opts.devMode !== false, search: opts.devMode !== false ? '?devsim=1' : '' });
+  _activeEnvs.push(env);
   if (env.dev && typeof env.dev.advanceTime === 'function') env.dev.advanceTime(10);
   env.clock = { advance: (ms) => env.dev.advanceTime(ms) };
   env.doc = env.document;

@@ -106,7 +106,7 @@ describe('SoundSeekers v1.27.9 Audit Fixes (BUG-001 through BUG-013)', () => {
     try {
       await startOutdoorEn(env2, 8);
       const dev = env2.dev;
-      const nowEpoch = Date.now();
+      const nowEpoch = dev.getState().nowEpochMs;
       dev.gps.emitFix({ lat: 64.1381, lon: -21.9144, accuracy: 8, timestamp: nowEpoch - 950 });
       dev.advanceTime(16500, 250);
       assert.equal(dev.world.getGpsReadiness().ready, true, '17.45s total age should still be ready');
@@ -137,19 +137,18 @@ describe('SoundSeekers v1.27.9 Audit Fixes (BUG-001 through BUG-013)', () => {
     try {
       await startOutdoorEn(env, 8);
       const dev = env.dev;
-      const ctx = env.window._lastAudioCtx || (env.audioCtx);
-      if (ctx) {
-        let calls = 0;
-        ctx.state = 'suspended';
-        ctx.resume = () => {
-          calls++;
-          return Promise.reject(new Error('NotAllowedError'));
-        };
-        dev.advanceTime(4000, 200);
-        await new Promise((r) => setTimeout(r, 20));
-        assert.equal(rejections.length, 0, 'Rejected audioCtx.resume() must never cause unhandledRejection');
-        assert.ok(calls <= 2, `Tick retries must coalesce after rejection (got ${calls} calls)`);
-      }
+      const ctx = env.audioContexts[env.audioContexts.length - 1];
+      assert.ok(ctx, 'Expected at least one AudioContext to be created');
+      let calls = 0;
+      ctx.state = 'suspended';
+      ctx.resume = () => {
+        calls++;
+        return Promise.reject(new Error('NotAllowedError'));
+      };
+      dev.advanceTime(4000, 200);
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(rejections.length, 0, 'Rejected audioCtx.resume() must never cause unhandledRejection');
+      assert.ok(calls <= 2, `Tick retries must coalesce after rejection (got ${calls} calls)`);
     } finally {
       process.removeListener('unhandledRejection', onUnhandled);
       env.cleanup();

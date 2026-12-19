@@ -30,7 +30,7 @@ function isHiddenInDom(el) {
   let cur = el;
   while (cur) {
     if (cur.classList && cur.classList.contains('hidden')) return true;
-    cur = cur.parentNode;
+    cur = cur.parentElement || cur.parentNode;
   }
   return false;
 }

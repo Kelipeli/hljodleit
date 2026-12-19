@@ -518,6 +518,15 @@
   const IS_STANDALONE_AUDIO = Boolean(EMBEDDED_AUDIO && EMBEDDED_AUDIO.tts && Object.keys(EMBEDDED_AUDIO.tts).length > 0);
   // Retain active SpeechSynthesisUtterance objects until onend/onerror so Safari/WebKit never GCs them mid-sentence
   const activeSynthUtterances = new Set();
+  const MAX_ACTIVE_SYNTH_UTTERANCES = 8;
+  function trackSynthUtterance(utt) {
+    if (!utt) return;
+    while (activeSynthUtterances.size >= MAX_ACTIVE_SYNTH_UTTERANCES) {
+      const oldest = activeSynthUtterances.values().next().value;
+      activeSynthUtterances.delete(oldest);
+    }
+    activeSynthUtterances.add(utt);
+  }
 
   const voice = VoicePlayer.createVoicePlayer({
     bundle: EMBEDDED_AUDIO,
@@ -1273,10 +1282,20 @@
 
   function isVoiceSpeaking() { return voice.isSpeaking(); }
 
+  let lastDuckAudioCtx = null;
+  let lastDuckTargetGain = NaN;
+  let lastDuckGpsMuted = null;
+
   function updateContinuousSpeechDucking() {
     if (!audioCtx || !sfxBus) return;
     const gpsMuted = Boolean(state.mode === 'gps' && state.running && !isGpsReady());
     const targetGain = gpsMuted ? 0 : (isVoiceSpeaking() ? 0.28 : 1.0);
+    if (lastDuckAudioCtx === audioCtx && lastDuckTargetGain === targetGain && lastDuckGpsMuted === gpsMuted) {
+      return;
+    }
+    lastDuckAudioCtx = audioCtx;
+    lastDuckTargetGain = targetGain;
+    lastDuckGpsMuted = gpsMuted;
     // Duck wet reverb bus consistently with direct sfxBus during speech so distant reflections do not overpower voice.
     const reverbTarget = targetGain;
     const nowT = Number.isFinite(audioCtx.currentTime) ? audioCtx.currentTime : 0;
@@ -1615,55 +1634,74 @@
     }
   }
 
+  let modalIsoCache = null;
+  let lastModalIsoKey = '';
+
   function syncModalIsolation() {
     const isVisible = (el) => Boolean(el && !el.classList.contains('hidden'));
-    const storyCardEl = $('storyPlayerCard');
-    const learningCardEl = $('learningHubCard');
-    const shellBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')];
-    const outerBg = [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')];
-    const tabPanels = [$('panelPlay'), $('panelCollection'), $('panelSettings')];
-    const playCardSiblings = [
-      betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
-      portalBanner, indoorBoundaryBanner, audioRecoveryBanner, positionRecoveryBanner, introNextActionCard,
-      learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
-      mainPlayCard, $('simControls'), radarCard
-    ];
+    if (!modalIsoCache) {
+      const storyCardEl = $('storyPlayerCard');
+      const learningCardEl = $('learningHubCard');
+      modalIsoCache = {
+        storyCardEl,
+        learningCardEl,
+        shellBg: [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), $('mainContent')],
+        outerBg: [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')],
+        tabPanels: [$('panelPlay'), $('panelCollection'), $('panelSettings')],
+        playCardSiblings: [
+          betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
+          portalBanner, indoorBoundaryBanner, audioRecoveryBanner, positionRecoveryBanner, introNextActionCard,
+          learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
+          mainPlayCard, $('simControls'), radarCard
+        ]
+      };
+    }
+    const { storyCardEl, learningCardEl, shellBg, outerBg, tabPanels, playCardSiblings } = modalIsoCache;
+    const nonBlockingToast = Boolean(state.levelBannerOpen && state.running);
     if (victoryCard) {
-      const nonBlockingToast = Boolean(state.levelBannerOpen && state.running);
       setAttrIfChanged(victoryCard, 'role', nonBlockingToast ? 'region' : 'dialog');
       setAttrIfChanged(victoryCard, 'aria-modal', nonBlockingToast ? 'false' : 'true');
     }
-    const modalSpecs = [
-      { el: quickSettingsDrawer, active: Boolean(state.quickDrawerOpen && isVisible(quickSettingsDrawer)), mode: 'drawer', isolateSrLive: true },
-      { el: storyCardEl, active: isVisible(storyCardEl), mode: 'story', isolateSrLive: true },
-      { el: learningCardEl, active: isVisible(learningCardEl), mode: 'play', isolateSrLive: true },
-      { el: startPromptCard, active: isVisible(startPromptCard), mode: 'play', isolateSrLive: true },
-      { el: indoorRoomCard, active: isVisible(indoorRoomCard), mode: 'play', isolateSrLive: true },
-      { el: audioRecoveryBanner, active: isVisible(audioRecoveryBanner), mode: 'play', isolateSrLive: false },
-      { el: positionRecoveryBanner, active: isVisible(positionRecoveryBanner), mode: 'play', isolateSrLive: false },
-      { el: riddleCard, active: isVisible(riddleCard), mode: 'play', isolateSrLive: false },
-      { el: movementCard, active: isVisible(movementCard), mode: 'play', isolateSrLive: false },
-      { el: victoryCard, active: Boolean(isVisible(victoryCard) && !(state.levelBannerOpen && state.running)), mode: 'play', isolateSrLive: false },
-      { el: welcomeCard, active: isVisible(welcomeCard), mode: 'play', isolateSrLive: false }
-    ];
-    const activeModal = modalSpecs.find((m) => m.active) || null;
+    let activeIdx = -1;
+    let activeMode = '';
+    let activeEl = null;
+    let isolateSrLive = false;
+    if (state.quickDrawerOpen && isVisible(quickSettingsDrawer)) { activeIdx = 0; activeEl = quickSettingsDrawer; activeMode = 'drawer'; isolateSrLive = true; }
+    else if (isVisible(storyCardEl)) { activeIdx = 1; activeEl = storyCardEl; activeMode = 'story'; isolateSrLive = true; }
+    else if (isVisible(learningCardEl)) { activeIdx = 2; activeEl = learningCardEl; activeMode = 'play'; isolateSrLive = true; }
+    else if (isVisible(startPromptCard)) { activeIdx = 3; activeEl = startPromptCard; activeMode = 'play'; isolateSrLive = true; }
+    else if (isVisible(indoorRoomCard)) { activeIdx = 4; activeEl = indoorRoomCard; activeMode = 'play'; isolateSrLive = true; }
+    else if (isVisible(audioRecoveryBanner)) { activeIdx = 5; activeEl = audioRecoveryBanner; activeMode = 'play'; isolateSrLive = false; }
+    else if (isVisible(positionRecoveryBanner)) { activeIdx = 6; activeEl = positionRecoveryBanner; activeMode = 'play'; isolateSrLive = false; }
+    else if (isVisible(riddleCard)) { activeIdx = 7; activeEl = riddleCard; activeMode = 'play'; isolateSrLive = false; }
+    else if (isVisible(movementCard)) { activeIdx = 8; activeEl = movementCard; activeMode = 'play'; isolateSrLive = false; }
+    else if (isVisible(victoryCard) && !nonBlockingToast) { activeIdx = 9; activeEl = victoryCard; activeMode = 'play'; isolateSrLive = false; }
+    else if (isVisible(welcomeCard)) { activeIdx = 10; activeEl = welcomeCard; activeMode = 'play'; isolateSrLive = false; }
+
+    const isoKey = `${activeIdx}|${activeMode}|${isolateSrLive ? 1 : 0}|${nonBlockingToast ? 1 : 0}`;
+    if (isoKey === lastModalIsoKey) return;
+    lastModalIsoKey = isoKey;
+
     const shouldIsolate = new Set();
-    if (activeModal) {
-      if (activeModal.mode === 'drawer') {
-        shellBg.forEach((el) => { if (el) shouldIsolate.add(el); });
-      } else if (activeModal.mode === 'story') {
-        outerBg.forEach((el) => { if (el) shouldIsolate.add(el); });
-        tabPanels.forEach((el) => { if (el) shouldIsolate.add(el); });
+    if (activeIdx >= 0) {
+      if (activeMode === 'drawer') {
+        for (let i = 0; i < shellBg.length; i++) if (shellBg[i]) shouldIsolate.add(shellBg[i]);
+      } else if (activeMode === 'story') {
+        for (let i = 0; i < outerBg.length; i++) if (outerBg[i]) shouldIsolate.add(outerBg[i]);
+        for (let i = 0; i < tabPanels.length; i++) if (tabPanels[i]) shouldIsolate.add(tabPanels[i]);
       } else {
-        outerBg.forEach((el) => { if (el) shouldIsolate.add(el); });
-        playCardSiblings.forEach((el) => { if (el && el !== activeModal.el) shouldIsolate.add(el); });
+        for (let i = 0; i < outerBg.length; i++) if (outerBg[i]) shouldIsolate.add(outerBg[i]);
+        for (let i = 0; i < playCardSiblings.length; i++) {
+          const el = playCardSiblings[i];
+          if (el && el !== activeEl) shouldIsolate.add(el);
+        }
       }
-      if (activeModal.isolateSrLive && srLive) shouldIsolate.add(srLive);
+      if (isolateSrLive && srLive) shouldIsolate.add(srLive);
     }
 
-    shellBg.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
-    tabPanels.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
-    playCardSiblings.forEach((el) => setBackgroundInert(el, shouldIsolate.has(el)));
+    for (let i = 0; i < shellBg.length; i++) setBackgroundInert(shellBg[i], shouldIsolate.has(shellBg[i]));
+    for (let i = 0; i < tabPanels.length; i++) setBackgroundInert(tabPanels[i], shouldIsolate.has(tabPanels[i]));
+    for (let i = 0; i < playCardSiblings.length; i++) setBackgroundInert(playCardSiblings[i], shouldIsolate.has(playCardSiblings[i]));
     if (srLive) setBackgroundInert(srLive, shouldIsolate.has(srLive));
   }
 
@@ -3753,12 +3791,13 @@
       if (typeof onEnded === 'function') onEnded();
       return true;
     }
+    let utt = null;
     try {
       if (interrupt) stopAllVoice();
       else stopActiveVoiceNodesOnly({ cancelSynth: false });
       const mySeq = typeof voice.getSeqId === 'function' ? voice.getSeqId() : state.voiceSeqId;
       let doneFired = false;
-      const utt = new SpeechSynthesisUtterance(text);
+      utt = new SpeechSynthesisUtterance(text);
       const finishUtt = () => {
         activeSynthUtterances.delete(utt);
         if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
@@ -3777,7 +3816,7 @@
       const baseUntil = (!interrupt && voice.getSynthSpeakUntil) ? Math.max(nowMs, voice.getSynthSpeakUntil()) : nowMs;
       voice.setSynthSpeakUntil(Math.min(nowMs + 10000, baseUntil + estMs));
       updateContinuousSpeechDucking();
-      activeSynthUtterances.add(utt);
+      trackSynthUtterance(utt);
       utt.onend = finishUtt;
       utt.onerror = finishUtt;
       if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
@@ -3786,6 +3825,7 @@
       window.speechSynthesis.speak(utt);
       return true;
     } catch (_) {
+      if (utt) activeSynthUtterances.delete(utt);
       if (typeof onEnded === 'function') onEnded();
       return false;
     }
@@ -5248,23 +5288,49 @@
     const minX = cx - windowR, maxX = cx + windowR;
     const minY = cy - windowR, maxY = cy + windowR;
 
+    let bboxes = map._pathBboxes;
+    if (!bboxes || bboxes.length !== map.paths.length * 4) {
+      bboxes = new Float32Array(map.paths.length * 4);
+      for (let i = 0; i < map.paths.length; i++) {
+        const flat = map.paths[i];
+        const base = i * 4;
+        if (!Array.isArray(flat) || flat.length < 4) {
+          bboxes[base] = 1;
+          bboxes[base + 1] = -1;
+          bboxes[base + 2] = 1;
+          bboxes[base + 3] = -1;
+          continue;
+        }
+        let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+        for (let j = 0; j < flat.length; j += 2) {
+          const fx = flat[j];
+          const fy = flat[j + 1];
+          if (fx < pMinX) pMinX = fx;
+          if (fx > pMaxX) pMaxX = fx;
+          if (fy < pMinY) pMinY = fy;
+          if (fy > pMaxY) pMaxY = fy;
+        }
+        bboxes[base] = pMinX;
+        bboxes[base + 1] = pMaxX;
+        bboxes[base + 2] = pMinY;
+        bboxes[base + 3] = pMaxY;
+      }
+      map._pathBboxes = bboxes;
+    }
+
+    const qMinX = minX - sx, qMaxX = maxX - sx;
+    const qMinY = minY - sy, qMaxY = maxY - sy;
     const localPaths = [];
     for (let i = 0; i < map.paths.length; i++) {
+      const base = i * 4;
+      const pMinX = bboxes[base];
+      const pMaxX = bboxes[base + 1];
+      if (pMaxX < pMinX) continue;
+      if (pMaxX < qMinX || pMinX > qMaxX || bboxes[base + 3] < qMinY || bboxes[base + 2] > qMaxY) continue;
       const flat = map.paths[i];
-      if (!Array.isArray(flat) || flat.length < 4) continue;
-      let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
-      for (let j = 0; j < flat.length; j += 2) {
-        const px = flat[j] + sx;
-        const py = flat[j + 1] + sy;
-        if (px < pMinX) pMinX = px;
-        if (px > pMaxX) pMaxX = px;
-        if (py < pMinY) pMinY = py;
-        if (py > pMaxY) pMaxY = py;
-      }
-      if (pMaxX < minX || pMinX > maxX || pMaxY < minY || pMinY > maxY) continue;
-      const line = [];
-      for (let j = 0; j < flat.length; j += 2) {
-        line.push({ x: flat[j] + sx, y: flat[j + 1] + sy });
+      const line = new Array(flat.length >> 1);
+      for (let j = 0, k = 0; j < flat.length; j += 2, k++) {
+        line[k] = { x: flat[j] + sx, y: flat[j + 1] + sy };
       }
       localPaths.push(line);
     }
@@ -6752,8 +6818,9 @@
       return;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window && hasNativeSpeechVoice(t().locale)) {
+      let utt = null;
       try {
-        const utt = new SpeechSynthesisUtterance(choicesSpoken);
+        utt = new SpeechSynthesisUtterance(choicesSpoken);
         utt.lang = t().locale;
         utt.rate = 1.0;
         const doneChoice = () => {
@@ -6761,13 +6828,15 @@
           if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
           updateContinuousSpeechDucking();
         };
-        activeSynthUtterances.add(utt);
+        trackSynthUtterance(utt);
         voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, choicesSpoken.length * 80)));
         updateContinuousSpeechDucking();
         utt.onend = doneChoice;
         utt.onerror = doneChoice;
         window.speechSynthesis.speak(utt);
-      } catch (_) {}
+      } catch (_) {
+        if (utt) activeSynthUtterances.delete(utt);
+      }
     }
   }
 
@@ -9139,6 +9208,18 @@
   // =========================================================================
   // HELP_CONTENT loaded from game/i18n.js
 
+  let lastSafetyHtml = '';
+  let lastLangUiKey = '';
+  const _langElCache = new Map();
+  function _getLangEl(id) {
+    let el = _langElCache.get(id);
+    if (!el) {
+      el = $(id);
+      if (el) _langElCache.set(id, el);
+    }
+    return el;
+  }
+
   function applyLanguage(opts = {}) {
     if (opts && opts.langChanged) {
       clearTtsBuffers();
@@ -9146,9 +9227,9 @@
     }
     const L = t();
     const help = HELP_CONTENT[state.lang];
-    const setTxt = (id, val) => { const el = $(id); if (el && val !== undefined) setTextIfChanged(el, val); };
-    const setRich = (id, val) => { const el = $(id); if (el && val !== undefined) setLabelWithIcon(el, val); };
-    const setAria = (id, val) => { const el = $(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); };
+    const setTxt = (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setTextIfChanged(el, val); };
+    const setRich = (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setLabelWithIcon(el, val); };
+    const setAria = (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); };
     if (document.documentElement.lang !== state.lang) document.documentElement.lang = state.lang;
     if (document.title !== L.title) document.title = L.title;
     const isExp = state.toneStyle === 'explorer';
@@ -9454,7 +9535,7 @@
     setTxt('lblMovementChallenges', L.movementEnabledOpt);
     setTxt('lblHomePortal', isExp ? L.explorerPortalOpt : L.homePortalOpt);
     syncHomePortalCheckbox();
-    if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
+    if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
     if (indoorBoundaryBanner && L.indoorBoundaryBannerAria) setAttrIfChanged(indoorBoundaryBanner, 'aria-label', L.indoorBoundaryBannerAria);
     if (indoorBoundaryTitle && L.indoorBoundaryTitle) setTextIfChanged(indoorBoundaryTitle, L.indoorBoundaryTitle);
     if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
@@ -9487,7 +9568,11 @@
     setTxt('lblRulesGroup', L.rulesGroup);
     setTxt('lblRulesIntro', L.rulesIntro);
     setLabelWithIcon(btnResetScore, L.resetScoreBtn);
-    if ($('uiSafety')) $('uiSafety').innerHTML = L.safety;
+    const uiSafetyEl = _getLangEl('uiSafety');
+    if (uiSafetyEl && L.safety !== lastSafetyHtml) {
+      lastSafetyHtml = L.safety;
+      uiSafetyEl.innerHTML = L.safety;
+    }
     const hasResumableWork = Boolean(
       state.targets.some((tg) => !tg.found) ||
       state.carriedCreatures.length > 0 ||
@@ -9787,7 +9872,7 @@
         ? L.explorerPortalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel))
         : L.portalBannerSub(carriedNames, distancePhrase(homeDist), directionPhrase(homeRel));
       setTextIfChanged(portalBannerSub, portalSub);
-      if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : L.portalDeliverBtn);
+      if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
     }
     if (indoorBoundaryBanner && showIndoorBoundaryBanner) {
       const homeRel = relativeAngleDeg(homeDx, homeDy, state.player.heading);
@@ -9833,7 +9918,8 @@
         setTextIfChanged(hudLevelBadge, L.starCrownBadge(crowns));
         setTextIfChanged(hudScoreText, L.starTokenLabel(inCrown, crowns));
         hudStreakBadge.classList.add('hidden');
-        hudProgressFill.style.width = `${Math.round((inCrown / 3) * 100)}%`;
+        const nextW = `${Math.round((inCrown / 3) * 100)}%`;
+        if (hudProgressFill.style.width !== nextW) hudProgressFill.style.width = nextW;
       } else if (state.ageProfile === 'adult') {
         const avgEffPct = state.om.efficiencies.length
           ? Math.round((state.om.efficiencies.reduce((a, b) => a + b, 0) / state.om.efficiencies.length) * 100)
@@ -9847,7 +9933,8 @@
         } else {
           hudStreakBadge.classList.add('hidden');
         }
-        hudProgressFill.style.width = `${Math.max(0, Math.min(100, avgEffPct))}%`;
+        const nextW = `${Math.max(0, Math.min(100, avgEffPct))}%`;
+        if (hudProgressFill.style.width !== nextW) hudProgressFill.style.width = nextW;
       } else {
         const lvlName = L.levelNames[Math.min(state.level - 1, L.levelNames.length - 1)];
         setLabelWithIcon(hudLevelBadge, L.levelLabel(state.level, lvlName));
@@ -9860,13 +9947,16 @@
         }
         const span = Math.max(1, rules.nextPoints - rules.pointsRequired);
         const pct = Math.max(0, Math.min(100, Math.round(((state.score - rules.pointsRequired) / span) * 100)));
-        hudProgressFill.style.width = `${pct}%`;
+        const nextW = `${pct}%`;
+        if (hudProgressFill.style.width !== nextW) hudProgressFill.style.width = nextW;
       }
 
-      hudRuleLine.className = 'level-rule-line';
+      const nextRuleCls = (now < state.hudFlashUntil && state.hudFlashText)
+        ? `level-rule-line ${state.hudFlashType || 'flash'}`
+        : 'level-rule-line';
+      if (hudRuleLine.className !== nextRuleCls) hudRuleLine.className = nextRuleCls;
       if (now < state.hudFlashUntil && state.hudFlashText) {
         setTextIfChanged(hudRuleLine, state.hudFlashText);
-        hudRuleLine.classList.add(state.hudFlashType || 'flash');
       } else {
         const respawnNote = state.pendingRespawns.length > 0 ? ` • ${L.respawningBadge}` : '';
         setTextIfChanged(hudRuleLine, `${L.levelRuleSummary(rules)}${respawnNote}`);
@@ -9945,35 +10035,85 @@
         : L.interactFar(state.mode === 'indoor' ? Number(nearest.dist.toFixed(1)) : Math.round(nearest.dist)));
     } else if (!portalEscortFull) {
       if (state.showStats || force) {
-        setTextIfChanged(statNearest, state.introAwaitingChoice ? L.introNextHuntBtn : (state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundStat));
+        setTextIfChanged(statNearest, state.introAwaitingChoice ? (L.introNextHuntReadyStatus || L.introNextHuntBtn) : (state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundStat));
       }
       if (!btnInteract.disabled) btnInteract.disabled = true;
-      setTextIfChanged(btnInteract, state.introAwaitingChoice ? L.introNextHuntBtn : (state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundBtn));
+      setTextIfChanged(btnInteract, state.introAwaitingChoice ? (L.introNextHuntReadyStatus || L.introNextHuntBtn) : (state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundBtn));
     }
 
     if (state.showCreatures || force) {
-      const creatureHtml = state.targets.map((tg) => {
-        const rawDist = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
-        const dist = state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
-        const cls = 'creature-pill' + (tg.found ? ' found' : nearest && nearest.target === tg ? ' nearest' : '');
-        let badgeClass = tg.found ? 'found' : '';
-        let badgeText = tg.found ? L.badgeFound : `${dist}m`;
-        if (!tg.found && state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
-          const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
-          if (rem <= 0) {
-            badgeClass = 'urgent';
-            badgeText = `${dist}m • ${L.overtimeBadge}`;
-          } else {
-            if (rem <= 6) badgeClass = 'urgent';
-            else if (rem <= 12) badgeClass = 'warn';
-            badgeText = `${dist}m • ${rem}s <span aria-hidden="true">⏱</span>`;
+      const idsKey = state.targets.map((tg) => `${tg.id || tg.arch.id}:${state.lang}`).join('|');
+      const canReuse = creatureList && creatureList._lastIdsKey === idsKey && creatureList._rowNodes && creatureList._rowNodes.length === state.targets.length;
+      if (canReuse) {
+        for (let i = 0; i < state.targets.length; i++) {
+          const tg = state.targets[i];
+          const row = creatureList._rowNodes[i];
+          const rawDist = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
+          const dist = state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
+          const cls = 'creature-pill' + (tg.found ? ' found' : nearest && nearest.target === tg ? ' nearest' : '');
+          if (row.pill.className !== cls) row.pill.className = cls;
+          let badgeClass = tg.found ? 'found' : '';
+          let badgeText = tg.found ? L.badgeFound : `${dist}m`;
+          let showTimerIcon = false;
+          if (!tg.found && state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
+            const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
+            if (rem <= 0) {
+              badgeClass = 'urgent';
+              badgeText = `${dist}m • ${L.overtimeBadge}`;
+            } else {
+              if (rem <= 6) badgeClass = 'urgent';
+              else if (rem <= 12) badgeClass = 'warn';
+              badgeText = `${dist}m • ${rem}s `;
+              showTimerIcon = true;
+            }
+          }
+          const bCls = `badge ${badgeClass}`;
+          if (row.badge.className !== bCls) row.badge.className = bCls;
+          const bHtml = showTimerIcon ? `${badgeText}<span aria-hidden="true">⏱</span>` : badgeText;
+          if (row.lastBadgeHtml !== bHtml) {
+            row.lastBadgeHtml = bHtml;
+            row.badge.innerHTML = bHtml;
+            lastCreatureListHtml = '';
           }
         }
-        return `<div class="${cls}"><span>${tg.arch.names[state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${badgeClass}">${badgeText}</span></div>`;
-      }).join('');
-      if (creatureHtml !== lastCreatureListHtml) {
-        lastCreatureListHtml = creatureHtml;
-        creatureList.innerHTML = creatureHtml;
+      } else {
+        const creatureHtml = state.targets.map((tg) => {
+          const rawDist = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
+          const dist = state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
+          const cls = 'creature-pill' + (tg.found ? ' found' : nearest && nearest.target === tg ? ' nearest' : '');
+          let badgeClass = tg.found ? 'found' : '';
+          let badgeText = tg.found ? L.badgeFound : `${dist}m`;
+          if (!tg.found && state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
+            const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
+            if (rem <= 0) {
+              badgeClass = 'urgent';
+              badgeText = `${dist}m • ${L.overtimeBadge}`;
+            } else {
+              if (rem <= 6) badgeClass = 'urgent';
+              else if (rem <= 12) badgeClass = 'warn';
+              badgeText = `${dist}m • ${rem}s <span aria-hidden="true">⏱</span>`;
+            }
+          }
+          return `<div class="${cls}"><span>${tg.arch.names[state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${badgeClass}">${badgeText}</span></div>`;
+        }).join('');
+        if (creatureHtml !== lastCreatureListHtml) {
+          lastCreatureListHtml = creatureHtml;
+          creatureList.innerHTML = creatureHtml;
+          const pills = creatureList.children || [];
+          const rows = [];
+          for (let i = 0; i < pills.length; i++) {
+            const pill = pills[i];
+            const badge = pill && pill.children && pill.children[1];
+            if (pill && badge) rows.push({ pill, badge, lastBadgeHtml: badge.innerHTML || '' });
+          }
+          if (rows.length === state.targets.length) {
+            creatureList._lastIdsKey = idsKey;
+            creatureList._rowNodes = rows;
+          } else {
+            creatureList._lastIdsKey = '';
+            creatureList._rowNodes = null;
+          }
+        }
       }
     }
   }
@@ -10241,8 +10381,9 @@
       return;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window && hasNativeSpeechVoice(t().locale)) {
+      let utt = null;
       try {
-        const utt = new SpeechSynthesisUtterance(`${selIdx + 1}. ${riddle.choices[selIdx]}`);
+        utt = new SpeechSynthesisUtterance(`${selIdx + 1}. ${riddle.choices[selIdx]}`);
         utt.lang = t().locale;
         utt.rate = 1.0;
         const doneSingle = () => {
@@ -10250,14 +10391,16 @@
           if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
           updateContinuousSpeechDucking();
         };
-        activeSynthUtterances.add(utt);
+        trackSynthUtterance(utt);
         voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, String(riddle.choices[selIdx] || '').length * 80)));
         updateContinuousSpeechDucking();
         utt.onend = doneSingle;
         utt.onerror = doneSingle;
         window.speechSynthesis.speak(utt);
         return;
-      } catch (_) {}
+      } catch (_) {
+        if (utt) activeSynthUtterances.delete(utt);
+      }
     }
     playSysClipQueue([`num_${selIdx + 1}`]);
   }
@@ -11286,9 +11429,13 @@
   function hideAudioRecoveryBanner() {
     state.audioRecoveryOpen = false;
     if (audioRecoveryBanner) {
+      const hadFocus = isFocusInside(audioRecoveryBanner);
       const visChanged = !audioRecoveryBanner.classList.contains('hidden');
       audioRecoveryBanner.classList.add('hidden');
-      if (visChanged) syncModalIsolation();
+      if (visChanged) {
+        syncModalIsolation();
+        if (hadFocus) restorePlayFocus();
+      }
     }
   }
 
@@ -15343,6 +15490,7 @@
       getLevelConfig: (lvl) => getLevelConfig(lvl),
       getLevelForScore: (s) => getLevelForScore(s),
       getState: () => ({
+        nowEpochMs: devSim.clockOverride ? devSim.epochMs : Date.now(),
         lang: state.lang,
         mode: state.mode,
         running: state.running,
@@ -16265,6 +16413,8 @@
   function schedulePannerCleanup(panner, delayMs = 1700) {
     if (!panner) return;
     const tid = schedTimeout(() => {
+      const ti = practiceState.scheduledTimers.indexOf(tid);
+      if (ti >= 0) practiceState.scheduledTimers.splice(ti, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
       try { panner.disconnect(); } catch (_) {}

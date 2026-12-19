@@ -168,14 +168,18 @@
       ((d3 > 1e-6 && d4 < -1e-6) || (d3 < -1e-6 && d4 > 1e-6));
   }
 
-  function distToPolygonEdge(x, y, poly) {
+  function distToPolygonEdge(x, y, poly, maxDist) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Array.isArray(poly) || poly.length < 2) return Infinity;
+    const hasEarlyExit = typeof maxDist === 'number' && Number.isFinite(maxDist);
     let minD = Infinity;
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
       const d = pointToSegmentDist(x, y, a.x, a.y, b.x, b.y);
-      if (d < minD) minD = d;
+      if (d < minD) {
+        minD = d;
+        if (hasEarlyExit && minD <= maxDist) return minD;
+      }
     }
     return minD;
   }
@@ -206,12 +210,17 @@
     return false;
   }
 
+  const _polyValidateCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+
   function validateCustomPolygon(poly) {
     if (!Array.isArray(poly) || poly.length < 3) {
       return { valid: false, reason: 'too_few_vertices', areaM2: 0 };
     }
     let area2 = 0;
     let perim = 0;
+    let sumX = 0;
+    let sumY = 0;
+    let sig = 0;
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
@@ -220,15 +229,29 @@
       }
       area2 += a.x * b.y - b.x * a.y;
       perim += Math.hypot(b.x - a.x, b.y - a.y);
+      sumX += a.x;
+      sumY += a.y;
+      sig += (i + 1) * (a.x * 13.37 + a.y * 7.91);
+    }
+    if (_polyValidateCache) {
+      const hit = _polyValidateCache.get(poly);
+      if (hit && hit.len === poly.length && hit.sumX === sumX && hit.sumY === sumY && hit.sig === sig) {
+        return hit.res;
+      }
     }
     const areaM2 = Math.abs(area2) * 0.5;
+    let res;
     if (!(areaM2 > 1e-4) || !(perim > 1e-4)) {
-      return { valid: false, reason: 'zero_area', areaM2 };
+      res = { valid: false, reason: 'zero_area', areaM2 };
+    } else if (isPolygonSelfIntersecting(poly)) {
+      res = { valid: false, reason: 'self_intersecting', areaM2 };
+    } else {
+      res = { valid: true, reason: 'ok', areaM2, perim };
     }
-    if (isPolygonSelfIntersecting(poly)) {
-      return { valid: false, reason: 'self_intersecting', areaM2 };
+    if (_polyValidateCache) {
+      _polyValidateCache.set(poly, { len: poly.length, sumX, sumY, sig, res });
     }
-    return { valid: true, reason: 'ok', areaM2, perim };
+    return res;
   }
 
   function findSafeInteriorPoint(poly, preferredPt = null) {
