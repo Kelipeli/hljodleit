@@ -443,7 +443,7 @@
     lastHeadsetActionAt: 0,
     lastMediaMetaAt: 0,
     headingOffsetDeg: 0,
-    lastRawCompassDeg: 0,
+    lastRawCompassDeg: null,
     riddlesUserOverride: null, // null | 'on' | 'off'
     usedRiddleKeys: {},
     callHomeActive: false,
@@ -6109,7 +6109,6 @@
           // After an iPhone permission dialog closes, re-zero PDR & heading so dialog movement never skews Step 1,
           // and re-announce Step 1 cleanly now that AudioContext and VoiceOver focus are back on the page.
           if (needsIosPrompt && state.tutorialStep === 1 && state.running) {
-            if (state.mode === 'indoor') state.indoorBoundaryGraceUntil = nowPerf() + 4000;
             if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
             state.player.x = 0;
             state.player.y = 0;
@@ -6122,7 +6121,6 @@
       }
     }
     if (state.mode === 'indoor') {
-      state.indoorBoundaryGraceUntil = nowPerf() + 4000;
     }
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
 
@@ -6214,7 +6212,6 @@
         indoorPdr.clearPendingMotion();
         indoorPdr.headingDeg = state.player.heading;
       }
-      state.indoorBoundaryGraceUntil = nowPerf() + 4000;
     } else {
       state.player.x = 0;
       state.player.y = 0;
@@ -6930,7 +6927,9 @@
 
   function portalRadiusM() {
     if (state.mode !== 'indoor') return 4.5;
-    const r = state.indoorRadiusM || 5.0;
+    const r = isIndoorRoomActive()
+      ? Math.min(state.indoorRoom.halfW || 2.0, state.indoorRoom.halfL || 2.0)
+      : (state.indoorRadiusM || 5.0);
     const base = Math.max(1.15, state.indoorCatchRadiusM || 1.0);
     return r <= 3.5 ? Math.min(base, Math.max(0.75, r * 0.34)) : base;
   }
@@ -7496,7 +7495,6 @@
     state.hudFlashUntil = nowPerf() + 5500;
 
     if (state.mode === 'indoor') {
-      state.indoorBoundaryGraceUntil = nowPerf() + 2500;
     }
     let portalBagFull = false;
     let catchUnlockText = '';
@@ -8024,6 +8022,27 @@
     const maxParkR = activeR * 0.92;
     const portalEscortFull = isPortalDeliveryPending();
     updateContinuousSpeechDucking();
+    // P0-2: Monitor indoor sensor coverage stall when live indoor tracking has an active motion stream that dies (>= 15s).
+    if (
+      state.mode === 'indoor' &&
+      state.running &&
+      state.tutorialStep === 0 &&
+      !state.activeRiddle &&
+      !state.activeMovement &&
+      !state.indoorFallbackControls &&
+      indoorTracker &&
+      state.lastMotionEventAt > (state.indoorSensorWatchdogResetAt || 0) &&
+      !isPositionConfirmationRequired()
+    ) {
+      const latestSensorAt = Math.max(state.lastMotionEventAt || 0, state.lastOrientationAt || 0);
+      if (now - latestSensorAt >= 15000) {
+        indoorTracker.onMissingSensorCoverage(now, 'sensor_stall');
+        syncIndoorTrackerToState();
+        presentPositionConfirmationUI('sensor_stall');
+        renderUI();
+        return;
+      }
+    }
     // Keep indoor boundary monitoring operational whenever live indoor displacement is tracked,
     // even while audio recovery, introductory completion choices, or menus are open.
     // When position confirmation is required, suspend movement-dependent gameplay and misleading guidance.
@@ -9800,9 +9819,14 @@
       indoorFgRes = indoorTracker.onForegroundReturn(nowPerf());
       syncIndoorTrackerToState();
       if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+        indoorPdr.headingDeg = state.player.heading;
         indoorPdr.onResume();
         indoorPdr.clearPendingMotion();
       }
+      if (Number.isFinite(state.lastRawCompassDeg)) {
+        state.indoorOriginDeg = normalizeDeg(state.lastRawCompassDeg - state.player.heading);
+      }
+      resetSuspendedMotionMonitor();
       if (indoorFgRes.enteredConfirmation && state.running) {
         presentPositionConfirmationUI(indoorFgRes.state.reason || 'unobserved_background_motion', { returningFromHidden: true });
       } else {
@@ -10052,7 +10076,7 @@
 
     if (state.mode === 'indoor') {
       if (state.indoorOriginDeg === null) {
-        state.indoorOriginDeg = normRaw;
+        state.indoorOriginDeg = normalizeDeg(normRaw - (Number.isFinite(state.player.heading) ? state.player.heading : 0));
       }
       const prevHeading = state.player.heading;
       const relHeading = normalizeDeg(normRaw - state.indoorOriginDeg);
@@ -10084,10 +10108,9 @@
     state.lastBoundaryWarnAt = 0;
     state.boundaryOutActive = false;
     state.boundaryNearWarned = false;
-    state.indoorBoundaryGraceUntil = nowPerf() + 2500;
     if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
     if (resetHeadingToo) {
-      state.indoorOriginDeg = state.lastRawCompassDeg || null;
+      state.indoorOriginDeg = Number.isFinite(state.lastRawCompassDeg) ? state.lastRawCompassDeg : null;
       state.player.heading = 0;
     }
     if (indoorTracker) {
@@ -10308,15 +10331,60 @@
     return shouldShow;
   }
 
+  const suspendedMotionMonitor = {
+    lastAtMs: 0,
+    accelStreak: 0,
+    rotAccumDeg: 0
+  };
+
+  function resetSuspendedMotionMonitor() {
+    suspendedMotionMonitor.lastAtMs = 0;
+    suspendedMotionMonitor.accelStreak = 0;
+    suspendedMotionMonitor.rotAccumDeg = 0;
+    state.indoorSensorWatchdogResetAt = nowPerf();
+  }
+
   function hasUnobservedMotionSample(ev) {
     if (!ev) return false;
+    const now = nowPerf();
+    const dtMs = suspendedMotionMonitor.lastAtMs > 0 ? (now - suspendedMotionMonitor.lastAtMs) : 0;
+    if (dtMs > 1200 || dtMs < 0) {
+      suspendedMotionMonitor.accelStreak = 0;
+      suspendedMotionMonitor.rotAccumDeg = 0;
+    }
+    const dtSec = (dtMs > 0 && dtMs <= 500) ? (dtMs / 1000) : (1 / 60);
+    suspendedMotionMonitor.lastAtMs = now;
+
+    // 1. Translation check: strong impulse (>= 2.2 m/s^2) triggers immediately;
+    //    moderate motion (1.35..2.19 m/s^2) requires >= 3 sustained samples to reject single screen taps.
+    let excessAccel = 0;
     const lin = ev.acceleration;
     if (lin && Number.isFinite(lin.x) && Number.isFinite(lin.y) && Number.isFinite(lin.z)) {
-      if (Math.hypot(lin.x, lin.y, lin.z) >= 1.1) return true;
+      excessAccel = Math.max(excessAccel, Math.hypot(lin.x, lin.y, lin.z));
     }
     const grav = ev.accelerationIncludingGravity;
     if (grav && Number.isFinite(grav.x) && Number.isFinite(grav.y) && Number.isFinite(grav.z)) {
-      if (Math.abs(Math.hypot(grav.x, grav.y, grav.z) - 9.81) >= 1.1) return true;
+      excessAccel = Math.max(excessAccel, Math.abs(Math.hypot(grav.x, grav.y, grav.z) - 9.81));
+    }
+    if (excessAccel >= 2.2) return true;
+    if (excessAccel >= 1.35) {
+      suspendedMotionMonitor.accelStreak += 1;
+      if (suspendedMotionMonitor.accelStreak >= 3) return true;
+    } else {
+      suspendedMotionMonitor.accelStreak = 0;
+    }
+
+    // 2. P0-4 Rotation check: catch silent turning in place while paused/hidden.
+    const rot = ev.rotationRate;
+    if (rot) {
+      const ra = Number.isFinite(rot.alpha) ? rot.alpha : 0;
+      const rb = Number.isFinite(rot.beta) ? rot.beta : 0;
+      const rg = Number.isFinite(rot.gamma) ? rot.gamma : 0;
+      const rotMag = Math.hypot(ra, rb, rg);
+      if (rotMag >= 8.0) {
+        suspendedMotionMonitor.rotAccumDeg += rotMag * dtSec;
+        if (suspendedMotionMonitor.rotAccumDeg >= 25.0) return true;
+      }
     }
     return false;
   }
@@ -10550,7 +10618,6 @@
         state.walkGoalProgress = 0;
       }
       state.mode = 'indoor';
-      state.indoorBoundaryGraceUntil = nowPerf() + 4000;
       state.lastBoundaryWarnAt = 0;
       if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
       state.gpsAccuracy = null;
@@ -12127,12 +12194,14 @@
     });
 
     if (res.hasValidAccel || res.hasValidRot) state.lastMotionEventAt = now;
-    if (res.gyroUpdated) {
+    if (res.gyroUpdated || (res.gyroStationary && !res.gyroFrozen)) {
       state.lastGyroValidAt = now;
-      if (practiceActive) {
-        practiceState.lastGyroRawCompassDeg = state.lastRawCompassDeg;
-      } else {
-        state.lastGyroRawCompassDeg = state.lastRawCompassDeg;
+      if (res.gyroUpdated) {
+        if (practiceActive) {
+          practiceState.lastGyroRawCompassDeg = state.lastRawCompassDeg;
+        } else {
+          state.lastGyroRawCompassDeg = state.lastRawCompassDeg;
+        }
       }
     }
 
@@ -13196,9 +13265,14 @@
       state.running = true;
       state.lastTickAt = nowPerf();
       if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+        indoorPdr.headingDeg = state.player.heading;
         indoorPdr.onResume();
         indoorPdr.clearPendingMotion();
       }
+      if (Number.isFinite(state.lastRawCompassDeg)) {
+        state.indoorOriginDeg = normalizeDeg(state.lastRawCompassDeg - state.player.heading);
+      }
+      resetSuspendedMotionMonitor();
       if (state.mode === 'indoor') {
         if (indoorTracker) {
           const prevSnap = indoorTracker.getSnapshot();
@@ -13693,9 +13767,14 @@
         }
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr) {
+        indoorPdr.headingDeg = state.player.heading;
         indoorPdr.onResume();
         indoorPdr.clearPendingMotion();
       }
+      if (Number.isFinite(state.lastRawCompassDeg)) {
+        state.indoorOriginDeg = normalizeDeg(state.lastRawCompassDeg - state.player.heading);
+      }
+      resetSuspendedMotionMonitor();
       state.lastTickAt = nowPerf();
       if (state.running) {
         evaluateAndAnnounceBoundary(nowPerf(), activePlayRadiusM());
@@ -14765,7 +14844,7 @@
           const lastShakeRef = Math.max(state.lastShakeAt || 0, indoorPdr.lastShakeMs || 0);
           if (!devSim.clockOverride) {
             devSim.clockOverride = true;
-            devSim.perfMs = Math.max(2500, state.lastTickAt || performance.now());
+            devSim.perfMs = Math.max(2500, state.lastTickAt || performance.now(), (indoorPdr.lastSampleMs || 0) + 50);
             devSim.epochMs = Date.now();
           } else if (devSim.perfMs - lastShakeRef <= 1850) {
             devSim.perfMs = lastShakeRef + 1900;

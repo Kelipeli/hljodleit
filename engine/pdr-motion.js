@@ -157,7 +157,13 @@
       this.reset();
     }
 
-    reset() {
+    reset(opts = {}) {
+      const preserveGyroBias = opts && opts.preserveGyroBias === false ? false : true;
+      const savedBias = (preserveGyroBias && this.gyroBias &&
+        Number.isFinite(this.gyroBias.x) && Number.isFinite(this.gyroBias.y) && Number.isFinite(this.gyroBias.z))
+        ? { x: this.gyroBias.x, y: this.gyroBias.y, z: this.gyroBias.z }
+        : { x: 0, y: 0, z: 0 };
+      const savedBiasLearned = Boolean(preserveGyroBias && this.gyroBiasLearned);
       this.mahony.reset();
       this.steps = 0;
       this.jumps = 0;
@@ -173,6 +179,9 @@
       this.lastGyroUsableMs = 0;
       this.lastAccelPacketMs = 0;
       this.gyroUsableStreak = 0;
+      this.gyroFrozen = false;
+      this.gyroFrozenSinceMs = null;
+      this.lastRawGyroTriplet = null;
       this.fallbackHysteresisUntilMs = 0;
       this.orientOriginDeg = null;
       this.lastOrientDeg = null;
@@ -180,7 +189,8 @@
       this.lpFast = 0;
       this.lpSlow = 0;
       this.bpInitialized = false;
-      this.gyroBias = { x: 0, y: 0, z: 0 };
+      this.gyroBias = savedBias;
+      this.gyroBiasLearned = savedBiasLearned;
       this.stillSinceMs = null;
       this.recentRotPeakDegPerSec = 0;
       this.recentYawPeakDegPerSec = 0;
@@ -227,6 +237,7 @@
         hasValidAccel: false,
         hasValidRot: false,
         gyroStationary: false,
+        gyroFrozen: Boolean(this.gyroFrozen),
         hasUsableGyro: Boolean(this.hasGyro),
         headingDeg: this.headingDeg,
         x: this.x,
@@ -245,9 +256,9 @@
       if (!this.hasGyro) return true;
       // Gyro packet stream interrupted.
       if (!this.lastGyroPacketMs || (nowMs - this.lastGyroPacketMs > gyroTimeoutMs)) return true;
-      // Sensor disagreement: orientation clearly rotated while gyro produced no usable turn.
+      // Sensor disagreement: orientation clearly rotated while gyro is frozen or produced no usable health refresh.
       const dOrient = Math.abs(Number(orientDeltaDeg) || 0);
-      if (dOrient >= 12 && (!this.lastGyroUsableMs || (nowMs - this.lastGyroUsableMs > 800))) return true;
+      if (dOrient >= 12 && (this.gyroFrozen || !this.lastGyroUsableMs || (nowMs - this.lastGyroUsableMs > 800))) return true;
       return false;
     }
 
@@ -406,7 +417,10 @@
       const baseStrideM = (typeof rawStride === 'number' && Number.isFinite(rawStride) && rawStride > 0) ? rawStride : 0.52;
       const shakeCooldownMs = (typeof rawShakeCooldown === 'number' && Number.isFinite(rawShakeCooldown) && rawShakeCooldown >= 0) ? rawShakeCooldown : 1600;
 
-      const dt = (this.lastSampleMs === null || nowMs - this.lastSampleMs > 500 || nowMs < this.lastSampleMs)
+      if (this.lastSampleMs !== null && nowMs <= this.lastSampleMs) {
+        return this._makeResult({ hasValidAccel, hasValidRot: hasRot });
+      }
+      const dt = (this.lastSampleMs === null || nowMs - this.lastSampleMs > 500)
         ? 1 / 60
         : Math.min(0.12, Math.max(0.004, (nowMs - this.lastSampleMs) / 1000));
       this.lastSampleMs = nowMs;
@@ -424,14 +438,30 @@
       this.recentRotPeakDegPerSec = Math.max(this.recentRotPeakDegPerSec * rotDecay, rawGyroMag);
 
       if (hasRot) {
-        // Restrict gyro bias learning strictly to verified rest (< 1.2 deg/s for >= 800ms) so slow deliberate 2-4 deg/s turns are never eaten as drift
-        if (hasValidAccel && Math.abs(accelMag - 9.81) < 0.35 && rawGyroMag < 1.2) {
+        // Detect frozen zero gyro (exact {0,0,0} triplet sustained for >= 450ms)
+        const exactZero = (gxDeg === 0 && gyDeg === 0 && gzDeg === 0);
+        if (exactZero) {
+          if (this.gyroFrozenSinceMs === null) this.gyroFrozenSinceMs = nowMs;
+          this.gyroFrozen = (nowMs - this.gyroFrozenSinceMs >= 450);
+        } else {
+          this.gyroFrozenSinceMs = null;
+          this.gyroFrozen = false;
+        }
+
+        // Restrict gyro bias learning strictly to verified rest (< 1.2 deg/s for >= 800ms) so slow deliberate turns are never eaten as drift
+        const corrPreMag = Math.hypot(gxDeg - this.gyroBias.x, gyDeg - this.gyroBias.y, gzDeg - this.gyroBias.z);
+        const restGyroOk = this.gyroBiasLearned ? (corrPreMag < 0.65) : (rawGyroMag < 1.2);
+        if (hasValidAccel && Math.abs(accelMag - 9.81) < 0.35 && restGyroOk && !this.gyroFrozen) {
           if (this.stillSinceMs === null) this.stillSinceMs = nowMs;
           if (nowMs - this.stillSinceMs >= 800) {
             const bAlpha = Math.min(0.06, dt / 4.0);
             this.gyroBias.x = Math.max(-1.5, Math.min(1.5, this.gyroBias.x + bAlpha * (gxDeg - this.gyroBias.x)));
             this.gyroBias.y = Math.max(-1.5, Math.min(1.5, this.gyroBias.y + bAlpha * (gyDeg - this.gyroBias.y)));
             this.gyroBias.z = Math.max(-1.5, Math.min(1.5, this.gyroBias.z + bAlpha * (gzDeg - this.gyroBias.z)));
+            const postMag = Math.hypot(gxDeg - this.gyroBias.x, gyDeg - this.gyroBias.y, gzDeg - this.gyroBias.z);
+            if (nowMs - this.stillSinceMs >= 2500 && postMag < 0.35) {
+              this.gyroBiasLearned = true;
+            }
           }
         } else {
           this.stillSinceMs = null;
@@ -466,10 +496,15 @@
       if (hasRot) {
         const rawYaw = -(gxDeg * upVec[0] + gyDeg * upVec[1] + gzDeg * upVec[2]);
         yawRateDegPerSec = Math.max(-420, Math.min(420, rawYaw));
-        const inHandheldDeadband = rawGyroMag < 1.2 && Math.abs(yawRateDegPerSec) < 0.70;
+        const corrGyroMag = Math.hypot(gxDeg, gyDeg, gzDeg);
+        const inHandheldDeadband = (this.gyroBiasLearned ? corrGyroMag < 0.70 : rawGyroMag < 1.2) && Math.abs(yawRateDegPerSec) < 0.70;
         if (inHandheldDeadband) {
           gyroStationary = true;
           this.gyroUsableStreak = 0;
+          // P0-1 fix: healthy stationary gyro refreshes usable timestamp so magnetic spikes while standing still do not force compass fallback.
+          if (this.hasGyro && !this.gyroFrozen) {
+            this.lastGyroUsableMs = nowMs;
+          }
         } else if (allowGyroHeading && (Math.abs(yawRateDegPerSec) > 0.35 || this.stillSinceMs === null)) {
           this.gyroUsableStreak++;
           const pastHysteresis = nowMs >= this.fallbackHysteresisUntilMs || this.gyroUsableStreak >= 3 || Math.abs(yawRateDegPerSec) >= 5.0;
