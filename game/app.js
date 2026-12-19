@@ -2137,6 +2137,7 @@
       return false;
     }
     state.indoorRoom.pending = false;
+    syncIndoorRoomUI();
     attachIndoorOrientationListeners();
     requestWakeLock();
     speakSystem(t().msgRoomStart, true, ['room_start']);
@@ -6342,7 +6343,7 @@
       focusSafely(tutorialTitle);
     }
     if (!(opts && opts.silent)) {
-      if (focusedTitle && chkSrMode && chkSrMode.checked) {
+      if (focusedTitle && document.activeElement === tutorialTitle && chkSrMode && chkSrMode.checked) {
         devSim.lastSpokenText = String(msg);
       } else {
         const clipKey = getTutorialStepClipKey(step);
@@ -11233,8 +11234,8 @@
     if (btnPosRecoveryRecenter) setTextIfChanged(btnPosRecoveryRecenter, L.posRecoveryRecenterBtn);
     syncPositionRecoveryUI();
     if (!(opts && opts.silent)) {
-      const focusedPos = Boolean(posRecoveryTitle);
       if (posRecoveryTitle) focusSafely(posRecoveryTitle);
+      const focusedPos = Boolean(posRecoveryTitle && document.activeElement === posRecoveryTitle);
       const basePrompt = `${L.posRecoveryTitle}. ${getPosRecoveryDesc(L)}`;
       const spoken = (opts && opts.returningFromHidden && typeof L.msgForegroundResumeReminder === 'function')
         ? L.msgForegroundResumeReminder(basePrompt)
@@ -11270,8 +11271,9 @@
       }
     }
     if (!wasOpen && !(opts && opts.silent)) {
-      const didFocus = Boolean(!(opts && opts.skipFocus) && audioRecoveryTitle);
-      if (didFocus) focusSafely(audioRecoveryTitle);
+      const tryFocus = Boolean(!(opts && opts.skipFocus) && audioRecoveryTitle);
+      if (tryFocus) focusSafely(audioRecoveryTitle);
+      const didFocus = Boolean(tryFocus && document.activeElement === audioRecoveryTitle);
       const msg = `${L.audioRecoveryTitle}. ${L.audioRecoveryDesc}`;
       if (didFocus && chkSrMode && chkSrMode.checked) {
         devSim.lastSpokenText = msg;
@@ -11309,8 +11311,8 @@
     if (btnIntroOpenCollection) setTextIfChanged(btnIntroOpenCollection, stripTrailingIcon(L.tabCollection));
     if (introNextActionCard) introNextActionCard.classList.remove('hidden');
     if (!isBrowsingMenus()) {
-      const didFocus = Boolean(introNextTitle);
       if (introNextTitle) focusSafely(introNextTitle);
+      const didFocus = Boolean(introNextTitle && document.activeElement === introNextTitle);
       const msg = `${L.introNextTitle(creatureName)} ${L.introNextDesc(creatureName)}`;
       if (didFocus && chkSrMode && chkSrMode.checked) {
         devSim.lastSpokenText = msg;
@@ -11448,6 +11450,7 @@
     speakSystem(`${L.msgHuntExited}${carriedNote}`, true);
   }
 
+  let indoorStartSuperseded = false;
   async function enableIndoorMode(autoStart = false, opts = {}) {
     if (state.indoorStarting) return;
     if (autoStart) {
@@ -11460,6 +11463,7 @@
       }
     }
     state.indoorStarting = true;
+    indoorStartSuperseded = false;
     try {
       invalidatePendingOsmFetches();
       cancelStrideCalibration(false);
@@ -11558,6 +11562,9 @@
         state.parkCenter = { x: 0, y: 0 };
         syncPositionRecoveryUI();
       }
+      if (autoStart && indoorStartSuperseded) {
+        return;
+      }
       if (autoStart && !hiddenAfterAwait) {
         const allowIntro = Boolean(opts && (opts.allowIntroHunt === true || opts.isFirstIndoorPlay === true));
         const isFirstIntroHunt = Boolean(allowIntro && isEligibleForIntroHunt());
@@ -11575,7 +11582,7 @@
         btnStart.classList.add('warn');
         btnAnnounce.disabled = false;
         setLabelWithIcon(btnStart, t().pause);
-      } else if (hiddenAfterAwait) {
+      } else if (hiddenAfterAwait && autoStart) {
         state.sessionConfigured = true;
         state.running = false;
         if (indoorTracker) indoorTracker.onPause(nowPerf(), captureCurrentIndoorReference());
@@ -11589,7 +11596,7 @@
       if (!(opts && opts.keepTab)) switchTab('play');
       if (autoStart && !hiddenAfterAwait) setQuickDrawerOpen(false, 'play');
       applyLanguage();
-      if (shouldOpenIndoorSetup && startPromptCard) {
+      if (shouldOpenIndoorSetup && startPromptCard && !hiddenAfterAwait) {
         openStartPrompt();
         return;
       }
@@ -11652,7 +11659,7 @@
     invalidatePendingOsmFetches();
 
       const gpsMotionPerm = await requestMotionPermissions();
-      const gpsMotionDenied = Boolean(gpsMotionPerm && (gpsMotionPerm.motion === 'denied' || gpsMotionPerm.orientation === 'denied'));
+      const gpsMotionDenied = Boolean(gpsMotionPerm && (gpsMotionPerm.motion === 'denied' || gpsMotionPerm.orientation === 'denied' || gpsMotionPerm.motion === 'unsupported' || gpsMotionPerm.orientation === 'unsupported'));
       await ensureAudioRunning();
 
       state.indoorFallbackControls = false;
@@ -11709,7 +11716,7 @@
       applyLanguage();
       if (!(opts && opts.keepTab)) closeSettings();
       if (gpsMotionDenied && t().msgMotionDeniedOutdoor) {
-        speakSystem(`${t().msgMotionDeniedOutdoor} ${t().msgGpsWait}`, true, ['gps_wait']);
+        speakSystem(`${t().msgMotionDeniedOutdoor} ${t().msgGpsWait}`, true, null);
       } else {
         speakSystem(t().msgGpsWait, true, ['gps_wait']);
       }
@@ -12192,7 +12199,7 @@
           invalidatePendingOsmFetches();
           enableSimMode({ silent: true });
           updateGpsStatusUI();
-          speakSystem(t().msgGpsDenied, true, ['gps_denied']);
+          speakSystem(t().msgGpsDenied, true);
           return;
         }
         if (!state.gpsSignalLost) {
@@ -14211,6 +14218,7 @@
     recordDiag('run', `req=${shouldRun} was=${state.running} mode=${state.mode} audio=${audioCtx ? audioCtx.state : 'none'}`);
     ensureAudioRunning();
     if (shouldRun && !state.running) {
+      if (state.indoorStarting) indoorStartSuperseded = true;
       if (state.mode === 'indoor') {
         const calCheck = validateIndoorCalibration();
         if (!calCheck.valid) {
@@ -14426,7 +14434,7 @@
   document.addEventListener('click', resumeAudioOnGesture, { passive: true });
 
   btnStart.addEventListener('click', () => {
-    if (state.indoorStarting && !state.running && !state.hasStartedOnce) return;
+    if (state.indoorStarting && !state.running && !indoorStartSuperseded) return;
     const promptOpen = Boolean(startPromptCard && !startPromptCard.classList.contains('hidden'));
     if (!state.running && !state.sessionConfigured && !promptOpen && state.tutorialStep === 0 && (state.mode === 'indoor' || state.mode === 'gps')) {
       openStartPrompt();

@@ -29,12 +29,14 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       assert.equal(doc.getElementById('welcomeCard').getAttribute('aria-describedby'), 'welcomeSub');
       assert.equal(doc.getElementById('tutorialCard').getAttribute('role'), 'region');
       assert.equal(doc.getElementById('introNextActionCard').getAttribute('aria-describedby'), 'introNextDesc');
+      assert.equal(doc.getElementById('introNextTitle').getAttribute('aria-describedby'), 'introNextDesc');
+      assert.equal(doc.getElementById('posRecoveryTitle').getAttribute('aria-describedby'), 'posRecoveryDesc');
+      assert.equal(doc.getElementById('audioRecoveryTitle').getAttribute('aria-describedby'), 'audioRecoveryDesc');
       assert.equal(doc.getElementById('learningHubCard').getAttribute('aria-describedby'), 'learningSub');
       assert.equal(doc.getElementById('indoorRoomCard').getAttribute('aria-describedby'), 'indoorRoomStatus');
       assert.equal(doc.getElementById('strideCalStatus').getAttribute('role'), 'status');
       assert.equal(doc.getElementById('strideCalStatus').getAttribute('aria-live'), 'polite');
 
-      // Distinct accessible names for #btnNavLearn vs #btnLearnToPlay (zero ambiguous duplicate labels)
       doc.getElementById('btnWelcomeDone').click();
       for (const lang of ['is', 'en', 'da']) {
         doc.getElementById('langSelect').value = lang;
@@ -46,7 +48,6 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
         );
       }
 
-      // Room mapping DOM order places action buttons before optional room name text input
       const html = fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8');
       const roomCardSlice = html.slice(html.indexOf('id="indoorRoomCard"'), html.indexOf('id="cviFocusCard"'));
       assert.ok(roomCardSlice.indexOf('id="btnRoomCorner2"') < roomCardSlice.indexOf('id="indoorRoomNameInput"'));
@@ -55,7 +56,8 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
     }
   });
 
-  it('DELTA-8B-P1: rapid third btnStart tap during pending iOS permission dialog does not double-start or skip introHunt', async () => {
+  it('DELTA-8B-P1 & ALPHA-8B-1: rapid btnStart tap during pending permission is blocked for BOTH first-time and returning players', async () => {
+    // First-time path
     const env = createGameEnv({ devSim: true, search: '?devsim=1' });
     try {
       const doc = env.document;
@@ -65,18 +67,45 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       env.dev.permissions.set({ motion: 'granted', orientation: 'granted', geolocation: 'granted' });
       doc.getElementById('btnStart').click();
       doc.getElementById('btnStartPromptIndoorGo').click();
-      // Rapid tap while enableIndoorMode is awaiting permissions (indoorStarting=true, running=false, hasStartedOnce=false)
       doc.getElementById('btnStart').click();
-      assert.equal(env.dev.getState().running, false, 'Rapid tap during pending startup must not bypass enableIndoorMode');
+      assert.equal(env.dev.getState().running, false, 'First-time rapid tap must not bypass enableIndoorMode');
       await new Promise((r) => setTimeout(r, 25));
       assert.equal(env.dev.getState().running, true);
       assert.equal(env.dev.getState().introHunt.active, true, 'introHunt must remain intact after rapid tap');
+
+      // Returning player path (hasStartedOnce === true after Exit Hunt)
+      doc.getElementById('btnExitHunt').click();
+      assert.equal(env.dev.getState().running, false);
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true);
+      doc.getElementById('btnStartPromptIndoorSame').click();
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().running, false, 'Returning rapid tap must not bypass enableIndoorMode');
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(env.dev.getState().running, true);
     } finally {
       env.cleanup();
     }
   });
 
-  it('DELTA-8B-P2: startTutorial treats unsupported sensors as fallback controls', async () => {
+  it('ALPHA-8B-2: non-start enableIndoorMode(false) backgrounded during await does not set sessionConfigured', async () => {
+    const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+    try {
+      const doc = env.document;
+      doc.getElementById('btnWelcomeDone').click();
+      env.dev.actions.enableSim();
+      doc.hidden = true;
+      await env.dev.actions.enableIndoor(false);
+      doc.hidden = false;
+      doc.dispatchEvent({ type: 'visibilitychange' });
+      doc.getElementById('btnStart').click();
+      assert.equal(env.dev.getState().startPromptOpen, true, 'Backgrounded non-start switch must not skip startPromptCard on next Start');
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('DELTA-8B-P2 & P6: startTutorial handles unsupported sensors and room mapping refreshes #indoorRoomStatus on grant', async () => {
     const env = createGameEnv({
       devSim: true,
       initialStorage: { [KEYS.PREFS]: JSON.stringify({ lang: 'en', onboardingDone: true }) }
@@ -88,6 +117,21 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       assert.equal(env.dev.getState().indoorFallbackControls, true);
     } finally {
       env.cleanup();
+    }
+
+    const env2 = createGameEnv({
+      devSim: true,
+      initialStorage: { [KEYS.PREFS]: JSON.stringify({ lang: 'en', onboardingDone: true }) }
+    });
+    try {
+      env2.dev.permissions.set({ motion: 'granted', orientation: 'granted' });
+      env2.document.getElementById('btnStart').click();
+      env2.document.getElementById('btnStartPromptMapRoom').click();
+      await new Promise((r) => setTimeout(r, 25));
+      const statusTxt = env2.document.getElementById('indoorRoomStatus').textContent;
+      assert.ok(!/Waiting for phone motion permission/i.test(statusTxt), `Status must refresh after grant, got: ${statusTxt}`);
+    } finally {
+      env2.cleanup();
     }
   });
 
@@ -138,7 +182,8 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       const tg = env.dev.getState().targets[0];
       env.dev.setPlayer({ x: tg.x, y: tg.y, heading: 0 });
       env.dev.actions.interact();
-      // Deliver home
+      // With srMode ON, playPortalVoice onDone fires synchronously, releasing portalBeaconHoldUntil immediately
+      assert.equal(env.dev.getState().portalBeaconHoldUntil || 0, 0, 'portalBeaconHoldUntil must clear when carry_1 callback runs');
       env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
       env.dev.actions.deliverPortal();
       assert.equal(env.dev.getState().introAwaitingChoice, true);
@@ -146,7 +191,6 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
         !/All creatures discovered/i.test(doc.getElementById('btnInteract').textContent),
         `#btnInteract must not contradict #introNextActionCard: ${doc.getElementById('btnInteract').textContent}`
       );
-      // Verify CHARLIE-8B-P2: srMode ON focuses #introNextTitle without echoing duplicate #srLive copy
       assert.equal(doc.activeElement && doc.activeElement.id, 'introNextTitle');
       assert.ok(!/is now in your collection/i.test(doc.getElementById('srLive').textContent));
     } finally {
@@ -154,25 +198,22 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
     }
   });
 
-  it('CHARLIE-8B-P5 & DELTA-8B-P3: fixes IS/DA terminology, typos, and msgRoomDone button name across all 3 languages', () => {
-    const env = createGameEnv({ devSim: true });
-    try {
-      const doc = env.document;
-      // Check IS practice_adventure description via DOM or i18n source
-      const i18nSrc = fs.readFileSync(path.resolve(__dirname, '..', 'game', 'i18n.js'), 'utf8');
-      assert.ok(!/krikkuna/i.test(i18nSrc), 'Icelandic must use engisprettuna instead of krikkuna');
-      assert.ok(!/fårekyllingen/i.test(i18nSrc), 'Danish must use græshoppen instead of fårekyllingen');
-      assert.ok(!/gårumm/i.test(i18nSrc), 'Danish typo gårumm must be fixed to gårum');
-      assert.ok(!/Aðgangur að hreyfiskynjara var hafnað/i.test(i18nSrc), 'Icelandic dative Aðgangi required');
-      assert.ok(!/Same as last time/i.test(i18nSrc.match(/msgRoomDone:[\s\S]{0,400}/g).join('\n')) || !/tap Same as last time/i.test(i18nSrc));
-      doc.getElementById('btnWelcomeDone').click();
-      assert.ok(doc.getElementById('btnNavLearn'));
-    } finally {
-      env.cleanup();
+  it('CHARLIE-8B-P5 & DELTA-8B-P3: fixes IS/DA terminology, typos, unused keys, and msgRoomDone button name across all 3 languages', () => {
+    const i18nSrc = fs.readFileSync(path.resolve(__dirname, '..', 'game', 'i18n.js'), 'utf8');
+    assert.ok(!/krikkuna/i.test(i18nSrc), 'Icelandic must use engisprettuna instead of krikkuna');
+    assert.ok(!/fårekyllingen/i.test(i18nSrc), 'Danish must use græshoppen instead of fårekyllingen');
+    assert.ok(!/gårumm/i.test(i18nSrc), 'Danish typo gårumm must be fixed to gårum');
+    assert.ok(!/Aðgangur að hreyfiskynjara var hafnað/i.test(i18nSrc), 'Icelandic dative Aðgangi required');
+    assert.ok(!/msgCalCancelledBg/i.test(i18nSrc), 'Unused msgCalCancelledBg must be removed');
+    assert.ok(!/welcomeCardAria/i.test(i18nSrc), 'Unused welcomeCardAria must be removed');
+    const msgRoomDoneBlocks = i18nSrc.match(/msgRoomDone:[\s\S]{0,420}/g) || [];
+    assert.equal(msgRoomDoneBlocks.length, 3, 'Must check msgRoomDone in all 3 languages');
+    for (const blk of msgRoomDoneBlocks) {
+      assert.ok(!/Sama og síðast|Same as last time|Samme som sidst/i.test(blk), `Stale outdoor button label inside msgRoomDone: ${blk}`);
     }
   });
 
-  it('BRAVO-8B-P1 & GOLF-8B-P7b: Outdoor Tutorial Step 4 uses tut_s4 with riddles and manual beckon pulls call timer forward', async () => {
+  it('BRAVO-8B-P1 & GOLF-8B-P7b: Outdoor Tutorial Step 4 mentions riddles and manual beckon pulls lastPlayedAt forward', async () => {
     const env = createGameEnv({ devSim: true, search: '?devsim=1' });
     try {
       const doc = env.document;
@@ -191,6 +232,27 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       assert.match(doc.getElementById('tutorialText').textContent, /riddle/i, 'Outdoor Tutorial Step 4 must mention riddles when riddles are active');
     } finally {
       env.cleanup();
+    }
+
+    const env2 = createGameEnv({
+      devSim: true,
+      initialStorage: { [KEYS.PREFS]: JSON.stringify({ lang: 'en', onboardingDone: true, introHuntCompleted: true, riddlesEnabled: false, movementChallenges: false }) }
+    });
+    try {
+      await env2.dev.actions.enableIndoor(true);
+      env2.dev.spawnEncounter({ creatureId: 'owl', distM: 3.5, bearingRelDeg: 0 });
+      const dBefore = Math.hypot(env2.dev.getState().targets[0].x, env2.dev.getState().targets[0].y);
+      const ok = env2.dev.actions.beckon();
+      assert.equal(ok, true);
+      const dAfter = Math.hypot(env2.dev.getState().targets[0].x, env2.dev.getState().targets[0].y);
+      assert.ok(dAfter < dBefore - 0.5, `Manual beckon must move target closer (${dBefore} -> ${dAfter})`);
+      // Check source guarantees manual beckon pulls lastPlayedAt forward and GPS denial drops stale gps_denied clip
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '..', 'game', 'app.js'), 'utf8');
+      assert.ok(/speakSystem\(msg,\s*true,\s*\[`name_\$\{tg\.arch\.id\}`,\s*'beckoned'\]\);\s*tg\.lastPlayedAt\s*=\s*Math\.min/.test(appSrc));
+      assert.ok(!/speakSystem\(t\(\)\.msgGpsDenied,\s*true,\s*\['gps_denied'\]\)/.test(appSrc));
+      assert.ok(/speakSystem\(`\$\{t\(\)\.msgMotionDeniedOutdoor\}\s*\$\{t\(\)\.msgGpsWait\}`,\s*true,\s*null\)/.test(appSrc));
+    } finally {
+      env2.cleanup();
     }
   });
 });

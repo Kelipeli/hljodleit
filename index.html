@@ -2012,7 +2012,7 @@
 
         <!-- Accessible Audio Failure Recovery Banner (prevents hunting an inaudible target) -->
         <section class="card indoor-boundary-banner hidden" id="audioRecoveryBanner" role="alertdialog" aria-modal="true" aria-labelledby="audioRecoveryTitle" aria-describedby="audioRecoveryDesc" style="margin-bottom: 14px;">
-          <h2 id="audioRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Hljóð verunnar vantar</h2>
+          <h2 id="audioRecoveryTitle" tabindex="-1" aria-describedby="audioRecoveryDesc" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Hljóð verunnar vantar</h2>
           <p id="audioRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
           <div class="btn-row">
             <button id="btnAudioRecoveryRetry" class="small primary" type="button">Reyna hljóð aftur</button>
@@ -2023,7 +2023,7 @@
 
         <!-- Accessible Position Recovery Banner (shown when unobserved indoor movement may have occurred) -->
         <section class="card indoor-boundary-banner hidden" id="positionRecoveryBanner" role="alertdialog" aria-modal="true" aria-labelledby="posRecoveryTitle" aria-describedby="posRecoveryDesc" style="margin-bottom: 14px;">
-          <h2 id="posRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Staðfestu staðsetningu</h2>
+          <h2 id="posRecoveryTitle" tabindex="-1" aria-describedby="posRecoveryDesc" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Staðfestu staðsetningu</h2>
           <p id="posRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
           <div class="btn-row">
             <span id="posRecoveryStationaryWrap"><button id="btnPosRecoveryStationary" class="small primary" type="button">Ég stóð á sama stað</button></span>
@@ -2033,7 +2033,7 @@
 
         <!-- First-Capture Next Action Banner (clear reward and next step after first hunt) -->
         <section class="card victory-card hidden" id="introNextActionCard" role="region" aria-labelledby="introNextTitle" aria-describedby="introNextDesc" style="margin-bottom: 14px;">
-          <h2 id="introNextTitle" tabindex="-1" style="margin:0 0 6px; font-size:1.08rem; color:#dcfce7;">Frábært! Þú fannst fyrstu veruna!</h2>
+          <h2 id="introNextTitle" tabindex="-1" aria-describedby="introNextDesc" style="margin:0 0 6px; font-size:1.08rem; color:#dcfce7;">Frábært! Þú fannst fyrstu veruna!</h2>
           <p id="introNextDesc" style="margin:0 0 10px; font-size:0.94rem; color:#e2e8f0;"></p>
           <div class="btn-row">
             <button id="btnIntroNextHunt" class="small primary" type="button">Finna næstu veru</button>
