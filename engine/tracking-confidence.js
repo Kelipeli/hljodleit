@@ -537,6 +537,8 @@
           P[2][3] *= sc; P[3][2] *= sc;
         }
       } else {
+        P[0][2] = 0; P[2][0] = 0;
+        P[1][2] = 0; P[2][1] = 0;
         P[2][2] = this.compassSigmaRad * this.compassSigmaRad;
         P[2][3] = 0;
         P[3][2] = 0;
