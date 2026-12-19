@@ -1807,10 +1807,13 @@
       return false;
     }
     await ensureAudioRunning();
-    if (!state.strideCal || state.strideCal.sessionId !== calSessionId || !state.strideCal.pending || (typeof document !== 'undefined' && document.hidden)) return false;
+    if (!state.strideCal || state.strideCal.sessionId !== calSessionId || !state.strideCal.pending || (typeof document !== 'undefined' && document.hidden)) {
+      if (state.strideCal && state.strideCal.sessionId === calSessionId) state.strideCal.pending = false;
+      return false;
+    }
     attachIndoorOrientationListeners();
     if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-    state.strideCal = { active: true, pending: false, sessionId: calSessionId, steps: 0, targetDistM: 5.0 };
+    state.strideCal = { active: true, pending: false, sessionId: calSessionId, steps: 0, targetDistM: 5.0, stepSwings: [] };
     syncStrideCalUI();
     if (btnStrideCalFinish) focusSafely(btnStrideCalFinish);
     speakSystem(t().msgStrideCalStart, true, ['stride_cal_start']);
@@ -1833,9 +1836,16 @@
       return false;
     }
     const measured = Math.round(rawMeasured * 100) / 100;
+    const rawSwings = Array.isArray(state.strideCal.stepSwings)
+      ? state.strideCal.stepSwings.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.4).sort((a, b) => a - b)
+      : [];
+    const medianSwing = rawSwings.length > 0
+      ? rawSwings[Math.floor(rawSwings.length / 2)]
+      : null;
     state.strideCal.active = false;
     state.strideM = measured;
     state.personalStrideM = measured;
+    state.personalSwingRef = (medianSwing !== null) ? Math.min(10.0, Math.max(1.2, Math.round(medianSwing * 100) / 100)) : null;
     state.personalStrideSource = 'calibrated';
     state.strideActiveSource = 'calibrated';
     state.strideProfile = 'custom';
@@ -2579,6 +2589,7 @@
         strideM: state.strideM,
         strideProfile: state.strideProfile,
         personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
+        personalSwingRef: Number.isFinite(state.personalSwingRef) ? state.personalSwingRef : null,
         personalStrideSource: state.personalStrideSource || null,
         strideActiveSource: state.strideActiveSource || 'age_default',
         adaptiveStride: state.adaptiveStride,
@@ -2819,11 +2830,15 @@
       if (hasExplicitPersonalField) {
         if (typeof p.personalStrideM === 'number' && Number.isFinite(p.personalStrideM)) {
           state.personalStrideM = Math.min(0.85, Math.max(0.32, Math.round(p.personalStrideM * 100) / 100));
+          state.personalSwingRef = (typeof p.personalSwingRef === 'number' && Number.isFinite(p.personalSwingRef))
+            ? Math.min(10.0, Math.max(1.2, Math.round(p.personalSwingRef * 100) / 100))
+            : null;
           state.personalStrideSource = (p.personalStrideSource === 'calibrated' || p.personalStrideSource === 'manual')
             ? p.personalStrideSource
             : 'manual';
         } else {
           state.personalStrideM = null;
+          state.personalSwingRef = null;
           state.personalStrideSource = null;
         }
         if (['age_default', 'preset', 'manual', 'calibrated'].includes(p.strideActiveSource)) {
@@ -7778,6 +7793,32 @@
         nextPos = { x: cx, y: cy };
         break;
       }
+      // If drifted indoor player is outside placement bounds, project candidate onto the valid indoor boundary.
+      if (state.mode === 'indoor') {
+        if (isIndoorRoomActive()) {
+          const maxX = Math.max(0.3, state.indoorRoom.halfW * 0.84);
+          const maxY = Math.max(0.3, state.indoorRoom.halfL * 0.84);
+          const clampedX = Math.max(-maxX, Math.min(maxX, cx));
+          const clampedY = Math.max(-maxY, Math.min(maxY, cy));
+          if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.05 && isBeckonCandidateValid(clampedX, clampedY)) {
+            nextPos = { x: clampedX, y: clampedY };
+            break;
+          }
+        } else {
+          const maxR = Math.max(0.3, activePlayRadiusM() * 0.90);
+          const relX = cx - state.parkCenter.x;
+          const relY = cy - state.parkCenter.y;
+          const relDist = Math.hypot(relX, relY);
+          if (relDist > maxR && relDist > 1e-6) {
+            const clampedX = state.parkCenter.x + (relX / relDist) * maxR;
+            const clampedY = state.parkCenter.y + (relY / relDist) * maxR;
+            if (Math.hypot(clampedX - tg.x, clampedY - tg.y) > 0.05 && isBeckonCandidateValid(clampedX, clampedY)) {
+              nextPos = { x: clampedX, y: clampedY };
+              break;
+            }
+          }
+        }
+      }
     }
     if (!nextPos) return false;
 
@@ -7980,7 +8021,13 @@
     state.boundaryOutActive = false;
 
     if (state.mode === 'indoor' && typeof AudioWorld.evaluatePlayerNearBoundary === 'function') {
-      const marginM = Math.max(0.45, (state.strideM || 0.52) * 1.1);
+      const baseMarginM = Math.max(0.45, (state.strideM || 0.52) * 1.1);
+      const roomMinHalfSpanM = isIndoorRoomActive()
+        ? Math.min(state.indoorRoom.halfW || activeR, state.indoorRoom.halfL || activeR)
+        : activeR;
+      const marginM = (typeof indoorDriftLeash !== 'undefined' && indoorDriftLeash)
+        ? indoorDriftLeash.computeAdaptiveNearMarginM(baseMarginM, roomMinHalfSpanM)
+        : baseMarginM;
       const nearEdge = AudioWorld.evaluatePlayerNearBoundary({
         mode: state.mode,
         playerX: state.player.x,
@@ -8051,6 +8098,10 @@
       return;
     }
     if (state.mode === 'indoor' && state.running) {
+      if (indoorDriftLeash) {
+        const headingSource = (typeof indoorPdr !== 'undefined' && indoorPdr && indoorPdr.hasGyro) ? 'gyro' : 'compass';
+        indoorDriftLeash.onTime(dtSec, { moving: Boolean(now - (state.lastIndoorStepAt || 0) < 2500), headingSource });
+      }
       evaluateAndAnnounceBoundary(now, activeR);
       if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
         renderUI();
@@ -9976,13 +10027,19 @@
       state.hasAbsoluteCompass = true;
       state.relativeFallbackOffsetDeg = 0;
       state.lastAbsoluteOrientationAt = now;
-      rawHeading = 360 - ev.alpha + screenAngle;
+      rawHeading = (PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
+        ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+        : (360 - ev.alpha + screenAngle);
     } else {
       // Relative deviceorientation event
       const absTimedOut = Boolean(state.hasAbsoluteCompass && state.lastAbsoluteOrientationAt && (now - state.lastAbsoluteOrientationAt > 2500));
       if (absTimedOut) {
         // Absolute stream disappeared: smoothly rebase origin so virtual heading stays continuous on relative fallback.
-        const relNorm = normalizeDeg(360 - ev.alpha + screenAngle);
+        const relNorm = normalizeDeg(
+          (PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
+            ? PdrMotion.computeTiltCompensatedHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
+            : (360 - ev.alpha + screenAngle)
+        );
         const curH = getActiveSessionHeading();
         if (practiceActive) {
           practiceState.orientOriginDeg = normalizeDeg(relNorm - curH);
@@ -10121,6 +10178,10 @@
       if (resetHeadingToo) indoorPdr.recenterPositionAndHeading();
       else indoorPdr.recenterPositionOnly();
       indoorPdr.clearPendingMotion();
+    }
+    if (indoorDriftLeash) {
+      if (resetHeadingToo) indoorDriftLeash.resetPositionAndHeading(nowPerf());
+      else indoorDriftLeash.resetPositionOnly(nowPerf());
     }
     if (isHomePortalActive() && state.carriedCreatures.length > 0) {
       if (deliverCarriedToPortal({ manualCheckIn: true })) {
@@ -10280,6 +10341,7 @@
     : null;
   const PROLONGED_BACKGROUND_CONFIRM_MS = TrackingConf ? TrackingConf.DEFAULT_PROLONGED_BACKGROUND_CONFIRM_MS : 15000;
   const indoorTracker = TrackingConf ? new TrackingConf.IndoorTrackingController({ prolongedBackgroundMs: PROLONGED_BACKGROUND_CONFIRM_MS }) : null;
+  const indoorDriftLeash = (TrackingConf && TrackingConf.CovarianceDriftLeash) ? new TrackingConf.CovarianceDriftLeash() : null;
 
   function getCurrentIndoorRoomGeometry() {
     return {
@@ -12133,7 +12195,6 @@
     );
   }
 
-  const INDOOR_STEP_SENS_CFG = PdrMotion.PDR_SENSITIVITY_PRESETS;
   const indoorPdr = new PdrMotion.IndoorPdrEngine();
 
   let motionEventCount = 0;
@@ -12189,6 +12250,7 @@
       sensMode: state.indoorStepSens || 'medium',
       baseStrideM: state.strideM || 0.52,
       adaptiveStride: state.adaptiveStride !== false,
+      calibratedSwingRef: (state.strideActiveSource === 'calibrated' && Number.isFinite(state.personalSwingRef)) ? state.personalSwingRef : null,
       shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement && !state.activeRiddle && state.running && !practiceActive,
       allowGyroHeading: useGyroHeading || !!state.activeMovement || practiceActive
     });
@@ -12239,6 +12301,14 @@
     if (strideCalActive) {
       if (res.step) {
         state.strideCal.steps = (state.strideCal.steps || 0) + (res.stepCount || 1);
+        if (!Array.isArray(state.strideCal.stepSwings)) state.strideCal.stepSwings = [];
+        if (Array.isArray(res.stepSwings)) {
+          for (const sw of res.stepSwings) {
+            if (typeof sw === 'number' && Number.isFinite(sw) && sw >= 0.4) state.strideCal.stepSwings.push(sw);
+          }
+        } else if (typeof res.rawSwing === 'number' && Number.isFinite(res.rawSwing) && res.rawSwing >= 0.4) {
+          state.strideCal.stepSwings.push(res.rawSwing);
+        }
         if (state.indoorStepTick) playFootstepSound();
         syncStrideCalUI();
       }
@@ -12316,6 +12386,8 @@
       const useHeading = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : state.player.heading;
       const headRad = (useHeading * Math.PI) / 180;
       const stepLen = res.strideM || state.strideM || 0.52;
+      state.lastIndoorStepAt = now;
+      if (indoorDriftLeash) indoorDriftLeash.onStep(stepLen, useHeading);
       const prevX = state.player.x;
       const prevY = state.player.y;
       let nx = prevX + Math.sin(headRad) * stepLen;
@@ -14350,6 +14422,7 @@
         strideM: state.strideM,
         strideProfile: state.strideProfile,
         personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
+        personalSwingRef: Number.isFinite(state.personalSwingRef) ? state.personalSwingRef : null,
         personalStrideSource: state.personalStrideSource || null,
         strideActiveSource: state.strideActiveSource || 'age_default',
         adaptiveStride: state.adaptiveStride,
@@ -14848,6 +14921,9 @@
             devSim.epochMs = Date.now();
           } else if (devSim.perfMs - lastShakeRef <= 1850) {
             devSim.perfMs = lastShakeRef + 1900;
+          }
+          if (Number.isFinite(indoorPdr.lastSampleMs) && devSim.perfMs <= indoorPdr.lastSampleMs) {
+            devSim.perfMs = indoorPdr.lastSampleMs + 50;
           }
           const pol = detectGravityPolaritySign();
           handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: 15.5, y: 0, z: 0 } });
