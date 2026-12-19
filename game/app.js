@@ -7884,7 +7884,7 @@
       if (portalBagFull) {
         state.deferredPortalRespawn = { avoidArchId: target.arch.id, delaySec: rules.respawnDelaySec, spawnFullWave: true };
       }
-      const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
+      const speakWalkGoalDone = (walkGoalCompletedNow > 0 && !chkSrMode.checked) ? () => {
         speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), true);
       } : null;
       const portalSrHint = portalGuidanceText ? ` ${portalGuidanceText}` : '';
@@ -10342,7 +10342,7 @@
       const returningFromHidden = Boolean(state.wasHiddenWhileRunning);
       state.wasHiddenWhileRunning = false;
       state.lastTickAt = nowPerf();
-      ensureAudioRunning();
+      const resumePromise = ensureAudioRunning();
       requestWakeLock();
       if (state.headsetMode !== 'off') startMediaAnchor();
       if (returningFromHidden && state.running) {
@@ -10367,6 +10367,8 @@
             const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
             if (msg) speakSystem(msg, false);
           }
+        } else if (state.tutorialPendingAction && resumePromise && typeof resumePromise.then === 'function') {
+          resumePromise.then(() => { flushPendingTutorialActionIfReady(); }).catch(() => {});
         }
       }
     }
