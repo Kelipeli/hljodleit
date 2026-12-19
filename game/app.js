@@ -8121,7 +8121,7 @@
         stallReason = 'sensor_stall';
       } else if (hasMotionSinceAnchor && motionAgeMs >= 6000) {
         stallReason = 'motion_sensor_stall';
-      } else if (hasMotionSinceAnchor && !gyroLive && state.lastOrientationPacketAt > anchor && orientAgeMs >= 8000) {
+      } else if (hasMotionSinceAnchor && !gyroLive && state.lastOrientationPacketAt > 0 && orientAgeMs >= 8000) {
         stallReason = 'heading_sensor_stall';
       } else if (hasMotionSinceAnchor && (gapSumMs + ongoingGapMs) >= 6000) {
         stallReason = 'sensor_stall';
@@ -9475,6 +9475,7 @@
     } else if (state.mode === 'indoor') {
       state.indoorOriginDeg = Number.isFinite(state.lastRawCompassDeg) ? state.lastRawCompassDeg : null;
       state.player.heading = 0;
+      state.lastLeashHeadingDeg = null;
       if (typeof indoorPdr !== 'undefined' && indoorPdr) {
         indoorPdr.headingDeg = 0;
         if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
@@ -10146,7 +10147,30 @@
             } else {
               state.player.heading = pdr.headingDeg;
             }
+            if (practiceActive) {
+              if (practiceState.lastGyroRawCompassDeg === null || practiceState.lastGyroRawCompassDeg === undefined) {
+                practiceState.lastGyroRawCompassDeg = normRaw;
+              }
+              practiceState.lastValidHeadingAt = now;
+              practiceState.lastSensorPacketAt = now;
+            } else if (state.lastGyroRawCompassDeg === null || state.lastGyroRawCompassDeg === undefined) {
+              state.lastGyroRawCompassDeg = normRaw;
+            }
+            return;
           }
+          // Internal fallback occurred inside onOrientationFallback(): sync origin & process transition packet immediately.
+          if (practiceActive) {
+            practiceState.orientOriginDeg = normalizeDeg(normRaw - pdr.headingDeg);
+            practiceState.practicePlayer.heading = pdr.headingDeg;
+            practiceState.lastGyroRawCompassDeg = null;
+          } else {
+            state.indoorOriginDeg = normalizeDeg(normRaw - pdr.headingDeg);
+            state.player.heading = pdr.headingDeg;
+            state.lastGyroRawCompassDeg = null;
+          }
+          state.hasOrientationHeading = true;
+          state.lastOrientationAt = now;
+          return;
         }
         if (practiceActive) {
           if (practiceState.lastGyroRawCompassDeg === null || practiceState.lastGyroRawCompassDeg === undefined) {
@@ -10240,6 +10264,7 @@
     if (resetHeadingToo) {
       state.indoorOriginDeg = Number.isFinite(state.lastRawCompassDeg) ? state.lastRawCompassDeg : null;
       state.player.heading = 0;
+      state.lastLeashHeadingDeg = null;
     }
     if (indoorTracker) {
       indoorTracker.recenterExplicit(captureCurrentIndoorReference(), nowPerf(), { isRunning: Boolean(state.running) });
@@ -10254,6 +10279,7 @@
       if (resetHeadingToo) indoorDriftLeash.resetPositionAndHeading(nowPerf());
       else indoorDriftLeash.resetPositionOnly(nowPerf());
     }
+    rearmIndoorSensorWatchdog(nowPerf());
     if (isHomePortalActive() && state.carriedCreatures.length > 0) {
       if (deliverCarriedToPortal({ manualCheckIn: true })) {
         return driftM;
@@ -10264,7 +10290,6 @@
       spawnParkTargets(false);
     }
     playHomeCheckInChime();
-    rearmIndoorSensorWatchdog(nowPerf());
     tick();
     renderUI(undefined, true);
     if (!silent && !isPositionConfirmationRequired()) {
@@ -10475,7 +10500,6 @@
     suspendedMotionMonitor.lastAtMs = 0;
     suspendedMotionMonitor.accelStreak = 0;
     suspendedMotionMonitor.rotAccumDeg = 0;
-    state.indoorSensorWatchdogResetAt = nowPerf();
   }
 
   function resetIndoorSensorWatchdog(now = nowPerf()) {
@@ -10978,7 +11002,7 @@
       state.lastOutdoorStepAt = 0;
       state.outdoorMotionSeenAt = 0;
       resetIndoorSensorWatchdog(nowPerf());
-      if (typeof outdoorPdr !== 'undefined' && outdoorPdr) outdoorPdr.reset();
+      if (typeof outdoorPdr !== 'undefined' && outdoorPdr) outdoorPdr.reset({ preserveGyroBias: false });
       state.player.x = 0;
       state.player.y = 0;
       state.parkCenter = { x: 0, y: 0 };
@@ -13554,6 +13578,7 @@
       stopTickLoop();
       indoorPdr.onPause();
       indoorPdr.clearPendingMotion();
+      if (state.mode === 'gps' && typeof outdoorPdr !== 'undefined' && outdoorPdr) outdoorPdr.onPause();
       if (state.mode === 'gps' && state.gpsFilterState) {
         GpsNav.resetGpsFilterState(state.gpsFilterState);
       }
@@ -14644,6 +14669,7 @@
         if (typeof heading === 'number' && Number.isFinite(heading)) {
           state.player.heading = normalizeDeg(heading);
           indoorPdr.headingDeg = state.player.heading;
+          if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
         }
         if (state.player.x !== prevX || state.player.y !== prevY) {
           recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
@@ -14662,6 +14688,7 @@
       turn: (deltaDeg) => {
         state.player.heading = normalizeDeg(state.player.heading + (Number(deltaDeg) || 0));
         indoorPdr.headingDeg = state.player.heading;
+        if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
         tick();
         renderUI(undefined, true);
         return state.player.heading;
@@ -16681,6 +16708,7 @@
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
       indoorPdr.headingDeg = prevHeading;
+      if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
     }
     practiceState.active = true;
     practiceState.paused = false;
@@ -17860,6 +17888,7 @@
     if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
       indoorPdr.clearPendingMotion();
       indoorPdr.headingDeg = state.player.heading;
+      if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
     }
     const card = $('learningHubCard');
     if (card) card.classList.add('hidden');

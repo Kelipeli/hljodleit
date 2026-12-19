@@ -46,15 +46,16 @@
   const M3SW_CFG = Object.freeze({
     biasPerAxisLim: 3.5,
     biasGateMarginDegS: 0.5,
-    uncalBlindMaxDegS: 1.2,
+    uncalBlindMaxDegS: 0.70,
     accelStdMax: 0.30,
     accelMeanTol: 0.45,
     gyroStdMax: 1.0,
     statsTauSec: 0.28,
-    biasDwellMs: 1100,
-    biasConvergeMs: 1800,
+    biasDwellMs: 1400,
+    biasConvergeMs: 2200,
     magStillRateMaxDegS: 1.15,
     magStillRmsMaxDeg: 4.5,
+    magStillSlopeSeMult: 1.0,
     magStepJumpDeg: 9.0,
     magDevMaxDeg: 5.0,
     magRateMaxDegS: 4.5,
@@ -423,8 +424,8 @@
       this.lobePeakHeadingDeg = 0;
       this.lobePeakHorizMag = 0;
       this.lobePeakVertAbs = 0;
+      this.lobePeakVertPos = 0;
       this.lobePeakHfRatio = 0;
-      this.lobeMaxHfRatio = 0;
       this.recentValleyBp = 0;
       this.recentValleyMs = -Infinity;
       this.cycleRawMin = 0;
@@ -476,7 +477,7 @@
     _pushMagOls(norm, nowMs) {
       const f = this._fs;
       f.magLastMs = nowMs;
-      if (f.stillCandStartMs === null) return;
+      if (this.gyroBiasLearned || f.stillCandStartMs === null) return;
       if (f.magN === 0) {
         f.magT0Ms = nowMs; f.magBaseDeg = norm; f.magUnwrapPrev = 0;
         f.magN = 1; f.sumT = 0; f.sumT2 = 0; f.sumY = 0; f.sumY2 = 0; f.sumTY = 0;
@@ -490,15 +491,17 @@
 
     _evalMagOls(nowMs) {
       const f = this._fs;
-      if (f.magN < 8 || f.magT0Ms === null || (nowMs - f.magT0Ms) < 900) return { ok: false, meanDeg: null };
+      if (f.magN < 12 || f.magT0Ms === null || (nowMs - f.magT0Ms) < M3SW_CFG.biasDwellMs) return { ok: false, meanDeg: null };
       const n = f.magN;
       const denom = n * f.sumT2 - f.sumT * f.sumT;
       if (denom <= 1e-6) return { ok: false, meanDeg: null };
       const slope = (n * f.sumTY - f.sumT * f.sumY) / denom;
       const intercept = (f.sumY - slope * f.sumT) / n;
-      const rms = Math.sqrt(Math.max(0, f.sumY2 - intercept * f.sumY - slope * f.sumTY) / n);
+      const rss = Math.max(0, f.sumY2 - intercept * f.sumY - slope * f.sumTY);
+      const rms = Math.sqrt(rss / n);
+      const seSlope = n > 2 ? Math.sqrt((rss / (n - 2)) / (denom / n)) : Infinity;
       return {
-        ok: Math.abs(slope) < M3SW_CFG.magStillRateMaxDegS && rms < M3SW_CFG.magStillRmsMaxDeg,
+        ok: (Math.abs(slope) + M3SW_CFG.magStillSlopeSeMult * seSlope) < M3SW_CFG.magStillRateMaxDegS && rms < M3SW_CFG.magStillRmsMaxDeg,
         meanDeg: normalizeDeg(f.magBaseDeg + f.sumY / n)
       };
     }
@@ -572,8 +575,8 @@
       this.lobePeakBp = 0;
       this.lobePeakHorizMag = 0;
       this.lobePeakVertAbs = 0;
+      this.lobePeakVertPos = 0;
       this.lobePeakHfRatio = 0;
-      this.lobeMaxHfRatio = 0;
     }
 
     clearPendingMotion() {
@@ -581,8 +584,8 @@
       this.lobePeakBp = 0;
       this.lobePeakHorizMag = 0;
       this.lobePeakVertAbs = 0;
+      this.lobePeakVertPos = 0;
       this.lobePeakHfRatio = 0;
-      this.lobeMaxHfRatio = 0;
       this.firstStepCandidate = null;
       this.turnOnsetBuf.length = 0;
       this.recentValleyBp = 0;
@@ -613,8 +616,12 @@
         this._fs.accSteady = false;
         this._fs.gyroSteady = false;
         this._resetStillCand();
+        this._fs.innovEmaDeg = this._fs.innovRefDeg;
         this._fs.innovFastDeg = null;
         this._fs.innovSlowDeg = null;
+        this._fs.innovDevDeg = 0;
+        this._fs.innovRateDegPerSec = 0;
+        this._fs.magTrusted = this._fs.innovRefDeg !== null;
         this._fs.magCleanAccumMs = 0;
       }
     }
@@ -920,6 +927,12 @@
             this.gyroFrozenSinceMs = null;
             this.gyroFrozen = false;
           }
+        } else if (hasRot) {
+          // Partial-NaN rotation packets cannot bridge a frozen window, and any non-zero finite axis clears freeze.
+          this.gyroFrozenSinceMs = null;
+          if (gxRaw !== 0 || gyRaw !== 0 || gzRaw !== 0) {
+            this.gyroFrozen = false;
+          }
         }
 
         if (!f.statsInit || rawDtSec > 1.0) {
@@ -1045,6 +1058,7 @@
       }
       if (!outdoorLegacy && suppressDriftThisTick && !this.gyroBiasLearned) {
         this.headingDeg = prevHeading;
+        gyroUpdated = false;
       }
       this.recentYawPeakDegPerSec = Math.max(this.recentYawPeakDegPerSec * rotDecay, Math.abs(yawRateDegPerSec));
 
@@ -1250,8 +1264,8 @@
         this.lobePeakBp = 0;
         this.lobePeakHorizMag = 0;
         this.lobePeakVertAbs = 0;
+        this.lobePeakVertPos = 0;
         this.lobePeakHfRatio = 0;
-        this.lobeMaxHfRatio = 0;
         this.recentValleyBp = 0;
         if (this.bpInitialized) {
           this.bpHpf.reset();
@@ -1282,8 +1296,9 @@
         }
       }
 
-      // Only update resting noise floor when the signal envelope itself is quiet (never on walking zero-crossings).
-      if (this.bpEnv < 0.28 && Math.abs(bp) < 0.35 && Math.abs(vertDyn) < 0.50 && (nowMs - this.lastCandMs > 2000)) {
+      // Only update resting noise floor when not in active walking (avoids choking gentle/wheelchair zero-crossings
+      // while still raising noiseFloor under continuous narrowband vibration).
+      if (this.cadenceConfidence === 0 && Math.abs(bp) < 0.35 && Math.abs(vertDyn) < 0.50 && (nowMs - this.lastCandMs > 2000)) {
         const nfAlpha = 1 - Math.exp(-dt / 1.5);
         this.noiseFloor = clampNum(this.noiseFloor + nfAlpha * (Math.abs(bp) - this.noiseFloor), 0.04, 0.25);
       }
@@ -1306,8 +1321,8 @@
           this.lobePeakHeadingDeg = this.headingDeg;
           this.lobePeakHorizMag = horizMag;
           this.lobePeakVertAbs = Math.abs(vertDyn);
+          this.lobePeakVertPos = vertDyn;
           this.lobePeakHfRatio = hfRatio;
-          this.lobeMaxHfRatio = hfRatio;
           this.cycleRawMax = vertDyn;
         }
       } else {
@@ -1317,9 +1332,9 @@
           this.lobePeakHeadingDeg = this.headingDeg;
           this.lobePeakHfRatio = hfRatio;
         }
-        if (hfRatio > this.lobeMaxHfRatio) this.lobeMaxHfRatio = hfRatio;
         if (horizMag > this.lobePeakHorizMag) this.lobePeakHorizMag = horizMag;
         if (Math.abs(vertDyn) > this.lobePeakVertAbs) this.lobePeakVertAbs = Math.abs(vertDyn);
+        if (vertDyn > this.lobePeakVertPos) this.lobePeakVertPos = vertDyn;
         if (vertDyn > this.cycleRawMax) this.cycleRawMax = vertDyn;
 
         const lobeDurMs = nowMs - this.lobeStartMs;
@@ -1361,7 +1376,7 @@
               ? Math.max(this.noiseFloor * 4.0, Math.min(scaledMinPeak * 0.62, dominantPeak * 0.40))
               : Math.max(this.noiseFloor * 4.2, scaledMinPeak * 0.78);
             const reqProm = Math.max(cfg.minProm * (onBeat ? 0.62 : 0.78), reqPeak * 1.85);
-            const notFilterRing = this.lobePeakVertAbs >= reqPeak * 0.68;
+            const notFilterRing = this.lobePeakVertPos >= reqPeak * 0.68;
 
             if (notFilterRing && this.lobePeakBp >= reqPeak && prom >= reqProm) {
               this.lastLobeDurMs = lobeDurMs;

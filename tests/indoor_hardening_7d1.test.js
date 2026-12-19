@@ -372,3 +372,106 @@ test('7D1-CHARLIE-2: deliberate 2.0 deg/s slow turn from t=0 with zero bias is N
   const endErr = Math.abs(((pdr.headingDeg - 20.0 + 540) % 360) - 180);
   assert.ok(endErr <= 5.0, `Expected heading near 20.0 deg after 10s @ 2 deg/s, got ${pdr.headingDeg.toFixed(2)} deg (biasZ=${pdr.gyroBias.z.toFixed(2)})`);
 });
+
+// =========================================================================
+// 5. Blind Verifier 7D.1b Regressions
+// =========================================================================
+test('7D1B-V1-W5: recenterIndoorHome while carrying a creature clears stall without overwriting delivery message', async () => {
+  const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+  try {
+    env.dev.advanceTime(10);
+    await startIndoor(env);
+    for (let i = 0; i < 10; i++) { env.dev.advanceTime(50); sendMotion(env); }
+    env.dev.spawnEncounter({ creatureId: 'fox', distM: 0.4, bearingRelDeg: 0 });
+    env.dev.actions.interact();
+    assert.equal(env.dev.getState().carriedCreatures.length, 1);
+    env.dev.advanceTime(6500, 100);
+    assert.equal(env.dev.getState().indoorTrackingConfidence, 'confirm_required');
+    env.document.getElementById('btnPosRecoveryRecenter').click();
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+    assert.equal(env.dev.getState().indoorTrackingConfidence, 'reliable');
+    env.dev.advanceTime(300, 100);
+    assert.equal(env.dev.getState().indoorTrackingConfidence, 'reliable');
+    assert.doesNotMatch(String(env.document.getElementById('srLive').textContent || ''), /confirm your position/i);
+  } finally { env.cleanup(); }
+});
+
+test('7D1B-V1-W6b: heading_sensor_stall fires post-resume if orientation died before pause', async () => {
+  const env = createGameEnv({ devSim: true, search: '?devsim=1' });
+  try {
+    env.dev.advanceTime(10);
+    await startIndoor(env);
+    for (let i = 0; i < 10; i++) {
+      env.dev.advanceTime(50);
+      sendOrient(env, 0, 10, 0, 0);
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: null });
+    }
+    env.document.getElementById('btnStart').click(); // pause
+    env.dev.advanceTime(200);
+    env.document.getElementById('btnStart').click(); // resume
+    for (let i = 0; i < 95; i++) {
+      env.dev.advanceTime(100);
+      env.window.dispatchEvent({ type: 'devicemotion', accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 }, rotationRate: null });
+    }
+    assert.equal(env.dev.getState().indoorTrackingConfidence, 'confirm_required');
+  } finally { env.cleanup(); }
+});
+
+test('7D1B-V1-VIB: broadband Gaussian resting noise (sigma=0.5..1.0 m/s^2) stays suppressed by noiseFloor', () => {
+  for (const sigma of [0.5, 1.0]) {
+    let seed = (sigma * 10000 + 777) >>> 0;
+    const rand = () => {
+      seed = (seed + 0x6D2B79F5) >>> 0;
+      let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, rand()))) * Math.cos(2 * Math.PI * rand());
+    const pdr = new IndoorPdrEngine();
+    let t = 0;
+    let steps = 0;
+    for (let i = 0; i < 3000; i++) {
+      t += 20;
+      const z = 9.81 + gauss() * sigma;
+      const r = pdr.update({ nowMs: t, accWithGrav: { x: gauss() * sigma * 0.3, y: gauss() * sigma * 0.3, z }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, sensMode: 'medium' });
+      if (r.step) steps += r.stepCount || 1;
+    }
+    assert.equal(steps, 0, `Expected 0 false steps under Gaussian rest noise sigma=${sigma}, got ${steps}`);
+  }
+});
+
+test('7D1B-V2-PARTIAL-NAN: partial-NaN rotationRate cannot bridge frozen window or stick gyroFrozen', () => {
+  const pdr = new IndoorPdrEngine();
+  let t = 0;
+  for (let i = 0; i < 16; i++) { t += 20; pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } }); }
+  t += 200;
+  pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: NaN, gamma: NaN } });
+  t += 20;
+  pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } });
+  assert.equal(pdr.gyroFrozen, false, 'Partial-NaN must break gyroFrozenSinceMs window');
+  for (let i = 0; i < 30; i++) { t += 20; pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 } }); }
+  assert.equal(pdr.gyroFrozen, true);
+  t += 20;
+  pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z: 9.81 }, rotationRate: { alpha: -45, beta: NaN, gamma: NaN } });
+  assert.equal(pdr.gyroFrozen, false, 'Non-zero finite axis in partial-NaN packet must clear gyroFrozen');
+});
+
+test('7D1B-V3-RING: post-walk Butterworth ringing emits 0 ghost steps on still negative dip', () => {
+  const pdr = new IndoorPdrEngine();
+  let t = 0;
+  let steps = 0;
+  for (let i = 0; i < 335; i++) {
+    t += 20;
+    const z = 9.81 + 2.5 * Math.sin(2 * Math.PI * 1.5 * (t / 1000));
+    const r = pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, sensMode: 'medium' });
+    if (r.step) steps += r.stepCount || 1;
+  }
+  const stepsAtStop = steps;
+  for (let i = 0; i < 75; i++) {
+    t += 20;
+    const z = 9.81 - (i % 3 === 0 ? 0.30 : 0.05);
+    const r = pdr.update({ nowMs: t, accWithGrav: { x: 0, y: 0, z }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, sensMode: 'medium' });
+    if (r.step) steps += r.stepCount || 1;
+  }
+  assert.equal(steps, stepsAtStop, `Expected 0 post-walk ringing ghost steps, got ${steps - stepsAtStop}`);
+});
