@@ -1083,7 +1083,8 @@
     SpatialAudio.playSilentUnlockBuffer(audioCtx);
   }
 
-  function initAudio() {
+  function initAudio(opts) {
+    const skipResume = Boolean(opts && opts.skipResume);
     assertPlaybackAudioSession();
     if (!audioCtx) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1107,11 +1108,8 @@
       homePanner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
       loadEmbeddedSfx();
     }
-    if (audioCtx && audioCtx.state !== 'running') {
-      try {
-        const p = audioCtx.resume();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch (_) {}
+    if (!skipResume && audioCtx && audioCtx.state !== 'running') {
+      safeResumeAudioContext(false);
     }
     playSilentUnlockBuffer();
   }
@@ -1132,6 +1130,7 @@
       const p = Promise.resolve(audioCtx.resume()).then(() => {
         audioResumeRejectedUntilGesture = false;
         audioResumeRejectCount = 0;
+        lastAudioResumeAttemptAt = 0;
       }).catch(() => {
         audioResumeRejectCount++;
         if (!fromGesture) audioResumeRejectedUntilGesture = true;
@@ -1139,7 +1138,7 @@
       }).finally(() => {
         if (audioResumePromise === p) audioResumePromise = null;
       });
-      audioResumePromise = p;
+      if (audioCtx.state !== 'running') audioResumePromise = p;
       return p;
     } catch (_) {
       audioResumeRejectCount++;
@@ -1149,7 +1148,7 @@
     }
   }
   async function ensureAudioRunning(fromGesture = false) {
-    initAudio();
+    initAudio({ skipResume: true });
     if (!audioCtx || audioCtx.state === 'running') return;
     if (fromGesture) {
       audioResumeRejectedUntilGesture = false;
@@ -1158,24 +1157,29 @@
     }
     const now = nowPerf();
     if (audioResumePromise) {
+      const inflight = audioResumePromise;
       let waitTimer = null;
+      let timedOut = false;
       try {
         await Promise.race([
-          audioResumePromise,
-          new Promise((resolve) => { waitTimer = setTimeout(resolve, 250); })
+          inflight,
+          new Promise((resolve) => { waitTimer = setTimeout(() => { timedOut = true; resolve(); }, 250); })
         ]);
       } catch (_) {
       } finally {
         if (waitTimer) clearTimeout(waitTimer);
+        if (timedOut && audioResumePromise === inflight) audioResumePromise = null;
       }
       return;
     }
-    if (now - lastAudioResumeAttemptAt < 250) return;
+    if (!fromGesture && now - lastAudioResumeAttemptAt < 250) return;
     lastAudioResumeAttemptAt = now;
     let timerId = null;
+    let timedOut = false;
     const rawResume = Promise.resolve(audioCtx.resume()).then(() => {
       audioResumeRejectedUntilGesture = false;
       audioResumeRejectCount = 0;
+      lastAudioResumeAttemptAt = 0;
     }).catch(() => {
       audioResumeRejectCount++;
       if (!fromGesture) audioResumeRejectedUntilGesture = true;
@@ -1184,15 +1188,20 @@
     const tracked = rawResume.finally(() => {
       if (audioResumePromise === tracked) audioResumePromise = null;
     });
+    if (audioCtx.state === 'running') {
+      lastAudioResumeAttemptAt = 0;
+      return;
+    }
     audioResumePromise = tracked;
     try {
       await Promise.race([
         tracked,
-        new Promise((resolve) => { timerId = setTimeout(resolve, 250); })
+        new Promise((resolve) => { timerId = setTimeout(() => { timedOut = true; resolve(); }, 250); })
       ]);
     } catch (_) {
     } finally {
       if (timerId) clearTimeout(timerId);
+      if (timedOut && audioResumePromise === tracked) audioResumePromise = null;
     }
   }
 
@@ -1631,8 +1640,14 @@
         }
       }
     }
-    if (!nextOpen && wasOpen && state.activeTab === 'play' && typeof renderUI === 'function') {
-      renderUI(undefined, true);
+    if (!nextOpen && wasOpen) {
+      if (state.tutorialStep > 0 && state.tutorialPendingAction === 'finish' && !state.tutorialTimerId && state.running && !isBrowsingMenus()) {
+        state.tutorialPendingAction = null;
+        endTutorial(true, { silentDone: true });
+      }
+      if (state.activeTab === 'play' && typeof renderUI === 'function') {
+        renderUI(undefined, true);
+      }
     }
   }
 
@@ -6214,8 +6229,10 @@
       // Focus before speaking so iOS VoiceOver reads heading + aria-describedby text without cancelling srLive
       focusSafely(tutorialTitle);
     }
-    const clipKey = getTutorialStepClipKey(step);
-    speakSystem(msg, true, clipKey ? [clipKey] : null);
+    if (!(opts && opts.silent)) {
+      const clipKey = getTutorialStepClipKey(step);
+      speakSystem(msg, true, clipKey ? [clipKey] : null);
+    }
   }
 
   function repeatTutorialInstruction() {
@@ -6302,10 +6319,12 @@
         });
       }
     }
-    if (state.mode === 'indoor') {
+    const prevIndoorSnap = (state.mode === 'indoor' && indoorTracker) ? indoorTracker.getSnapshot() : null;
+    const preservePendingIndoorConfirm = Boolean(prevIndoorSnap && prevIndoorSnap.confirmationRequired);
+    if (!preservePendingIndoorConfirm) {
+      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
+      if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
     }
-    if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-    if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
 
     state.running = true;
     state.hasStartedOnce = true;
@@ -6320,26 +6339,26 @@
     startTickLoop();
 
     clearTargets();
-    state.player.x = 0;
-    state.player.y = 0;
-    // Place tutorial cricket at 3 o'clock (90° right of initial heading), clamped strictly inside active room/radius
-    const initialHeading = (state.mode === 'gps' && Number.isFinite(state.player.heading)) ? state.player.heading : 0;
-    state.player.heading = initialHeading;
-    if (state.mode === 'gps') {
-      state.gpsOrigin = null;
-      state.gpsOriginAccuracy = Infinity;
-      if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
-    }
-    state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
-    state.parkCenter = { x: 0, y: 0 };
-    if (state.mode === 'indoor' && indoorTracker) {
-      const prevSnap = indoorTracker.getSnapshot();
-      if (!prevSnap.confirmationRequired) {
-        indoorTracker.establishSession(captureCurrentIndoorReference(), nowPerf());
-        syncPositionRecoveryUI();
-      } else {
-        presentPositionConfirmationUI(prevSnap.reason || 'unobserved_motion');
+    let initialHeading;
+    if (preservePendingIndoorConfirm) {
+      initialHeading = Number.isFinite(state.player.heading) ? state.player.heading : 0;
+    } else {
+      state.player.x = 0;
+      state.player.y = 0;
+      // Place tutorial cricket at 3 o'clock (90° right of initial heading), clamped strictly inside active room/radius
+      initialHeading = (state.mode === 'gps' && Number.isFinite(state.player.heading)) ? state.player.heading : 0;
+      state.player.heading = initialHeading;
+      if (state.mode === 'gps') {
+        state.gpsOrigin = null;
+        state.gpsOriginAccuracy = Infinity;
+        if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
       }
+      state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
+      state.parkCenter = { x: 0, y: 0 };
+    }
+    if (state.mode === 'indoor' && indoorTracker && !preservePendingIndoorConfirm) {
+      indoorTracker.establishSession(captureCurrentIndoorReference(), nowPerf());
+      syncPositionRecoveryUI();
     }
     state.lastTickAt = nowPerf();
 
@@ -6409,7 +6428,12 @@
     }));
 
     applyLanguage();
-    setTutorialStep(1, { focusTitle: true });
+    if (preservePendingIndoorConfirm) {
+      setTutorialStep(1, { focusTitle: false, silent: true });
+      presentPositionConfirmationUI(prevIndoorSnap.reason || 'unobserved_motion');
+    } else {
+      setTutorialStep(1, { focusTitle: true });
+    }
     tick();
   }
 
@@ -10196,8 +10220,8 @@
     }
   }
 
-  function recoverForegroundSession() {
-    if (document.hidden) {
+  function recoverForegroundSession(ev) {
+    if (document.hidden || (ev && ev.type === 'pagehide')) {
       if (typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing) {
         pauseStoryPlayer();
       }
@@ -13067,7 +13091,7 @@
     // or schedule missing respawns when count increases mid-hunt.
     if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0) {
       spawnParkTargets(false, { keepParkCenter: true });
-    } else if (state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !isPortalDeliveryPending()) {
+    } else if (state.running && !state.introAwaitingChoice && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !isPortalDeliveryPending()) {
       const targetMax = getActiveLevelRules().maxActive;
       const activeNow = state.targets.filter((tg) => !tg.found).length;
       const deficit = targetMax - (activeNow + state.pendingRespawns.length);
@@ -14073,6 +14097,8 @@
         addLog(t().msgHeadsetPaused);
       }
       if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+      audioResumePromise = null;
+      lastAudioResumeAttemptAt = 0;
       const hasResumableWork = Boolean(
         state.targets.some((tg) => !tg.found) ||
         state.carriedCreatures.length > 0 ||
@@ -14351,7 +14377,7 @@
   if (btnNavLearn) {
     btnNavLearn.addEventListener('click', () => {
       if (welcomeCard) welcomeCard.classList.add('hidden');
-    if (document.body && document.body.classList) document.body.classList.remove('first-run');
+      if (document.body && document.body.classList) document.body.classList.remove('first-run');
       if (typeof openLearningMenu === 'function') openLearningMenu();
     });
   }
@@ -14367,9 +14393,6 @@
   }
   async function attemptAudioRecovery(opts = {}) {
     const fromForeground = Boolean(opts && opts.fromForeground);
-    if (!fromForeground) {
-      initAudio();
-    }
     await ensureAudioRunning(!fromForeground);
     const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
     if (!audioReady) {
@@ -18377,11 +18400,15 @@
     }
     const card = $('learningHubCard');
     if (card) card.classList.add('hidden');
+    const restoredWelcome = !state.onboardingDone && state.activeTab === 'play';
+    if (restoredWelcome) syncWelcomeCard();
     syncModalIsolation();
     if (restoreFocus) {
       const ret = practiceState.returnFocusEl;
       practiceState.returnFocusEl = null;
-      if (ret && isElementFocusableVisible(ret)) focusSafely(ret);
+      if (restoredWelcome && welcomeCard && !welcomeCard.classList.contains('hidden')) {
+        focusSafely($('welcomeTitle') || welcomeCard);
+      } else if (ret && isElementFocusableVisible(ret)) focusSafely(ret);
       else restorePlayFocus();
     }
   }
@@ -19280,12 +19307,20 @@
     syncModalIsolation();
     renderCollection();
     const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
-    if (!state.onboardingDone && targetTab === 'play') {
+    const restoredWelcome = !state.onboardingDone && targetTab === 'play';
+    if (restoredWelcome) {
       syncWelcomeCard();
       syncModalIsolation();
     }
     if (targetTab && targetTab !== state.activeTab) {
       switchTab(targetTab, true);
+      if (restoredWelcome && welcomeCard && !welcomeCard.classList.contains('hidden')) {
+        focusSafely($('welcomeTitle') || welcomeCard);
+      }
+      return true;
+    }
+    if (restoredWelcome && welcomeCard && !welcomeCard.classList.contains('hidden')) {
+      focusSafely($('welcomeTitle') || welcomeCard);
       return true;
     }
 

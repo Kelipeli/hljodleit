@@ -256,16 +256,20 @@
         var counts = {};
         var entries = Object.entries(rawCounts);
         var countSum = 0;
+        var filteredOutAny = false;
         for (var i = 0; i < entries.length; i++) {
           var k = entries[i][0];
           var v = entries[i][1];
-          if (allowSet && !allowSet.has(k)) continue;
+          if (allowSet && !allowSet.has(k)) {
+            filteredOutAny = true;
+            continue;
+          }
           if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
             counts[k] = Math.floor(v);
             countSum += counts[k];
           }
         }
-        var total = (typeof parsed.total === 'number' && Number.isFinite(parsed.total) && parsed.total >= 0)
+        var total = (!filteredOutAny && typeof parsed.total === 'number' && Number.isFinite(parsed.total) && parsed.total >= 0)
           ? Math.floor(parsed.total)
           : countSum;
         var portalDelivered = (typeof parsed.portalDelivered === 'number' && Number.isFinite(parsed.portalDelivered) && parsed.portalDelivered >= 0)
@@ -643,7 +647,11 @@
       var rawStr = safeGet(KEYS.STORY_PROGRESS, '');
       if (rawStr) {
         try {
-          var parsed = normalizeStoryProgress(JSON.parse(rawStr), ageProfile);
+          var rawParsed = JSON.parse(rawStr);
+          if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+            throw new Error('non_object_story_progress');
+          }
+          var parsed = normalizeStoryProgress(rawParsed, ageProfile);
           if (parsed.migrationVersion < 2) {
             applyLegacyChapterMigration(parsed);
             saveStoryProgress(parsed, ageProfile);
