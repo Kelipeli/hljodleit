@@ -106,12 +106,33 @@
     }
 
     var seqId = 0;
+    var pendingPlayCount = 0;
     var voiceSafetyUntil = 0;
     var synthSpeakUntil = 0;
     var synthStartGraceUntil = 0;
     var currentVoiceSource = null;
     var currentVoiceCancel = null;
     var currentHtmlAudio = null;
+
+    function fetchWithTimeout(url, opts, timeoutMs) {
+      if (!fetchFn) return Promise.reject(new Error('no_fetch'));
+      var ms = (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : 15000;
+      var fetchOpts = Object.assign({}, opts || {});
+      var ac = null;
+      var timerId = null;
+      if (typeof AbortController === 'function' && typeof setTimeout === 'function' && !fetchOpts.signal) {
+        try {
+          ac = new AbortController();
+          fetchOpts.signal = ac.signal;
+          timerId = setTimeout(function () { try { ac.abort(); } catch (_) {} }, ms);
+        } catch (_) {}
+      }
+      return Promise.resolve().then(function () {
+        return fetchFn(url, fetchOpts);
+      }).finally(function () {
+        if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
+      });
+    }
 
     function hasLangAudio(lang) {
       var prefix = lang + '|';
@@ -232,8 +253,8 @@
       if (binaryPackPromises[pid]) return binaryPackPromises[pid];
       packStates[pid] = { status: 'loading', error: null };
       binaryPackPromises[pid] = Promise.all([
-        fetchFn(packSpec.indexUrl).then(function (r) { return (r && r.ok) ? r.json() : null; }),
-        fetchFn(packSpec.binUrl).then(function (r) { return (r && r.ok && typeof r.arrayBuffer === 'function') ? r.arrayBuffer() : null; })
+        fetchWithTimeout(packSpec.indexUrl, null, 15000).then(function (r) { return (r && r.ok) ? r.json() : null; }),
+        fetchWithTimeout(packSpec.binUrl, null, 15000).then(function (r) { return (r && r.ok && typeof r.arrayBuffer === 'function') ? r.arrayBuffer() : null; })
       ]).then(async function (pair) {
         var idxObj = pair[0];
         var binBuf = pair[1];
@@ -256,7 +277,12 @@
         var expectedSha = packSpec.sha256 || idxObj.sha256 || '';
         if (expectedSha) {
           var actualSha = await computeSha256Hex(binBuf);
-          if (actualSha && actualSha !== expectedSha) {
+          if (!actualSha) {
+            packStates[pid] = { status: 'failed', error: 'checksum_unavailable' };
+            delete binaryPackPromises[pid];
+            return false;
+          }
+          if (actualSha !== expectedSha) {
             packStates[pid] = { status: 'failed', error: 'checksum_mismatch' };
             delete binaryPackPromises[pid];
             return false;
@@ -283,7 +309,7 @@
       if (binaryManifestPromise) return binaryManifestPromise;
       if (!fetchFn || !isHttpEnv()) return Promise.resolve(null);
       binaryManifestPromise = Promise.resolve()
-        .then(function () { return fetchFn('./audio_packs_manifest.json'); })
+        .then(function () { return fetchWithTimeout('./audio_packs_manifest.json', null, 6000); })
         .then(function (res) {
           if (!res || !res.ok) {
             // Only mark permanently unavailable on explicit 404; temporary 5xx/network errors stay recoverable!
@@ -479,10 +505,12 @@
             Promise.all(storyTasks)
           ]).then(function (groups) {
             pruneInactiveLangs(getLang());
+            var sfxResults = groups[0];
             var coreResults = groups[1];
-            // Core speech failure must NEVER be reported as a successful bundle load.
+            var sfxOk = sfxResults.length === 0 ? true : sfxResults.every(Boolean);
+            // Core speech or SFX failure must NEVER be reported as a successful bundle load.
             var coreOk = coreResults.length === 0 ? hasLangAudio(lang) : coreResults.every(Boolean);
-            if (!coreOk) return false;
+            if (!sfxOk || !coreOk) return false;
             return true;
           });
         }
@@ -601,6 +629,10 @@
       return Boolean(synthSpeaking || clipSpeaking);
     }
 
+    function isBusy() {
+      return isSpeaking() || pendingPlayCount > 0;
+    }
+
     function awaitBriefly(promise) {
       if (bundleWaitMs <= 0) return Promise.resolve();
       return new Promise(function (resolve) {
@@ -713,119 +745,134 @@
       if (interrupt) {
         stopAll();
         stopHtmlFallbackAudio();
+      } else if (isBusy()) {
+        return false;
       }
       var mySeq = seqId;
       var targetLang = getLang();
-      voiceSafetyUntil = nowPerf() + 9000;
-      await ensureAudioRunning();
-      if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
-
-      var clipId = targetLang + '|' + groupId + '|' + lineKey;
-      if (!hasClipData(clipId)) {
-        var packP = binaryManifest
-          ? ensurePackLoaded({ lang: targetLang, clipId: clipId })
-          : loadExternalBundle(targetLang).then(function () {
-              return hasClipData(clipId) ? true : ensurePackLoaded({ lang: targetLang, clipId: clipId });
-            });
-        await awaitBriefly(packP);
+      var fallbackReason = 'clip_missing';
+      pendingPlayCount++;
+      try {
+        voiceSafetyUntil = nowPerf() + 9000;
+        await ensureAudioRunning();
         if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
-      }
 
-      if (hasClipData(clipId)) {
-        var ctx = getCtx();
-        var bus = getVoiceBus();
-        if (ctx && bus) {
-          try {
-            var clipBuf = ttsCache.get(clipId);
-            if (!clipBuf) {
-              var rawArr2 = getClipArrayBuffer(clipId);
-              if (!rawArr2 || !rawArr2.byteLength) throw new Error('Empty clip bytes');
-              clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(rawArr2));
-            }
-            if (mySeq !== seqId) return false;
-            if (typeof ctx.state === 'string' && ctx.state !== 'running') {
-              await ensureAudioRunning();
-            }
-            if (mySeq !== seqId) return false;
-            if (typeof ctx.state === 'string' && ctx.state !== 'running') {
-              throw new Error('AudioContext not running: ' + ctx.state);
-            }
-            stopActiveNodesOnly();
-            ttsCache.protect(clipId);
-            var src = ctx.createBufferSource();
-            src._isVoice = true;
-            src.buffer = clipBuf;
-            var g = ctx.createGain();
-            g.gain.value = 1.25;
-            src.connect(g).connect(bus);
-            src.onended = function () {
-              ttsCache.unprotect(clipId);
-              if (currentVoiceSource === src) currentVoiceSource = null;
-              if (mySeq === seqId && onEnded) onEnded();
-            };
-            src.start();
-            var clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
-            voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
-            currentVoiceSource = src;
-            return true;
-          } catch (err) {
-            ttsCache.unprotect(clipId);
-            if (typeof console !== 'undefined' && console.warn) {
-              console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);
-            }
-          }
+        var clipId = targetLang + '|' + groupId + '|' + lineKey;
+        if (!hasClipData(clipId)) {
+          var packP = binaryManifest
+            ? ensurePackLoaded({ lang: targetLang, clipId: clipId })
+            : loadExternalBundle(targetLang).then(function () {
+                return hasClipData(clipId) ? true : ensurePackLoaded({ lang: targetLang, clipId: clipId });
+              });
+          await awaitBriefly(packP);
+          if (mySeq !== seqId || getLang() !== targetLang || (!options.ignoreSpeechToggle && !isSpeechAllowed())) return false;
         }
 
-        var AudioCtor = (typeof Audio !== 'undefined') ? Audio : (root && root.Audio);
-        if (typeof AudioCtor === 'function' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-          try {
-            if (mySeq !== seqId) return false;
-            stopActiveNodesOnly();
-            var blobBytes = getClipArrayBuffer(clipId);
-            if (!blobBytes || !blobBytes.byteLength) throw new Error('Empty clip bytes');
-            var blob = new Blob([blobBytes], { type: 'audio/mpeg' });
-            var blobUrl = URL.createObjectURL(blob);
-            var el = new AudioCtor(blobUrl);
-            el._blobUrl = blobUrl;
-            el.playsInline = true;
-            var rawVol = Number(getVolume());
-            el.volume = Math.min(1, Math.max(0.1, Number.isFinite(rawVol) ? rawVol : 0.85));
-            voiceSafetyUntil = nowPerf() + 15000;
-            currentHtmlAudio = el;
-            el.onended = function () {
-              if (currentHtmlAudio === el) currentHtmlAudio = null;
-              try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-              if (mySeq === seqId && onEnded) onEnded();
-            };
-            el.onerror = function () {
-              if (currentHtmlAudio === el) currentHtmlAudio = null;
-              try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-              if (mySeq === seqId) {
-                if (onFallback) onFallback(false);
-                if (onEnded) onEnded();
+        if (hasClipData(clipId)) {
+          var ctx = getCtx();
+          var bus = getVoiceBus();
+          if (ctx && bus) {
+            try {
+              var clipBuf = ttsCache.get(clipId);
+              if (!clipBuf) {
+                var rawArr2 = getClipArrayBuffer(clipId);
+                if (!rawArr2 || !rawArr2.byteLength) throw new Error('Empty clip bytes');
+                clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(rawArr2));
               }
-            };
-            await el.play();
-            if (mySeq !== seqId) {
-              if (currentHtmlAudio === el) stopHtmlFallbackAudio();
-              return false;
+              if (mySeq !== seqId) return false;
+              if (typeof ctx.state === 'string' && ctx.state !== 'running') {
+                await ensureAudioRunning();
+              }
+              if (mySeq !== seqId) return false;
+              if (typeof ctx.state === 'string' && ctx.state !== 'running') {
+                fallbackReason = 'audio_interrupted';
+                throw new Error('AudioContext not running: ' + ctx.state);
+              }
+              stopActiveNodesOnly();
+              ttsCache.protect(clipId);
+              var src = ctx.createBufferSource();
+              src._isVoice = true;
+              src.buffer = clipBuf;
+              var g = ctx.createGain();
+              g.gain.value = 1.25;
+              src.connect(g).connect(bus);
+              src.onended = function () {
+                ttsCache.unprotect(clipId);
+                if (currentVoiceSource === src) currentVoiceSource = null;
+                if (mySeq === seqId && onEnded) onEnded();
+              };
+              src.start();
+              var clipMs = Math.round(((clipBuf && clipBuf.duration) || 3) * 1000);
+              voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(3000, clipMs + 1500));
+              currentVoiceSource = src;
+              return true;
+            } catch (err) {
+              ttsCache.unprotect(clipId);
+              if (typeof console !== 'undefined' && console.warn) {
+                console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);
+              }
             }
-            return true;
-          } catch (htmlErr) {
-            if (mySeq !== seqId) return false;
-            if (currentHtmlAudio === el) stopHtmlFallbackAudio();
-            voiceSafetyUntil = 0;
-            if (typeof console !== 'undefined' && console.warn) {
-              console.warn('HTMLAudio fallback error:', clipId, htmlErr);
+          }
+
+          var AudioCtor = (typeof Audio !== 'undefined') ? Audio : (root && root.Audio);
+          if (typeof AudioCtor === 'function' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+            try {
+              if (mySeq !== seqId) return false;
+              stopActiveNodesOnly();
+              var blobBytes = getClipArrayBuffer(clipId);
+              if (!blobBytes || !blobBytes.byteLength) throw new Error('Empty clip bytes');
+              var blob = new Blob([blobBytes], { type: 'audio/mpeg' });
+              var blobUrl = URL.createObjectURL(blob);
+              var el = new AudioCtor(blobUrl);
+              el._blobUrl = blobUrl;
+              el.playsInline = true;
+              var rawVol = Number(getVolume());
+              el.volume = Math.min(1, Math.max(0.1, Number.isFinite(rawVol) ? rawVol : 0.85));
+              voiceSafetyUntil = nowPerf() + 15000;
+              currentHtmlAudio = el;
+              el.onended = function () {
+                if (currentHtmlAudio === el) currentHtmlAudio = null;
+                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                if (mySeq === seqId && onEnded) onEnded();
+              };
+              el.onerror = function () {
+                if (currentHtmlAudio === el) currentHtmlAudio = null;
+                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                if (mySeq === seqId) {
+                  if (onFallback) onFallback(false, fallbackReason);
+                  if (onEnded) onEnded();
+                }
+              };
+              await el.play();
+              if (mySeq !== seqId) {
+                if (currentHtmlAudio === el) stopHtmlFallbackAudio();
+                return false;
+              }
+              return true;
+            } catch (htmlErr) {
+              if (mySeq !== seqId) return false;
+              if (currentHtmlAudio === el) stopHtmlFallbackAudio();
+              voiceSafetyUntil = 0;
+              if (fallbackReason === 'clip_missing') {
+                var ctxNow = getCtx();
+                if (ctxNow && typeof ctxNow.state === 'string' && ctxNow.state !== 'running') {
+                  fallbackReason = 'audio_interrupted';
+                }
+              }
+              if (typeof console !== 'undefined' && console.warn) {
+                console.warn('HTMLAudio fallback error:', clipId, htmlErr);
+              }
             }
           }
         }
-      }
 
-      voiceSafetyUntil = 0;
-      if (onFallback) onFallback(interrupt);
-      if (onEnded) onEnded();
-      return false;
+        voiceSafetyUntil = 0;
+        if (onFallback) onFallback(interrupt, fallbackReason);
+        if (onEnded) onEnded();
+        return false;
+      } finally {
+        pendingPlayCount = Math.max(0, pendingPlayCount - 1);
+      }
     }
 
     return {
@@ -872,6 +919,7 @@
       getSynthSpeakUntil: function () { return synthSpeakUntil; },
       setVoiceSafetyUntil: function (ms) { voiceSafetyUntil = ms; },
       isSpeaking: isSpeaking,
+      isBusy: isBusy,
       stopHtmlFallbackAudio: stopHtmlFallbackAudio,
       stopActiveNodesOnly: stopActiveNodesOnly,
       stopAll: stopAll,

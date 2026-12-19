@@ -238,12 +238,20 @@
       return safeSet(KEYS.PREFS, payload);
     }
 
-    function loadCollection() {
+    function toNonNegInt(v) {
+      var n = Number(v);
+      return (Number.isFinite(n) && n >= 0) ? Math.floor(n) : 0;
+    }
+
+    var KNOWN_CHAPTER_RE = /^ch[1-5]$/;
+
+    function loadCollection(validIds) {
       try {
         var parsed = JSON.parse(safeGet(KEYS.COLLECTION, '{"counts":{},"total":0,"portalDelivered":0}'));
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           return { counts: {}, total: 0, portalDelivered: 0 };
         }
+        var allowSet = Array.isArray(validIds) ? new Set(validIds) : null;
         var rawCounts = (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) ? parsed.counts : {};
         var counts = {};
         var entries = Object.entries(rawCounts);
@@ -251,6 +259,7 @@
         for (var i = 0; i < entries.length; i++) {
           var k = entries[i][0];
           var v = entries[i][1];
+          if (allowSet && !allowSet.has(k)) continue;
           if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
             counts[k] = Math.floor(v);
             countSum += counts[k];
@@ -282,8 +291,8 @@
 
     function recordPortalDelivery(count) {
       var col = loadCollection();
-      var n = count === undefined ? 1 : count;
-      col.portalDelivered = (col.portalDelivered || 0) + Math.max(0, Math.floor(n));
+      var n = count === undefined ? 1 : Number(count);
+      col.portalDelivered = toNonNegInt(col.portalDelivered) + toNonNegInt(n);
       safeSet(KEYS.COLLECTION, col);
       return col;
     }
@@ -332,9 +341,9 @@
                 .map(function (c) { return { lat: c.lat, lon: c.lon }; }),
               home: { lat: z.home.lat, lon: z.home.lon },
               homeMode: z.homeMode === 'here' ? 'here' : 'center',
-              widthM: Number.isFinite(z.widthM) ? Math.round(z.widthM) : 20,
-              heightM: Number.isFinite(z.heightM) ? Math.round(z.heightM) : 20,
-              areaM2: Number.isFinite(z.areaM2) ? Math.round(z.areaM2) : 400
+              widthM: (Number.isFinite(z.widthM) && z.widthM >= 0) ? Math.round(z.widthM) : 20,
+              heightM: (Number.isFinite(z.heightM) && z.heightM >= 0) ? Math.round(z.heightM) : 20,
+              areaM2: (Number.isFinite(z.areaM2) && z.areaM2 >= 0) ? Math.round(z.areaM2) : 400
             };
           })
           .filter(function (z) { return z.corners.length >= 3; })
@@ -372,7 +381,7 @@
               name: String(rt.name || mkName(idx + 1)),
               points: points,
               turnAngleDeg: (ang === 25 || ang === 45 || ang === 90) ? ang : 25,
-              lengthM: Number.isFinite(rt.lengthM) ? Math.round(rt.lengthM) : Math.round(computeLatLonPathMeters(points))
+              lengthM: (Number.isFinite(rt.lengthM) && rt.lengthM >= 0) ? Math.round(rt.lengthM) : Math.max(0, Math.round(computeLatLonPathMeters(points)))
             };
           })
           .filter(function (rt) { return rt.points.length >= 2; })
@@ -444,9 +453,9 @@
           var v = parsed[k];
           if (!v || typeof v !== 'object') return;
           clean[String(k).slice(0, 40)] = {
-            attempts: Math.max(0, Math.floor(Number(v.attempts) || 0)),
-            completed: Math.max(0, Math.floor(Number(v.completed) || 0)),
-            hintsUsed: Math.max(0, Math.floor(Number(v.hintsUsed) || 0)),
+            attempts: toNonNegInt(v.attempts),
+            completed: toNonNegInt(v.completed),
+            hintsUsed: toNonNegInt(v.hintsUsed),
             lastDifficulty: ['learn', 'practise', 'challenge'].includes(v.lastDifficulty) ? v.lastDifficulty : 'learn',
             bestAngleErrDeg: Number.isFinite(v.bestAngleErrDeg) ? Math.max(0, Math.round(v.bestAngleErrDeg)) : null,
             lastSteps: Number.isFinite(v.lastSteps) ? Math.max(0, Math.floor(v.lastSteps)) : null,
@@ -475,7 +484,7 @@
       var r = (result && typeof result === 'object') ? result : {};
       prev.attempts += 1;
       if (r.completed) prev.completed += 1;
-      prev.hintsUsed += Math.max(0, Math.floor(Number(r.hintsUsed) || 0));
+      prev.hintsUsed += toNonNegInt(r.hintsUsed);
       if (['learn', 'practise', 'challenge'].includes(r.difficulty)) prev.lastDifficulty = r.difficulty;
       if (Number.isFinite(r.angleErrDeg)) {
         var err = Math.max(0, Math.round(r.angleErrDeg));
@@ -555,10 +564,10 @@
       } else if (def.introHeard) {
         def.introStatus = 'completed';
       }
-      def.totalHomecomings = Math.max(0, Math.floor(Number(raw.totalHomecomings) || 0));
+      def.totalHomecomings = toNonNegInt(raw.totalHomecomings);
       if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
         Object.keys(raw.homecomingsByCreature).forEach(function (k) {
-          var n = Math.max(0, Math.floor(Number(raw.homecomingsByCreature[k]) || 0));
+          var n = toNonNegInt(raw.homecomingsByCreature[k]);
           if (n > 0) def.homecomingsByCreature[String(k).slice(0, 24)] = n;
         });
       }
@@ -566,16 +575,18 @@
         def.firstHomecomingCreature = raw.firstHomecomingCreature.slice(0, 24);
       }
       if (Array.isArray(raw.unlockedChapters)) {
-        def.unlockedChapters = raw.unlockedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+        def.unlockedChapters = raw.unlockedChapters.filter(function (x) { return typeof x === 'string' && KNOWN_CHAPTER_RE.test(x); }).slice(0, 12);
       }
       if (Array.isArray(raw.completedChapters)) {
-        def.completedChapters = raw.completedChapters.filter(function (x) { return typeof x === 'string'; }).slice(0, 12);
+        def.completedChapters = raw.completedChapters.filter(function (x) { return typeof x === 'string' && KNOWN_CHAPTER_RE.test(x); }).slice(0, 12);
       }
-      if (typeof raw.lastCompletedChapter === 'string') def.lastCompletedChapter = raw.lastCompletedChapter;
+      if (typeof raw.lastCompletedChapter === 'string' && KNOWN_CHAPTER_RE.test(raw.lastCompletedChapter)) {
+        def.lastCompletedChapter = raw.lastCompletedChapter;
+      }
       if (raw.checkpoint && typeof raw.checkpoint === 'object' && typeof raw.checkpoint.sceneId === 'string') {
         def.checkpoint = {
           sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
-          eventIdx: Math.max(0, Math.floor(Number(raw.checkpoint.eventIdx) || 0)),
+          eventIdx: toNonNegInt(raw.checkpoint.eventIdx),
           branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null,
           eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null
         };
@@ -586,7 +597,7 @@
           if (item && typeof item === 'object' && typeof item.sceneId === 'string') {
             def.checkpoints[String(sid).slice(0, 32)] = {
               sceneId: String(item.sceneId).slice(0, 32),
-              eventIdx: Math.max(0, Math.floor(Number(item.eventIdx) || 0)),
+              eventIdx: toNonNegInt(item.eventIdx),
               branchId: typeof item.branchId === 'string' ? item.branchId.slice(0, 32) : null,
               eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null
             };
@@ -639,7 +650,7 @@
           }
           return parsed;
         } catch (_) {
-          return defaultStoryProgress();
+          // Fall through to legacy collection migration so corrupt story JSON does not erase unlocked chapters.
         }
       }
       var migrated = defaultStoryProgress();

@@ -1890,26 +1890,27 @@
     <!-- =================================================================== -->
     <div id="panelPlay" class="tab-panel" role="tabpanel" aria-labelledby="tabPlay">
       <div id="gameStage" class="game-stage">
+        <div id="storageStatusBanner" class="card indoor-boundary-banner hidden" role="status" aria-live="polite" style="margin-bottom: 10px;"></div>
         <!-- First-Run Welcome Setup Card (streamlined 1-tap path to Play; optional setup collapsed) -->
-        <section class="card welcome-card" id="welcomeCard" role="region" aria-label="Flýtiuppsetning">
+        <section class="card welcome-card" id="welcomeCard" role="dialog" aria-modal="true" aria-label="Flýtiuppsetning">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
           <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Ýttu á Spila til að byrja fyrstu leitina innanhúss.</p>
+          <div class="welcome-row">
+            <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
+            <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
+              <button id="btnWelcomeLangIs" class="welcome-pill" type="button" lang="is" aria-pressed="true">Íslenska</button>
+              <button id="btnWelcomeLangEn" class="welcome-pill" type="button" lang="en" aria-pressed="false">English</button>
+              <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
+            </div>
+          </div>
           <div class="btn-row" style="margin-top:4px;">
             <button id="btnWelcomePlayNow" class="big-action primary" type="button">Spila</button>
           </div>
           <details class="settings-section" id="secWelcomeOptions" style="margin-top:6px;">
             <summary id="sumWelcomeOptions">Fleiri valkostir (tungumál, skjálesari, kennsla)</summary>
             <div class="settings-body" style="display:flex; flex-direction:column; gap:8px; padding-top:8px;">
-              <div class="welcome-row">
-                <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
-                <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
-                  <button id="btnWelcomeLangIs" class="welcome-pill" type="button" lang="is" aria-pressed="true">Íslenska</button>
-                  <button id="btnWelcomeLangEn" class="welcome-pill" type="button" lang="en" aria-pressed="false">English</button>
-                  <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
-                </div>
-              </div>
               <div class="welcome-row">
                 <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
               </div>
@@ -1949,7 +1950,7 @@
         </section>
 
         <!-- Victory / Level-Up Celebration Card -->
-        <section class="card victory-card hidden" id="victoryCard" aria-label="Sigur" style="margin-bottom: 14px;">
+        <section class="card victory-card hidden" id="victoryCard" role="dialog" aria-modal="true" aria-label="Sigur" style="margin-bottom: 14px;">
           <h2 id="victoryTitle" tabindex="-1">Allar verur fundnar! 🏆</h2>
           <p id="victoryStats" style="margin:0; color:#dcfce7; font-size:0.98rem;"></p>
           <p id="victoryRule" style="margin:0; color:#bae6fd; font-size:0.9rem;"></p>
@@ -1960,7 +1961,7 @@
         </section>
 
         <!-- Active Riddle Encounter Panel -->
-        <section class="card riddle-card hidden" id="riddleCard" aria-labelledby="riddleTitle" style="margin-bottom: 14px;">
+        <section class="card riddle-card hidden" id="riddleCard" role="dialog" aria-modal="true" aria-labelledby="riddleTitle" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
             <h2 id="riddleTitle" style="color:#e9d5ff;" tabindex="-1">Gáta!</h2>
             <div class="btn-row" style="gap:6px;">
@@ -1974,7 +1975,7 @@
         </section>
 
         <!-- Active Movement Challenge Panel -->
-        <section class="card movement-card hidden" id="movementCard" aria-labelledby="movementTitle" style="margin-bottom: 14px;">
+        <section class="card movement-card hidden" id="movementCard" role="dialog" aria-modal="true" aria-labelledby="movementTitle" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
             <h2 id="movementTitle" style="color:#86efac;" tabindex="-1">Hreyfiþraut! 🏃</h2>
             <div class="btn-row" style="gap:6px;">
@@ -2025,7 +2026,7 @@
           <h2 id="posRecoveryTitle" tabindex="-1" style="margin:0 0 6px; font-size:1rem; color:#fde68a;">Staðfestu staðsetningu</h2>
           <p id="posRecoveryDesc" style="margin:0 0 8px; font-size:0.9rem; color:#e2e8f0;"></p>
           <div class="btn-row">
-            <button id="btnPosRecoveryStationary" class="small primary" type="button">Ég stóð á sama stað</button>
+            <span id="posRecoveryStationaryWrap"><button id="btnPosRecoveryStationary" class="small primary" type="button">Ég stóð á sama stað</button></span>
             <button id="btnPosRecoveryRecenter" class="small" type="button">Ég er aftur á miðju</button>
           </div>
         </section>
@@ -2187,6 +2188,7 @@
 
         <!-- Pre-Start Setup Prompt (dialog isolated from background while open) -->
         <section class="card welcome-card hidden" id="startPromptCard" role="dialog" aria-modal="true" aria-labelledby="startPromptTitle" aria-describedby="startPromptDesc" style="margin-bottom: 14px;">
+          <div id="startPromptSrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
           <h2 id="startPromptTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Áður en leikur hefst</h2>
           <p id="startPromptDesc" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
 
@@ -2424,7 +2426,7 @@
 
         <!-- 1. VOICE, CUES & ACCESSIBILITY (Collapsed by default for fast 1-7 swipe navigation) -->
         <details class="settings-section" id="secVoiceA11y">
-          <summary><span role="heading" aria-level="3" id="sumVoiceA11y">Rödd, vísbendingar og aðgengi <span aria-hidden="true">🔊</span></span></summary>
+          <summary><span id="sumVoiceA11y">Rödd, vísbendingar og aðgengi <span aria-hidden="true">🔊</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpGeneralA11y">Skjálesari og rödd</h4>
@@ -2483,7 +2485,7 @@
 
         <!-- 2. GAMEPLAY & VOLUME -->
         <details class="settings-section" id="secGeneral">
-          <summary><span role="heading" aria-level="3" id="sumGeneral">Leikreglur og hljóð <span aria-hidden="true">⚙️</span></span></summary>
+          <summary><span id="sumGeneral">Leikreglur og hljóð <span aria-hidden="true">⚙️</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpGeneralAudio">Tungumál og hljóð</h4>
@@ -2545,7 +2547,7 @@
 
         <!-- 3. INDOOR FINE-TUNING -->
         <details class="settings-section" id="secIndoor">
-          <summary><span role="heading" aria-level="3" id="sumIndoor">Innanhúss stillingar <span aria-hidden="true">🏠</span></span></summary>
+          <summary><span id="sumIndoor">Innanhúss stillingar <span aria-hidden="true">🏠</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpIndoorSetup">Innanhúss rými og kortlagning</h4>
@@ -2634,7 +2636,7 @@
 
         <!-- 4. OUTDOOR / GPS FINE-TUNING -->
         <details class="settings-section" id="secGps">
-          <summary><span role="heading" aria-level="3" id="sumGps">Utandyra og GPS <span aria-hidden="true">🌍</span></span></summary>
+          <summary><span id="sumGps">Utandyra og GPS <span aria-hidden="true">🌍</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpOutdoorGps">GPS og stefna</h4>
@@ -2669,7 +2671,7 @@
 
         <!-- 5. APP & UPDATES (Safe check only; destructive erase is separated in Advanced) -->
         <details class="settings-section" id="secUpdates">
-          <summary><span role="heading" aria-level="3" id="sumUpdates">App og uppfærslur <span aria-hidden="true">🔄</span></span></summary>
+          <summary><span id="sumUpdates">App og uppfærslur <span aria-hidden="true">🔄</span></span></summary>
           <div class="settings-body">
             <div class="settings-group" id="grpAppUpdatesBox">
               <h4 class="group-heading" id="grpAppUpdates">Athuga nýja útgáfu</h4>
@@ -2689,7 +2691,7 @@
 
         <!-- 6. ADVANCED & TEACHER TOOLS (Top-level peer section — no nested accordion!) -->
         <details class="settings-section" id="secAdvanced">
-          <summary><span role="heading" aria-level="3" id="sumAdvanced">Ítarlegar stillingar og kennaratól <span aria-hidden="true">🔧</span></span></summary>
+          <summary><span id="sumAdvanced">Ítarlegar stillingar og kennaratól <span aria-hidden="true">🔧</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpAdvAudio">Ítarlegar hljóðstillingar</h4>
@@ -2785,7 +2787,7 @@
 
         <!-- 7. GUIDE, USER MANUAL & FAQ (At bottom of Settings so settings stay fast to reach) -->
         <details class="settings-section" id="secGuide">
-          <summary><span role="heading" aria-level="3" id="sumGuide">Leiðbeiningar, handbók og algengar spurningar <span aria-hidden="true">📖</span></span></summary>
+          <summary><span id="sumGuide">Leiðbeiningar, handbók og algengar spurningar <span aria-hidden="true">📖</span></span></summary>
           <div class="settings-body">
             <div class="settings-group">
               <h4 class="group-heading" id="grpQuickStart">Flýtileiðarvísir (30 sekúndur)</h4>

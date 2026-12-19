@@ -217,7 +217,7 @@
       level: state.level,
       difficulty: state.difficulty,
       ageProfile: state.ageProfile,
-      calmMode: !!(chkCalmMode && chkCalmMode.checked),
+      calmMode: state.ageProfile === 'under6' || !!(chkCalmMode && chkCalmMode.checked),
       activeCountPref: state.activeCountPref,
       riddlesActive: isRiddlesActive()
     });
@@ -909,6 +909,7 @@
   const positionRecoveryBanner = $('positionRecoveryBanner');
   const posRecoveryTitle = $('posRecoveryTitle');
   const posRecoveryDesc = $('posRecoveryDesc');
+  const posRecoveryStationaryWrap = $('posRecoveryStationaryWrap');
   const btnPosRecoveryStationary = $('btnPosRecoveryStationary');
   const btnPosRecoveryRecenter = $('btnPosRecoveryRecenter');
   const introNextActionCard = $('introNextActionCard');
@@ -1089,7 +1090,11 @@
       const graph = createAudioGraph(AudioContextClass, {
         volume: parseFloat(volSlider.value),
         wetGainValue: 0.55,
-        shouldResume: () => state.running
+        shouldResume: () => state.running,
+        isHidden: () => (typeof document !== 'undefined' && Boolean(document.hidden)),
+        onResumeFailed: () => {
+          if (state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
+        }
       });
       if (!graph) return;
       audioCtx = graph.ctx;
@@ -1131,7 +1136,10 @@
         audioResumeRejectCount++;
         if (!fromGesture) audioResumeRejectedUntilGesture = true;
         recordDiag('audio', 'resume_rejected');
+      }).finally(() => {
+        if (audioResumePromise === p) audioResumePromise = null;
       });
+      audioResumePromise = p;
       return p;
     } catch (_) {
       audioResumeRejectCount++;
@@ -1140,33 +1148,52 @@
       return null;
     }
   }
-  async function ensureAudioRunning() {
+  async function ensureAudioRunning(fromGesture = false) {
     initAudio();
     if (!audioCtx || audioCtx.state === 'running') return;
+    if (fromGesture) {
+      audioResumeRejectedUntilGesture = false;
+    } else if (audioResumeRejectedUntilGesture) {
+      return;
+    }
     const now = nowPerf();
-    if (audioResumePromise) return audioResumePromise;
-    if (now - lastAudioResumeAttemptAt < 250) return;
-    lastAudioResumeAttemptAt = now;
-    let timerId = null;
-    audioResumePromise = (async () => {
+    if (audioResumePromise) {
+      let waitTimer = null;
       try {
         await Promise.race([
-          Promise.resolve(audioCtx.resume()).then(() => {
-            audioResumeRejectedUntilGesture = false;
-            audioResumeRejectCount = 0;
-          }).catch(() => {
-            audioResumeRejectCount++;
-            recordDiag('audio', 'resume_rejected');
-          }),
-          new Promise((resolve) => { timerId = setTimeout(resolve, 250); })
+          audioResumePromise,
+          new Promise((resolve) => { waitTimer = setTimeout(resolve, 250); })
         ]);
       } catch (_) {
       } finally {
-        if (timerId) clearTimeout(timerId);
-        audioResumePromise = null;
+        if (waitTimer) clearTimeout(waitTimer);
       }
-    })();
-    return audioResumePromise;
+      return;
+    }
+    if (now - lastAudioResumeAttemptAt < 250) return;
+    lastAudioResumeAttemptAt = now;
+    let timerId = null;
+    const rawResume = Promise.resolve(audioCtx.resume()).then(() => {
+      audioResumeRejectedUntilGesture = false;
+      audioResumeRejectCount = 0;
+    }).catch(() => {
+      audioResumeRejectCount++;
+      if (!fromGesture) audioResumeRejectedUntilGesture = true;
+      recordDiag('audio', 'resume_rejected');
+    });
+    const tracked = rawResume.finally(() => {
+      if (audioResumePromise === tracked) audioResumePromise = null;
+    });
+    audioResumePromise = tracked;
+    try {
+      await Promise.race([
+        tracked,
+        new Promise((resolve) => { timerId = setTimeout(resolve, 250); })
+      ]);
+    } catch (_) {
+    } finally {
+      if (timerId) clearTimeout(timerId);
+    }
   }
 
   function isVoiceSpeaking() { return voice.isSpeaking(); }
@@ -1203,15 +1230,18 @@
     }
   }
 
-  function silenceDirectionalAudioForGpsLoss() {
-    if (Array.isArray(state.targets)) {
-      for (const tg of state.targets) {
-        if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
-          tg._activeSfxSource = null;
-        }
+  function stopAllTargetSfxSources() {
+    if (!Array.isArray(state.targets)) return;
+    for (const tg of state.targets) {
+      if (tg && tg._activeSfxSource) {
+        try { tg._activeSfxSource.stop(); } catch (_) {}
+        tg._activeSfxSource = null;
       }
     }
+  }
+
+  function silenceDirectionalAudioForGpsLoss() {
+    stopAllTargetSfxSources();
     updateContinuousSpeechDucking();
   }
 
@@ -1516,9 +1546,15 @@
     const tabPanels = [$('panelPlay'), $('panelCollection'), $('panelSettings')];
     const playCardSiblings = [
       betaBannerWrap, welcomeCard, $('tutorialCard'), $('victoryCard'), $('riddleCard'), $('movementCard'),
-      portalBanner, indoorBoundaryBanner, learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
+      portalBanner, indoorBoundaryBanner, audioRecoveryBanner, positionRecoveryBanner, introNextActionCard,
+      learningCardEl, startPromptCard, indoorRoomCard, cviFocusCard,
       mainPlayCard, $('simControls'), radarCard
     ];
+    if (victoryCard) {
+      const nonBlockingToast = Boolean(state.levelBannerOpen && state.running);
+      setAttrIfChanged(victoryCard, 'role', nonBlockingToast ? 'region' : 'dialog');
+      setAttrIfChanged(victoryCard, 'aria-modal', nonBlockingToast ? 'false' : 'true');
+    }
     const shouldIsolate = new Set();
 
     if (drawerOpen) {
@@ -1531,18 +1567,22 @@
       [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== learningCardEl) shouldIsolate.add(el); });
     } else if (startOpen) {
-      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== startPromptCard) shouldIsolate.add(el); });
     } else if (roomOpen) {
       [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav'), srLive].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== indoorRoomCard) shouldIsolate.add(el); });
     } else if (riddleOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== riddleCard) shouldIsolate.add(el); });
     } else if (movementOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== movementCard) shouldIsolate.add(el); });
     } else if (victoryOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== victoryCard) shouldIsolate.add(el); });
     } else if (welcomeOpen) {
+      [$('appHeader'), $('modeSwitchBar'), $('shareImportBanner'), $('mainNav')].forEach((el) => { if (el) shouldIsolate.add(el); });
       playCardSiblings.forEach((el) => { if (el && el !== welcomeCard) shouldIsolate.add(el); });
     }
 
@@ -1809,12 +1849,16 @@
     }
     if (!perm || perm.motion === 'unsupported') {
       state.strideCal.pending = false;
-      speakSystem(t().msgMotionUnsupported || t().msgMotionDenied, true, ['motion_denied']);
+      const msg = t().msgStrideCalMotionDenied || t().msgMotionUnsupported || t().msgMotionDenied;
+      if (strideCalStatus) setTextIfChanged(strideCalStatus, msg);
+      speakSystem(msg, true, ['motion_denied']);
       return false;
     }
     if (perm.motion === 'denied' || perm.orientation === 'denied') {
       state.strideCal.pending = false;
-      speakSystem(t().msgMotionDenied, true, ['motion_denied']);
+      const msg = t().msgStrideCalMotionDenied || t().msgMotionDenied;
+      if (strideCalStatus) setTextIfChanged(strideCalStatus, msg);
+      speakSystem(msg, true, ['motion_denied']);
       return false;
     }
     await ensureAudioRunning();
@@ -1968,10 +2012,19 @@
     }
     if (!perm || perm.motion === 'unsupported' || perm.motion === 'denied' || perm.orientation === 'denied') {
       const hadFocus = isFocusInside(indoorRoomCard);
+      const returnSurface = state.indoorRoom.returnSurface;
       state.indoorRoom.pending = false;
       state.indoorRoom.phase = 'idle';
+      state.indoorRoom.returnSurface = 'play';
       syncIndoorRoomUI();
-      if (hadFocus) restorePlayFocus();
+      if (returnSurface === 'start_prompt' && startPromptCard) {
+        openStartPrompt({ initialIndoorView: 'configure', silent: true });
+        if (btnStartPromptMapRoom) focusSafely(btnStartPromptMapRoom);
+      } else if (returnSurface === 'quick_drawer') {
+        setQuickDrawerOpen(true, 'play');
+      } else if (hadFocus) {
+        restorePlayFocus();
+      }
       const msg = (!perm || perm.motion === 'unsupported')
         ? (t().msgMotionUnsupported || t().msgMotionDenied)
         : (t().msgRoomMotionDenied || t().msgMotionDenied);
@@ -2026,7 +2079,7 @@
     }
     const capR = Math.max(0.8, Math.min(1.5, state.indoorCatchRadiusM || 1.0));
     if (Math.hypot((w2 / 2) * 0.90, (w1 / 2) * 0.90) <= capR) {
-      speakSystem(t().msgInvalidIndoorCalibration, true);
+      speakSystem(t().msgRoomTooSmallForCatchRadius || t().msgInvalidIndoorCalibration, true);
       return false;
     }
     const existingRooms = loadSavedIndoorRooms();
@@ -2357,8 +2410,12 @@
       state.dirStyle = 'clock';
       state.distStyle = 'meters';
       state.difficulty = 'medium';
-      state.riddlesUserOverride = 'on';
-      if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
+      if (state.riddlesExplicitUserSet && state.riddlesUserOverride === 'off') {
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+      } else {
+        state.riddlesUserOverride = 'on';
+        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
+      }
       if (chkCalmMode) chkCalmMode.checked = false;
       if (!keepActivePersonalStride) {
         state.strideProfile = 'adult';
@@ -2505,7 +2562,11 @@
     state.settingsOpen = (target === 'settings');
     state.collectionOpen = (target === 'collection');
     if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
-    if (target !== 'play') cancelRadarPeek();
+    if (target !== 'play') {
+      cancelRadarPeek();
+      stopAllTargetSfxSources();
+      if (state.running || state.activeRiddle || state.activeMovement) stopAllVoice();
+    }
     if (target !== 'settings') cancelStrideCalibration(false);
 
     if (leavingCollection || target !== 'collection') {
@@ -2765,6 +2826,10 @@
       }
       if (typeof syncHomePortalCheckbox === 'function') syncHomePortalCheckbox();
       if (typeof p.calmMode === 'boolean') chkCalmMode.checked = p.calmMode;
+      if (p.ageProfile === 'under6' && chkCalmMode) chkCalmMode.checked = true;
+      if (p.riddlesUserOverride === 'on' || p.riddlesUserOverride === 'off') {
+        state.riddlesExplicitUserSet = true;
+      }
       if (typeof p.focusDuck === 'boolean') chkFocusDuck.checked = p.focusDuck;
       if (typeof p.highContrast === 'boolean') chkHighContrast.checked = p.highContrast;
       if (typeof p.cviFocus === 'boolean') {
@@ -2931,7 +2996,7 @@
       applyThemeFlags();
       if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
       if (typeof renderSafeSpots === 'function') renderSafeSpots();
-      if (needsV2Migration) savePrefs();
+      if (needsV2Migration || needsV3GyroMigration) savePrefs();
     } catch (_) {}
   }
 
@@ -3014,7 +3079,7 @@
     }
     announceSR(L.chorusPlayingMsg);
     if (typeof playAmbientBreezePulse === 'function' && sfxBus) {
-      playAmbientBreezePulse(sfxBus);
+      playAmbientBreezePulse(1.0);
     }
     if (typeof playFairytalePortalBeacon === 'function' && sfxBus) {
       playFairytalePortalBeacon(sfxBus);
@@ -3066,7 +3131,7 @@
         }, 900));
         state.collectionChorusTimers.push(schedTimeout(() => {
           if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
-          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(1.0);
           if (cast[0]) scheduleCreatureCall(cast[0], 0, 300, 2.2);
         }, 2100));
         state.collectionChorusTimers.push(schedTimeout(() => {
@@ -3081,7 +3146,7 @@
         onEnded: () => {
           if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
           // Ambient breeze + returning creature call between speakers
-          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(sfxBus);
+          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(1.0);
           const nextCreature = cast[qIdx % cast.length];
           if (nextCreature) scheduleCreatureCall(nextCreature, -angles[qIdx % angles.length], 250, 2.8);
           state.collectionChorusTimers.push(schedTimeout(() => {
@@ -3528,6 +3593,10 @@
       srLive.textContent = msg;
       return;
     }
+    if (startPromptCard && !startPromptCard.classList.contains('hidden') && $('startPromptSrLive')) {
+      $('startPromptSrLive').textContent = msg;
+      return;
+    }
     if (indoorRoomCard && !indoorRoomCard.classList.contains('hidden') && $('indoorRoomSrLive')) {
       $('indoorRoomSrLive').textContent = msg;
       return;
@@ -3547,7 +3616,7 @@
 
     // Prefer offline Web Audio Piper clips whenever available across all languages so iOS Safari
     // speechSynthesis never hijacks AVAudioSession or glitches 3D spatial audio during gameplay.
-    const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && voiceBus
+    const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && voiceBus
       && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
     if (hasOfflineKeys) {
       if (!interrupt && isVoiceSpeaking()) {
@@ -4942,7 +5011,13 @@
       clearSchedTimeout(state.levelVoiceTimerId);
       state.levelVoiceTimerId = null;
     }
-    state.targets.forEach((tg) => { if (tg.panner) tg.panner.disconnect(); });
+    state.targets.forEach((tg) => {
+      if (tg._activeSfxSource) {
+        try { tg._activeSfxSource.stop(); } catch (_) {}
+        tg._activeSfxSource = null;
+      }
+      if (tg.panner) tg.panner.disconnect();
+    });
     state.targets = [];
     state.pendingRespawns = [];
     closeRiddle();
@@ -5992,6 +6067,10 @@
 
   function handleCreatureEscape(tg, rules) {
     const name = tg.arch.names[state.lang];
+    if (tg._activeSfxSource) {
+      try { tg._activeSfxSource.stop(); } catch (_) {}
+      tg._activeSfxSource = null;
+    }
     if (audioCtx && tg.panner) {
       playScurrySound(audioCtx, tg.panner.input);
       const oldPanner = tg.panner;
@@ -6169,8 +6248,7 @@
       state.tutorialTimerId = null;
     }
     state.tutorialPendingAction = null;
-    state.activeRiddle = null;
-    riddleCard.classList.add('hidden');
+    closeRiddle();
     if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
     if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
     if (typeof releasePortalQueue === 'function') releasePortalQueue(false);
@@ -6254,12 +6332,21 @@
     }
     state.indoorOriginDeg = state.lastRawCompassDeg !== null ? state.lastRawCompassDeg : null;
     state.parkCenter = { x: 0, y: 0 };
+    if (state.mode === 'indoor' && indoorTracker) {
+      const prevSnap = indoorTracker.getSnapshot();
+      if (!prevSnap.confirmationRequired) {
+        indoorTracker.establishSession(captureCurrentIndoorReference(), nowPerf());
+        syncPositionRecoveryUI();
+      } else {
+        presentPositionConfirmationUI(prevSnap.reason || 'unobserved_motion');
+      }
+    }
     state.lastTickAt = nowPerf();
 
     let tutDist = state.mode === 'indoor' ? 3.0 : (state.mode === 'gps' ? 10.0 : 5.5);
     const rightRad = (normalizeDeg(initialHeading + 90) * Math.PI) / 180;
-    let tutX = Math.sin(rightRad) * tutDist;
-    let tutY = Math.cos(rightRad) * tutDist;
+    let tutX = state.player.x + Math.sin(rightRad) * tutDist;
+    let tutY = state.player.y + Math.cos(rightRad) * tutDist;
     if (state.mode === 'indoor') {
       const calCheck = validateIndoorCalibration();
       if (!calCheck.valid) {
@@ -6358,6 +6445,7 @@
         indoorPdr.clearPendingMotion();
         indoorPdr.headingDeg = state.player.heading;
       }
+      rearmIndoorSensorWatchdog(nowPerf());
     } else {
       state.player.x = 0;
       state.player.y = 0;
@@ -6458,9 +6546,11 @@
         const doneChoice = () => {
           activeSynthUtterances.delete(utt);
           if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
+          updateContinuousSpeechDucking();
         };
         activeSynthUtterances.add(utt);
         voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, choicesSpoken.length * 80)));
+        updateContinuousSpeechDucking();
         utt.onend = doneChoice;
         utt.onerror = doneChoice;
         window.speechSynthesis.speak(utt);
@@ -6473,10 +6563,10 @@
     const { target, riddle } = state.activeRiddle;
     stopAllVoice();
 
-    const mySeq = state.voiceSeqId;
+    const mySeq = voice.getSeqId();
     if (riddle.isSoundMatch) {
       const playSampleAndChoices = () => {
-        if (mySeq !== state.voiceSeqId || !state.activeRiddle || state.activeRiddle.riddle !== riddle) return;
+        if (mySeq !== voice.getSeqId() || !state.activeRiddle || state.activeRiddle.riddle !== riddle) return;
         const buf = (riddle.soundSfxId && sfxBuffers && sfxBuffers[riddle.soundSfxId])
           ? sfxBuffers[riddle.soundSfxId]
           : getCreatureSfxBuffer(riddle.soundCreatureId);
@@ -6710,7 +6800,7 @@
       const exact = MOVEMENT_CHALLENGES.find((c) => c.id === forcedId);
       if (exact) return exact;
     }
-    const calmOnly = !!(chkCalmMode && chkCalmMode.checked);
+    const calmOnly = state.ageProfile === 'under6' || !!(chkCalmMode && chkCalmMode.checked);
     const preferredTier = getMovementTierForProfile();
     const tierOrder = preferredTier === 'easy'
       ? ['easy', 'medium', 'hard']
@@ -7279,9 +7369,9 @@
         clearSchedTimeout(state.levelVoiceTimerId);
         state.levelVoiceTimerId = null;
       }
-      if (!state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
+      if (state.running && !isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !chkSrMode.checked) {
         speakSystem(lvlMsg, true, unlockedRiddlesNow ? ['levelup', 'riddles_unlocked'] : ['levelup'], true, opts.afterLevelVoice || null);
-      } else if (typeof opts.afterLevelVoice === 'function') {
+      } else if (state.running && !isBrowsingMenus() && typeof opts.afterLevelVoice === 'function') {
         opts.afterLevelVoice();
       }
     };
@@ -7314,7 +7404,9 @@
       if (state.announcedChapterUnlocks.has(chId)) continue;
       state.announcedChapterUnlocks.add(chId);
       const scene = StoryBank && StoryBank.scenes ? StoryBank.scenes[chId] : null;
-      const title = (scene && scene.title && (scene.title[state.lang] || scene.title.en)) || chId;
+      const titlesObj = scene && (scene.titles || scene.title);
+      const rawTitle = (titlesObj && (titlesObj[state.lang] || titlesObj.en)) || chId;
+      const title = String(rawTitle).replace(/^[^—]+—\s*/, '').trim() || rawTitle;
       const numMatch = /^ch(\d+)$/.exec(chId);
       const num = numMatch ? Number(numMatch[1]) : 1;
       if (chId === 'ch1' && typeof L.msgStoryChapterUnlockedFirst === 'function') {
@@ -7382,7 +7474,7 @@
           clearSchedTimeout(state.tutorialTimerId);
           state.tutorialTimerId = null;
         }
-        if (state.tutorialStep > 0) {
+        if (state.tutorialStep > 0 && state.running && !isBrowsingMenus()) {
           state.tutorialPendingAction = null;
           endTutorial(true, { silentDone: true });
           if (firstDeliveredId) playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
@@ -7525,6 +7617,10 @@
     const L = t();
     const name = target.arch.names[state.lang];
     target.found = true;
+    if (target._activeSfxSource) {
+      try { target._activeSfxSource.stop(); } catch (_) {}
+      target._activeSfxSource = null;
+    }
     if (target.panner) { target.panner.disconnect(); target.panner = null; }
     closeRiddle();
     closeMovementChallenge();
@@ -7750,7 +7846,8 @@
           : L.msgCaughtNoRiddle(name, res.total, state.score, curCfg.nextPoints)));
     const portalCarrySr = portalGuidanceText ? ` ${portalGuidanceText}` : '';
     const unlockCarrySr = catchUnlockText ? ` ${catchUnlockText}` : '';
-    announceSR(`${winMsg}${unlockCarrySr}${portalCarrySr}`);
+    const walkGoalSr = (walkGoalCompletedNow > 0 && chkSrMode.checked) ? ` ${buildSpokenOmSummary(walkGoalCompletedNow)}` : '';
+    announceSR(`${winMsg}${unlockCarrySr}${portalCarrySr}${walkGoalSr}`);
     const winKey = (rand() < 0.5 && EMBEDDED_AUDIO.tts[`${state.lang}|${target.arch.id}|win2`]) ? 'win2' : 'win';
     const speakWalkGoalDone = walkGoalCompletedNow > 0 ? () => {
       speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
@@ -7783,7 +7880,7 @@
       state.hudFlashUntil = nowPerf() + 6500;
       playLevelUpFanfare();
       if (chkSrMode.checked) {
-        speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
+        addLog(buildSpokenOmSummary(walkGoalCompletedNow));
       }
     }
     playPiperClip(target.arch.id, winKey, winMsg, afterWin);
@@ -7874,7 +7971,9 @@
     const nearest = getNearestUnfound();
     if (!nearest) return false;
     const capR = captureRadius();
-    const beckonMaxR = Math.max(3.5, activePlayRadiusM() * 0.85);
+    const beckonMaxR = (state.mode === 'indoor' && isIndoorRoomActive())
+      ? Math.max(3.5, Math.hypot(state.indoorRoom.widthM, state.indoorRoom.lengthM))
+      : Math.max(3.5, activePlayRadiusM() * 0.85);
     const fromJump = !!(opts && opts.fromJump);
     const now = nowPerf();
     const cooldownMs = fromJump ? 700 : 1800;
@@ -8239,6 +8338,8 @@
       !state.activeRiddle &&
       !state.indoorFallbackControls &&
       !isBrowsingMenus() &&
+      !isAudioRecoveryBlocking() &&
+      !state.introAwaitingChoice &&
       indoorTracker &&
       !isPositionConfirmationRequired()
     ) {
@@ -8279,7 +8380,7 @@
         indoorTracker.onMissingSensorCoverage(now, stallReason);
         syncIndoorTrackerToState();
         presentPositionConfirmationUI(stallReason);
-        renderUI();
+        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
         return;
       }
     }
@@ -8287,7 +8388,7 @@
     // even while audio recovery, introductory completion choices, or menus are open.
     // When position confirmation is required, suspend movement-dependent gameplay and misleading guidance.
     if (isPositionConfirmationRequired() || (state.mode === 'indoor' && state.running && !isIndoorMovementAllowed())) {
-      renderUI();
+      if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
       return;
     }
     if (state.mode === 'indoor' && state.running) {
@@ -8301,7 +8402,7 @@
       }
       evaluateAndAnnounceBoundary(now, activeR);
       if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
-        renderUI();
+        if (state.activeTab === 'play' && !state.quickDrawerOpen) renderUI();
         return;
       }
     } else if (isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice) {
@@ -8425,7 +8526,7 @@
           if (!tg.warnedUrgent && remSec !== null && remSec <= 8 && remSec > 0) {
             tg.warnedUrgent = true;
             playTimerTick(true);
-            if (chkAutoAnnounce.checked && now >= (state.accomplishmentHoldUntil || 0)) {
+            if (chkAutoAnnounce.checked && now >= (state.accomplishmentHoldUntil || 0) && now >= (state.boundaryPriorityUntil || 0)) {
               speakSystem(t().msgHurry(tg.arch.names[state.lang], Math.ceil(remSec)), false, ['hurry']);
             }
           }
@@ -8577,7 +8678,11 @@
 
       if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval) {
         if (audioCtx.state !== 'running') {
-          safeResumeAudioContext(false);
+          if (audioCtx.state === 'interrupted' && (audioResumeRejectedUntilGesture || audioResumeRejectCount > 0) && !isBrowsingMenus()) {
+            showAudioRecoveryBanner();
+          } else {
+            safeResumeAudioContext(false);
+          }
         } else {
           tg.lastPlayedAt = now;
           const duckGain = AudioWorld.computeTargetDuckGain({
@@ -8603,16 +8708,16 @@
         const distKey = distanceSysKey(dist);
         const sinceLastAnnounceMs = now - (tg.lastAutoAnnounceAt || 0);
         const gpsMode = state.mode === 'gps';
-        if (dist <= capR && !tg.announcedNear && (!gpsMode || sinceLastAnnounceMs >= 1800 || dist <= capR * 0.75)) {
+        if (dist <= capR && !tg.announcedNear && (sinceLastAnnounceMs >= (gpsMode ? 1800 : 1200) || dist <= capR * 0.75)) {
           tg.announcedNear = true;
           tg.lastAutoAnnounceAt = now;
           haptic([25, 40, 25]);
           speakSystem(t().msgNearPrompt(name), true, ['near']);
-        } else if (dist <= closeThresh && dist > capR && !tg.announcedClose && (!gpsMode || sinceLastAnnounceMs >= 2500)) {
+        } else if (dist <= closeThresh && dist > capR && !tg.announcedClose && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
           tg.announcedClose = true;
           tg.lastAutoAnnounceAt = now;
           speakSystem(t().msgDistClose(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey]);
-        } else if (dist <= farThresh && dist > closeThresh && !tg.announcedFar && (!gpsMode || sinceLastAnnounceMs >= 2500)) {
+        } else if (dist <= farThresh && dist > closeThresh && !tg.announcedFar && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
           tg.announcedFar = true;
           tg.lastAutoAnnounceAt = now;
           speakSystem(t().msgDistFar(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey]);
@@ -8667,7 +8772,7 @@
           const anyFromOutside = state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
           if (homeDist <= pRad && anyFromOutside) {
             deliverCarriedToPortal({ silentFocus: true });
-          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking()) {
+          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !state.portalAnnouncedNear && anyFromOutside && !isVoiceSpeaking() && now >= (state.boundaryPriorityUntil || 0) && now >= (state.accomplishmentHoldUntil || 0)) {
             state.portalAnnouncedNear = true;
             haptic([25, 35, 25]);
             playPortalVoice('near', t().msgPortalNear, t().explorerMsgNear, null, true);
@@ -8707,7 +8812,7 @@
               lr.lastEndAnnouncedAt = now;
               lr.announcedTurnKeys = {};
             }
-          } else if (guide.upcomingTurn) {
+          } else if (guide.upcomingTurn && now >= (state.accomplishmentHoldUntil || 0) && now >= (state.boundaryPriorityUntil || 0)) {
             if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
             lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
             lr.lastTurnCueAt = now;
@@ -8897,6 +9002,12 @@
     setTxt('posRecoveryDesc', L.posRecoveryDesc);
     setTxt('btnPosRecoveryStationary', L.posRecoveryStationaryBtn);
     setTxt('btnPosRecoveryRecenter', L.posRecoveryRecenterBtn);
+    if (introNextActionCard && !introNextActionCard.classList.contains('hidden')) {
+      const introArch = getCreatureById((state.introHunt && state.introHunt.creatureId) || 'cricket');
+      const introName = introArch && introArch.names ? (introArch.names[state.lang] || introArch.names.en) : '';
+      if (introNextTitle && typeof L.introNextTitle === 'function') setTextIfChanged(introNextTitle, L.introNextTitle(introName));
+      if (introNextDesc && typeof L.introNextDesc === 'function') setTextIfChanged(introNextDesc, L.introNextDesc(introName));
+    }
     setTxt('btnIntroNextHunt', L.introNextHuntBtn);
     setTxt('btnIntroOpenCollection', stripTrailingIcon(L.tabCollection));
     setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
@@ -9138,7 +9249,13 @@
     setTxt('lblRulesIntro', L.rulesIntro);
     setLabelWithIcon(btnResetScore, L.resetScoreBtn);
     if ($('uiSafety')) $('uiSafety').innerHTML = L.safety;
-    const showResumeBtn = Boolean(state.hasStartedOnce && state.sessionConfigured);
+    const hasResumableWork = Boolean(
+      state.targets.some((tg) => !tg.found) ||
+      state.carriedCreatures.length > 0 ||
+      state.pendingRespawns.length > 0 ||
+      state.deferredPortalRespawn
+    );
+    const showResumeBtn = Boolean(state.hasStartedOnce && state.sessionConfigured && hasResumableWork);
     setLabelWithIcon(btnStart, state.running ? L.pause : (showResumeBtn ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
     setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
     if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, L.switchToIndoor);
@@ -9279,7 +9396,10 @@
 
   function formatModeLabel(L) {
     if (state.mode === 'gps') {
-      return (isGpsReady() && state.gpsAccuracy !== null && Number.isFinite(state.gpsAccuracy))
+      if (!isGpsReady()) {
+        return `${L.modeGps} (${L.modeGpsWaiting || 'Waiting for GPS'})`;
+      }
+      return (state.gpsAccuracy !== null && Number.isFinite(state.gpsAccuracy))
         ? `${L.modeGps} (±${Math.round(state.gpsAccuracy)}m)`
         : L.modeGps;
     }
@@ -9371,7 +9491,9 @@
         else btnCviAction.removeAttribute('aria-disabled');
       }
     }
-    const beckonMaxR = Math.max(3.5, activeR * 0.85);
+    const beckonMaxR = (state.mode === 'indoor' && isIndoorRoomActive())
+      ? Math.max(3.5, Math.hypot(state.indoorRoom.widthM, state.indoorRoom.lengthM))
+      : Math.max(3.5, activeR * 0.85);
     const beckonBlockedCommon = !nearest || !state.running || isAudioRecoveryBlocking() || state.introAwaitingChoice || (state.mode === 'gps' && !isGpsReady()) || (state.mode === 'indoor' && isPositionConfirmationRequired()) || nearest.dist > beckonMaxR || !!state.activeRiddle || !!state.activeMovement || portalEscortFull;
     const beckonSoftDisabled = !beckonBlockedCommon && nearest.dist <= capR;
     if (btnBeckon) {
@@ -9546,7 +9668,15 @@
       if (btnAnnounce) setLabelWithIcon(btnAnnounce, L.announceBtn);
     }
 
-    if (!portalEscortFull && nearest) {
+    if (!portalEscortFull && state.mode === 'gps' && !isGpsReady()) {
+      const waitTxt = L.modeGpsWaiting || 'Waiting for GPS';
+      if (state.showStats || force) {
+        setTextIfChanged(statNearest, waitTxt);
+      }
+      if (!btnInteract.disabled) btnInteract.disabled = true;
+      btnInteract.removeAttribute('aria-disabled');
+      setTextIfChanged(btnInteract, waitTxt);
+    } else if (!portalEscortFull && nearest) {
       const rel = relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading);
       const clock = clockFaceFromRelDeg(rel);
       const name = nearest.target.arch.names[state.lang];
@@ -9869,9 +9999,11 @@
         const doneSingle = () => {
           activeSynthUtterances.delete(utt);
           if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
+          updateContinuousSpeechDucking();
         };
         activeSynthUtterances.add(utt);
         voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, String(riddle.choices[selIdx] || '').length * 80)));
+        updateContinuousSpeechDucking();
         utt.onend = doneSingle;
         utt.onerror = doneSingle;
         window.speechSynthesis.speak(utt);
@@ -10087,6 +10219,10 @@
         state.lastTickAt = nowPerf();
         clearMovementHintTimer();
       }
+      stopAllTargetSfxSources();
+      stopAllVoice();
+      if (typeof clearTestAudioTimers === 'function') clearTestAudioTimers();
+      if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
       if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
         indoorPdr.clearPendingMotion();
       }
@@ -10141,11 +10277,13 @@
         }
         if (state.audioRecoveryOpen) {
           attemptAudioRecovery({ fromForeground: true });
+        } else if (audioCtx && audioCtx.state === 'interrupted') {
+          showAudioRecoveryBanner();
         }
         if (state.activeMovement) {
           scheduleMovementHintTimer(9000);
         }
-        if (!isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired() && (state.mode !== 'gps' || isGpsReady())) {
+        if (!state.audioRecoveryOpen && (!audioCtx || audioCtx.state === 'running') && !isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired() && (state.mode !== 'gps' || isGpsReady())) {
           const rem = getCurrentAdventureObjectiveReminder();
           const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
           if (msg) speakSystem(msg, false);
@@ -10156,6 +10294,7 @@
   document.addEventListener('visibilitychange', recoverForegroundSession);
   window.addEventListener('focus', recoverForegroundSession);
   window.addEventListener('pageshow', recoverForegroundSession);
+  window.addEventListener('pagehide', recoverForegroundSession);
 
   async function requestMotionPermissions() {
     // Skip redundant iOS permission awaits once granted in this session so user gestures stay synchronous for Web Audio
@@ -10209,6 +10348,7 @@
     // Always re-attach BOTH orientation and motion listeners after iOS permission grants so Safari starts streaming events.
     window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
     window.removeEventListener('deviceorientation', handleOrientation, true);
+    window.removeEventListener('devicemotion', handleDeviceMotionEvent);
     window.addEventListener('deviceorientationabsolute', handleOrientation, true);
     window.addEventListener('deviceorientation', handleOrientation, true);
     if (typeof handleDeviceMotionEvent === 'function') {
@@ -10680,8 +10820,10 @@
     if (positionRecoveryBanner) {
       positionRecoveryBanner.classList.toggle('hidden', !shouldShow);
     }
+    if (posRecoveryStationaryWrap) {
+      posRecoveryStationaryWrap.classList.toggle('hidden', !canStationary);
+    }
     if (btnPosRecoveryStationary) {
-      btnPosRecoveryStationary.classList.toggle('hidden', !canStationary);
       btnPosRecoveryStationary.disabled = !canStationary;
     }
     return shouldShow;
@@ -10876,10 +11018,11 @@
     }
   }
 
-  function restartCurrentHunt() {
+  function restartCurrentHunt(fromGesture = false) {
     stopAllVoice();
     const wasAudioRecovery = Boolean(state.audioRecoveryOpen);
     const audioInterrupted = Boolean(audioCtx && audioCtx.state === 'interrupted');
+    const droppedCarried = Array.isArray(state.carriedCreatures) ? state.carriedCreatures.length : 0;
     if (state.tutorialStep > 0) {
       if (state.tutorialTimerId) {
         clearSchedTimeout(state.tutorialTimerId);
@@ -10944,7 +11087,7 @@
       return;
     }
     if (wasAudioRecovery || audioInterrupted) {
-      safeResumeAudioContext(false);
+      safeResumeAudioContext(Boolean(fromGesture));
       sfxLoadPromise = null;
       loadEmbeddedSfx().then(() => {
         if (state.running) tick();
@@ -10955,11 +11098,16 @@
     if (audioInterrupted && audioCtx && audioCtx.state === 'interrupted') {
       showAudioRecoveryBanner();
     } else {
-      speakSystem(t().msgHuntRestarted, true);
+      const L = t();
+      const carriedNote = (droppedCarried > 0 && typeof L.msgHuntReleasedCarried === 'function')
+        ? ` ${L.msgHuntReleasedCarried(droppedCarried)}`
+        : '';
+      speakSystem(`${L.msgHuntRestarted}${carriedNote}`, true);
     }
   }
 
   function exitCurrentHunt() {
+    const droppedCarried = Array.isArray(state.carriedCreatures) ? state.carriedCreatures.length : 0;
     hideAudioRecoveryBanner();
     hideIntroNextActionCard();
     if (indoorTracker) {
@@ -10979,7 +11127,11 @@
     syncSessionControlRow();
     renderUI(undefined, true);
     if (btnStart) focusSafely(btnStart);
-    speakSystem(t().msgHuntExited, true);
+    const L = t();
+    const carriedNote = (droppedCarried > 0 && typeof L.msgHuntReleasedCarried === 'function')
+      ? ` ${L.msgHuntReleasedCarried(droppedCarried)}`
+      : '';
+    speakSystem(`${L.msgHuntExited}${carriedNote}`, true);
   }
 
   async function enableIndoorMode(autoStart = false, opts = {}) {
@@ -11008,10 +11160,12 @@
     invalidatePendingOsmFetches();
       const perm = await permPromise;
       // Critical on iOS Safari: permission dialogs can interrupt AudioContext, so resume & reassert right after!
-      await ensureAudioRunning();
+      await ensureAudioRunning(true);
       if (autoStart) reassertMediaAnchor();
 
-      const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied';
+      const motionUnsupported = perm.orientation === 'unsupported' || perm.motion === 'unsupported';
+      const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied' || motionUnsupported;
+      const hiddenAfterAwait = Boolean(autoStart && typeof document !== 'undefined' && document.hidden);
       state.indoorFallbackControls = motionDenied;
       state.hasAbsoluteCompass = false;
       state.indoorOriginDeg = null;
@@ -11090,7 +11244,7 @@
         state.parkCenter = { x: 0, y: 0 };
         syncPositionRecoveryUI();
       }
-      if (autoStart) {
+      if (autoStart && !hiddenAfterAwait) {
         const allowIntro = Boolean(opts && (opts.allowIntroHunt === true || opts.isFirstIndoorPlay === true));
         const isFirstIntroHunt = Boolean(allowIntro && isEligibleForIntroHunt());
         state.introHunt = { active: isFirstIntroHunt, completed: !!state.introHuntCompleted, creatureId: 'cricket' };
@@ -11107,6 +11261,10 @@
         btnStart.classList.add('warn');
         btnAnnounce.disabled = false;
         setLabelWithIcon(btnStart, t().pause);
+      } else if (hiddenAfterAwait) {
+        state.sessionConfigured = true;
+        state.running = false;
+        if (indoorTracker) indoorTracker.onPause(nowPerf(), captureCurrentIndoorReference());
       }
       if (state.running) startTickLoop();
       else stopTickLoop();
@@ -11115,18 +11273,26 @@
       }
       syncSessionControlRow();
       if (!(opts && opts.keepTab)) switchTab('play');
-      if (autoStart) setQuickDrawerOpen(false, 'play');
+      if (autoStart && !hiddenAfterAwait) setQuickDrawerOpen(false, 'play');
       applyLanguage();
       if (shouldOpenIndoorSetup && startPromptCard) {
         openStartPrompt();
         return;
       }
+      if (hiddenAfterAwait) return;
+      if (autoStart && (!audioCtx || audioCtx.state !== 'running')) {
+        showAudioRecoveryBanner();
+      }
       if (autoStart && state.targets.length === 0) return;
       if (autoStart) tick();
       if (opts && opts.silent) return;
-      if (isPositionConfirmationRequired()) return;
+      if (isPositionConfirmationRequired() || isAudioRecoveryBlocking()) return;
       if (motionDenied) {
-        speakSystem(t().msgMotionDenied, true, ['motion_denied']);
+        if (motionUnsupported) {
+          speakSystem(t().msgMotionUnsupportedPlay || t().msgMotionUnsupported || t().msgMotionDenied, true);
+        } else {
+          speakSystem(t().msgMotionDenied, true, ['motion_denied']);
+        }
       } else {
         const L = t();
         let msg;
@@ -11760,6 +11926,7 @@
     invalidatePendingOsmFetches();
     window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
     window.removeEventListener('deviceorientation', handleOrientation, true);
+    window.removeEventListener('devicemotion', handleDeviceMotionEvent);
     if (state.mode === 'indoor' && indoorTracker) {
       indoorTracker.onModeDeactivated(nowPerf(), captureCurrentIndoorReference());
     }
@@ -12612,7 +12779,7 @@
       allowGyroHeading: useGyroHeading || !!state.activeMovement || practiceActive
     });
 
-    if (!isOutdoorMotion && (res.hasValidAccel || res.hasValidRot)) {
+    if (!isOutdoorMotion && (res.hasValidAccel || res.gyroUpdated || (res.gyroStationary && !res.gyroFrozen))) {
       recordIndoorMotionGap(now, state.lastMotionEventAt);
       state.lastMotionEventAt = now;
     }
@@ -12856,6 +13023,13 @@
     if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
     stopAllVoice();
     state.lang = newLang;
+    if (typeof activeOfflinePrepReqId !== 'undefined') {
+      activeOfflinePrepReqId++;
+      activeOfflinePrepLang = null;
+      activeOfflinePrepMissingChapters = 0;
+      const offEl = $('offlinePrepStatus');
+      if (offEl) setTextIfChanged(offEl, '');
+    }
     if (langSelect) setValIfChanged(langSelect, state.lang);
     if (homeLangSelect) setValIfChanged(homeLangSelect, state.lang);
     loadExternalAudioBundle(state.lang);
@@ -12889,9 +13063,19 @@
   activeCountSelect.addEventListener('change', (e) => {
     state.activeCountPref = e.target.value;
     savePrefs();
-    // Never teleport the player or destroy an active encounter; apply immediately only when idle before play starts
+    // Never teleport the player or destroy an active encounter; apply immediately when idle before play starts,
+    // or schedule missing respawns when count increases mid-hunt.
     if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0) {
       spawnParkTargets(false, { keepParkCenter: true });
+    } else if (state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !isPortalDeliveryPending()) {
+      const targetMax = getActiveLevelRules().maxActive;
+      const activeNow = state.targets.filter((tg) => !tg.found).length;
+      const deficit = targetMax - (activeNow + state.pendingRespawns.length);
+      if (deficit > 0) {
+        for (let k = 0; k < deficit; k++) {
+          scheduleRespawn(0.5 + k * 0.5, 'active_count', null);
+        }
+      }
     }
     renderUI(undefined, true);
   });
@@ -13407,6 +13591,9 @@
   }
 
   chkCalmMode.addEventListener('change', () => {
+    if (state.ageProfile === 'under6' && !chkCalmMode.checked) {
+      chkCalmMode.checked = true;
+    }
     if (chkCalmMode.checked && state.activeMovement && !state.activeMovement.challenge.calmSafe) {
       closeMovementChallenge();
     }
@@ -13736,11 +13923,13 @@
         }
         ensureAudioRunning();
         if (state.mode === 'indoor' && perm) {
-          const denied = perm.orientation === 'denied' || perm.motion === 'denied';
+          const unsupported = perm.orientation === 'unsupported' || perm.motion === 'unsupported';
+          const denied = perm.orientation === 'denied' || perm.motion === 'denied' || unsupported;
           if (denied !== state.indoorFallbackControls) {
             state.indoorFallbackControls = denied;
             applyDisplayVisibility();
-            if (denied) speakSystem(t().msgMotionDenied, true, ['motion_denied']);
+            if (unsupported) speakSystem(t().msgMotionUnsupportedPlay || t().msgMotionUnsupported || t().msgMotionDenied, true);
+            else if (denied) speakSystem(t().msgMotionDenied, true, ['motion_denied']);
           }
         }
       });
@@ -13811,6 +14000,8 @@
           if (!spawnParkTargets(true)) {
             return;
           }
+        } else if (state.mode === 'gps' && !isGpsReady()) {
+          speakSystem(t().msgGpsWait, true);
         } else {
           const activeCnt = state.targets.filter((x) => !x.found).length;
           speakSystem(t().msgStartDyn(activeCnt, isRiddlesActive()), true, ['start_round']);
@@ -13838,6 +14029,9 @@
       syncChallengePauseUI();
       applyDisplayVisibility();
       renderUI(undefined, true);
+      if (!audioCtx || audioCtx.state !== 'running') {
+        showAudioRecoveryBanner();
+      }
       tick();
     } else if (!shouldRun && state.running) {
       state.running = false;
@@ -13865,6 +14059,7 @@
         clearSchedTimeout(state.tutorialTimerId);
         state.tutorialTimerId = null;
       }
+      stopAllTargetSfxSources();
       stopAllVoice();
       if (!isOutdoorRecordingActive()) {
         releaseWakeLock();
@@ -13878,7 +14073,13 @@
         addLog(t().msgHeadsetPaused);
       }
       if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
-      const showResumeOnPause = Boolean(state.hasStartedOnce && state.sessionConfigured);
+      const hasResumableWork = Boolean(
+        state.targets.some((tg) => !tg.found) ||
+        state.carriedCreatures.length > 0 ||
+        state.pendingRespawns.length > 0 ||
+        state.deferredPortalRespawn
+      );
+      const showResumeOnPause = Boolean(state.hasStartedOnce && state.sessionConfigured && hasResumableWork);
       setLabelWithIcon(btnStart, showResumeOnPause ? t().resume : (state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start));
       syncChallengePauseUI();
       applyDisplayVisibility();
@@ -14149,7 +14350,8 @@
   }
   if (btnNavLearn) {
     btnNavLearn.addEventListener('click', () => {
-      dismissWelcomeCard(false);
+      if (welcomeCard) welcomeCard.classList.add('hidden');
+    if (document.body && document.body.classList) document.body.classList.remove('first-run');
       if (typeof openLearningMenu === 'function') openLearningMenu();
     });
   }
@@ -14168,12 +14370,16 @@
     if (!fromForeground) {
       initAudio();
     }
-    await ensureAudioRunning();
+    await ensureAudioRunning(!fromForeground);
     const audioReady = Boolean(audioCtx && audioCtx.state === 'running');
     if (!audioReady) {
       if (!fromForeground) {
         state.audioRecoveryOpen = true;
-        speakSystem(t().audioRecoveryDesc, true);
+        if (audioCtx && audioCtx.state === 'interrupted') {
+          announceSR(t().audioRecoveryDesc, true);
+        } else {
+          speakSystem(t().audioRecoveryDesc, true);
+        }
       }
       return false;
     }
@@ -14208,9 +14414,12 @@
     await loadEmbeddedSfx();
     const nearest = getNearestUnfound();
     const activeTargets = state.targets.filter((tg) => !tg.found);
-    if (activeTargets.length === 0 && (state.pendingRespawns.length > 0 || state.deferredPortalRespawn) && audioCtx && audioCtx.state === 'running') {
+    if (activeTargets.length === 0 && audioCtx && audioCtx.state === 'running') {
       hideAudioRecoveryBanner();
       state.lastTickAt = nowPerf();
+      if (!state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
+        spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+      }
       if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
       return true;
     }
@@ -14234,7 +14443,7 @@
     });
   }
   if (btnAudioRecoveryRestart) {
-    btnAudioRecoveryRestart.addEventListener('click', () => restartCurrentHunt());
+    btnAudioRecoveryRestart.addEventListener('click', () => restartCurrentHunt(true));
   }
   if (btnAudioRecoveryExit) {
     btnAudioRecoveryExit.addEventListener('click', () => exitCurrentHunt());
@@ -14506,7 +14715,12 @@
 
   function handleSrModeChange() {
     if (chkSrMode.checked) stopAllVoice();
-    else if (srLive) srLive.textContent = '';
+    else {
+      ['srLive', 'quickDrawerSrLive', 'storySrLive', 'learningSrLive', 'indoorRoomSrLive', 'startPromptSrLive'].forEach((id) => {
+        const el = $(id);
+        if (el) el.textContent = '';
+      });
+    }
     const L = t();
     setTextIfChanged($('riddleHint'), state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
     syncWelcomeCard();
@@ -14553,7 +14767,8 @@
   }
   if (btnWelcomeLearn) {
     btnWelcomeLearn.addEventListener('click', () => {
-      dismissWelcomeCard(false);
+      if (welcomeCard) welcomeCard.classList.add('hidden');
+      if (document.body && document.body.classList) document.body.classList.remove('first-run');
       openLearningMenu();
     });
   }
@@ -14585,10 +14800,6 @@
   }
   if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
   if (btnCviAction) btnCviAction.addEventListener('click', () => {
-    if (isPortalDeliveryPending() && state.mode === 'indoor') {
-      deliverCarriedToPortal({ manualCheckIn: true });
-      return;
-    }
     interactWithNearest();
   });
   if (btnCviCallHome) btnCviCallHome.addEventListener('click', () => toggleCallHome());
@@ -18691,15 +18902,18 @@
     if (focusTarget) focusSafely(focusTarget);
   }
 
-  function showMissingStoryAudio() {
+  function showMissingStoryAudio(reason = 'clip_missing') {
     storyState.playing = false;
     storyState.paused = true;
     storyState.missingAudio = true;
+    storyState.missingReason = reason;
     clearStoryTimers();
     if ($('storyMissingWrap')) $('storyMissingWrap').classList.remove('hidden');
     syncStoryPlayerLocale(false);
-    const sUi = getStoryUi();
-    if (sUi && sUi.missingAudio) announceSR(sUi.missingAudio, true);
+    const interrupted = reason === 'audio_interrupted';
+    const msg = interrupted ? (t().msgAudioInterruptedStory || getStoryUi().missingAudio) : (getStoryUi() && getStoryUi().missingAudio);
+    if (interrupted && $('storyPlayerStatus') && msg) setTextIfChanged($('storyPlayerStatus'), msg);
+    if (msg) announceSR(msg, true);
     if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
   }
 
@@ -18844,10 +19058,10 @@
       voice.playClip('story', ev.clip, {
         ignoreSpeechToggle: true,
         interrupt: true,
-        onFallback: () => {
+        onFallback: (_interrupt, reason) => {
           clipMissing = true;
           if (storyState.open && storyState.sessionId === mySid) {
-            showMissingStoryAudio();
+            showMissingStoryAudio(reason || 'clip_missing');
           }
         },
         onEnded: () => {
@@ -18918,7 +19132,8 @@
     if (sceneId === 'intro' && prog.introStatus !== 'completed') {
       storage.setStoryIntroStatus('in_progress');
     }
-    dismissWelcomeCard(false);
+    if (welcomeCard) welcomeCard.classList.add('hidden');
+    if (document.body && document.body.classList) document.body.classList.remove('first-run');
     if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
     if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
     if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
@@ -19065,6 +19280,10 @@
     syncModalIsolation();
     renderCollection();
     const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
+    if (!state.onboardingDone && targetTab === 'play') {
+      syncWelcomeCard();
+      syncModalIsolation();
+    }
     if (targetTab && targetTab !== state.activeTab) {
       switchTab(targetTab, true);
       return true;
@@ -19103,8 +19322,10 @@
 
   function playCharacterReaction(creatureId, phase, opts = {}) {
     if (state.toneStyle === 'explorer') return false;
-    if (storyState.open || state.activeRiddle || state.activeMovement) return false;
+    if (isBrowsingMenus() || storyState.open || state.activeRiddle || state.activeMovement) return false;
     if (!(chkSpeech && chkSpeech.checked) || (chkSrMode && chkSrMode.checked)) return false;
+    const now = nowPerf();
+    if (!opts.chainedAfterVoice && (now < (state.boundaryPriorityUntil || 0) || now < (state.accomplishmentHoldUntil || 0))) return false;
     // Lower priority than active O&M/safety/navigation speech unless explicitly chained after it
     if (!opts.chainedAfterVoice && voice.isSpeaking()) return false;
     const normPhase = REACTION_PHASE_MAP[phase] || phase;
@@ -19115,7 +19336,6 @@
         return false;
       }
     }
-    const now = nowPerf();
     if (!opts.chainedAfterVoice && now - storyState.lastReactionAt < 3500) return false;
     const reactionsByCreature = (StoryBank && StoryBank.reactions) ? StoryBank.reactions[creatureId] : null;
     const pool = reactionsByCreature && reactionsByCreature[normPhase];
@@ -19208,6 +19428,7 @@
 
   let activeOfflinePrepReqId = 0;
   let activeOfflinePrepLang = null;
+  let activeOfflinePrepMissingChapters = 0;
 
   async function prepareOfflineAudioForLang(targetLang = state.lang) {
     const LL = Llearn();
@@ -19259,13 +19480,11 @@
       const reg = await navigator.serviceWorker.ready;
       const worker = (reg && reg.active) || navigator.serviceWorker.controller;
       if (worker && typeof worker.postMessage === 'function') {
+        activeOfflinePrepMissingChapters = missingChapters;
         if (statusEl && LL.offlineDownloading) {
           setTextIfChanged(statusEl, LL.offlineDownloading(0, urls.length));
         }
         worker.postMessage({ type: 'WARM_AUDIO', urls, lang: targetLang, requestId: reqId });
-        if (statusEl && missingChapters > 0 && LL.offlinePartial) {
-          setTextIfChanged(statusEl, LL.offlinePartial(missingChapters));
-        }
         return true;
       }
     } catch (_) {}
@@ -19301,9 +19520,12 @@
             setTextIfChanged(statusEl, LL.offlineQuotaFull);
           } else if (!msg.ok && LL.offlineInterrupted) {
             setTextIfChanged(statusEl, LL.offlineInterrupted);
+          } else if (msg.ok && activeOfflinePrepMissingChapters > 0 && LL.offlinePartial) {
+            setTextIfChanged(statusEl, LL.offlinePartial(activeOfflinePrepMissingChapters));
           } else if (msg.ok && LL.offlineReady) {
+            const doneLang = msg.lang || state.lang;
             const langNames = { is: state.lang === 'is' ? 'íslenski' : (state.lang === 'da' ? 'islandsk' : 'Icelandic'), en: state.lang === 'is' ? 'enski' : (state.lang === 'da' ? 'engelsk' : 'English'), da: state.lang === 'is' ? 'danski' : (state.lang === 'da' ? 'dansk' : 'Danish') };
-            setTextIfChanged(statusEl, LL.offlineReady(langNames[state.lang] || state.lang));
+            setTextIfChanged(statusEl, LL.offlineReady(langNames[doneLang] || doneLang));
           }
         }
       });
@@ -19329,6 +19551,18 @@
   spawnParkTargets(false);
   renderRoutes();
   applyLanguage();
+  try {
+    const stStatus = storage && typeof storage.getStorageStatus === 'function' ? storage.getStorageStatus() : 'ok';
+    if (stStatus === 'unavailable' || stStatus === 'session_memory') {
+      const sb = $('storageStatusBanner');
+      const warnTxt = t().msgStorageSessionOnly;
+      if (sb && warnTxt) {
+        setTextIfChanged(sb, warnTxt);
+        sb.classList.remove('hidden');
+      }
+      if (warnTxt) speakSystem(warnTxt, false);
+    }
+  } catch (_) {}
   tryImportShareFromUrl();
   try {
     if (typeof location !== 'undefined' && /[?&]clean=/.test(location.search || '') && typeof history !== 'undefined' && typeof history.replaceState === 'function') {

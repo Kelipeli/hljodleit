@@ -375,11 +375,16 @@
 
     if (typeof ctx.addEventListener === 'function' && typeof cfg.shouldResume === 'function') {
       ctx.addEventListener('statechange', () => {
-        if (cfg.shouldResume() && ctx.state !== 'running') {
+        const hiddenNow = typeof cfg.isHidden === 'function' ? Boolean(cfg.isHidden()) : false;
+        if (!hiddenNow && cfg.shouldResume() && ctx.state !== 'running') {
           try {
             const p = ctx.resume();
-            if (p && typeof p.catch === 'function') p.catch(() => {});
-          } catch (_) {}
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => { if (typeof cfg.onResumeFailed === 'function') cfg.onResumeFailed(); });
+            }
+          } catch (_) {
+            if (typeof cfg.onResumeFailed === 'function') cfg.onResumeFailed();
+          }
         }
       });
     }

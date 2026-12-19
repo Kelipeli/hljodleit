@@ -87,7 +87,7 @@
       latePolicy = 'full';
       graceSec = 0;
     }
-    var calmMode = Boolean(o.calmMode);
+    var calmMode = Boolean(o.calmMode) || o.ageProfile === 'under6';
     if (calmMode) {
       latePolicy = 'full';
       graceSec = 0;

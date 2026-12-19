@@ -190,10 +190,20 @@ async function warmSingleAudioUrl(cache, rawUrl) {
       await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
     }
     let res;
+    let ac = null;
+    let timerId = null;
     try {
-      res = await fetch(rawUrl);
+      const fetchOpts = {};
+      if (typeof AbortController === 'function' && typeof setTimeout === 'function') {
+        ac = new AbortController();
+        fetchOpts.signal = ac.signal;
+        timerId = setTimeout(() => { try { ac.abort(); } catch (_) {} }, 15000);
+      }
+      res = await fetch(rawUrl, fetchOpts);
     } catch (netErr) {
       return { url: rawUrl, ok: false, reason: 'network_error', quotaExceeded: false };
+    } finally {
+      if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
     }
     if (!await isValidAudioPackResponse(res, rawUrl)) {
       return { url: rawUrl, ok: false, reason: 'invalid_pack', quotaExceeded: false };
@@ -291,9 +301,43 @@ async function isValidAppShellResponse(res, pathname) {
     }
   }
   if (lowerPath.endsWith('/manifest.json') || lowerPath === './manifest.json') {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
     try {
       const obj = await res.clone().json();
       return Boolean(obj && typeof obj === 'object' && obj.name && obj.start_url);
+    } catch (_) {
+      return false;
+    }
+  }
+  if (lowerPath.endsWith('.js') || lowerPath.endsWith('.mjs')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
+    try {
+      const body = await res.clone().text();
+      if (/^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(body)) return false;
+    } catch (_) {
+      return false;
+    }
+    return true;
+  }
+  if (lowerPath.endsWith('.png')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('image/')) return false;
+    return true;
+  }
+  if (lowerPath.endsWith('.txt')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
+    return true;
+  }
+  if (lowerPath.endsWith('.html')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml')) return false;
+    try {
+      const html = await res.clone().text();
+      if (!html || html.length < 100) return false;
+      return /hlj[oó][dð]leit|soundseekers|motion lab/i.test(html);
     } catch (_) {
       return false;
     }
@@ -314,7 +358,12 @@ self.addEventListener('install', (e) => {
           if (!okShell) throw new Error('Invalid core asset response: ' + url);
           await c.put(url, res);
         }));
-        await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
+        await Promise.allSettled(OPTIONAL_ASSETS.map(async (url) => {
+          const res = await fetch(url);
+          if (res && res.ok && await isValidAppShellResponse(res, url)) {
+            await c.put(url, res);
+          }
+        }));
       })
       .then(() => self.skipWaiting())
   );

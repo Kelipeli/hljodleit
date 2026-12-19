@@ -1696,10 +1696,13 @@ describe('11. Indoor Default Boot, Top Mode Checkboxes, iPhone Swipes, Indoor Tu
     // Even catching a creature (playPiperClip win) must NOT play Piper MP3 over VoiceOver!
     env.dev.spawnEncounter({ creatureId: 'cricket', distM: 0.6, bearingRelDeg: 0 });
     const srcBeforeCatch = env.audioContexts[0].activeBufferSources.length;
+    const voiceBeforeCatch = env.audioContexts[0].startedSources.filter((s) => s && s._isVoice).length;
     const htmlBeforeCatch = env.htmlAudios.length;
     doc.getElementById('btnInteract').click();
     await new Promise((r) => setTimeout(r, 20));
-    assert.equal(env.audioContexts[0].activeBufferSources.length, srcBeforeCatch, 'Piper win clip must stay silent in Screen Reader Only mode');
+    const voiceAfterCatch = env.audioContexts[0].startedSources.filter((s) => s && s._isVoice).length;
+    assert.equal(voiceAfterCatch, voiceBeforeCatch, 'Piper win clip must stay silent in Screen Reader Only mode');
+    assert.ok(env.audioContexts[0].activeBufferSources.length <= srcBeforeCatch, 'Active audio sources must not increase on catch in Screen Reader Only mode');
     assert.equal(env.htmlAudios.length, htmlBeforeCatch, 'HTMLAudio TTS fallback must stay silent in Screen Reader Only mode');
     env.cleanup();
   });

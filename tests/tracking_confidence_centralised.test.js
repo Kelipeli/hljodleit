@@ -251,8 +251,10 @@ describe('SoundSeekers 2.0 — Assignment 5C.2: Centralised Tracking Confidence 
       assert.equal(env.dev.getState().indoorTrackingConfidence, 'confirm_required');
       assert.equal(env.dev.getState().positionRecoveryOpen, true);
       const btnStat = doc.getElementById('btnPosRecoveryStationary');
+      const wrapStat = doc.getElementById('posRecoveryStationaryWrap');
       assert.equal(btnStat.disabled, true, 'Stationary button must be disabled when no valid indoor reference exists');
-      assert.equal(btnStat.classList.contains('hidden'), true, 'Stationary button must be hidden when no valid indoor reference exists');
+      assert.equal(btnStat.classList.contains('hidden'), false, 'Button itself must not carry .hidden class (wrapper hides it)');
+      assert.equal(wrapStat.classList.contains('hidden'), true, 'Stationary button wrapper must be hidden when no valid indoor reference exists');
       btnStat.click();
       assert.equal(env.dev.getState().indoorTrackingConfidence, 'confirm_required', 'Clicking stationary without a valid reference must be rejected');
       doc.getElementById('btnPosRecoveryRecenter').click();
