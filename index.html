@@ -1892,11 +1892,11 @@
       <div id="gameStage" class="game-stage">
         <div id="storageStatusBanner" class="card indoor-boundary-banner hidden" role="status" aria-live="polite" style="margin-bottom: 10px;"></div>
         <!-- First-Run Welcome Setup Card (streamlined 1-tap path to Play; optional setup collapsed) -->
-        <section class="card welcome-card" id="welcomeCard" role="dialog" aria-modal="true" aria-label="Flýtiuppsetning">
+        <section class="card welcome-card" id="welcomeCard" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeSub">
           <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;">
             <h2 id="welcomeTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Velkomin í Hljóðleit!</h2>
           </div>
-          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Ýttu á Spila til að byrja fyrstu leitina innanhúss.</p>
+          <p id="welcomeSub" style="margin:0; font-size:0.9rem; color:#cbd5e1;">Virkar vel í hátalara símans og best með heyrnartólum með höfuðrakningu. Ýttu á Spila til að byrja fyrstu leitina.</p>
           <div class="welcome-row">
             <span class="welcome-row-label" id="lblWelcomeLang">Tungumál</span>
             <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeLang">
@@ -1905,15 +1905,16 @@
               <button id="btnWelcomeLangDa" class="welcome-pill" type="button" lang="da" aria-pressed="false">Dansk</button>
             </div>
           </div>
+          <div class="welcome-row">
+            <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / TalkBack / Skjálesari: Slökkt</button>
+          </div>
           <div class="btn-row" style="margin-top:4px;">
             <button id="btnWelcomePlayNow" class="big-action primary" type="button">Spila</button>
+            <button id="btnWelcomeDone" class="small" type="button">Fara á aðalskjá</button>
           </div>
           <details class="settings-section" id="secWelcomeOptions" style="margin-top:6px;">
-            <summary id="sumWelcomeOptions">Fleiri valkostir (tungumál, skjálesari, kennsla)</summary>
+            <summary id="sumWelcomeOptions">Fleiri valkostir (aldur, kennsla, hljóðpróf)</summary>
             <div class="settings-body" style="display:flex; flex-direction:column; gap:8px; padding-top:8px;">
-              <div class="welcome-row">
-                <button id="btnWelcomeSr" class="welcome-pill" type="button" aria-pressed="false">VoiceOver / Skjálesari: Slökkt</button>
-              </div>
               <div class="welcome-row">
                 <span class="welcome-row-label" id="lblWelcomeAge">Hver er að spila?</span>
                 <div class="welcome-pills" role="group" aria-labelledby="lblWelcomeAge">
@@ -1928,14 +1929,13 @@
                 <button id="btnWelcomeHearStory" class="small" type="button">Heyra ævintýrið</button>
                 <button id="btnWelcomeLearn" class="small" type="button">Læra að spila</button>
                 <button id="btnWelcomeTutorial" class="small" type="button">Byrja kennslu</button>
-                <button id="btnWelcomeDone" class="small primary" type="button">Tilbúin að spila</button>
               </div>
             </div>
           </details>
         </section>
 
         <!-- Playable Guided Tutorial Card -->
-        <section class="card tutorial-card hidden" id="tutorialCard" aria-label="Kennsla" style="margin-bottom: 14px;">
+        <section class="card tutorial-card hidden" id="tutorialCard" role="region" aria-label="Kennsla" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
             <div class="btn-row">
               <span class="tutorial-step-badge" id="tutorialStepBadge">Skref 1 / 4</span>
@@ -2032,7 +2032,7 @@
         </section>
 
         <!-- First-Capture Next Action Banner (clear reward and next step after first hunt) -->
-        <section class="card victory-card hidden" id="introNextActionCard" role="region" aria-labelledby="introNextTitle" style="margin-bottom: 14px;">
+        <section class="card victory-card hidden" id="introNextActionCard" role="region" aria-labelledby="introNextTitle" aria-describedby="introNextDesc" style="margin-bottom: 14px;">
           <h2 id="introNextTitle" tabindex="-1" style="margin:0 0 6px; font-size:1.08rem; color:#dcfce7;">Frábært! Þú fannst fyrstu veruna!</h2>
           <p id="introNextDesc" style="margin:0 0 10px; font-size:0.94rem; color:#e2e8f0;"></p>
           <div class="btn-row">
@@ -2042,7 +2042,7 @@
         </section>
 
         <!-- Learning Hub Dialog: Learn to Play, Learn the Sounds, Practise a Skill, Practice Progress & What Did I Just Hear -->
-        <section class="card welcome-card hidden" id="learningHubCard" role="dialog" aria-modal="true" aria-labelledby="learningTitle" style="margin-bottom: 14px;">
+        <section class="card welcome-card hidden" id="learningHubCard" role="dialog" aria-modal="true" aria-labelledby="learningTitle" aria-describedby="learningSub" style="margin-bottom: 14px;">
           <h2 id="learningTitle" tabindex="-1" style="margin:0; font-size:1.12rem; color:#e0f2fe;">Læra að spila</h2>
           <p id="learningSub" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
           <div id="learningSrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -2245,16 +2245,16 @@
         </section>
 
         <!-- Two-Wall Indoor Room Mapping Card (dialog isolated from background while open) -->
-        <section class="card welcome-card hidden" id="indoorRoomCard" role="dialog" aria-modal="true" aria-labelledby="indoorRoomTitle" style="margin-bottom: 14px;">
+        <section class="card welcome-card hidden" id="indoorRoomCard" role="dialog" aria-modal="true" aria-labelledby="indoorRoomTitle" aria-describedby="indoorRoomStatus" style="margin-bottom: 14px;">
           <div id="indoorRoomSrLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
           <h2 id="indoorRoomTitle" tabindex="-1" style="margin:0; font-size:1.1rem; color:#e0f2fe;">Kortleggja herbergi (2 veggir)</h2>
           <p id="indoorRoomStatus" style="margin:0; font-size:0.94rem; color:#e2e8f0;"></p>
-          <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
           <div class="btn-row">
             <span id="roomCorner2Wrap"><button id="btnRoomCorner2" class="small primary" type="button">Merkja horn 2</button></span>
             <span id="roomFinishWrap" class="hidden"><button id="btnRoomFinish" class="small primary" type="button">Ljúka herbergi</button></span>
             <button id="btnRoomCancel" class="small" type="button">Hætta við</button>
           </div>
+          <input id="indoorRoomNameInput" type="text" maxlength="28" aria-label="Heiti herbergis" placeholder="Heiti herbergis (t.d. Stofa)..." />
         </section>
 
         <!-- Pure-Black Single-Focus CVI View (shown during active play when CVI Focus is enabled) -->
@@ -2570,6 +2570,7 @@
               <div>
                 <label for="strideProfileSelect" id="lblStrideProfile" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefasnið leikmanns:</label>
                 <select id="strideProfileSelect">
+                  <option value="under6" id="optStrideUnder6">Yngri en 6 ára (0.38 m)</option>
                   <option value="child_young" id="optStrideYoung">Barn 6 til 9 ára (0.44 m)</option>
                   <option value="child_older" selected id="optStrideOlder">Barn 9 til 12 ára (0.52 m)</option>
                   <option value="adult" id="optStrideAdult">Fullorðinn (0.66 m)</option>
@@ -2588,7 +2589,7 @@
                   <button id="btnStrideCalCancel" class="small" type="button">Hætta við</button>
                 </span>
               </div>
-              <p class="hint-text" id="strideCalStatus" style="text-align:left; margin:0;"></p>
+              <p class="hint-text" id="strideCalStatus" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:0;"></p>
               <div>
                 <label for="stepSensSelect" id="lblStepSens" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Skrefnæmi:</label>
                 <select id="stepSensSelect">

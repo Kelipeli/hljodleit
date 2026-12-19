@@ -39,6 +39,12 @@ function emitStationaryPackets(env, durationMs, gyroAlpha = 0, compassDeg = 0) {
 }
 
 function emitCompassTurn(env, fromDeg, toDeg, steps = 6) {
+  // Anchor baseline heading at fromDeg before turning so orientOriginDeg matches the real standing player.
+  env.window.dispatchEvent({
+    type: 'deviceorientation',
+    webkitCompassHeading: (fromDeg + 360) % 360,
+    _forceSimGyro: true
+  });
   for (let i = 1; i <= steps; i++) {
     const h = (fromDeg + ((toDeg - fromDeg) * i) / steps + 360) % 360;
     env.dev.advanceTime(120);
@@ -769,13 +775,14 @@ describe('Work Package 2 — Learn to Play, Sound Library, Skills & Onboarding (
       } finally { env.cleanup(); }
     });
 
-    it('45. ONB-002: cancelling Guided Tutorial confirmation from Learn to Play preserves learning view, focus, and paused adventure', () => {
+    it('45. ONB-002: cancelling Guided Tutorial confirmation from Learn to Play preserves learning view, focus, and paused adventure', async () => {
       const env = setupEnv('en');
       try {
         const doc = env.document;
         doc.getElementById('btnWelcomeDone').click();
         doc.getElementById('btnStart').click();
         doc.getElementById('btnStartPromptIndoorGo').click();
+        await new Promise((r) => setImmediate(r));
         doc.getElementById('btnStart').click(); // Pause existing adventure
         const beforeScore = env.dev.getState().score;
         doc.getElementById('btnLearnToPlay').click();
