@@ -34,6 +34,9 @@
     var bundleWaitMs = (typeof cfg.bundleWaitMs === 'number' && Number.isFinite(cfg.bundleWaitMs) && cfg.bundleWaitMs >= 0)
       ? Math.floor(cfg.bundleWaitMs)
       : 150;
+    var decodeTimeoutMs = (typeof cfg.decodeTimeoutMs === 'number' && Number.isFinite(cfg.decodeTimeoutMs) && cfg.decodeTimeoutMs > 0)
+      ? Math.floor(cfg.decodeTimeoutMs)
+      : 10000;
     var ttsCache = new LruBufferCache(maxCache, maxTtsBytes);
     var binaryPacks = {}; // packId -> { kind, lang, buffer: ArrayBuffer, entries: { clipId: [offset, len] }, byteLength, sha256 }
     var binaryClipMap = {}; // clipId -> { packId, offset, length }
@@ -113,6 +116,57 @@
     var currentVoiceSource = null;
     var currentVoiceCancel = null;
     var currentHtmlAudio = null;
+    var activePendingReleases = [];
+
+    function releaseAllPendingPlays() {
+      if (!activePendingReleases.length) return;
+      var list = activePendingReleases;
+      activePendingReleases = [];
+      for (var i = 0; i < list.length; i++) {
+        try { list[i](); } catch (_) {}
+      }
+    }
+
+    function resolveFallbackReason(currentReason) {
+      if (currentReason && currentReason !== 'clip_missing') return currentReason;
+      var ctxNow = getCtx();
+      if (ctxNow && typeof ctxNow.state === 'string' && ctxNow.state !== 'running') {
+        return 'audio_interrupted';
+      }
+      return currentReason || 'clip_missing';
+    }
+
+    function decodeAudioWithTimeout(ctx, rawArr, registerCancel) {
+      return new Promise(function (resolve, reject) {
+        var settled = false;
+        var timerId = null;
+        var finish = function (isReject, val) {
+          if (settled) return;
+          settled = true;
+          if (timerId !== null && typeof clearTimeout === 'function') {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          if (typeof registerCancel === 'function') registerCancel(null);
+          if (isReject) reject(val);
+          else resolve(val);
+        };
+        if (typeof registerCancel === 'function') {
+          registerCancel(function () { finish(true, new Error('decode_cancelled')); });
+        }
+        if (typeof setTimeout === 'function') {
+          timerId = setTimeout(function () { finish(true, new Error('decode_timeout')); }, decodeTimeoutMs);
+        }
+        try {
+          Promise.resolve(ctx.decodeAudioData(rawArr)).then(
+            function (buf) { finish(false, buf); },
+            function (err) { finish(true, err); }
+          );
+        } catch (syncErr) {
+          finish(true, syncErr);
+        }
+      });
+    }
 
     function fetchWithTimeout(url, opts, timeoutMs) {
       if (!fetchFn) return Promise.reject(new Error('no_fetch'));
@@ -608,6 +662,7 @@
     function stopAll() {
       seqId++;
       voiceSafetyUntil = 0;
+      releaseAllPendingPlays();
       if (onStopAll) {
         try { onStopAll(); } catch (_) {}
       }
@@ -662,7 +717,15 @@
       }
       var mySeq = seqId;
       var cancelled = false;
-      var queueSentinel = function () { cancelled = true; };
+      var activeQueueDecodeCancel = null;
+      var queueSentinel = function () {
+        cancelled = true;
+        if (activeQueueDecodeCancel) {
+          var cd = activeQueueDecodeCancel;
+          activeQueueDecodeCancel = null;
+          cd();
+        }
+      };
       currentVoiceCancel = queueSentinel;
       voiceSafetyUntil = nowPerf() + 9000;
       try {
@@ -687,7 +750,9 @@
             if (!clipBuf) {
               var rawArr = getClipArrayBuffer(clipId);
               if (!rawArr || !rawArr.byteLength) continue;
-              clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(rawArr));
+              var qDecoded = await decodeAudioWithTimeout(ctx, rawArr, function (fn) { activeQueueDecodeCancel = fn; });
+              if (cancelled || mySeq !== seqId) return;
+              clipBuf = ttsCache.set(clipId, qDecoded);
             }
             if (cancelled || mySeq !== seqId) return;
             ttsCache.protect(clipId);
@@ -751,7 +816,22 @@
       var mySeq = seqId;
       var targetLang = getLang();
       var fallbackReason = 'clip_missing';
+      var playReleased = false;
+      var cancelDecode = null;
+      var releasePending = function () {
+        if (playReleased) return;
+        playReleased = true;
+        pendingPlayCount = Math.max(0, pendingPlayCount - 1);
+        var idx = activePendingReleases.indexOf(releasePending);
+        if (idx >= 0) activePendingReleases.splice(idx, 1);
+        if (cancelDecode) {
+          var cd = cancelDecode;
+          cancelDecode = null;
+          cd();
+        }
+      };
       pendingPlayCount++;
+      activePendingReleases.push(releasePending);
       try {
         voiceSafetyUntil = nowPerf() + 9000;
         await ensureAudioRunning();
@@ -777,7 +857,9 @@
               if (!clipBuf) {
                 var rawArr2 = getClipArrayBuffer(clipId);
                 if (!rawArr2 || !rawArr2.byteLength) throw new Error('Empty clip bytes');
-                clipBuf = ttsCache.set(clipId, await ctx.decodeAudioData(rawArr2));
+                var decodedBuf = await decodeAudioWithTimeout(ctx, rawArr2, function (fn) { cancelDecode = fn; });
+                if (mySeq !== seqId || playReleased) return false;
+                clipBuf = ttsCache.set(clipId, decodedBuf);
               }
               if (mySeq !== seqId) return false;
               if (typeof ctx.state === 'string' && ctx.state !== 'running') {
@@ -808,6 +890,7 @@
               return true;
             } catch (err) {
               ttsCache.unprotect(clipId);
+              if (mySeq !== seqId) return false;
               if (typeof console !== 'undefined' && console.warn) {
                 console.warn('Web Audio clip decode error, falling back to HTMLAudioElement:', clipId, err);
               }
@@ -839,7 +922,7 @@
                 if (currentHtmlAudio === el) currentHtmlAudio = null;
                 try { URL.revokeObjectURL(blobUrl); } catch (_) {}
                 if (mySeq === seqId) {
-                  if (onFallback) onFallback(false, fallbackReason);
+                  if (onFallback) onFallback(false, resolveFallbackReason(fallbackReason));
                   if (onEnded) onEnded();
                 }
               };
@@ -853,12 +936,7 @@
               if (mySeq !== seqId) return false;
               if (currentHtmlAudio === el) stopHtmlFallbackAudio();
               voiceSafetyUntil = 0;
-              if (fallbackReason === 'clip_missing') {
-                var ctxNow = getCtx();
-                if (ctxNow && typeof ctxNow.state === 'string' && ctxNow.state !== 'running') {
-                  fallbackReason = 'audio_interrupted';
-                }
-              }
+              fallbackReason = resolveFallbackReason(fallbackReason);
               if (typeof console !== 'undefined' && console.warn) {
                 console.warn('HTMLAudio fallback error:', clipId, htmlErr);
               }
@@ -867,11 +945,12 @@
         }
 
         voiceSafetyUntil = 0;
+        fallbackReason = resolveFallbackReason(fallbackReason);
         if (onFallback) onFallback(interrupt, fallbackReason);
         if (onEnded) onEnded();
         return false;
       } finally {
-        pendingPlayCount = Math.max(0, pendingPlayCount - 1);
+        releasePending();
       }
     }
 

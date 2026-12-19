@@ -51,9 +51,18 @@
       try {
         if (typeof t !== 'function' || typeof speakSystem !== 'function') return;
         const L = t();
+        const sb = (typeof $ === 'function') ? $('storageStatusBanner') : null;
         if (status === 'session_memory' || status === 'unavailable') {
+          if (sb && L.msgStorageSessionOnly) {
+            setTextIfChanged(sb, L.msgStorageSessionOnly);
+            sb.classList.remove('hidden');
+          }
           if (L.msgStorageSessionOnly) speakSystem(L.msgStorageSessionOnly, false);
         } else if (status === 'recovered') {
+          if (sb) {
+            setTextIfChanged(sb, '');
+            sb.classList.add('hidden');
+          }
           if (L.msgStorageRecovered) speakSystem(L.msgStorageRecovered, false);
         }
       } catch (_) {}
@@ -1115,6 +1124,7 @@
   }
 
   let audioResumePromise = null;
+  let audioResumeSeq = 0;
   let lastAudioResumeAttemptAt = 0;
   let audioResumeRejectedUntilGesture = false;
   let audioResumeRejectCount = 0;
@@ -1126,12 +1136,15 @@
       return null;
     }
     if (audioResumePromise) return audioResumePromise;
+    const mySeq = ++audioResumeSeq;
     try {
       const p = Promise.resolve(audioCtx.resume()).then(() => {
+        if (mySeq !== audioResumeSeq) return;
         audioResumeRejectedUntilGesture = false;
         audioResumeRejectCount = 0;
         lastAudioResumeAttemptAt = 0;
       }).catch(() => {
+        if (mySeq !== audioResumeSeq || !audioCtx || audioCtx.state === 'running') return;
         audioResumeRejectCount++;
         if (!fromGesture) audioResumeRejectedUntilGesture = true;
         recordDiag('audio', 'resume_rejected');
@@ -1141,9 +1154,11 @@
       if (audioCtx.state !== 'running') audioResumePromise = p;
       return p;
     } catch (_) {
-      audioResumeRejectCount++;
-      if (!fromGesture) audioResumeRejectedUntilGesture = true;
-      recordDiag('audio', 'resume_rejected');
+      if (mySeq === audioResumeSeq && audioCtx && audioCtx.state !== 'running') {
+        audioResumeRejectCount++;
+        if (!fromGesture) audioResumeRejectedUntilGesture = true;
+        recordDiag('audio', 'resume_rejected');
+      }
       return null;
     }
   }
@@ -1176,11 +1191,14 @@
     lastAudioResumeAttemptAt = now;
     let timerId = null;
     let timedOut = false;
+    const mySeq = ++audioResumeSeq;
     const rawResume = Promise.resolve(audioCtx.resume()).then(() => {
+      if (mySeq !== audioResumeSeq) return;
       audioResumeRejectedUntilGesture = false;
       audioResumeRejectCount = 0;
       lastAudioResumeAttemptAt = 0;
     }).catch(() => {
+      if (mySeq !== audioResumeSeq || !audioCtx || audioCtx.state === 'running') return;
       audioResumeRejectCount++;
       if (!fromGesture) audioResumeRejectedUntilGesture = true;
       recordDiag('audio', 'resume_rejected');
@@ -1313,7 +1331,10 @@
         if (state.introHunt && state.introHunt.active) {
           state.introHunt.audioVerified = true;
         }
-        if (state.audioRecoveryOpen) hideAudioRecoveryBanner();
+        if (state.audioRecoveryOpen) {
+          hideAudioRecoveryBanner();
+          flushPendingTutorialActionIfReady();
+        }
         return true;
       } catch (_) {
         if (state.running && !isBrowsingMenus()) {
@@ -1641,10 +1662,7 @@
       }
     }
     if (!nextOpen && wasOpen) {
-      if (state.tutorialStep > 0 && state.tutorialPendingAction === 'finish' && !state.tutorialTimerId && state.running && !isBrowsingMenus()) {
-        state.tutorialPendingAction = null;
-        endTutorial(true, { silentDone: true });
-      }
+      flushPendingTutorialActionIfReady();
       if (state.activeTab === 'play' && typeof renderUI === 'function') {
         renderUI(undefined, true);
       }
@@ -2626,6 +2644,7 @@
       if (typeof updateGpsStatusUI === 'function') updateGpsStatusUI();
       if (typeof updateIndoorSensorStatus === 'function') updateIndoorSensorStatus(true);
     } else {
+      flushPendingTutorialActionIfReady();
       if (typeof renderUI === 'function') renderUI(undefined, true);
     }
 
@@ -6243,6 +6262,80 @@
   }
 
   let tutorialStartedFromPausedSession = false;
+  let tutorialPendingMeta = null;
+  let tutorialPendingDue = false;
+
+  function clearTutorialTimer() {
+    if (state.tutorialTimerId) {
+      clearSchedTimeout(state.tutorialTimerId);
+      state.tutorialTimerId = null;
+    }
+  }
+
+  function clearPendingTutorialAction() {
+    clearTutorialTimer();
+    state.tutorialPendingAction = null;
+    tutorialPendingMeta = null;
+    tutorialPendingDue = false;
+  }
+
+  function canFlushPendingTutorialAction() {
+    return Boolean(
+      state.tutorialStep > 0 &&
+      state.tutorialPendingAction &&
+      state.running &&
+      !isBrowsingMenus() &&
+      !isAudioRecoveryBlocking() &&
+      !(audioCtx && audioCtx.state === 'interrupted') &&
+      !isPositionConfirmationRequired() &&
+      !(typeof document !== 'undefined' && document.hidden)
+    );
+  }
+
+  function flushPendingTutorialActionIfReady() {
+    if (!state.tutorialPendingAction) return false;
+    if (!tutorialPendingDue && state.tutorialTimerId) return false;
+    if (!canFlushPendingTutorialAction()) return false;
+    const action = state.tutorialPendingAction;
+    const meta = tutorialPendingMeta;
+    clearPendingTutorialAction();
+    if (action === 'finish') {
+      if (state.tutorialStep > 0) {
+        endTutorial(true, meta && meta.silentDone ? { silentDone: true } : {});
+        if (meta && meta.firstDeliveredId) {
+          playCharacterReaction(meta.firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
+        }
+      }
+      return true;
+    }
+    if (action === 'step3') {
+      if (state.tutorialStep === 2) {
+        setTutorialStep(3);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function schedulePendingTutorialAction(action, delayMs, meta = null) {
+    clearTutorialTimer();
+    state.tutorialPendingAction = action;
+    tutorialPendingMeta = meta;
+    tutorialPendingDue = false;
+    const fire = () => {
+      clearTutorialTimer();
+      if (state.tutorialPendingAction !== action) return;
+      if (state.tutorialStep <= 0 || (action === 'step3' && state.tutorialStep !== 2)) {
+        clearPendingTutorialAction();
+        return;
+      }
+      tutorialPendingDue = true;
+      flushPendingTutorialActionIfReady();
+    };
+    state.tutorialTimerId = schedTimeout(fire, delayMs);
+    return fire;
+  }
+
   function startTutorial(opts = {}) {
     if (!(opts && opts.skipConfirm) && state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return false;
     tutorialStartedFromPausedSession = state.hasStartedOnce && !state.running;
@@ -6260,11 +6353,7 @@
     setQuickDrawerOpen(false);
     dismissWelcomeCard(false);
     switchTab('play');
-    if (state.tutorialTimerId) {
-      clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialTimerId = null;
-    }
-    state.tutorialPendingAction = null;
+    clearPendingTutorialAction();
     closeRiddle();
     if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
     if (typeof closeMovementChallenge === 'function') closeMovementChallenge();
@@ -6439,11 +6528,7 @@
 
   function endTutorial(completed, opts = {}) {
     const hadFocus = isFocusInside(tutorialCard);
-    if (state.tutorialTimerId) {
-      clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialTimerId = null;
-    }
-    state.tutorialPendingAction = null;
+    clearPendingTutorialAction();
     state.tutorialStep = 0;
     tutorialCard.classList.add('hidden');
     state.carriedCreatures = [];
@@ -7491,21 +7576,11 @@
       playFairytalePortalOpenFanfare();
       haptic([40, 35, 60, 35, 90]);
       const doneMsg = tutHomeRes.unlockText ? `${getTutorialDoneText()} ${tutHomeRes.unlockText}` : getTutorialDoneText();
-      if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialPendingAction = 'finish';
-      const finishTutNow = () => {
-        if (state.tutorialTimerId) {
-          clearSchedTimeout(state.tutorialTimerId);
-          state.tutorialTimerId = null;
-        }
-        if (state.tutorialStep > 0 && state.running && !isBrowsingMenus()) {
-          state.tutorialPendingAction = null;
-          endTutorial(true, { silentDone: true });
-          if (firstDeliveredId) playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
-        }
-      };
-      playPortalVoice('delivered_1', doneMsg, doneMsg, finishTutNow, true);
-      state.tutorialTimerId = schedTimeout(finishTutNow, 2600);
+      const fireFinish = schedulePendingTutorialAction('finish', 2600, {
+        silentDone: true,
+        firstDeliveredId
+      });
+      playPortalVoice('delivered_1', doneMsg, doneMsg, fireFinish, true);
       renderCollection();
       updateSummaryBox();
       renderUI(undefined, true);
@@ -7672,13 +7747,10 @@
       }
       storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: state.ageProfile });
       playPiperClip(target.arch.id, 'win', getTutorialDoneText());
-      if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialPendingAction = 'finish';
-      state.tutorialTimerId = schedTimeout(() => {
-        state.tutorialTimerId = null;
-        state.tutorialPendingAction = null;
-        endTutorial(true);
-      }, 2600);
+      schedulePendingTutorialAction('finish', 2600, {
+        silentDone: false,
+        firstDeliveredId: null
+      });
       renderCollection();
       updateSummaryBox();
       renderUI();
@@ -7816,10 +7888,11 @@
       } : null;
       const portalSrHint = portalGuidanceText ? ` ${portalGuidanceText}` : '';
       const unlockSrHint = catchUnlockText ? ` ${catchUnlockText}` : '';
+      const walkGoalSr = (walkGoalCompletedNow > 0 && chkSrMode.checked) ? ` ${buildSpokenOmSummary(walkGoalCompletedNow)}` : '';
       const playLvlVoice = triggerLevelUp(newLevel, {
         deferSpawn: portalBagFull,
         waitForExternalChain: true,
-        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + unlockSrHint + portalSrHint,
+        leadToast: (walkGoalCompletedNow > 0 ? `${L.walkGoalDoneToast(walkGoalCompletedNow)} ${catchToastText}` : catchToastText) + unlockSrHint + portalSrHint + walkGoalSr,
         afterLevelVoice: portalBagFull ? () => {
           if (!state.running || state.activeRiddle || state.activeMovement || !isPortalDeliveryPending()) return;
           const carriedCount = state.carriedCreatures.length;
@@ -7838,9 +7911,6 @@
         }
       });
       playPiperClip(target.arch.id, winKey, catchToastText, playLvlVoice, true);
-      if (walkGoalCompletedNow > 0 && chkSrMode.checked) {
-        speakSystem(buildSpokenOmSummary(walkGoalCompletedNow), false);
-      }
       return;
     }
 
@@ -8150,7 +8220,7 @@
       return;
     }
     if (isPositionConfirmationRequired()) {
-      speakSystem(`${t().posRecoveryTitle}. ${t().posRecoveryDesc}`, true);
+      speakSystem(`${t().posRecoveryTitle}. ${getPosRecoveryDesc()}`, true);
       return;
     }
     if (state.mode === 'gps' && !isGpsReady()) {
@@ -8194,28 +8264,15 @@
 
     let onHintDone = null;
     if (state.tutorialStep === 2) {
-      if (state.tutorialTimerId) clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialPendingAction = 'step3';
-      let advanced = false;
-      const advanceToStep3 = () => {
-        if (advanced) return;
-        advanced = true;
-        if (state.tutorialTimerId) {
-          clearSchedTimeout(state.tutorialTimerId);
-          state.tutorialTimerId = null;
-        }
-        state.tutorialPendingAction = null;
-        if (state.tutorialStep === 2 && state.running) setTutorialStep(3);
-      };
       const isSr = Boolean(chkSrMode && chkSrMode.checked);
-      if (isSr) {
-        state.tutorialTimerId = schedTimeout(advanceToStep3, 3200);
-      } else {
+      // Safety cap in case audio context is muted/unavailable (or mocked speechSynthesis in devSim)
+      const fireStep3 = schedulePendingTutorialAction('step3', isSr ? 3200 : (DEV_SIM_ENABLED ? 2200 : 7500));
+      if (!isSr) {
         onHintDone = () => {
-          state.tutorialTimerId = schedTimeout(advanceToStep3, 450);
+          if (state.tutorialPendingAction !== 'step3' || state.tutorialStep !== 2 || tutorialPendingDue) return;
+          clearTutorialTimer();
+          state.tutorialTimerId = schedTimeout(fireStep3, 450);
         };
-        // Safety cap in case audio context is muted/unavailable (or mocked speechSynthesis in devSim)
-        state.tutorialTimerId = schedTimeout(advanceToStep3, DEV_SIM_ENABLED ? 2200 : 7500);
       }
     }
 
@@ -8852,21 +8909,13 @@
     if (state.running && gpsReady && !(state.mode === 'gps' && state.gpsRecoveryAwaitingFollowup) && !isBrowsingMenus() && nearest && state.tutorialStep > 0) {
       const absRel = Math.abs(relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading));
       if (nearest.dist <= capR && state.tutorialStep < 4) {
-        if (state.tutorialTimerId) {
-          clearSchedTimeout(state.tutorialTimerId);
-          state.tutorialTimerId = null;
-          state.tutorialPendingAction = null;
-        }
+        clearPendingTutorialAction();
         setTutorialStep(4);
       } else if (state.tutorialStep === 1 && absRel <= 28) {
         playAlignmentChime();
         setTutorialStep(2);
       } else if (state.tutorialStep === 2 && state.tutorialStartDist > 0 && nearest.dist <= state.tutorialStartDist - 0.75) {
-        if (state.tutorialTimerId) {
-          clearSchedTimeout(state.tutorialTimerId);
-          state.tutorialTimerId = null;
-          state.tutorialPendingAction = null;
-        }
+        clearPendingTutorialAction();
         setTutorialStep(3);
       }
     }
@@ -9023,7 +9072,11 @@
     setTxt('btnAudioRecoveryRestart', L.restartHuntBtn);
     setTxt('btnAudioRecoveryExit', L.exitHuntBtn);
     setTxt('posRecoveryTitle', L.posRecoveryTitle);
-    setTxt('posRecoveryDesc', L.posRecoveryDesc);
+    setTxt('posRecoveryDesc', getPosRecoveryDesc(L));
+    const sb = $('storageStatusBanner');
+    if (sb && !sb.classList.contains('hidden') && L.msgStorageSessionOnly) {
+      setTextIfChanged(sb, L.msgStorageSessionOnly);
+    }
     setTxt('btnPosRecoveryStationary', L.posRecoveryStationaryBtn);
     setTxt('btnPosRecoveryRecenter', L.posRecoveryRecenterBtn);
     if (introNextActionCard && !introNextActionCard.classList.contains('hidden')) {
@@ -10308,9 +10361,11 @@
           scheduleMovementHintTimer(9000);
         }
         if (!state.audioRecoveryOpen && (!audioCtx || audioCtx.state === 'running') && !isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired() && (state.mode !== 'gps' || isGpsReady())) {
-          const rem = getCurrentAdventureObjectiveReminder();
-          const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
-          if (msg) speakSystem(msg, false);
+          if (!flushPendingTutorialActionIfReady()) {
+            const rem = getCurrentAdventureObjectiveReminder();
+            const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
+            if (msg) speakSystem(msg, false);
+          }
         }
       }
     }
@@ -10639,6 +10694,10 @@
       else indoorDriftLeash.resetPositionOnly(nowPerf());
     }
     rearmIndoorSensorWatchdog(nowPerf());
+    if (flushPendingTutorialActionIfReady()) {
+      renderUI(undefined, true);
+      return driftM;
+    }
     if (isHomePortalActive() && state.carriedCreatures.length > 0) {
       if (deliverCarriedToPortal({ manualCheckIn: true })) {
         return driftM;
@@ -10837,12 +10896,21 @@
     return state.mode === 'indoor' && state.indoorTrackingConfidence === 'reliable' && state.running;
   }
 
+  function getPosRecoveryDesc(L = t()) {
+    const canStationary = indoorTracker ? indoorTracker.canConfirmStationary() : isPositionConfirmationRequired();
+    if (!canStationary && L.posRecoveryDescMotionDetected) return L.posRecoveryDescMotionDetected;
+    return L.posRecoveryDesc;
+  }
+
   function syncPositionRecoveryUI() {
     syncIndoorTrackerToState();
     const shouldShow = isPositionConfirmationRequired();
     const canStationary = indoorTracker ? indoorTracker.canConfirmStationary() : shouldShow;
     if (positionRecoveryBanner) {
       positionRecoveryBanner.classList.toggle('hidden', !shouldShow);
+    }
+    if (posRecoveryDesc) {
+      setTextIfChanged(posRecoveryDesc, getPosRecoveryDesc());
     }
     if (posRecoveryStationaryWrap) {
       posRecoveryStationaryWrap.classList.toggle('hidden', !canStationary);
@@ -10965,13 +11033,13 @@
     }
     const L = t();
     if (posRecoveryTitle) setTextIfChanged(posRecoveryTitle, L.posRecoveryTitle);
-    if (posRecoveryDesc) setTextIfChanged(posRecoveryDesc, L.posRecoveryDesc);
+    if (posRecoveryDesc) setTextIfChanged(posRecoveryDesc, getPosRecoveryDesc(L));
     if (btnPosRecoveryStationary) setTextIfChanged(btnPosRecoveryStationary, L.posRecoveryStationaryBtn);
     if (btnPosRecoveryRecenter) setTextIfChanged(btnPosRecoveryRecenter, L.posRecoveryRecenterBtn);
     syncPositionRecoveryUI();
     if (!(opts && opts.silent)) {
       if (posRecoveryTitle) focusSafely(posRecoveryTitle);
-      const basePrompt = `${L.posRecoveryTitle}. ${L.posRecoveryDesc}`;
+      const basePrompt = `${L.posRecoveryTitle}. ${getPosRecoveryDesc(L)}`;
       const spoken = (opts && opts.returningFromHidden && typeof L.msgForegroundResumeReminder === 'function')
         ? L.msgForegroundResumeReminder(basePrompt)
         : basePrompt;
@@ -11048,11 +11116,7 @@
     const audioInterrupted = Boolean(audioCtx && audioCtx.state === 'interrupted');
     const droppedCarried = Array.isArray(state.carriedCreatures) ? state.carriedCreatures.length : 0;
     if (state.tutorialStep > 0) {
-      if (state.tutorialTimerId) {
-        clearSchedTimeout(state.tutorialTimerId);
-        state.tutorialTimerId = null;
-      }
-      state.tutorialPendingAction = null;
+      clearPendingTutorialAction();
       state.tutorialStep = 0;
       if (tutorialCard) tutorialCard.classList.add('hidden');
       tutorialStartedFromPausedSession = false;
@@ -11982,11 +12046,7 @@
   // 11. Event Listeners
   // =========================================================================
   function resetScoreRun(announce = true) {
-    if (state.tutorialTimerId) {
-      clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialTimerId = null;
-    }
-    state.tutorialPendingAction = null;
+    clearPendingTutorialAction();
     state.tutorialStep = 0;
     tutorialCard.classList.add('hidden');
     if (!state.running) state.hasStartedOnce = false;
@@ -13997,12 +14057,10 @@
         return;
       }
       if (state.tutorialStep > 0) {
-        if (state.tutorialPendingAction === 'finish') {
-          state.tutorialPendingAction = null;
-          endTutorial(true);
-        } else if (state.tutorialPendingAction === 'step3' && state.tutorialStep === 2) {
-          state.tutorialPendingAction = null;
-          setTutorialStep(3);
+        if (flushPendingTutorialActionIfReady()) {
+          // Pending tutorial transition executed cleanly once
+        } else if (state.tutorialPendingAction || isBrowsingMenus() || isAudioRecoveryBlocking() || (audioCtx && audioCtx.state === 'interrupted')) {
+          // Keep pending tutorial transition or wait for menu/audio recovery to clear
         } else if (state.activeRiddle) {
           playActiveRiddleAudio();
         } else {
@@ -14079,10 +14137,8 @@
         clearSchedTimeout(state.levelVoiceTimerId);
         state.levelVoiceTimerId = null;
       }
-      if (state.tutorialTimerId) {
-        clearSchedTimeout(state.tutorialTimerId);
-        state.tutorialTimerId = null;
-      }
+      clearTutorialTimer();
+      if (state.tutorialPendingAction) tutorialPendingDue = true;
       stopAllTargetSfxSources();
       stopAllVoice();
       if (!isOutdoorRecordingActive()) {
@@ -14440,6 +14496,10 @@
     if (activeTargets.length === 0 && audioCtx && audioCtx.state === 'running') {
       hideAudioRecoveryBanner();
       state.lastTickAt = nowPerf();
+      if (flushPendingTutorialActionIfReady()) {
+        if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
+        return true;
+      }
       if (!state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
         spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
       }
@@ -14450,6 +14510,7 @@
     if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
       hideAudioRecoveryBanner();
       state.lastTickAt = nowPerf();
+      flushPendingTutorialActionIfReady();
       if (!fromForeground && btnAnnounce) focusSafely(btnAnnounce);
       return true;
     }
@@ -14492,6 +14553,7 @@
       rearmIndoorSensorWatchdog(nowPerf());
       state.lastTickAt = nowPerf();
       if (state.running) {
+        flushPendingTutorialActionIfReady();
         evaluateAndAnnounceBoundary(nowPerf(), activePlayRadiusM());
         tick();
       }
@@ -18403,6 +18465,7 @@
     const restoredWelcome = !state.onboardingDone && state.activeTab === 'play';
     if (restoredWelcome) syncWelcomeCard();
     syncModalIsolation();
+    flushPendingTutorialActionIfReady();
     if (restoreFocus) {
       const ret = practiceState.returnFocusEl;
       practiceState.returnFocusEl = null;
@@ -19323,6 +19386,7 @@
       focusSafely($('welcomeTitle') || welcomeCard);
       return true;
     }
+    flushPendingTutorialActionIfReady();
 
     // Restore focus to surviving originating control, recreated Storybook control, or safe visible tab fallback
     let focusTarget = null;

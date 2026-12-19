@@ -50,6 +50,7 @@
     var storageStatus = blocked ? 'unavailable' : (usingRealStore ? 'durable' : 'session_memory');
     var warnedSessionOnly = false;
     var onStatusChange = typeof cfg.onStatusChange === 'function' ? cfg.onStatusChange : null;
+    var PROBE_KEY = '__soundseekers_storage_probe_v1__';
 
     function isQuotaError(err) {
       if (!err) return false;
@@ -74,6 +75,35 @@
         if (onStatusChange) {
           try { onStatusChange('recovered', prev); } catch (_) {}
         }
+      }
+    }
+
+    if (usingRealStore && store) {
+      if (typeof store.getItem === 'function') {
+        var existingProbe = null;
+        var readOk = false;
+        try {
+          existingProbe = store.getItem(PROBE_KEY);
+          readOk = true;
+        } catch (_) {
+          blocked = true;
+          usingRealStore = false;
+          store = null;
+          notifyStorageStatus('unavailable');
+        }
+        if (readOk && existingProbe === null && typeof store.setItem === 'function' && typeof store.removeItem === 'function') {
+          try {
+            store.setItem(PROBE_KEY, '1');
+            try { store.removeItem(PROBE_KEY); } catch (_) {}
+          } catch (probeErr) {
+            notifyStorageStatus(isQuotaError(probeErr) ? 'session_memory' : 'unavailable');
+          }
+        }
+      } else {
+        blocked = true;
+        usingRealStore = false;
+        store = null;
+        notifyStorageStatus('unavailable');
       }
     }
 
@@ -135,7 +165,7 @@
       }
       // Always preserve latest state in memory so subsequent reads stay consistent within the session.
       memCache[key] = payload;
-      if (!usingRealStore || !store || typeof store.setItem !== 'function') {
+      if (blocked || !usingRealStore || !store || typeof store.setItem !== 'function') {
         dirtyKeys[key] = true;
         notifyStorageStatus(blocked ? 'unavailable' : 'session_memory');
         return false;
@@ -166,7 +196,7 @@
           } catch (__) {}
         }
         dirtyKeys[key] = true;
-        notifyStorageStatus('session_memory');
+        notifyStorageStatus(isQuotaError(err) ? 'session_memory' : 'unavailable');
         return false;
       }
     }
