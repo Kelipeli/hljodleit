@@ -12,7 +12,7 @@
     if (!Array.isArray(targets)) return;
     for (const tg of targets) {
       if (tg && tg._activeSfxSource) {
-        try { tg._activeSfxSource.stop(); } catch (_) {}
+        try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         tg._activeSfxSource = null;
       }
     }

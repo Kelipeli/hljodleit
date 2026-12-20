@@ -239,7 +239,7 @@ function _startRiddle(d, target) {
     d.syncModalIsolation();
     _highlightRiddleChoice(d, 0, false);
     if (d.riddleTitle && typeof d.riddleTitle.focus === 'function') {
-      try { d.riddleTitle.focus({ preventScroll: true }); } catch (_) {}
+      try { d.riddleTitle.focus({ preventScroll: true }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     _playActiveRiddleAudio(d);
   }

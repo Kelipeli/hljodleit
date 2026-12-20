@@ -31,7 +31,7 @@
         const base = `${location.origin}${location.pathname}`;
         return `${base}?share=${code}`;
       }
-    } catch (_) {}
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     return `https://kelipeli.github.io/hljodleit/?share=${code}`;
   }
 
@@ -41,8 +41,8 @@
     const L = t();
     if (typeof navigator.share === 'function') {
       try {
-        navigator.share({ title: name, url }).catch(() => {});
-      } catch (_) {}
+        navigator.share({ title: name, url }).catch((err) => { void err; });
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       try {
@@ -56,7 +56,7 @@
           }
         );
         return url;
-      } catch (_) {}
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     speakSystem(L.msgShareReady(name), true);
     return url;
@@ -312,7 +312,7 @@
       if (!/[?#&]share=/.test(search)) return false;
       const ok = importOutdoorShareString(search, { silent: false, showBanner: true });
       if (ok && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
-        try { history.replaceState(null, '', location.pathname); } catch (_) {}
+        try { history.replaceState(null, '', location.pathname); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       return ok;
     } catch (_) {

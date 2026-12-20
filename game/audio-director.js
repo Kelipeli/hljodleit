@@ -121,8 +121,7 @@
           promise,
           new Promise((resolve) => { timerId = setTimeout(() => { timedOut = true; resolve(); }, 250); })
         ]);
-      } catch (_) {
-      } finally {
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ } finally {
         if (timerId) clearTimeout(timerId);
         if (timedOut && this.audioResumePromise === promise) this.audioResumePromise = null;
       }
@@ -175,7 +174,7 @@
         else bus.gain.value = targetGain;
         if (gpsMuted) bus.gain.value = 0;
       } catch (_) {
-        try { bus.gain.value = targetGain; } catch (__) {}
+        try { bus.gain.value = targetGain; } catch (__) { void __; /* expected optional API / best-effort teardown */ }
       }
     }
 
@@ -199,7 +198,7 @@
     clearTestAudioTimers() {
       while (this.testAudioTimers.length) this.deps.clearSchedTimeout(this.testAudioTimers.pop());
       if (this.activeTestPanner) {
-        try { this.activeTestPanner.disconnect(); } catch (_) {}
+        try { this.activeTestPanner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         this.activeTestPanner = null;
       }
     }
@@ -347,7 +346,7 @@
         utt.onend = finishUtt;
         utt.onerror = finishUtt;
         if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
-          try { window.speechSynthesis.resume(); } catch (_) {}
+          try { window.speechSynthesis.resume(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         window.speechSynthesis.speak(utt);
         return true;
@@ -363,7 +362,7 @@
       const d = this.deps;
       const ms = navigator.mediaSession;
       const setSafe = (action, fn) => {
-        try { ms.setActionHandler(action, fn); } catch (_) {}
+        try { ms.setActionHandler(action, fn); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       };
       if (forceClear || d.state.headsetMode === 'off') {
         ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop'].forEach((a) => setSafe(a, null));
@@ -392,8 +391,8 @@
         if (typeof mediaAnchor.play === 'function') {
           try {
             const p = mediaAnchor.play();
-            if (p && typeof p.catch === 'function') p.catch(() => {});
-          } catch (_) {}
+            if (p && typeof p.catch === 'function') p.catch((err) => { void err; });
+          } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         if (this.mediaAnchorRetryTimer) clearTimeout(this.mediaAnchorRetryTimer);
         if ((d.state.running || d.isOutdoorRecordingActive()) && d.state.headsetMode === 'handsfree') {
@@ -403,16 +402,16 @@
             if ((d.state.running || d.isOutdoorRecordingActive()) && d.state.headsetMode === 'handsfree' && ma && ma.paused && typeof ma.play === 'function') {
               try {
                 const p2 = ma.play();
-                if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
-              } catch (_) {}
+                if (p2 && typeof p2.catch === 'function') p2.catch((err) => { void err; });
+              } catch (_) { void _; /* expected optional API / best-effort teardown */ }
             }
           }, 120);
         }
       }
       if (hasMediaSessionApi()) {
-        try { navigator.mediaSession.playbackState = 'playing'; } catch (_) {}
+        try { navigator.mediaSession.playbackState = 'playing'; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         if (typeof navigator.mediaSession.setPositionState === 'function') {
-          try { navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 }); } catch (_) {}
+          try { navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
       }
     }
@@ -434,12 +433,12 @@
       }
       const mediaAnchor = this.deps.getMediaAnchor();
       if (mediaAnchor && typeof mediaAnchor.pause === 'function') {
-        try { mediaAnchor.pause(); } catch (_) {}
+        try { mediaAnchor.pause(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       if (hasMediaSessionApi()) {
         try {
           navigator.mediaSession.playbackState = (keepHandlers && this.deps.state.headsetMode !== 'off') ? 'paused' : 'none';
-        } catch (_) {}
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       if (!keepHandlers || this.deps.state.headsetMode === 'off') {
         this.syncMediaSessionHandlers(true);
@@ -478,7 +477,7 @@
           title = L.headsetMetaExploring(nearest.target.arch.icon || '', nearest.target.arch.names[state.lang], Math.max(1, Math.round(nearest.dist)), d.directionPhrase(d.relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading)));
         }
       }
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: L.title }); } catch (_) {}
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: L.title }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
 
     async requestWakeLock() {
@@ -489,7 +488,7 @@
           const lock = await navigator.wakeLock.request('screen');
           if (!lock) return;
           if (d.state.wakeLock || (!d.state.running && !d.isOutdoorRecordingActive())) {
-            try { await lock.release(); } catch (_) {}
+            try { await lock.release(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
             return;
           }
           d.state.wakeLock = lock;
@@ -498,8 +497,7 @@
               if (d.state.wakeLock === lock) d.state.wakeLock = null;
             });
           }
-        } catch (_) {
-        } finally {
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ } finally {
           this.wakeLockRequestPromise = null;
         }
       })();
@@ -510,7 +508,7 @@
       const lock = this.deps.state.wakeLock;
       this.deps.state.wakeLock = null;
       if (lock) {
-        try { await lock.release(); } catch (_) {}
+        try { await lock.release(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
     }
 

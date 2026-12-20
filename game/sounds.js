@@ -9,7 +9,7 @@
   function resolveAudioEngine(explicitAudio) {
     if (explicitAudio) return explicitAudio;
     if (typeof module !== 'undefined' && typeof require === 'function') {
-      try { return require('../engine/spatial-audio.js'); } catch (_) {}
+      try { return require('../engine/spatial-audio.js'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     if (root && root.AudioGameEngine && root.AudioGameEngine.SpatialAudio) {
       return root.AudioGameEngine.SpatialAudio;
@@ -413,8 +413,8 @@
       clearTimeout(ticket.timer);
       if (ticket.source) {
         ticket.source.onended = null;
-        try { ticket.source.stop(); } catch (_) {}
-        try { ticket.source.disconnect(); } catch (_) {}
+        try { ticket.source.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        try { ticket.source.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
     }
 
@@ -446,7 +446,7 @@
             if (activeScore !== ticket) return;
             activeScore = null;
             source.onended = null;
-            try { source.disconnect(); } catch (_) {}
+            try { source.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
             finished();
           };
           source.start();
@@ -467,8 +467,8 @@
     function stopStorySfx() {
       cancelStoryScore();
       if (activeStorySfxBus) {
-        try { activeStorySfxBus.gain.value = 0; } catch (_) {}
-        try { activeStorySfxBus.disconnect(); } catch (_) {}
+        try { activeStorySfxBus.gain.value = 0; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        try { activeStorySfxBus.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         activeStorySfxBus = null;
       }
     }

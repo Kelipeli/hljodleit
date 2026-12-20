@@ -1,3 +1,9 @@
+/**
+ * @module game/app
+ * Thin SoundSeekers 2.0 application composition root (ADR-001 flat two-tier layout).
+ * Wires Layer-2 engine modules, Layer-1 domain/UI controllers, preferences load/save,
+ * lifecycle recovery, and boot orchestration without duplicating domain logic.
+ */
 (() => {
   'use strict';
   const PdrMotion = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.PdrMotion)
@@ -65,7 +71,7 @@
           }
           if (L.msgStorageRecovered) speakSystem(L.msgStorageRecovered, false);
         }
-      } catch (_) {}
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
   });
   const safeStore = storage.rawStore;
@@ -499,7 +505,7 @@
   const btnBetaSendReport = $('btnBetaSendReport');
   const betaReportStatusText = $('betaReportStatusText');
   const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
-  const PENDING_REPORT_KEY = (window.HljodleitStorage && window.HljodleitStorage.KEYS && window.HljodleitStorage.KEYS.PENDING_REPORT) || 'soundseekers_pending_report_v1';
+  const PENDING_REPORT_KEY = window.HljodleitStorage.KEYS.PENDING_REPORT;
   const langSelect = $('langSelect');
   const diffSelect = $('diffSelect');
   const toneStyleSelect = $('toneStyleSelect');
@@ -1576,7 +1582,9 @@
       if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
       if (typeof renderSafeSpots === 'function') renderSafeSpots();
       if (needsV2Migration || needsV3GyroMigration) savePrefs();
-    } catch (_) {}
+    } catch (err) {
+      recordDiag('storage', `loadPrefs failed: ${err && err.message ? err.message : String(err)}`);
+    }
   }
 
   // STORYBOOK_CHAPTERS loaded from game/content.js
@@ -2092,7 +2100,7 @@
     }
     state.targets.forEach((tg) => {
       if (tg._activeSfxSource) {
-        try { tg._activeSfxSource.stop(); } catch (_) {}
+        try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         tg._activeSfxSource = null;
       }
       if (tg.panner) tg.panner.disconnect();
@@ -3539,7 +3547,7 @@
     state.lastDisplayedReady = null;
     if (state.gpsWatchId !== null) {
       if (!state.gpsWatchIsSim && navigator.geolocation && typeof navigator.geolocation.clearWatch === 'function') {
-        try { navigator.geolocation.clearWatch(state.gpsWatchId); } catch (_) {}
+        try { navigator.geolocation.clearWatch(state.gpsWatchId); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       devSim.geoWatchSuccess = null;
       devSim.geoWatchError = null;
@@ -3687,7 +3695,7 @@
     if (Array.isArray(state.targets)) {
       for (const tg of state.targets) {
         if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
+          try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           tg._activeSfxSource = null;
         }
       }
@@ -3981,7 +3989,9 @@
         await navigator.clipboard.writeText(text);
         copied = true;
       }
-    } catch (_) {}
+    } catch (err) {
+      recordDiag('storage', `btnCopyOm clipboard failed: ${err && err.message ? err.message : String(err)}`);
+    }
     if (copied && typeof playHeadsetAck === 'function') playHeadsetAck();
     speakSystem(copied ? t().omCopied : text.slice(0, 180), true);
   });
@@ -4000,10 +4010,14 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       exported = true;
-    } catch (_) {}
+    } catch (err) {
+      recordDiag('error', `btnExportOm CSV failed: ${err && err.message ? err.message : String(err)}`);
+    }
     if (exported) {
       if (typeof playHeadsetAck === 'function') playHeadsetAck();
       speakSystem(t().exportOmBtn ? `${stripTrailingIcon(t().exportOmBtn)}.` : t().omCopied, true);
+    } else {
+      speakSystem(state.lang === 'en' ? 'Could not export CSV report.' : (state.lang === 'da' ? 'Kunne ikke eksportere CSV-rapport.' : 'Ekki tókst að flytja út CSV-skýrslu.'), true);
     }
   });
 
@@ -4935,7 +4949,7 @@
     }
     navigator.serviceWorker.register('./sw.js').then(() => {
       prepareOfflineAudioForLang(state.lang);
-    }).catch(() => {});
+    }).catch((err) => { void err; });
   }
   state.usedRiddleKeys = loadUsedRiddleKeys();
   state.usedMovementIds = loadUsedMovementIds();
@@ -4968,11 +4982,11 @@
       }
       if (warnTxt) speakSystem(warnTxt, false);
     }
-  } catch (_) {}
+  } catch (_) { void _; /* expected optional API / best-effort teardown */ }
   tryImportShareFromUrl();
   try {
     if (typeof location !== 'undefined' && /[?&]clean=/.test(location.search || '') && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
       history.replaceState(null, '', location.pathname);
     }
-  } catch (_) {}
+  } catch (_) { void _; /* expected optional API / best-effort teardown */ }
 })();

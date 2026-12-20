@@ -1,3 +1,8 @@
+/**
+ * @module game/storage
+ * Encapsulated persistence layer owning all 14 SoundSeekers localStorage keys,
+ * schema validation, corrupt-JSON quarantine, quota eviction, and in-memory fallback.
+ */
 (function (root) {
   'use strict';
 
@@ -73,7 +78,7 @@
         memCache[backupKey] = String(rawValue);
       }
       if (onCorruptRead) {
-        try { onCorruptRead(key, backupKey, err); } catch (_) { /* diagnostic hook must not throw */ }
+        try { onCorruptRead(key, backupKey, err); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
     }
 
@@ -116,7 +121,7 @@
         delete memCache[k];
         delete dirtyKeys[k];
         if (store && typeof store.removeItem === 'function') {
-          try { store.removeItem(k); } catch (_) { /* best-effort clear */ }
+          try { store.removeItem(k); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
       }
     }
@@ -136,13 +141,13 @@
         if (!warnedSessionOnly) {
           warnedSessionOnly = true;
           if (onStatusChange) {
-            try { onStatusChange(nextStatus, prev); } catch (_) {}
+            try { onStatusChange(nextStatus, prev); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           }
         }
       } else if (nextStatus === 'durable' && warnedSessionOnly) {
         warnedSessionOnly = false;
         if (onStatusChange) {
-          try { onStatusChange('recovered', prev); } catch (_) {}
+          try { onStatusChange('recovered', prev); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
       }
     }
@@ -163,7 +168,7 @@
         if (readOk && existingProbe === null && typeof store.setItem === 'function' && typeof store.removeItem === 'function') {
           try {
             store.setItem(PROBE_KEY, '1');
-            try { store.removeItem(PROBE_KEY); } catch (_) {}
+            try { store.removeItem(PROBE_KEY); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           } catch (probeErr) {
             notifyStorageStatus(isQuotaError(probeErr) ? 'session_memory' : 'unavailable');
           }
@@ -198,7 +203,7 @@
               store.setItem(k, memCache[k]);
               delete dirtyKeys[k];
               continue;
-            } catch (__) {}
+            } catch (__) { void __; /* expected optional API / best-effort teardown */ }
           }
           allOk = false;
         }
@@ -262,7 +267,7 @@
               notifyStorageStatus('durable');
             }
             return true;
-          } catch (__) {}
+          } catch (__) { void __; /* expected optional API / best-effort teardown */ }
         }
         dirtyKeys[key] = true;
         notifyStorageStatus(isQuotaError(err) ? 'session_memory' : 'unavailable');
@@ -275,8 +280,9 @@
     }
 
     function loadUsedIdMap(key) {
+      var rawStr = safeGet(key, 'null');
       try {
-        var raw = JSON.parse(safeGet(key, 'null'));
+        var raw = JSON.parse(rawStr);
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
           var clean = {};
           var entries = Object.entries(raw);
@@ -290,7 +296,9 @@
           }
           return clean;
         }
-      } catch (_) {}
+      } catch (err) {
+        quarantineCorruptValue(key, rawStr, err);
+      }
       return {};
     }
 
@@ -299,8 +307,9 @@
     }
 
     function loadScoreRecord() {
+      var rawStr = safeGet(KEYS.SCORE, 'null');
       try {
-        var rec = JSON.parse(safeGet(KEYS.SCORE, 'null'));
+        var rec = JSON.parse(rawStr);
         if (rec && typeof rec === 'object' && !Array.isArray(rec)) {
           var bestScore = (typeof rec.bestScore === 'number' && Number.isFinite(rec.bestScore) && rec.bestScore >= 0)
             ? Math.floor(rec.bestScore)
@@ -313,7 +322,9 @@
             : 0;
           return { bestScore: bestScore, bestLevel: bestLevel, starTokens: starTokens };
         }
-      } catch (_) {}
+      } catch (err) {
+        quarantineCorruptValue(KEYS.SCORE, rawStr, err);
+      }
       return { bestScore: 0, bestLevel: 1, starTokens: 0 };
     }
 
@@ -330,10 +341,12 @@
     }
 
     function loadPrefsRaw() {
+      var rawStr = safeGet(KEYS.PREFS, 'null');
       try {
-        var p = JSON.parse(safeGet(KEYS.PREFS, 'null'));
+        var p = JSON.parse(rawStr);
         return (p && typeof p === 'object' && !Array.isArray(p)) ? p : null;
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.PREFS, rawStr, err);
         return null;
       }
     }
@@ -350,8 +363,9 @@
     var KNOWN_CHAPTER_RE = /^ch[1-5]$/;
 
     function loadCollection(validIds) {
+      var rawStr = safeGet(KEYS.COLLECTION, '{"counts":{},"total":0,"portalDelivered":0}');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.COLLECTION, '{"counts":{},"total":0,"portalDelivered":0}'));
+        var parsed = JSON.parse(rawStr);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           return { counts: {}, total: 0, portalDelivered: 0 };
         }
@@ -380,7 +394,8 @@
           ? Math.floor(parsed.portalDelivered)
           : 0;
         return { counts: counts, total: total, portalDelivered: portalDelivered };
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.COLLECTION, rawStr, err);
         return { counts: {}, total: 0, portalDelivered: 0 };
       }
     }
@@ -408,8 +423,9 @@
     }
 
     function loadSavedRoutes() {
+      var rawStr = safeGet(KEYS.ROUTES, '[]');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.ROUTES, '[]'));
+        var parsed = JSON.parse(rawStr);
         if (!Array.isArray(parsed)) return [];
         return parsed
           .filter(function (rt) { return rt && typeof rt === 'object' && !Array.isArray(rt) && Array.isArray(rt.targets); })
@@ -422,7 +438,8 @@
               })
             });
           });
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.ROUTES, rawStr, err);
         return [];
       }
     }
@@ -434,8 +451,9 @@
 
     function loadSavedCustomZones(defaultNameFn) {
       var mkName = typeof defaultNameFn === 'function' ? defaultNameFn : function (n) { return 'Zone ' + n; };
+      var rawStr = safeGet(KEYS.CUSTOM_ZONES, '[]');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.CUSTOM_ZONES, '[]'));
+        var parsed = JSON.parse(rawStr);
         if (!Array.isArray(parsed)) return [];
         return parsed
           .filter(function (z) {
@@ -458,7 +476,8 @@
           })
           .filter(function (z) { return z.corners.length >= 3; })
           .slice(0, 12);
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.CUSTOM_ZONES, rawStr, err);
         return [];
       }
     }
@@ -476,8 +495,9 @@
 
     function loadSavedLinearRoutes(defaultNameFn) {
       var mkName = typeof defaultNameFn === 'function' ? defaultNameFn : function (n) { return 'Route ' + n; };
+      var rawStr = safeGet(KEYS.LINEAR_ROUTES, '[]');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.LINEAR_ROUTES, '[]'));
+        var parsed = JSON.parse(rawStr);
         if (!Array.isArray(parsed)) return [];
         return parsed
           .filter(function (rt) { return rt && typeof rt === 'object' && Array.isArray(rt.points) && rt.points.length >= 2; })
@@ -496,7 +516,8 @@
           })
           .filter(function (rt) { return rt.points.length >= 2; })
           .slice(0, 12);
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.LINEAR_ROUTES, rawStr, err);
         return [];
       }
     }
@@ -514,8 +535,9 @@
 
     function loadSavedIndoorRooms(defaultNameFn) {
       var mkName = typeof defaultNameFn === 'function' ? defaultNameFn : function (n) { return 'Room ' + n; };
+      var rawStr = safeGet(KEYS.INDOOR_ROOMS, '[]');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.INDOOR_ROOMS, '[]'));
+        var parsed = JSON.parse(rawStr);
         if (!Array.isArray(parsed)) return [];
         return parsed
           .filter(function (r) {
@@ -532,7 +554,8 @@
             };
           })
           .slice(0, 8);
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.INDOOR_ROOMS, rawStr, err);
         return [];
       }
     }
@@ -555,8 +578,9 @@
     }
 
     function loadPracticeProgress() {
+      var rawStr = safeGet(KEYS.PRACTICE_PROGRESS, '{}');
       try {
-        var parsed = JSON.parse(safeGet(KEYS.PRACTICE_PROGRESS, '{}'));
+        var parsed = JSON.parse(rawStr);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
         var clean = {};
         Object.keys(parsed).forEach(function (k) {
@@ -576,7 +600,8 @@
           };
         });
         return clean;
-      } catch (_) {
+      } catch (err) {
+        quarantineCorruptValue(KEYS.PRACTICE_PROGRESS, rawStr, err);
         return {};
       }
     }
@@ -770,9 +795,7 @@
             saveStoryProgress(parsed, ageProfile);
           }
           return parsed;
-        } catch (_) {
-          // Fall through to legacy collection migration so corrupt story JSON does not erase unlocked chapters.
-        }
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       var migrated = defaultStoryProgress();
       var legacyCol = loadCollection();
@@ -949,7 +972,15 @@
       savePendingReports: savePendingReports,
       clearOwnKeys: clearOwnKeys,
       quarantineCorruptValue: quarantineCorruptValue,
-      setOnCorruptRead: function (fn) { onCorruptRead = typeof fn === 'function' ? fn : null; }
+      setOnCorruptRead: function (fn) { onCorruptRead = typeof fn === 'function' ? fn : null; },
+      reset: function () {
+        memCache = {};
+        dirtyKeys = {};
+      },
+      dispose: function () {
+        memCache = {};
+        dirtyKeys = {};
+      }
     };
   }
 

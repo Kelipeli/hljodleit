@@ -76,6 +76,8 @@
       getEvents: getEvents,
       getEventCounts: getEventCounts,
       clear: clear,
+      reset: clear,
+      dispose: clear,
       formatReport: formatReport
     };
   }

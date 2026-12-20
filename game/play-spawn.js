@@ -475,13 +475,13 @@ function _refreshActiveTimersOnCatch(d, rules) {
 function _handleCreatureEscape(d, tg, rules) {
     const name = tg.arch.names[d.state.lang];
     if (tg._activeSfxSource) {
-      try { tg._activeSfxSource.stop(); } catch (_) {}
+      try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       tg._activeSfxSource = null;
     }
     if (d.get_audioCtx() && tg.panner) {
       d.playScurrySound(d.get_audioCtx(), tg.panner.input);
       const oldPanner = tg.panner;
-      setTimeout(() => { try { oldPanner.disconnect(); } catch (_) {} }, 750);
+      setTimeout(() => { try { oldPanner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, 750);
       tg.panner = null;
     }
     const idx = d.state.targets.indexOf(tg);

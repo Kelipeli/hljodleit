@@ -59,7 +59,7 @@
           fn(evt);
         } catch (err) {
           if (onError) {
-            try { onError(err, evt.type); } catch (_) { /* error handler must not break emitter */ }
+            try { onError(err, evt.type); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           }
         }
       }

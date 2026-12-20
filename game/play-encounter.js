@@ -44,7 +44,7 @@ function _completeCreatureCatch(d, target) {
     const name = target.arch.names[d.state.lang];
     target.found = true;
     if (target._activeSfxSource) {
-      try { target._activeSfxSource.stop(); } catch (_) {}
+      try { target._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       target._activeSfxSource = null;
     }
     if (target.panner) { target.panner.disconnect(); target.panner = null; }

@@ -1,3 +1,8 @@
+/**
+ * @module engine/audio-world
+ * Pure spatial audio world rules: creature wandering, permitted-area clamping,
+ * boundary checks, and safe-point placement (math frozen in Assignment 8D).
+ */
 (function (root) {
   'use strict';
 

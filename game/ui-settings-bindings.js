@@ -8,7 +8,11 @@
 (function (root) {
   'use strict';
 
-  function _bind(_d, _reg) {
+
+  let checkUpdateInProgress = false;
+  let updateStatusFlip = false;
+
+  function _bindModeAndLang(_d, _reg) {
   if (_d.chkModeIndoor) {
     _reg.on(_d.chkModeIndoor, 'change', () => {
       if (_d.state.mode === 'indoor') {
@@ -144,6 +148,10 @@
     _d.savePrefs();
   });
 
+    return { handleLanguageSelection };
+  }
+
+  function _bindDisplayAndStride(_d, _reg) {
   // Display Mode (Simple Blind/Low-Vision vs Visual/Sighted) + individual sub-toggles
   if (_d.displayModeSelect) {
     _reg.on(_d.displayModeSelect, 'change', (e) => {
@@ -305,8 +313,9 @@
       _d.savePrefs();
     });
   }
-  let checkUpdateInProgress = false;
-  let updateStatusFlip = false;
+  }
+
+  function _bindUpdateAndOutdoor(_d, _reg) {
   if (_d.btnCheckUpdate) {
     _reg.on(_d.btnCheckUpdate, 'click', async () => {
       if (checkUpdateInProgress) return;
@@ -335,12 +344,12 @@
       };
 
       // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
-      try { _d.initAudio(); } catch (_) {}
+      try { _d.initAudio(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       setUpdateStatus(_d.t().msgUpdateChecking);
       const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
       if (nav && nav.onLine === false) {
         await settleForVoiceOver(350);
-        try { _d.playHeadsetAck('step'); } catch (_) {}
+        try { _d.playHeadsetAck('step'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         setUpdateStatus(_d.t().msgUpdateOffline || _d.t().msgCleanUpdateOffline);
         checkUpdateInProgress = false;
         return;
@@ -368,7 +377,7 @@
             // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
             // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
             if (controllerChanged || (reg.active && reg.active !== prevActive)) {
-              try { _d.playHeadsetAck('confirm'); } catch (_) {}
+              try { _d.playHeadsetAck('confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
               setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
               checkUpdateInProgress = false;
               location.reload();
@@ -385,12 +394,12 @@
                   _reg.on(sw, 'controllerchange', onCtrl, { once: true });
                 }
                 if (pending.state === 'installed' || pending.state === 'activated') {
-                  try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+                  try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                   if (pending.state === 'activated') finish(true);
                 } else if (typeof pending.addEventListener === 'function') {
                   _reg.on(pending, 'statechange', () => {
                     if (pending.state === 'installed') {
-                      try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+                      try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                     } else if (pending.state === 'activated') {
                       finish(true);
                     } else if (pending.state === 'redundant') {
@@ -400,7 +409,7 @@
                 }
               });
               if (activated) {
-                try { _d.playHeadsetAck('confirm'); } catch (_) {}
+                try { _d.playHeadsetAck('confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                 setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
                 checkUpdateInProgress = false;
                 location.reload();
@@ -413,12 +422,12 @@
         checkFailedOffline = true;
       } finally {
         if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
-          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
+          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         checkUpdateInProgress = false;
       }
       await settleForVoiceOver(450);
-      try { _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'); } catch (_) {}
+      try { _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       setUpdateStatus(
         checkFailedOffline
           ? (_d.t().msgUpdateOffline || _d.t().msgCleanUpdateOffline)
@@ -573,6 +582,9 @@
   });
   if (_d.btnShareBannerClose) _reg.on(_d.btnShareBannerClose, 'click', () => _d.hideShareImportBanner(true));
 
+  }
+
+  function _bindSpawnAndAudioGesture(_d, _reg) {
   function applyOutdoorSpawnMin(val, opts = {}) {
     const parsed = parseInt(val, 10);
     if (!Number.isFinite(parsed)) return;
@@ -790,6 +802,11 @@
     _d.setGameRunning(!_d.state.running, false);
   });
 
+    return { applyOutdoorSpawnMax };
+  }
+
+  function _bindStartPromptAndRooms(_d, _reg, _h) {
+    const applyOutdoorSpawnMax = _h.applyOutdoorSpawnMax;
   if (_d.startPromptIndoorRadius) {
     _reg.on(_d.startPromptIndoorRadius, 'input', (e) => {
       _d.applyProvisionalIndoorRadius(e.target.value);
@@ -1038,6 +1055,10 @@
     });
   }
 
+  }
+
+  function _bindRecoveryAndWelcome(_d, _reg, _h) {
+    const handleLanguageSelection = _h.handleLanguageSelection;
   if (_d.btnAudioRecoveryRetry) {
     _reg.on(_d.btnAudioRecoveryRetry, 'click', async () => {
       await _d.attemptAudioRecovery({ fromForeground: false });
@@ -1431,6 +1452,16 @@
     _reg.on(chk, 'change', _d.savePrefs);
   });
   }
+
+  function _bind(_d, _reg) {
+    const hLang = _bindModeAndLang(_d, _reg);
+    _bindDisplayAndStride(_d, _reg);
+    _bindUpdateAndOutdoor(_d, _reg);
+    const hSpawn = _bindSpawnAndAudioGesture(_d, _reg);
+    _bindStartPromptAndRooms(_d, _reg, hSpawn);
+    _bindRecoveryAndWelcome(_d, _reg, hLang);
+  }
+
 
   class UiSettingsBindingsController {
     constructor(deps) {

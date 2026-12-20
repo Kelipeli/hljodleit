@@ -1,3 +1,7 @@
+/**
+ * @module game/rules
+ * Pure gameplay progression, level rules, scoring, and difficulty configuration table.
+ */
 (function (root) {
   'use strict';
 

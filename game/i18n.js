@@ -1,3 +1,7 @@
+/**
+ * @module game/i18n
+ * Complete trilingual (Icelandic, English, Danish) localization dictionaries and help copy.
+ */
 (function (root) {
   'use strict';
 

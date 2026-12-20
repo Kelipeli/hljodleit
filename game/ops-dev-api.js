@@ -638,14 +638,14 @@
           try {
             Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!hidden });
             Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
-          } catch (_) {}
+          } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           document.dispatchEvent(new Event('visibilitychange'));
         },
         interruptAudio: () => {
           if (_d.get_audioCtx() && typeof _d.get_audioCtx()._setSimState === 'function') {
             _d.get_audioCtx()._setSimState('interrupted');
           } else if (_d.get_audioCtx() && typeof _d.get_audioCtx().suspend === 'function') {
-            try { _d.get_audioCtx().suspend(); } catch (_) {}
+            try { _d.get_audioCtx().suspend(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           }
         },
         resumeAudio: async () => {

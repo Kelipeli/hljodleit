@@ -101,7 +101,7 @@
   function focusSafely(el) {
     if (!el || typeof el.focus !== 'function') return;
     try { el.focus({ preventScroll: true }); } catch (_) {
-      try { el.focus(); } catch (__) {}
+      try { el.focus(); } catch (__) { void __; /* expected optional API / best-effort teardown */ }
     }
     try {
       if (typeof el.getBoundingClientRect === 'function' && typeof window !== 'undefined' && typeof el.scrollIntoView === 'function') {
@@ -111,7 +111,7 @@
           el.scrollIntoView({ block: 'nearest' });
         }
       }
-    } catch (_) {}
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
   }
 
   function isElementFocusableVisible(el) {
@@ -199,12 +199,12 @@
       if (isCurrentlyIsolated) return;
       el.setAttribute('aria-hidden', 'true');
       el.setAttribute('inert', '');
-      try { el.inert = true; } catch (_) {}
+      try { el.inert = true; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     } else {
       if (!el.hasAttribute('aria-hidden') && !el.hasAttribute('inert')) return;
       el.removeAttribute('aria-hidden');
       el.removeAttribute('inert');
-      try { el.inert = false; } catch (_) {}
+      try { el.inert = false; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
   }
 

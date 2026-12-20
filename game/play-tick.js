@@ -46,7 +46,7 @@ function _evaluateAndAnnounceBoundary(d, now, activeR) {
         d.state.boundaryNearWarned = true;
         d.state.boundaryPriorityUntil = now + 6500;
         if (d.get_audioCtx() && d.get_audioCtx().state === 'running') {
-          try { d.playBoundaryRustle(); } catch (_) {}
+          try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         d.haptic([40, 60, 40]);
         if (d.state.activeMovement) {
@@ -88,7 +88,7 @@ function _evaluateAndAnnounceBoundary(d, now, activeR) {
         d.state.boundaryNearWarned = true;
         d.state.boundaryPriorityUntil = now + 3500;
         if (d.get_audioCtx() && d.get_audioCtx().state === 'running') {
-          try { d.playBoundaryRustle(); } catch (_) {}
+          try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         d.haptic([25, 35, 25]);
         d.speakSystem(d.t().msgBoundaryNearIndoor, true);

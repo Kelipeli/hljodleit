@@ -59,7 +59,9 @@
         if (parsed && parsed.schema === 'safe-v2') {
           safeDiagObj = sanitizeSafeDiagnosticsObject(parsed);
         }
-      } catch (_) {}
+      } catch (err) {
+        if (typeof recordDiag === 'function') recordDiag('storage', `sanitizeBugReportPayload diagnostics parse failed: ${err && err.message ? err.message : String(err)}`);
+      }
     } else if (src.diagnostics && typeof src.diagnostics === 'object' && src.diagnostics.schema === 'safe-v2') {
       safeDiagObj = sanitizeSafeDiagnosticsObject(src.diagnostics);
     }
@@ -89,7 +91,9 @@
         pendingBugReportsMem = clean;
         return clean;
       }
-    } catch (_) {}
+    } catch (err) {
+      if (typeof recordDiag === 'function') recordDiag('storage', `loadPendingBugReports failed: ${err && err.message ? err.message : String(err)}`);
+    }
     return Array.isArray(pendingBugReportsMem) ? pendingBugReportsMem.map((x) => sanitizeBugReportPayload(x)) : [];
   }
 
@@ -104,7 +108,8 @@
       safeStore.setItem(PENDING_REPORT_KEY, JSON.stringify(clean));
       const durable = safeStore.getItem(PENDING_REPORT_KEY) !== null;
       return { ok: true, durable };
-    } catch (_) {
+    } catch (err) {
+      if (typeof recordDiag === 'function') recordDiag('storage', `savePendingBugReports failed: ${err && err.message ? err.message : String(err)}`);
       return { ok: false, durable: false };
     }
   }

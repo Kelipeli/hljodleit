@@ -114,7 +114,7 @@
       if (!Array.isArray(targets)) return;
       for (const tg of targets) {
         if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
+          try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           tg._activeSfxSource = null;
         }
       }
@@ -137,7 +137,7 @@
         return false;
       }
       if (tg._activeSfxSource) {
-        try { tg._activeSfxSource.stop(); } catch (_) {}
+        try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         tg._activeSfxSource = null;
       }
       d.updateContinuousSpeechDucking();
@@ -190,8 +190,8 @@
       }
       if (Array.isArray(state.collectionChorusNodes)) {
         state.collectionChorusNodes.forEach((n) => {
-          try { if (n.src) n.src.stop(); } catch (_) {}
-          try { if (n.panner) n.panner.disconnect(); } catch (_) {}
+          try { if (n.src) n.src.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+          try { if (n.panner) n.panner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         });
         state.collectionChorusNodes = [];
       }

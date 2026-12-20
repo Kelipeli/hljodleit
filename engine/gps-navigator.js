@@ -1,3 +1,8 @@
+/**
+ * @module engine/gps-navigator
+ * Pure outdoor GPS filtering, recovery state machine, OSM preset fetch/cache,
+ * and geographic boundary utilities (math frozen in Assignment 8D).
+ */
 (function (root) {
   'use strict';
 

@@ -1,3 +1,7 @@
+/**
+ * @module game/content
+ * Creature catalog, movement challenges, hints, and OSM preset definitions.
+ */
 (function (root) {
   'use strict';
 

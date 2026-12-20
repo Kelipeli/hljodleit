@@ -728,7 +728,7 @@
       if (p.y > maxY) maxY = p.y;
     }
     const bbox = { minX, maxX, minY, maxY };
-    try { pts._bbox = bbox; pts._bboxLen = pts.length; } catch (_) {}
+    try { pts._bbox = bbox; pts._bboxLen = pts.length; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     return bbox;
   }
 

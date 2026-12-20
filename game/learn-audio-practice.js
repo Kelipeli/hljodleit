@@ -142,7 +142,7 @@
       if (ti >= 0) practiceState.scheduledTimers.splice(ti, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
-      try { panner.disconnect(); } catch (_) {}
+      try { panner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }, delayMs);
     practiceState.scheduledTimers.push(tid);
   }
@@ -369,13 +369,13 @@
     while (practiceState.activeAudioSources.length) {
       const s = practiceState.activeAudioSources.pop();
       s._cancelled = true;
-      try { s.onended = null; } catch (_) {}
-      try { s.stop(); } catch (_) {}
-      try { s.disconnect(); } catch (_) {}
+      try { s.onended = null; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { s.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { s.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     while (practiceState.activePanners.length) {
       const p = practiceState.activePanners.pop();
-      try { p.disconnect(); } catch (_) {}
+      try { p.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
   }
 
@@ -572,9 +572,9 @@
       if (si >= 0) practiceState.activeAudioSources.splice(si, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
-      try { src.disconnect(); } catch (_) {}
-      try { normGain.disconnect(); } catch (_) {}
-      try { panner.disconnect(); } catch (_) {}
+      try { src.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { normGain.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { panner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       if (src._cancelled || practiceState.sessionId !== mySess || practiceState.attemptToken !== myAttempt || !practiceState.open) return;
       if (typeof opts.onEnded === 'function') opts.onEnded();
     };
@@ -587,9 +587,9 @@
       if (si >= 0) practiceState.activeAudioSources.splice(si, 1);
       const pi = practiceState.activePanners.indexOf(panner);
       if (pi >= 0) practiceState.activePanners.splice(pi, 1);
-      try { src.disconnect(); } catch (_) {}
-      try { normGain.disconnect(); } catch (_) {}
-      try { panner.disconnect(); } catch (_) {}
+      try { src.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { normGain.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { panner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       if (typeof opts.onError === 'function') opts.onError('start_failed');
       return false;
     }

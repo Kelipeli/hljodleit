@@ -377,7 +377,7 @@ function _recoverForegroundSession(_d, ev) {
             if (msg) _d.speakSystem(msg, false);
           }
         } else if (_d.state.tutorialPendingAction && resumePromise && typeof resumePromise.then === 'function') {
-          resumePromise.then(() => { _d.flushPendingTutorialActionIfReady(); }).catch(() => {});
+          resumePromise.then(() => { _d.flushPendingTutorialActionIfReady(); }).catch((err) => { void err; });
         }
       }
     }
@@ -390,7 +390,7 @@ function _showIntroNextActionCard(_d, creatureName) {
     if (Array.isArray(_d.state.targets)) {
       for (const tg of _d.state.targets) {
         if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
+          try { tg._activeSfxSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           tg._activeSfxSource = null;
         }
       }

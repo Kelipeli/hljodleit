@@ -135,7 +135,7 @@
           await navigator.clipboard.writeText(report);
           copied = true;
         }
-      } catch (_) {}
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       const msg = copied ? _d.t().diagCopied : (_d.t().diagCopyFailed || report.slice(0, 140));
       if (copied && typeof _d.playHeadsetAck === 'function') _d.playHeadsetAck();
       _d.addLog(msg);

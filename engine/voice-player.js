@@ -57,7 +57,7 @@
     var onStateChange = typeof cfg.onStateChange === 'function' ? cfg.onStateChange : null;
     function notifyStateChange() {
       if (onStateChange) {
-        try { onStateChange(); } catch (_) {}
+        try { onStateChange(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
     }
     var nowPerf = typeof cfg.nowPerf === 'function'
@@ -113,7 +113,7 @@
         try {
           var nodeCrypto = require('crypto');
           return nodeCrypto.createHash('sha256').update(Buffer.from(arrayBuf)).digest('hex');
-        } catch (_) {}
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       return '';
     }
@@ -134,7 +134,7 @@
       var list = activePendingReleases;
       activePendingReleases = [];
       for (var i = 0; i < list.length; i++) {
-        try { list[i](); } catch (_) {}
+        try { list[i](); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
     }
 
@@ -189,8 +189,8 @@
         try {
           ac = new AbortController();
           fetchOpts.signal = ac.signal;
-          timerId = setTimeout(function () { try { ac.abort(); } catch (_) {} }, ms);
-        } catch (_) {}
+          timerId = setTimeout(function () { try { ac.abort(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, ms);
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       return Promise.resolve().then(function () {
         return fetchFn(url, fetchOpts);
@@ -665,7 +665,7 @@
           if (currentHtmlAudio._blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
             URL.revokeObjectURL(currentHtmlAudio._blobUrl);
           }
-        } catch (_) {}
+        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         currentHtmlAudio = null;
       }
     }
@@ -681,7 +681,7 @@
           : (typeof speechSynthesis !== 'undefined' ? speechSynthesis : null);
         // Only invoke speechSynthesis.cancel() when speech is actually active, pending, or within iOS startup grace
         if (ss && typeof ss.cancel === 'function' && (ss.speaking || ss.pending || inGrace)) {
-          try { ss.cancel(); } catch (_) {}
+          try { ss.cancel(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
       }
       if (currentVoiceClipId) {
@@ -689,7 +689,7 @@
         currentVoiceClipId = null;
       }
       if (currentVoiceSource) {
-        try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) {}
+        try { currentVoiceSource.onended = null; currentVoiceSource.stop(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         currentVoiceSource = null;
       }
       stopHtmlFallbackAudio();
@@ -700,12 +700,12 @@
       voiceSafetyUntil = 0;
       releaseAllPendingPlays();
       if (onStopAll) {
-        try { onStopAll(); } catch (_) {}
+        try { onStopAll(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       if (currentVoiceCancel) {
         var cancel = currentVoiceCancel;
         currentVoiceCancel = null;
-        try { cancel(); } catch (_) {}
+        try { cancel(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       stopActiveNodesOnly({ cancelSynth: true });
     }
@@ -767,7 +767,7 @@
       if (currentVoiceCancel) {
         var prevQueueCancel = currentVoiceCancel;
         currentVoiceCancel = null;
-        try { prevQueueCancel(); } catch (_) {}
+        try { prevQueueCancel(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
       currentVoiceCancel = queueSentinel;
       voiceSafetyUntil = nowPerf() + 3000;
@@ -835,9 +835,11 @@
                 if (!isLast) gapTimer = setTimeout(finish, 90);
                 else finish();
               };
-              try { src.start(); } catch (_) { finish(); }
+              try { src.start(); } catch (startErr) { if (typeof console !== 'undefined' && console.warn) console.warn('voice-player start failed', startErr); finish(); }
             });
-          } catch (_) {}
+          } catch (qErr) {
+            if (typeof console !== 'undefined' && console.warn) console.warn('voice-player queue clip failed', qErr);
+          }
         }
         if (!cancelled && mySeq === seqId && onEnded) onEnded();
       } finally {
@@ -923,7 +925,7 @@
               if (currentVoiceCancel) {
                 var prevCancel = currentVoiceCancel;
                 currentVoiceCancel = null;
-                try { prevCancel(); } catch (_) {}
+                try { prevCancel(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
               }
               stopActiveNodesOnly();
               ttsCache.protect(clipId);
@@ -978,12 +980,12 @@
               currentHtmlAudio = el;
               el.onended = function () {
                 if (currentHtmlAudio === el) currentHtmlAudio = null;
-                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                try { URL.revokeObjectURL(blobUrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                 if (mySeq === seqId && onEnded) onEnded();
               };
               el.onerror = function () {
                 if (currentHtmlAudio === el) currentHtmlAudio = null;
-                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                try { URL.revokeObjectURL(blobUrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                 if (mySeq === seqId) {
                   if (onFallback) onFallback(false, resolveFallbackReason(fallbackReason));
                   if (onEnded) onEnded();
@@ -993,8 +995,8 @@
               if (mySeq !== seqId) {
                 if (currentHtmlAudio === el) stopHtmlFallbackAudio();
                 else {
-                  try { el.pause(); } catch (_) {}
-                  try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                  try { el.pause(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+                  try { URL.revokeObjectURL(blobUrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                 }
                 return false;
               }
@@ -1002,9 +1004,9 @@
             } catch (htmlErr) {
               if (el && currentHtmlAudio === el) stopHtmlFallbackAudio();
               else {
-                if (el) { try { el.pause(); } catch (_) {} }
+                if (el) { try { el.pause(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }
                 if (blobUrl && typeof URL !== 'undefined' && URL.revokeObjectURL) {
-                  try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                  try { URL.revokeObjectURL(blobUrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
                 }
               }
               if (mySeq !== seqId) return false;
@@ -1076,7 +1078,15 @@
       stopActiveNodesOnly: stopActiveNodesOnly,
       stopAll: stopAll,
       playClipQueue: playClipQueue,
-      playClip: playClip
+      playClip: playClip,
+      dispose: function () {
+        stopAll();
+        ttsCache.clear();
+      },
+      reset: function () {
+        stopAll();
+        ttsCache.clear();
+      }
     };
   }
 

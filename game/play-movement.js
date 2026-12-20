@@ -132,7 +132,7 @@ function _startMovementChallenge(d, target, forcedId = null) {
     if (d.movementCard) d.movementCard.classList.remove('hidden');
     d.syncModalIsolation();
     if (d.movementTitle && typeof d.movementTitle.focus === 'function') {
-      try { d.movementTitle.focus({ preventScroll: true }); } catch (_) {}
+      try { d.movementTitle.focus({ preventScroll: true }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
     _playActiveMovementAudio(d, true);
     d.renderUI(undefined, true);

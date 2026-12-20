@@ -141,11 +141,15 @@
     }
 
     disconnect() {
-      try { this.input.disconnect(); } catch (_) {}
+      try { this.input.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       if (this.wetSend) {
-        try { this.wetSend.disconnect(); } catch (_) {}
+        try { this.wetSend.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
       }
-      try { this.merger.disconnect(); } catch (_) {}
+      try { this.merger.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    }
+
+    dispose() {
+      this.disconnect();
     }
   }
 
@@ -225,7 +229,7 @@
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return bytes.buffer;
       }
-    } catch (_) {}
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     return new ArrayBuffer(0);
   }
 
@@ -346,13 +350,13 @@
       src.buffer = buf;
       src.connect(ctx.destination);
       src.start(0);
-    } catch (_) {}
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
   }
 
   function assertPlaybackAudioSession(navObj) {
     const nav = navObj !== undefined ? navObj : (typeof navigator !== 'undefined' ? navigator : null);
     if (nav && nav.audioSession) {
-      try { nav.audioSession.type = 'playback'; } catch (_) {}
+      try { nav.audioSession.type = 'playback'; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
   }
 
@@ -459,7 +463,7 @@
         const uri = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
         silentWavCache.set(cacheKey, uri);
         return uri;
-      } catch (_) {}
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
 
     // Compact valid WAV (~0.1s) with accurate RIFF/data headers for environments without Blob URLs
@@ -528,7 +532,7 @@
   function triggerHaptic(pattern, navObj) {
     const nav = navObj !== undefined ? navObj : (typeof navigator !== 'undefined' ? navigator : null);
     if (nav && typeof nav.vibrate === 'function') {
-      try { nav.vibrate(pattern); } catch (_) {}
+      try { nav.vibrate(pattern); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
     }
   }
 
