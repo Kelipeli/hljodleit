@@ -130,57 +130,77 @@
       return { homecomingsTotal, unlockedSet, completedSet, hasCheckpoint, meadowCreatures, needByChapter };
     }
 
+  function _resolveStorybookCardDisplay(_c, L, sUi, ch, ctx) {
+    const lang = _c.deps.state.lang;
+    const scenes = _c.deps.StoryBank && _c.deps.StoryBank.scenes;
+    const interactiveScene = (scenes && scenes[ch.id]) ? scenes[ch.id] : null;
+    const isInteractive = Boolean(interactiveScene);
+    const needCount = Number.isFinite(ctx.needByChapter[ch.id]) ? ctx.needByChapter[ch.id] : ch.need;
+    const unlocked = ctx.homecomingsTotal >= needCount || ctx.unlockedSet.has(ch.id);
+    const displayTitle = (isInteractive && interactiveScene.titles && interactiveScene.titles[lang]) || ch.title[lang];
+    let displayDesc;
+    if (!unlocked) {
+      displayDesc = L.chapterLocked(needCount);
+    } else if (!isInteractive) {
+      displayDesc = ch.text[lang];
+    } else if (ctx.completedSet.has(ch.id)) {
+      displayDesc = sUi.btnListenAgain;
+    } else {
+      const customDesc = interactiveScene.descriptions && interactiveScene.descriptions[lang];
+      displayDesc = customDesc || (ch.id === 'ch1' ? sUi.ch1TeaserDesc : ch.text[lang]);
+    }
+    return { isInteractive, unlocked, displayTitle, displayDesc };
+  }
+
+  function _playStorybookChapter(_c, ch, isInteractive) {
+    _c.deps.stopFairytaleChorus();
+    if (isInteractive) {
+      _c.deps.openStoryScene(ch.id, { returnTab: 'collection' });
+      return;
+    }
+    _c.deps.initAudio();
+    return _c.deps.ensureAudioRunning().then(() => {
+      if (!_c.deps.state.collectionOpen) return;
+      const chapterText = ch.text[_c.deps.state.lang];
+      _c.deps.stopAllVoice();
+      _c.deps.announceSR(chapterText);
+      _c.deps.state.collectionPreviewPlaying = true;
+      _c.deps.playPiperClip('story', ch.id, chapterText, () => { _c.deps.state.collectionPreviewPlaying = false; }, false);
+    });
+  }
+
+  function _renderStorybookCard(_c, reg, L, sUi, ch, ctx) {
+    const info = _resolveStorybookCardDisplay(_c, L, sUi, ch, ctx);
+    const card = document.createElement('div');
+    card.className = 'story-chapter' + (info.unlocked ? ' unlocked' : '');
+    const badgeHtml = info.unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <strong>${info.displayTitle}</strong>
+        <span class="badge ${info.unlocked ? 'found' : ''}">${badgeHtml}</span>
+      </div>
+      <div style="font-size:0.88rem; color:${info.unlocked ? '#e2e8f0' : 'var(--muted)'};">${info.displayDesc}</div>
+    `;
+    if (info.unlocked) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'small';
+      btn.setAttribute('data-chapter-id', ch.id);
+      const btnLbl = info.isInteractive ? sUi.btnPlay : L.readChapterBtn;
+      _c.deps.setLabelWithIcon(btn, btnLbl);
+      btn.setAttribute('aria-label', `${_c.deps.stripTrailingIcon(btnLbl)}: ${info.displayTitle}`);
+      reg.on(btn, 'click', () => _playStorybookChapter(_c, ch, info.isInteractive));
+      card.appendChild(btn);
+    }
+    _c.deps.storybookGrid.appendChild(card);
+  }
+
   function _renderStorybookCards(_c, L, sUi, ctx) {
       if (!_c.deps.storybookGrid) return;
-      const { homecomingsTotal, unlockedSet, completedSet, needByChapter } = ctx;
       const reg = _resetDynReg(_c, 'storybook');
       _c.deps.storybookGrid.innerHTML = '';
       _c.deps.STORYBOOK_CHAPTERS.forEach((ch) => {
-        const interactiveScene = (_c.deps.StoryBank && _c.deps.StoryBank.scenes && _c.deps.StoryBank.scenes[ch.id]) ? _c.deps.StoryBank.scenes[ch.id] : null;
-        const isInteractive = Boolean(interactiveScene);
-        const needCount = Number.isFinite(needByChapter[ch.id]) ? needByChapter[ch.id] : ch.need;
-        const unlocked = homecomingsTotal >= needCount || unlockedSet.has(ch.id);
-        const card = document.createElement('div');
-        card.className = 'story-chapter' + (unlocked ? ' unlocked' : '');
-        const badgeHtml = unlocked ? '<span aria-hidden="true">✨</span>' : '<span aria-hidden="true">🔒</span>';
-        const displayTitle = isInteractive ? ((interactiveScene.titles && interactiveScene.titles[_c.deps.state.lang]) || ch.title[_c.deps.state.lang]) : ch.title[_c.deps.state.lang];
-        const customDesc = isInteractive && interactiveScene.descriptions && interactiveScene.descriptions[_c.deps.state.lang];
-        const displayDesc = unlocked
-          ? (isInteractive ? (completedSet.has(ch.id) ? sUi.btnListenAgain : (customDesc || (ch.id === 'ch1' ? sUi.ch1TeaserDesc : ch.text[_c.deps.state.lang]))) : ch.text[_c.deps.state.lang])
-          : L.chapterLocked(needCount);
-        card.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>${displayTitle}</strong>
-            <span class="badge ${unlocked ? 'found' : ''}">${badgeHtml}</span>
-          </div>
-          <div style="font-size:0.88rem; color:${unlocked ? '#e2e8f0' : 'var(--muted)'};">${displayDesc}</div>
-        `;
-        if (unlocked) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'small';
-          btn.setAttribute('data-chapter-id', ch.id);
-          const btnLbl = isInteractive ? sUi.btnPlay : L.readChapterBtn;
-          _c.deps.setLabelWithIcon(btn, btnLbl);
-          btn.setAttribute('aria-label', `${_c.deps.stripTrailingIcon(btnLbl)}: ${displayTitle}`);
-          reg.on(btn, 'click', async () => {
-            _c.deps.stopFairytaleChorus();
-            if (isInteractive) {
-              _c.deps.openStoryScene(ch.id, { returnTab: 'collection' });
-              return;
-            }
-            _c.deps.initAudio();
-            await _c.deps.ensureAudioRunning();
-            if (!_c.deps.state.collectionOpen) return;
-            const chapterText = ch.text[_c.deps.state.lang];
-            _c.deps.stopAllVoice();
-            _c.deps.announceSR(chapterText);
-            _c.deps.state.collectionPreviewPlaying = true;
-            _c.deps.playPiperClip('story', ch.id, chapterText, () => { _c.deps.state.collectionPreviewPlaying = false; }, false);
-          });
-          card.appendChild(btn);
-        }
-        _c.deps.storybookGrid.appendChild(card);
+        _renderStorybookCard(_c, reg, L, sUi, ch, ctx);
       });
     }
 

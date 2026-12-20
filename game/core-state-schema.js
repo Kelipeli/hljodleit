@@ -492,6 +492,71 @@
     return SESSION_PHASE.PAUSED;
   }
 
+  function _checkNonNegativeCounters(targetState, violations) {
+    for (let i = 0; i < NON_NEGATIVE_COUNTERS.length; i += 1) {
+      const key = NON_NEGATIVE_COUNTERS[i];
+      const val = targetState[key];
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+        violations.push(`${key} must be a finite number >= 0 (got ${String(val)})`);
+      }
+    }
+    if (typeof targetState.level !== 'number' || !Number.isFinite(targetState.level) || targetState.level < 1) {
+      violations.push(`level must be a finite number >= 1 (got ${String(targetState.level)})`);
+    }
+  }
+
+  function _checkPlayerCoords(targetState, violations) {
+    const p = targetState.player;
+    if (!p || typeof p !== 'object') {
+      violations.push('player must be a non-null object');
+      return;
+    }
+    if (!Number.isFinite(p.x)) violations.push(`player.x must be finite (got ${String(p.x)})`);
+    if (!Number.isFinite(p.y)) violations.push(`player.y must be finite (got ${String(p.y)})`);
+    if (!Number.isFinite(p.heading)) violations.push(`player.heading must be finite (got ${String(p.heading)})`);
+  }
+
+  function _checkValidEnums(targetState, violations) {
+    const enumKeys = Object.keys(VALID_ENUMS);
+    for (let i = 0; i < enumKeys.length; i += 1) {
+      const key = enumKeys[i];
+      const allowed = VALID_ENUMS[key];
+      const val = targetState[key];
+      if (allowed.indexOf(val) === -1) {
+        violations.push(`${key} has invalid enum value (${String(val)})`);
+      }
+    }
+  }
+
+  function _checkBoundedArrayField(obj, key, maxLen, label, violations) {
+    const arr = obj[key];
+    if (!Array.isArray(arr)) {
+      violations.push(`${label} must be an array`);
+    } else if (arr.length > maxLen) {
+      violations.push(`${label} length ${arr.length} exceeds bound ${maxLen}`);
+    }
+  }
+
+  function _checkBoundedArrays(targetState, violations) {
+    for (let i = 0; i < BOUNDED_ARRAYS.length; i += 1) {
+      const entry = BOUNDED_ARRAYS[i];
+      _checkBoundedArrayField(targetState, entry[0], entry[1], entry[0], violations);
+    }
+  }
+
+  function _checkOmAndContradictions(targetState, violations) {
+    if (targetState.om && typeof targetState.om === 'object') {
+      _checkBoundedArrayField(targetState.om, 'efficiencies', 10000, 'om.efficiencies', violations);
+      _checkBoundedArrayField(targetState.om, 'events', 10000, 'om.events', violations);
+    }
+    if (targetState.activeRiddle && targetState.activeMovement) {
+      violations.push('contradictory active flags: activeRiddle and activeMovement are both active');
+    }
+    if (targetState.indoorStarting && targetState.gpsStarting) {
+      violations.push('contradictory active flags: indoorStarting and gpsStarting are both true');
+    }
+  }
+
   /**
    * Lightweight dev/test-only state invariant checker.
    * Zero-allocation fast path when disabled (opts.enabled === false) or when valid.
@@ -507,68 +572,11 @@
     if (!targetState || typeof targetState !== 'object' || Array.isArray(targetState)) {
       violations.push('state must be a non-null plain object');
     } else {
-      for (let i = 0; i < NON_NEGATIVE_COUNTERS.length; i += 1) {
-        const key = NON_NEGATIVE_COUNTERS[i];
-        const val = targetState[key];
-        if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
-          violations.push(`${key} must be a finite number >= 0 (got ${String(val)})`);
-        }
-      }
-
-      if (typeof targetState.level !== 'number' || !Number.isFinite(targetState.level) || targetState.level < 1) {
-        violations.push(`level must be a finite number >= 1 (got ${String(targetState.level)})`);
-      }
-
-      const p = targetState.player;
-      if (!p || typeof p !== 'object') {
-        violations.push('player must be a non-null object');
-      } else {
-        if (!Number.isFinite(p.x)) violations.push(`player.x must be finite (got ${String(p.x)})`);
-        if (!Number.isFinite(p.y)) violations.push(`player.y must be finite (got ${String(p.y)})`);
-        if (!Number.isFinite(p.heading)) violations.push(`player.heading must be finite (got ${String(p.heading)})`);
-      }
-
-      const enumKeys = Object.keys(VALID_ENUMS);
-      for (let i = 0; i < enumKeys.length; i += 1) {
-        const key = enumKeys[i];
-        const allowed = VALID_ENUMS[key];
-        const val = targetState[key];
-        if (allowed.indexOf(val) === -1) {
-          violations.push(`${key} has invalid enum value (${String(val)})`);
-        }
-      }
-
-      for (let i = 0; i < BOUNDED_ARRAYS.length; i += 1) {
-        const entry = BOUNDED_ARRAYS[i];
-        const key = entry[0];
-        const maxLen = entry[1];
-        const arr = targetState[key];
-        if (!Array.isArray(arr)) {
-          violations.push(`${key} must be an array`);
-        } else if (arr.length > maxLen) {
-          violations.push(`${key} length ${arr.length} exceeds bound ${maxLen}`);
-        }
-      }
-
-      if (targetState.om && typeof targetState.om === 'object') {
-        if (!Array.isArray(targetState.om.efficiencies)) {
-          violations.push('om.efficiencies must be an array');
-        } else if (targetState.om.efficiencies.length > 10000) {
-          violations.push(`om.efficiencies length ${targetState.om.efficiencies.length} exceeds bound 10000`);
-        }
-        if (!Array.isArray(targetState.om.events)) {
-          violations.push('om.events must be an array');
-        } else if (targetState.om.events.length > 10000) {
-          violations.push(`om.events length ${targetState.om.events.length} exceeds bound 10000`);
-        }
-      }
-
-      if (targetState.activeRiddle && targetState.activeMovement) {
-        violations.push('contradictory active flags: activeRiddle and activeMovement are both active');
-      }
-      if (targetState.indoorStarting && targetState.gpsStarting) {
-        violations.push('contradictory active flags: indoorStarting and gpsStarting are both true');
-      }
+      _checkNonNegativeCounters(targetState, violations);
+      _checkPlayerCoords(targetState, violations);
+      _checkValidEnums(targetState, violations);
+      _checkBoundedArrays(targetState, violations);
+      _checkOmAndContradictions(targetState, violations);
     }
 
     if (violations.length === 0) return OK_INVARIANT_RESULT;

@@ -470,6 +470,52 @@
     return choiceIdx >= 0 ? choiceIdx : 0;
   }
 
+  function _resolveSceneCheckpoint(prog, sceneId, resumeFromCheckpoint) {
+    if (!resumeFromCheckpoint) return null;
+    if (prog.checkpoints && prog.checkpoints[sceneId]) return prog.checkpoints[sceneId];
+    return (prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null;
+  }
+
+  function _initStoryOpenState(_c, sceneId, prog, restoredBranch, opts) {
+    const st = _c.storyState;
+    st.open = true;
+    st.sceneId = sceneId;
+    st.firstHomecomingCreature = prog.firstHomecomingCreature || null;
+    st.selectedBranchId = restoredBranch;
+    st.events = _buildStorySequence(_c, sceneId, st.firstHomecomingCreature, restoredBranch);
+    st.idx = 0;
+    st.playing = false;
+    st.paused = false;
+    st.waitingChoice = false;
+    st.missingAudio = false;
+    st.choiceEvent = null;
+    st.completed = false;
+    st.transcriptOpen = false;
+    st.lastTranscriptSig = '';
+    st.lastChoiceSig = '';
+    st.returnTab = opts.returnTab || _c.deps.state.activeTab || 'play';
+    const activeEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
+      ? document.activeElement
+      : null;
+    st.returnFocusEl = activeEl;
+    st.returnFocusId = (activeEl && activeEl.id) ? activeEl.id : null;
+    st.returnFocusChapterId = (activeEl && typeof activeEl.getAttribute === 'function') ? activeEl.getAttribute('data-chapter-id') : null;
+  }
+
+  function _prepareStoryOpenDom(_c, sceneId, prog) {
+    if (sceneId === 'intro' && prog.introStatus !== 'completed') {
+      _c.deps.storage.setStoryIntroStatus('in_progress');
+    }
+    if (_c.deps.getWelcomeCard()) _c.deps.getWelcomeCard().classList.add('hidden');
+    if (document.body && document.body.classList) document.body.classList.remove('first-run');
+    const hideIds = ['storyChoiceWrap', 'storyMissingWrap', 'storyFinishWrap', 'storyTranscriptWrap'];
+    for (let i = 0; i < hideIds.length; i += 1) {
+      const el = _c.deps.$(hideIds[i]);
+      if (el) el.classList.add('hidden');
+    }
+    if (_c.deps.$('storyPlayerCard')) _c.deps.$('storyPlayerCard').classList.remove('hidden');
+  }
+
   function _openStoryScene(_c, sceneId, opts = {}) {
     if (!_c.deps.StoryBank || !_c.deps.StoryBank.scenes || !_c.deps.StoryBank.scenes[sceneId]) return false;
     _c.deps.stopFairytaleChorus();
@@ -481,45 +527,11 @@
     _stopStoryAudio(_c);
 
     const prog = _c.deps.storage.loadStoryProgress(_c.deps.state.ageProfile);
-    const sceneCp = (prog.checkpoints && prog.checkpoints[sceneId])
-      ? prog.checkpoints[sceneId]
-      : ((prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null);
-    const cp = opts.resumeFromCheckpoint ? sceneCp : null;
+    const cp = _resolveSceneCheckpoint(prog, sceneId, opts.resumeFromCheckpoint);
     const restoredBranch = (cp && cp.branchId) ? cp.branchId : null;
 
-    _c.storyState.open = true;
-    _c.storyState.sceneId = sceneId;
-    _c.storyState.firstHomecomingCreature = prog.firstHomecomingCreature || null;
-    _c.storyState.selectedBranchId = restoredBranch;
-    _c.storyState.events = _buildStorySequence(_c, sceneId, _c.storyState.firstHomecomingCreature, restoredBranch);
-    _c.storyState.idx = 0;
-    _c.storyState.playing = false;
-    _c.storyState.paused = false;
-    _c.storyState.waitingChoice = false;
-    _c.storyState.missingAudio = false;
-    _c.storyState.choiceEvent = null;
-    _c.storyState.completed = false;
-    _c.storyState.transcriptOpen = false;
-    _c.storyState.lastTranscriptSig = '';
-    _c.storyState.lastChoiceSig = '';
-    _c.storyState.returnTab = opts.returnTab || _c.deps.state.activeTab || 'play';
-    const activeEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
-      ? document.activeElement
-      : null;
-    _c.storyState.returnFocusEl = activeEl;
-    _c.storyState.returnFocusId = (activeEl && activeEl.id) ? activeEl.id : null;
-    _c.storyState.returnFocusChapterId = (activeEl && typeof activeEl.getAttribute === 'function') ? activeEl.getAttribute('data-chapter-id') : null;
-
-    if (sceneId === 'intro' && prog.introStatus !== 'completed') {
-      _c.deps.storage.setStoryIntroStatus('in_progress');
-    }
-    if (_c.deps.getWelcomeCard()) _c.deps.getWelcomeCard().classList.add('hidden');
-    if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    if (_c.deps.$('storyChoiceWrap')) _c.deps.$('storyChoiceWrap').classList.add('hidden');
-    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
-    if (_c.deps.$('storyFinishWrap')) _c.deps.$('storyFinishWrap').classList.add('hidden');
-    if (_c.deps.$('storyTranscriptWrap')) _c.deps.$('storyTranscriptWrap').classList.add('hidden');
-    if (_c.deps.$('storyPlayerCard')) _c.deps.$('storyPlayerCard').classList.remove('hidden');
+    _initStoryOpenState(_c, sceneId, prog, restoredBranch, opts);
+    _prepareStoryOpenDom(_c, sceneId, prog);
 
     _c.deps.initAudio();
     _c.deps.ensureAudioRunning();
@@ -634,6 +646,42 @@
     return true;
   }
 
+  function _recordIntroExitStatus(_c, wasIntro, wasCompleted, closedIdx, opts) {
+    if (!wasIntro || wasCompleted) return;
+    if (opts.skipped || closedIdx === 0) {
+      _c.deps.storage.setStoryIntroStatus('skipped');
+      _c.deps.storage.saveStoryCheckpoint(null, 0, null, null, 'intro');
+    } else {
+      _c.deps.storage.setStoryIntroStatus('in_progress');
+    }
+  }
+
+  function _resolveStoryCloseFocusTarget(_c) {
+    if (_isElementVisibleForFocus(_c, _c.storyState.returnFocusEl)) {
+      return _c.storyState.returnFocusEl;
+    }
+    const grid = _c.deps.getStorybookGrid();
+    if (_c.storyState.returnFocusChapterId && grid && typeof grid.querySelector === 'function') {
+      const recreated = grid.querySelector(`button[data-chapter-id="${_c.storyState.returnFocusChapterId}"]`);
+      if (_isElementVisibleForFocus(_c, recreated)) return recreated;
+    }
+    if (_c.storyState.returnFocusId && _isElementVisibleForFocus(_c, _c.deps.$(_c.storyState.returnFocusId))) {
+      return _c.deps.$(_c.storyState.returnFocusId);
+    }
+    return null;
+  }
+
+  function _restoreStoryCloseFocus(_c) {
+    const focusTarget = _resolveStoryCloseFocusTarget(_c);
+    if (focusTarget) {
+      _c.deps.focusSafely(focusTarget);
+    } else if (_c.deps.state.activeTab === 'collection') {
+      _c.deps.focusSafely(_c.deps.$('btnHearStoryIntro') || _c.deps.$('btnBackFromCollection') || _c.deps.getTabCollection());
+    } else {
+      _c.deps.restorePlayFocus();
+    }
+  }
+
   function _closeStoryPlayer(_c, opts = {}) {
     if (!_c.storyState.open) return false;
     const wasIntro = _c.storyState.sceneId === 'intro';
@@ -648,14 +696,7 @@
     _c.storyState.sessionId++;
     _stopStoryAudio(_c);
 
-    if (wasIntro && !wasCompleted) {
-      if (opts.skipped || closedIdx === 0) {
-        _c.deps.storage.setStoryIntroStatus('skipped');
-        _c.deps.storage.saveStoryCheckpoint(null, 0, null, null, 'intro');
-      } else {
-        _c.deps.storage.setStoryIntroStatus('in_progress');
-      }
-    }
+    _recordIntroExitStatus(_c, wasIntro, wasCompleted, closedIdx, opts);
 
     if (_c.deps.$('storyPlayerCard')) _c.deps.$('storyPlayerCard').classList.add('hidden');
     _c.deps.syncModalIsolation();
@@ -666,37 +707,18 @@
       _c.deps.syncWelcomeCard();
       _c.deps.syncModalIsolation();
     }
+    const welcomeVisible = restoredWelcome && _c.deps.getWelcomeCard() && !_c.deps.getWelcomeCard().classList.contains('hidden');
     if (targetTab && targetTab !== _c.deps.state.activeTab) {
       _c.deps.switchTab(targetTab, true);
-      if (restoredWelcome && _c.deps.getWelcomeCard() && !_c.deps.getWelcomeCard().classList.contains('hidden')) {
-        _c.deps.focusSafely(_c.deps.$('welcomeTitle') || _c.deps.getWelcomeCard());
-      }
+      if (welcomeVisible) _c.deps.focusSafely(_c.deps.$('welcomeTitle') || _c.deps.getWelcomeCard());
       return true;
     }
-    if (restoredWelcome && _c.deps.getWelcomeCard() && !_c.deps.getWelcomeCard().classList.contains('hidden')) {
+    if (welcomeVisible) {
       _c.deps.focusSafely(_c.deps.$('welcomeTitle') || _c.deps.getWelcomeCard());
       return true;
     }
     _c.deps.flushPendingTutorialActionIfReady();
-
-    // Restore focus to surviving originating control, recreated Storybook control, or safe visible tab fallback
-    let focusTarget = null;
-    if (_isElementVisibleForFocus(_c, _c.storyState.returnFocusEl)) {
-      focusTarget = _c.storyState.returnFocusEl;
-    } else if (_c.storyState.returnFocusChapterId && _c.deps.getStorybookGrid() && typeof _c.deps.getStorybookGrid().querySelector === 'function') {
-      const recreated = _c.deps.getStorybookGrid().querySelector(`button[data-chapter-id="${_c.storyState.returnFocusChapterId}"]`);
-      if (_isElementVisibleForFocus(_c, recreated)) focusTarget = recreated;
-    } else if (_c.storyState.returnFocusId && _isElementVisibleForFocus(_c, _c.deps.$(_c.storyState.returnFocusId))) {
-      focusTarget = _c.deps.$(_c.storyState.returnFocusId);
-    }
-
-    if (focusTarget) {
-      _c.deps.focusSafely(focusTarget);
-    } else if (_c.deps.state.activeTab === 'collection') {
-      _c.deps.focusSafely(_c.deps.$('btnHearStoryIntro') || _c.deps.$('btnBackFromCollection') || _c.deps.getTabCollection());
-    } else {
-      _c.deps.restorePlayFocus();
-    }
+    _restoreStoryCloseFocus(_c);
     return true;
   }
 

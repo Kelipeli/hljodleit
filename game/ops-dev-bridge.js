@@ -203,7 +203,9 @@ function _buildTransmissibleDiagnostics(_d) {
     sanitizeSafeDiagnosticsObject(parsed) { return _sanitizeSafeDiagnosticsObject(this.deps, parsed); }
     buildTransmissibleDiagnostics() { return _buildTransmissibleDiagnostics(this.deps); }
 
-    reset() {}
+    reset() {
+      lastLevelRulesSig = '';
+    }
     dispose() { this.reset(); }
   }
 

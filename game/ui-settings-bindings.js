@@ -1095,400 +1095,363 @@
 
   }
 
-  function _bindRecoveryAndWelcome(_d, _reg, _h) {
-    const handleLanguageSelection = _h.handleLanguageSelection;
-  if (_d.btnAudioRecoveryRetry) {
-    _reg.on(_d.btnAudioRecoveryRetry, 'click', async () => {
-      await _d.attemptAudioRecovery({ fromForeground: false });
-    });
-  }
-  if (_d.btnAudioRecoveryRestart) {
-    _reg.on(_d.btnAudioRecoveryRestart, 'click', () => _d.restartCurrentHunt(true));
-  }
-  if (_d.btnAudioRecoveryExit) {
-    _reg.on(_d.btnAudioRecoveryExit, 'click', () => _d.exitCurrentHunt());
-  }
-  if (_d.btnPosRecoveryStationary) {
-    _reg.on(_d.btnPosRecoveryStationary, 'click', () => {
-      if (_d.state.mode !== 'indoor') {
-        _d.syncPositionRecoveryUI();
-        return;
-      }
-      if (_d.get_indoorTracker()) {
-        const res = _d.get_indoorTracker().confirmStationary(_d.nowPerf(), { isRunning: Boolean(_d.state.running) });
-        _d.syncPositionRecoveryUI();
-        if (!res.ok) return;
-        if (res.reference) {
-          _d.state.player.x = res.reference.x;
-          _d.state.player.y = res.reference.y;
-          _d.state.player.heading = res.reference.heading;
-          _d.state.parkCenter = { ...res.reference.parkCenter };
-        }
-      }
-      _d.resumeIndoorMotion();
-      _d.rearmIndoorSensorWatchdog(_d.nowPerf());
-      _d.state.lastTickAt = _d.nowPerf();
-      if (_d.state.running) {
-        _d.flushPendingTutorialActionIfReady();
-        _d.evaluateAndAnnounceBoundary(_d.nowPerf(), _d.activePlayRadiusM());
-        _d.tick();
-      }
-      _d.renderUI(undefined, true);
-      _d.restorePlayFocus();
-      _d.speakSystem(_d.t().msgPosRecoveryConfirmedSame, true);
-    });
-  }
-  if (_d.btnPosRecoveryRecenter) {
-    _reg.on(_d.btnPosRecoveryRecenter, 'click', () => {
-      if (_d.state.mode !== 'indoor') {
-        _d.syncPositionRecoveryUI();
-        return;
-      }
-      _d.recenterIndoorHome(false, false);
-      _d.restorePlayFocus();
-    });
-  }
-  if (_d.btnIntroNextHunt) {
-    _reg.on(_d.btnIntroNextHunt, 'click', () => {
-      if (!_d.state.introAwaitingChoice && _d.introNextActionCard && _d.introNextActionCard.classList.contains('hidden')) return;
-      _d.hideIntroNextActionCard();
-      _d.state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
-      _d.state.introHuntCompleted = true;
-      _d.savePrefs();
-      const spawnedOk = _d.spawnParkTargets(true, { keepParkCenter: _d.state.mode === 'indoor' });
-      if (!spawnedOk) return;
-      if (!_d.state.running) _d.setGameRunning(true, false);
-      else {
-        _d.state.lastTickAt = _d.nowPerf();
-        _d.tick();
-      }
-      _d.restorePlayFocus();
-    });
-  }
-  if (_d.btnIntroOpenCollection) {
-    _reg.on(_d.btnIntroOpenCollection, 'click', () => {
-      _d.hideIntroNextActionCard();
-      if (_d.state.running) _d.setGameRunning(false, true);
-      _d.switchTab('collection', true);
-    });
-  }
-  if (_d.btnRestartHunt) {
-    _reg.on(_d.btnRestartHunt, 'click', () => _d.restartCurrentHunt());
-  }
-  if (_d.btnExitHunt) {
-    _reg.on(_d.btnExitHunt, 'click', () => _d.exitCurrentHunt());
-  }
-  [
-    ['btnPresetRoom2', 2],
-    ['btnPresetRoom3', 3],
-    ['btnPresetRoom5', 5]
-  ].forEach(([btnId, radiusValM]) => {
-    const el = _d.$(btnId);
-    if (!el) return;
-    _reg.on(el, 'click', () => {
-      _d.applyProvisionalIndoorRadius(radiusValM);
-    });
-  });
-  if (_d.$('btnBackFromCollection')) {
-    _reg.on(_d.$('btnBackFromCollection'), 'click', () => {
-      _d.switchTab('play', false);
-      _d.restorePlayFocus();
-    });
-  }
-  if (_d.$('btnBackFromSettings')) {
-    _reg.on(_d.$('btnBackFromSettings'), 'click', () => {
-      _d.switchTab('play', false);
-      _d.restorePlayFocus();
-    });
-  }
-  if (_d.$('btnCheckGpsStatus')) {
-    _reg.on(_d.$('btnCheckGpsStatus'), 'click', () => {
-      _d.updateGpsStatusUI();
-      if (_d.state.permissions && _d.state.permissions.geolocation === 'denied' && _d.state.mode === 'sim') {
-        _d.speakSystem(_d.t().msgGpsDenied, true);
-      } else if (_d.state.mode === 'gps' && _d.isGpsReady() && Number.isFinite(_d.state.gpsAccuracy)) {
-        _d.speakSystem(_d.t().msgCheckGpsReady(Math.round(_d.state.gpsAccuracy)), true);
-      } else {
-        _d.speakSystem(_d.t().msgCheckGpsWait, true);
-      }
-    });
+  function _restoreOsmPathsAutoFlip(_d) {
+    if (!_d.state.osm.autoFlippedPathsOnly) return;
+    _d.state.osm.mode = 'parks_paths';
+    _d.state.osm.autoFlippedPathsOnly = false;
+    if (_d.osmModeSelect) _d.osmModeSelect.value = 'parks_paths';
   }
 
-  _reg.on(_d.btnMode, 'click', () => _d.enableGpsMode());
-  if (_d.btnIndoorMode) _reg.on(_d.btnIndoorMode, 'click', () => _d.enableIndoorMode(false, { fromModeSwitch: true, wasRunning: _d.state.running }));
-  if (_d.btnRecenterHome) _reg.on(_d.btnRecenterHome, 'click', () => { _d.setQuickDrawerOpen(false, 'play'); _d.recenterIndoorHome(); });
-  if (_d.strideSlider) {
-    _reg.on(_d.strideSlider, 'input', (e) => {
-      const nextStride = Math.min(0.85, Math.max(0.32, Math.round((parseFloat(e.target.value) || 0.52) * 100) / 100));
-      _d.state.strideM = nextStride;
-      _d.state.personalStrideM = nextStride;
-      _d.state.personalSwingRef = null;
-      _d.state.personalStrideSource = 'manual';
-      _d.state.strideActiveSource = 'manual';
-      _d.state.strideProfile = 'custom';
-      if (_d.strideProfileSelect) _d.strideProfileSelect.value = 'custom';
-      if (_d.strideVal) _d.strideVal.textContent = `${_d.state.strideM.toFixed(2)} m`;
-      _d.syncSliderAria();
-    });
-    _reg.on(_d.strideSlider, 'change', () => {
-      _d.savePrefs();
-    });
-  }
-  if (_d.safeSpotRadiusSlider) {
-    _reg.on(_d.safeSpotRadiusSlider, 'input', (e) => {
-      const r = parseFloat(e.target.value) || 2.5;
-      if (_d.safeSpotRadiusVal) _d.safeSpotRadiusVal.textContent = `${r.toFixed(1)} m`;
-      _d.syncSliderAria();
-    });
-  }
-  if (_d.btnAddSafeSpot) {
-    _reg.on(_d.btnAddSafeSpot, 'click', () => {
-      const r = _d.safeSpotRadiusSlider ? parseFloat(_d.safeSpotRadiusSlider.value) : 2.5;
-      _d.addSafeSpot(_d.state.player.x, _d.state.player.y, r);
-    });
-  }
-  if (_d.btnToggleRadarEdit) {
-    _reg.on(_d.btnToggleRadarEdit, 'click', () => _d.toggleRadarEdit());
-  }
-  if (_d.btnClearSafeSpots) {
-    _reg.on(_d.btnClearSafeSpots, 'click', () => {
-      _d.state.safeSpots = [];
-      _d.renderSafeSpots();
-      _d.savePrefs();
-      _d.renderUI();
-      _d.addLog(_d.t().msgSafeSpotsCleared);
-      _d.speakSystem(_d.t().msgSafeSpotsCleared, true);
-    });
-  }
-  if (_d.radarCanvas) {
-    _reg.on(_d.radarCanvas, 'click', (ev) => {
-      if (!_d.state.radarEditMode) return;
-      const rect = _d.radarCanvas.getBoundingClientRect();
-      const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * _d.radarCanvas.width;
-      const py = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * _d.radarCanvas.height;
-      const cx = _d.radarCanvas.width / 2;
-      const cy = _d.radarCanvas.height / 2;
-      const scale = (_d.radarCanvas.width * 0.44) / (_d.activePlayRadiusM() * 1.1);
-      const wx = _d.state.player.x + (px - cx) / scale;
-      const wy = _d.state.player.y - (py - cy) / scale;
-      const r = _d.safeSpotRadiusSlider ? parseFloat(_d.safeSpotRadiusSlider.value) : 2.5;
-      _d.addSafeSpot(wx, wy, r);
-    });
-  }
-  if (_d.osmModeSelect) {
-    _reg.on(_d.osmModeSelect, 'change', (e) => {
-      _d.state.osm.mode = e.target.value;
-      _d.state.osm.autoFlippedPathsOnly = false;
-      if (_d.state.osm.mode === 'off') {
-        _d.invalidatePendingOsmFetches();
-        _d.state.osm.active = false;
-      }
-      _d.savePrefs();
-      _d.updateOsmStatusUI();
+  function _handleOfflineOsmPreset(_d, offMap) {
+    let autoSwitched = false;
+    if (_d.state.osm.mode !== 'paths_only') {
+      _d.state.osm.mode = 'paths_only';
+      _d.state.osm.autoFlippedPathsOnly = true;
+      if (_d.osmModeSelect) _d.osmModeSelect.value = 'paths_only';
+      autoSwitched = true;
+    }
+    if (_d.state.outdoorAreaMode === 'radius') {
+      _d.state.outdoorAreaMode = 'area';
+      if (_d.outdoorAreaModeSelect) _d.outdoorAreaModeSelect.value = 'area';
       _d.syncOutdoorModeUI();
-      if (_d.state.mode !== 'indoor') {
-        if (_d.state.osm.mode !== 'off' && !_d.state.osm.active) {
-          _d.fetchOsmMapForOrigin(_d.state.gpsOrigin || null, { forceRespawn: true, manual: true });
-        } else if (_d.state.tutorialStep === 0) {
-          _d.spawnParkTargets(false);
-        }
+      autoSwitched = true;
+    }
+    _d.savePrefs();
+    _d.fetchOsmMapForOrigin(_d.OSM_PRESETS[_d.state.osm.preset], { forceRespawn: true, manual: true });
+    _d.syncStartPromptCard();
+    if (autoSwitched && typeof _d.t().msgPresetAutoSwitched === 'function') {
+      const pName = (offMap && offMap.name) || _d.state.osm.preset;
+      _d.speakSystem(_d.t().msgPresetAutoSwitched(pName), true);
+    }
+  }
+
+  function _handleClearedOsmPreset(_d) {
+    _d.clearOsmMapData({ statusKey: 'osmStatusIdle' });
+    _restoreOsmPathsAutoFlip(_d);
+    _d.savePrefs();
+    _d.updateOsmStatusUI();
+    _d.syncOutdoorModeUI();
+    _d.syncStartPromptCard();
+    if (_d.state.mode === 'gps' && _d.state.gpsOrigin && _d.state.osm.mode !== 'off') {
+      _d.fetchOsmMapForOrigin(_d.state.gpsOrigin, { forceRespawn: true, manual: true });
+    } else {
+      _d.speakSystem(_d.t().msgOsmPresetCleared, true);
+      if (_d.state.mode !== 'indoor' && _d.state.tutorialStep === 0 && _d.state.targets.length > 0) {
+        _d.spawnParkTargets(false);
       }
-      _d.renderUI();
-    });
+    }
+    _d.renderUI();
   }
-  if (_d.chkAvoidStairs) {
-    _reg.on(_d.chkAvoidStairs, 'change', (e) => {
-      _d.state.osm.avoidStairs = !!e.target.checked;
-      _d.savePrefs();
-      _d.updateOsmStatusUI();
-      _d.renderUI();
-    });
+
+  function _handleOsmPresetChange(_d, e) {
+    _d.state.osm.preset = e.target.value;
+    _d.state.osm.autoOfflinePack = '';
+    const offMap = _d.getOfflinePresetMap(_d.state.osm.preset);
+    if (offMap) {
+      _handleOfflineOsmPreset(_d, offMap);
+      return;
+    }
+    if (!_d.state.osm.preset) {
+      _handleClearedOsmPreset(_d);
+      return;
+    }
+    _restoreOsmPathsAutoFlip(_d);
+    _d.savePrefs();
+    if (_d.OSM_PRESETS[_d.state.osm.preset]) {
+      _d.fetchOsmMapForOrigin(_d.OSM_PRESETS[_d.state.osm.preset], { forceRespawn: true, manual: true, useGpsFrame: _d.state.mode === 'gps' });
+    }
+    _d.syncStartPromptCard();
   }
-  if (_d.osmPresetSelect) {
-    _reg.on(_d.osmPresetSelect, 'change', (e) => {
-      _d.state.osm.preset = e.target.value;
-      _d.state.osm.autoOfflinePack = '';
-      if (_d.getOfflinePresetMap(_d.state.osm.preset)) {
-        const offMap = _d.getOfflinePresetMap(_d.state.osm.preset);
-        let autoSwitched = false;
-        if (_d.state.osm.mode !== 'paths_only') {
-          _d.state.osm.mode = 'paths_only';
-          _d.state.osm.autoFlippedPathsOnly = true;
-          if (_d.osmModeSelect) _d.osmModeSelect.value = 'paths_only';
-          autoSwitched = true;
+
+  function _bindRecoveryAndIntroActions(_d, _reg) {
+    if (_d.btnAudioRecoveryRetry) {
+      _reg.on(_d.btnAudioRecoveryRetry, 'click', async () => {
+        await _d.attemptAudioRecovery({ fromForeground: false });
+      });
+    }
+    if (_d.btnAudioRecoveryRestart) _reg.on(_d.btnAudioRecoveryRestart, 'click', () => _d.restartCurrentHunt(true));
+    if (_d.btnAudioRecoveryExit) _reg.on(_d.btnAudioRecoveryExit, 'click', () => _d.exitCurrentHunt());
+    if (_d.btnPosRecoveryStationary) {
+      _reg.on(_d.btnPosRecoveryStationary, 'click', () => {
+        if (_d.state.mode !== 'indoor') {
+          _d.syncPositionRecoveryUI();
+          return;
         }
-        if (_d.state.outdoorAreaMode === 'radius') {
-          _d.state.outdoorAreaMode = 'area';
-          if (_d.outdoorAreaModeSelect) _d.outdoorAreaModeSelect.value = 'area';
-          _d.syncOutdoorModeUI();
-          autoSwitched = true;
+        if (_d.get_indoorTracker()) {
+          const res = _d.get_indoorTracker().confirmStationary(_d.nowPerf(), { isRunning: Boolean(_d.state.running) });
+          _d.syncPositionRecoveryUI();
+          if (!res.ok) return;
+          if (res.reference) {
+            _d.state.player.x = res.reference.x;
+            _d.state.player.y = res.reference.y;
+            _d.state.player.heading = res.reference.heading;
+            _d.state.parkCenter = { ...res.reference.parkCenter };
+          }
         }
+        _d.resumeIndoorMotion();
+        _d.rearmIndoorSensorWatchdog(_d.nowPerf());
+        _d.state.lastTickAt = _d.nowPerf();
+        if (_d.state.running) {
+          _d.flushPendingTutorialActionIfReady();
+          _d.evaluateAndAnnounceBoundary(_d.nowPerf(), _d.activePlayRadiusM());
+          _d.tick();
+        }
+        _d.renderUI(undefined, true);
+        _d.restorePlayFocus();
+        _d.speakSystem(_d.t().msgPosRecoveryConfirmedSame, true);
+      });
+    }
+    if (_d.btnPosRecoveryRecenter) {
+      _reg.on(_d.btnPosRecoveryRecenter, 'click', () => {
+        if (_d.state.mode !== 'indoor') {
+          _d.syncPositionRecoveryUI();
+          return;
+        }
+        _d.recenterIndoorHome(false, false);
+        _d.restorePlayFocus();
+      });
+    }
+    if (_d.btnIntroNextHunt) {
+      _reg.on(_d.btnIntroNextHunt, 'click', () => {
+        if (!_d.state.introAwaitingChoice && _d.introNextActionCard && _d.introNextActionCard.classList.contains('hidden')) return;
+        _d.hideIntroNextActionCard();
+        _d.state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
+        _d.state.introHuntCompleted = true;
         _d.savePrefs();
-        _d.fetchOsmMapForOrigin(_d.OSM_PRESETS[_d.state.osm.preset], { forceRespawn: true, manual: true });
-        _d.syncStartPromptCard();
-        if (autoSwitched && typeof _d.t().msgPresetAutoSwitched === 'function') {
-          const pName = (offMap && offMap.name) || _d.state.osm.preset;
-          _d.speakSystem(_d.t().msgPresetAutoSwitched(pName), true);
+        const spawnedOk = _d.spawnParkTargets(true, { keepParkCenter: _d.state.mode === 'indoor' });
+        if (!spawnedOk) return;
+        if (!_d.state.running) _d.setGameRunning(true, false);
+        else {
+          _d.state.lastTickAt = _d.nowPerf();
+          _d.tick();
         }
-        return;
-      }
-      if (!_d.state.osm.preset) {
-        _d.clearOsmMapData({ statusKey: 'osmStatusIdle' });
-        if (_d.state.osm.autoFlippedPathsOnly) {
-          _d.state.osm.mode = 'parks_paths';
-          _d.state.osm.autoFlippedPathsOnly = false;
-          if (_d.osmModeSelect) _d.osmModeSelect.value = 'parks_paths';
+        _d.restorePlayFocus();
+      });
+    }
+    if (_d.btnIntroOpenCollection) {
+      _reg.on(_d.btnIntroOpenCollection, 'click', () => {
+        _d.hideIntroNextActionCard();
+        if (_d.state.running) _d.setGameRunning(false, true);
+        _d.switchTab('collection', true);
+      });
+    }
+    if (_d.btnRestartHunt) _reg.on(_d.btnRestartHunt, 'click', () => _d.restartCurrentHunt());
+    if (_d.btnExitHunt) _reg.on(_d.btnExitHunt, 'click', () => _d.exitCurrentHunt());
+  }
+
+  function _bindNavRoomAndMapControls(_d, _reg) {
+    [['btnPresetRoom2', 2], ['btnPresetRoom3', 3], ['btnPresetRoom5', 5]].forEach(([btnId, radiusValM]) => {
+      const el = _d.$(btnId);
+      if (el) _reg.on(el, 'click', () => _d.applyProvisionalIndoorRadius(radiusValM));
+    });
+    const backCol = _d.$('btnBackFromCollection');
+    if (backCol) _reg.on(backCol, 'click', () => { _d.switchTab('play', false); _d.restorePlayFocus(); });
+    const backSet = _d.$('btnBackFromSettings');
+    if (backSet) _reg.on(backSet, 'click', () => { _d.switchTab('play', false); _d.restorePlayFocus(); });
+    const checkGps = _d.$('btnCheckGpsStatus');
+    if (checkGps) {
+      _reg.on(checkGps, 'click', () => {
+        _d.updateGpsStatusUI();
+        if (_d.state.permissions && _d.state.permissions.geolocation === 'denied' && _d.state.mode === 'sim') {
+          _d.speakSystem(_d.t().msgGpsDenied, true);
+        } else if (_d.state.mode === 'gps' && _d.isGpsReady() && Number.isFinite(_d.state.gpsAccuracy)) {
+          _d.speakSystem(_d.t().msgCheckGpsReady(Math.round(_d.state.gpsAccuracy)), true);
+        } else {
+          _d.speakSystem(_d.t().msgCheckGpsWait, true);
+        }
+      });
+    }
+    _reg.on(_d.btnMode, 'click', () => _d.enableGpsMode());
+    if (_d.btnIndoorMode) _reg.on(_d.btnIndoorMode, 'click', () => _d.enableIndoorMode(false, { fromModeSwitch: true, wasRunning: _d.state.running }));
+    if (_d.btnRecenterHome) _reg.on(_d.btnRecenterHome, 'click', () => { _d.setQuickDrawerOpen(false, 'play'); _d.recenterIndoorHome(); });
+    if (_d.strideSlider) {
+      _reg.on(_d.strideSlider, 'input', (e) => {
+        const nextStride = Math.min(0.85, Math.max(0.32, Math.round((parseFloat(e.target.value) || 0.52) * 100) / 100));
+        _d.state.strideM = nextStride;
+        _d.state.personalStrideM = nextStride;
+        _d.state.personalSwingRef = null;
+        _d.state.personalStrideSource = 'manual';
+        _d.state.strideActiveSource = 'manual';
+        _d.state.strideProfile = 'custom';
+        if (_d.strideProfileSelect) _d.strideProfileSelect.value = 'custom';
+        if (_d.strideVal) _d.strideVal.textContent = `${_d.state.strideM.toFixed(2)} m`;
+        _d.syncSliderAria();
+      });
+      _reg.on(_d.strideSlider, 'change', () => _d.savePrefs());
+    }
+  }
+
+  function _bindSafeSpotsAndOsmControls(_d, _reg) {
+    if (_d.safeSpotRadiusSlider) {
+      _reg.on(_d.safeSpotRadiusSlider, 'input', (e) => {
+        const r = parseFloat(e.target.value) || 2.5;
+        if (_d.safeSpotRadiusVal) _d.safeSpotRadiusVal.textContent = `${r.toFixed(1)} m`;
+        _d.syncSliderAria();
+      });
+    }
+    if (_d.btnAddSafeSpot) {
+      _reg.on(_d.btnAddSafeSpot, 'click', () => {
+        const r = _d.safeSpotRadiusSlider ? parseFloat(_d.safeSpotRadiusSlider.value) : 2.5;
+        _d.addSafeSpot(_d.state.player.x, _d.state.player.y, r);
+      });
+    }
+    if (_d.btnToggleRadarEdit) _reg.on(_d.btnToggleRadarEdit, 'click', () => _d.toggleRadarEdit());
+    if (_d.btnClearSafeSpots) {
+      _reg.on(_d.btnClearSafeSpots, 'click', () => {
+        _d.state.safeSpots = [];
+        _d.renderSafeSpots();
+        _d.savePrefs();
+        _d.renderUI();
+        _d.addLog(_d.t().msgSafeSpotsCleared);
+        _d.speakSystem(_d.t().msgSafeSpotsCleared, true);
+      });
+    }
+    if (_d.radarCanvas) {
+      _reg.on(_d.radarCanvas, 'click', (ev) => {
+        if (!_d.state.radarEditMode) return;
+        const rect = _d.radarCanvas.getBoundingClientRect();
+        const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * _d.radarCanvas.width;
+        const py = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * _d.radarCanvas.height;
+        const cx = _d.radarCanvas.width / 2;
+        const cy = _d.radarCanvas.height / 2;
+        const scale = (_d.radarCanvas.width * 0.44) / (_d.activePlayRadiusM() * 1.1);
+        const wx = _d.state.player.x + (px - cx) / scale;
+        const wy = _d.state.player.y - (py - cy) / scale;
+        const r = _d.safeSpotRadiusSlider ? parseFloat(_d.safeSpotRadiusSlider.value) : 2.5;
+        _d.addSafeSpot(wx, wy, r);
+      });
+    }
+    if (_d.osmModeSelect) {
+      _reg.on(_d.osmModeSelect, 'change', (e) => {
+        _d.state.osm.mode = e.target.value;
+        _d.state.osm.autoFlippedPathsOnly = false;
+        if (_d.state.osm.mode === 'off') {
+          _d.invalidatePendingOsmFetches();
+          _d.state.osm.active = false;
         }
         _d.savePrefs();
         _d.updateOsmStatusUI();
         _d.syncOutdoorModeUI();
-        _d.syncStartPromptCard();
-        if (_d.state.mode === 'gps' && _d.state.gpsOrigin && _d.state.osm.mode !== 'off') {
-          _d.fetchOsmMapForOrigin(_d.state.gpsOrigin, { forceRespawn: true, manual: true });
-        } else {
-          _d.speakSystem(_d.t().msgOsmPresetCleared, true);
-          if (_d.state.mode !== 'indoor' && _d.state.tutorialStep === 0 && _d.state.targets.length > 0) {
+        if (_d.state.mode !== 'indoor') {
+          if (_d.state.osm.mode !== 'off' && !_d.state.osm.active) {
+            _d.fetchOsmMapForOrigin(_d.state.gpsOrigin || null, { forceRespawn: true, manual: true });
+          } else if (_d.state.tutorialStep === 0) {
             _d.spawnParkTargets(false);
           }
         }
         _d.renderUI();
-        return;
-      }
-      if (_d.state.osm.autoFlippedPathsOnly) {
-        _d.state.osm.mode = 'parks_paths';
-        _d.state.osm.autoFlippedPathsOnly = false;
-        if (_d.osmModeSelect) _d.osmModeSelect.value = 'parks_paths';
-      }
-      _d.savePrefs();
-      if (_d.OSM_PRESETS[_d.state.osm.preset]) {
-        _d.fetchOsmMapForOrigin(_d.OSM_PRESETS[_d.state.osm.preset], { forceRespawn: true, manual: true, useGpsFrame: _d.state.mode === 'gps' });
-      }
-      _d.syncStartPromptCard();
-    });
-  }
-  if (_d.btnFetchOsm) {
-    _reg.on(_d.btnFetchOsm, 'click', () => _d.fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true, useGpsFrame: _d.state.mode === 'gps' }));
-  }
-  _reg.on(_d.btnRespawn, 'click', () => {
-    if (_d.state.mode === 'sim') { _d.state.player.x = 0; _d.state.player.y = 0; }
-    _d.spawnParkTargets(true, { keepParkCenter: _d.state.mode === 'indoor' });
-    _d.closeSettings();
-  });
-  _reg.on(_d.btnDropHere, 'click', () => { _d.dropCustomTargetHere(); _d.closeSettings(); });
-
-  function handleSrModeChange() {
-    if (_d.chkSrMode.checked) _d.stopAllVoice();
-    else {
-      ['srLive', 'quickDrawerSrLive', 'storySrLive', 'learningSrLive', 'indoorRoomSrLive', 'startPromptSrLive'].forEach((id) => {
-        const el = _d.$(id);
-        if (el) el.textContent = '';
       });
     }
-    const L = _d.t();
-    _d.setTextIfChanged(_d.$('riddleHint'), _d.state.displayMode === 'simple' && !_d.chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
-    _d.syncWelcomeCard();
+    if (_d.chkAvoidStairs) {
+      _reg.on(_d.chkAvoidStairs, 'change', (e) => {
+        _d.state.osm.avoidStairs = !!e.target.checked;
+        _d.savePrefs();
+        _d.updateOsmStatusUI();
+        _d.renderUI();
+      });
+    }
+    if (_d.osmPresetSelect) _reg.on(_d.osmPresetSelect, 'change', (e) => _handleOsmPresetChange(_d, e));
+    if (_d.btnFetchOsm) _reg.on(_d.btnFetchOsm, 'click', () => _d.fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true, useGpsFrame: _d.state.mode === 'gps' }));
+    _reg.on(_d.btnRespawn, 'click', () => {
+      if (_d.state.mode === 'sim') { _d.state.player.x = 0; _d.state.player.y = 0; }
+      _d.spawnParkTargets(true, { keepParkCenter: _d.state.mode === 'indoor' });
+      _d.closeSettings();
+    });
+    _reg.on(_d.btnDropHere, 'click', () => { _d.dropCustomTargetHere(); _d.closeSettings(); });
   }
-  if (_d.chkSrMode) _reg.on(_d.chkSrMode, 'change', handleSrModeChange);
 
-  // First-Run Welcome Card controls (Language, Age Profile, Screen Reader, Ready)
-  const bindWelcomeLang = (btn, lang) => {
-    if (!btn) return;
-    _reg.on(btn, 'click', () => {
-      if (_d.state.lang !== lang) {
-        handleLanguageSelection(lang);
-      } else {
-        _d.syncWelcomeCard();
+  function _bindWelcomeAndCviControls(_d, _reg, handleLanguageSelection) {
+    function handleSrModeChange() {
+      if (_d.chkSrMode.checked) _d.stopAllVoice();
+      else {
+        ['srLive', 'quickDrawerSrLive', 'storySrLive', 'learningSrLive', 'indoorRoomSrLive', 'startPromptSrLive'].forEach((id) => {
+          const el = _d.$(id);
+          if (el) el.textContent = '';
+        });
       }
-    });
-  };
-  bindWelcomeLang(_d.btnWelcomeLangIs, 'is');
-  bindWelcomeLang(_d.btnWelcomeLangEn, 'en');
-  bindWelcomeLang(_d.btnWelcomeLangDa, 'da');
-  const bindWelcomeAge = (btn, profile) => {
-    if (!btn) return;
-    _reg.on(btn, 'click', () => {
-      if (_d.state.ageProfile === profile) {
-        _d.syncWelcomeCard();
-        return;
-      }
-      _d.applyAgeProfile(profile);
-    });
-  };
-  bindWelcomeAge(_d.btnWelcomeAgeUnder6, 'under6');
-  bindWelcomeAge(_d.btnWelcomeAge6to12, 'age6to12');
-  bindWelcomeAge(_d.btnWelcomeAgeAdult, 'adult');
-  if (_d.btnWelcomeSr) {
-    _reg.on(_d.btnWelcomeSr, 'click', () => {
-      if (!_d.chkSrMode) return;
-      _d.chkSrMode.checked = !_d.chkSrMode.checked;
-      handleSrModeChange();
-      _d.savePrefs();
-    });
-  }
-  if (_d.btnWelcomeDone) {
-    _reg.on(_d.btnWelcomeDone, 'click', () => _d.dismissWelcomeCard(true));
-  }
-  if (_d.btnWelcomeLearn) {
-    _reg.on(_d.btnWelcomeLearn, 'click', () => {
-      if (_d.welcomeCard) _d.welcomeCard.classList.add('hidden');
-      if (document.body && document.body.classList) document.body.classList.remove('first-run');
-      _d.openLearningMenu();
-    });
-  }
-  if (_d.btnWelcomeTutorial) {
-    _reg.on(_d.btnWelcomeTutorial, 'click', () => {
-      _d.dismissWelcomeCard(false);
-      _d.startTutorial();
-    });
-  }
-  if (_d.btnWelcomeTestAudio) {
-    _reg.on(_d.btnWelcomeTestAudio, 'click', () => _d.testAudio3D());
-  }
-  if (_d.btnReopenWelcome) {
-    _reg.on(_d.btnReopenWelcome, 'click', () => _d.reopenWelcomeCard());
-  }
-  if (_d.btnFairytaleChorus) {
-    _reg.on(_d.btnFairytaleChorus, 'click', () => _d.toggleFairytaleChorus());
-  }
-  if (_d.btnRadarPeek) {
-    _reg.on(_d.btnRadarPeek, 'click', () => _d.triggerRadarPeek());
-  }
-  if (_d.chkCviFocus) {
-    _reg.on(_d.chkCviFocus, 'change', (e) => {
-      _d.state.cviFocus = !!e.target.checked;
-      _d.applyDisplayVisibility();
-      _d.renderUI(undefined, true);
-      _d.savePrefs();
-    });
-  }
-  if (_d.btnCviHint) _reg.on(_d.btnCviHint, 'click', () => _d.announceNearest());
-  if (_d.btnCviAction) _reg.on(_d.btnCviAction, 'click', () => {
-    _d.interactWithNearest();
-  });
-  if (_d.btnCviCallHome) _reg.on(_d.btnCviCallHome, 'click', () => _d.toggleCallHome());
-  if (_d.btnCviPause) _reg.on(_d.btnCviPause, 'click', () => {
-    _d.setGameRunning(false, false);
-    _d.restorePlayFocus();
-  });
-  if (_d.btnCviExit) {
-    _reg.on(_d.btnCviExit, 'click', () => {
-      _d.state.cviFocus = false;
-      if (_d.chkCviFocus) _d.chkCviFocus.checked = false;
-      _d.renderUI(undefined, true);
-      _d.savePrefs();
+      const L = _d.t();
+      _d.setTextIfChanged(_d.$('riddleHint'), _d.state.displayMode === 'simple' && !_d.chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
+      _d.syncWelcomeCard();
+    }
+    if (_d.chkSrMode) _reg.on(_d.chkSrMode, 'change', handleSrModeChange);
+    const bindWelcomeLang = (btn, lang) => {
+      if (!btn) return;
+      _reg.on(btn, 'click', () => {
+        if (_d.state.lang !== lang) handleLanguageSelection(lang);
+        else _d.syncWelcomeCard();
+      });
+    };
+    bindWelcomeLang(_d.btnWelcomeLangIs, 'is');
+    bindWelcomeLang(_d.btnWelcomeLangEn, 'en');
+    bindWelcomeLang(_d.btnWelcomeLangDa, 'da');
+    const bindWelcomeAge = (btn, profile) => {
+      if (!btn) return;
+      _reg.on(btn, 'click', () => {
+        if (_d.state.ageProfile === profile) { _d.syncWelcomeCard(); return; }
+        _d.applyAgeProfile(profile);
+      });
+    };
+    bindWelcomeAge(_d.btnWelcomeAgeUnder6, 'under6');
+    bindWelcomeAge(_d.btnWelcomeAge6to12, 'age6to12');
+    bindWelcomeAge(_d.btnWelcomeAgeAdult, 'adult');
+    if (_d.btnWelcomeSr) {
+      _reg.on(_d.btnWelcomeSr, 'click', () => {
+        if (!_d.chkSrMode) return;
+        _d.chkSrMode.checked = !_d.chkSrMode.checked;
+        handleSrModeChange();
+        _d.savePrefs();
+      });
+    }
+    if (_d.btnWelcomeDone) _reg.on(_d.btnWelcomeDone, 'click', () => _d.dismissWelcomeCard(true));
+    if (_d.btnWelcomeLearn) {
+      _reg.on(_d.btnWelcomeLearn, 'click', () => {
+        if (_d.welcomeCard) _d.welcomeCard.classList.add('hidden');
+        if (document.body && document.body.classList) document.body.classList.remove('first-run');
+        _d.openLearningMenu();
+      });
+    }
+    if (_d.btnWelcomeTutorial) _reg.on(_d.btnWelcomeTutorial, 'click', () => { _d.dismissWelcomeCard(false); _d.startTutorial(); });
+    if (_d.btnWelcomeTestAudio) _reg.on(_d.btnWelcomeTestAudio, 'click', () => _d.testAudio3D());
+    if (_d.btnReopenWelcome) _reg.on(_d.btnReopenWelcome, 'click', () => _d.reopenWelcomeCard());
+    if (_d.btnFairytaleChorus) _reg.on(_d.btnFairytaleChorus, 'click', () => _d.toggleFairytaleChorus());
+    if (_d.btnRadarPeek) _reg.on(_d.btnRadarPeek, 'click', () => _d.triggerRadarPeek());
+    if (_d.chkCviFocus) {
+      _reg.on(_d.chkCviFocus, 'change', (e) => {
+        _d.state.cviFocus = !!e.target.checked;
+        _d.applyDisplayVisibility();
+        _d.renderUI(undefined, true);
+        _d.savePrefs();
+      });
+    }
+    if (_d.btnCviHint) _reg.on(_d.btnCviHint, 'click', () => _d.announceNearest());
+    if (_d.btnCviAction) _reg.on(_d.btnCviAction, 'click', () => _d.interactWithNearest());
+    if (_d.btnCviCallHome) _reg.on(_d.btnCviCallHome, 'click', () => _d.toggleCallHome());
+    if (_d.btnCviPause) _reg.on(_d.btnCviPause, 'click', () => { _d.setGameRunning(false, false); _d.restorePlayFocus(); });
+    if (_d.btnCviExit) {
+      _reg.on(_d.btnCviExit, 'click', () => {
+        _d.state.cviFocus = false;
+        if (_d.chkCviFocus) _d.chkCviFocus.checked = false;
+        _d.renderUI(undefined, true);
+        _d.savePrefs();
+      });
+    }
+    if (_d.toneStyleSelect) {
+      _reg.on(_d.toneStyleSelect, 'change', (e) => {
+        _d.state.toneStyle = (e.target.value === 'explorer') ? 'explorer' : 'fairytale';
+        _d.applyLanguage();
+        _d.savePrefs();
+      });
+    }
+    [_d.chkFocusDuck, _d.chkSrMode, _d.chkHomeAnchor, _d.chkAmbientBreeze, _d.chkStepSounds, _d.chkShakeGreet, _d.chkHeadShadow, _d.chkAutoAnnounce, _d.chkFocusSparkle, _d.chkSpeech].filter(Boolean).forEach((chk) => {
+      _reg.on(chk, 'change', _d.savePrefs);
     });
   }
-  if (_d.toneStyleSelect) {
-    _reg.on(_d.toneStyleSelect, 'change', (e) => {
-      const v = e.target.value;
-      _d.state.toneStyle = (v === 'explorer') ? 'explorer' : 'fairytale';
-      _d.applyLanguage();
-      _d.savePrefs();
-    });
-  }
-  [_d.chkFocusDuck, _d.chkSrMode, _d.chkHomeAnchor, _d.chkAmbientBreeze, _d.chkStepSounds, _d.chkShakeGreet, _d.chkHeadShadow, _d.chkAutoAnnounce, _d.chkFocusSparkle, _d.chkSpeech].filter(Boolean).forEach((chk) => {
-    _reg.on(chk, 'change', _d.savePrefs);
-  });
+
+  function _bindRecoveryAndWelcome(_d, _reg, _h) {
+    _bindRecoveryAndIntroActions(_d, _reg);
+    _bindNavRoomAndMapControls(_d, _reg);
+    _bindSafeSpotsAndOsmControls(_d, _reg);
+    _bindWelcomeAndCviControls(_d, _reg, _h.handleLanguageSelection);
   }
 
   function _bind(_d, _reg) {

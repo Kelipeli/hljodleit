@@ -38,34 +38,45 @@
       tagCounts = {};
     }
 
-    function formatReport(snapshot) {
-      var s = (snapshot && typeof snapshot === 'object') ? snapshot : {};
-      var lines = [
+    function _formatHeaderLines(s) {
+      return [
         'Hljodleit / SoundSeekers Local Diagnostics',
         'Version: ' + String(s.version || 'unknown') + (s.platform ? (' | Platform: ' + String(s.platform)) : ''),
         'Lang: ' + String(s.lang || 'is') + ' | Age: ' + String(s.ageProfile || 'age6to12') + ' | Mode: ' + String(s.mode || 'indoor') + ' (' + String(s.subMode || 'radius') + ')',
         'Running: ' + Boolean(s.running) + ' | Configured: ' + Boolean(s.sessionConfigured) + ' | StartedOnce: ' + Boolean(s.hasStartedOnce),
-        'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a'),
+        'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a')
+      ];
+    }
+
+    function _formatSpatialLines(s) {
+      var spawnMin = s.spawnMinM !== undefined ? s.spawnMinM : '?';
+      var spawnMax = s.spawnMaxM !== undefined ? s.spawnMaxM : '?';
+      var accTxt = (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined) ? (s.gpsAccuracy + 'm') : 'n/a';
+      return [
         'Perms: geo=' + String(s.permGeo || 'unknown') + ', motion=' + String(s.permMotion || 'unknown') + ', orient=' + String(s.permOrient || 'unknown'),
         'Player: x=' + Number(s.playerX || 0).toFixed(1) + 'm, y=' + Number(s.playerY || 0).toFixed(1) + 'm, h=' + Math.round(Number(s.playerHeading || 0)) + 'deg',
         'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium') + ', steps=' + Number(s.indoorSteps || 0) + ', motionEv=' + Number(s.motionEvents || 0),
-        'Outdoor: r=' + String(s.playRadiusM) + 'm, spawn=' + String(s.spawnMinM !== undefined ? s.spawnMinM : '?') + '-' + String(s.spawnMaxM !== undefined ? s.spawnMaxM : '?') + 'm, acc=' + (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined ? (s.gpsAccuracy + 'm') : 'n/a') + ', stepGate=' + Boolean(s.stepGateActive)
+        'Outdoor: r=' + String(s.playRadiusM) + 'm, spawn=' + String(spawnMin) + '-' + String(spawnMax) + 'm, acc=' + accTxt + ', stepGate=' + Boolean(s.stepGateActive)
       ];
+    }
+
+    function _formatOptionalLines(s) {
+      var out = [];
       if (s.level !== undefined) {
-        lines.push('Gameplay: lvl=' + s.level + ', score=' + Number(s.score || 0) + ', catches=' + Number(s.catchesTotal || 0) + ', diff=' + String(s.difficulty || 'easy') + ', activePref=' + String(s.activeCountPref || 'auto') + ', tutStep=' + Number(s.tutorialStep || 0));
+        out.push('Gameplay: lvl=' + s.level + ', score=' + Number(s.score || 0) + ', catches=' + Number(s.catchesTotal || 0) + ', diff=' + String(s.difficulty || 'easy') + ', activePref=' + String(s.activeCountPref || 'auto') + ', tutStep=' + Number(s.tutorialStep || 0));
       }
-      if (s.toggles) {
-        lines.push('Toggles: ' + String(s.toggles));
-      }
-      if (s.mapState) {
-        lines.push('Map: ' + String(s.mapState));
-      }
-      if (s.encounterState) {
-        lines.push('Encounter: ' + String(s.encounterState));
-      }
-      if (s.targetsSummary) {
-        lines.push('Targets: ' + String(s.targetsSummary));
-      }
+      if (s.toggles) out.push('Toggles: ' + String(s.toggles));
+      if (s.mapState) out.push('Map: ' + String(s.mapState));
+      if (s.encounterState) out.push('Encounter: ' + String(s.encounterState));
+      if (s.targetsSummary) out.push('Targets: ' + String(s.targetsSummary));
+      return out;
+    }
+
+    function formatReport(snapshot) {
+      var s = (snapshot && typeof snapshot === 'object') ? snapshot : {};
+      var lines = _formatHeaderLines(s)
+        .concat(_formatSpatialLines(s))
+        .concat(_formatOptionalLines(s));
       lines.push('Recent events (' + events.length + '):');
       for (var i = 0; i < events.length; i++) lines.push(events[i]);
       return lines.join('\n');
