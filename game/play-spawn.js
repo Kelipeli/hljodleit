@@ -492,7 +492,8 @@ function _handleCreatureEscape(d, tg, rules) {
     if (d.get_audioCtx() && tg.panner) {
       d.playScurrySound(d.get_audioCtx(), tg.panner.input);
       const oldPanner = tg.panner;
-      setTimeout(() => { try { oldPanner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, 750);
+      const schedule = typeof d.schedTimeout === 'function' ? d.schedTimeout : setTimeout;
+      schedule(() => { try { oldPanner.disconnect(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, 750);
       tg.panner = null;
     }
     const idx = d.state.targets.indexOf(tg);

@@ -1,6 +1,6 @@
 /**
  * @module game/ops-dev-api
- * Development-only deterministic simulation and state-inspection bridge (window.__soundseekersDev).
+ * Development-only deterministic simulation and state-inspection bridge (window.__SOUNDSEEKERS_DEV__).
  *
  * Extracted in Assignment 8D Wave 5C (ADR-001 flat two-tier UMD layout).
  * Uses _d as the injected deps parameter and ListenerRegistry for symmetric dispose().
