@@ -229,12 +229,15 @@ test('rules.js computeActiveLevelRules applies profile fields consistently acros
       assert.equal(easy.wanderSpeed, 0);
       assert.equal(easy.latePolicy, 'full');
       assert.equal(easy.graceSec, 0);
-      assert.ok(easy.maxActive <= 2);
+      assert.equal(easy.maxActive, level === 1 ? 1 : 2);
 
       const med = RulesMod.computeActiveLevelRules({ level, difficulty: 'medium', ageProfile });
       assert.ok(med.wanderSpeed >= 0.55);
       if (ageProfile === 'adult' || ageProfile === 'under6') {
         assert.equal(med.latePolicy, 'full');
+      } else {
+        const expectedLate = level <= 1 ? 'full' : (level === 2 ? 'half' : (level === 3 ? 'grace_then_escape' : 'escape'));
+        assert.equal(med.latePolicy, expectedLate);
       }
 
       const hard = RulesMod.computeActiveLevelRules({ level, difficulty: 'hard', ageProfile });

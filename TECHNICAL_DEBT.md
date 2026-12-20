@@ -9,8 +9,8 @@ Honest ledger of known remaining technical debt, intentionally deferred work, li
 
 ## Frozen Grader & Measurement Honesty Notes
 
-- `architecture-lab-8d1/grade-arch-8d1.cjs` line 161 reads `w.suppliedCount` instead of `w.suppliedProps` (frozen rubric field mismatch). Because `architecture-lab-8d1` is frozen, always report both the frozen `Dependency management` score and raw AST `suppliedProps` (reduced from 2,228 to 1,941 across 30 controllers, 0 unused).
-- Wave E2 audited all 89 `trivialVoidOnly` catch sites: all 14 real-failure sites were fixed to report diagnostics (`recordDiag` / `reportAudioDiag` / optional `onError`), while 75 legitimate optional-API, teardown, memoization, and callback-isolation guards remain intentionally quiet.
+- `architecture-lab-8d1/grade-arch-8d1.cjs` lines 161, 162, and 164 read `w.suppliedCount` and `w.accessedCount` instead of `w.suppliedProps` and `w.accessedPropsInTarget` (frozen rubric field mismatches). Because `architecture-lab-8d1` is frozen, always report both the frozen `Dependency management` score and raw AST `suppliedProps` (reduced from 2,228 to 1,941 across 30 controllers, 0 unused).
+- Wave E2 audited all 89 `trivialVoidOnly` catch sites: all 14 real-failure sites were fixed to report diagnostics (`recordDiag` / `reportAudioDiag` / optional `onError`), while 75 legitimate optional-API, teardown, memoization, and callback-isolation guards remain intentionally quiet (plus 2 new `onError` isolation guards in `engine/spatial-audio.js` and `game/storage.js`, totaling 77 `trivialVoidOnly`).
 - `game/core-state-schema.js` declares `lastBoundaryWarnAt` under `gameplay` (`ownerModule: game/play-encounter.js`), though its effective runtime writer and primary cooldown reader is `game/play-tick.js` and it is ephemeral despite domain-level `persisted: true`.
 
 ## Remaining Code Quirks and Deferred Cleanups
@@ -37,7 +37,7 @@ No software license has been selected for the project owner, and no provenance h
 - No top-level `LICENSE` or consolidated `THIRD_PARTY_NOTICES` file exists yet.
 - Two shipped creature SFX in `docs/audio_sfx.pack.bin` carry xeno-canto ID3v2 tags missing exact CC license variants: `fox.mp3` (`XC108315`, copyright 2012 Alexander Kurthy) and `owl.mp3` (`XC494801`, copyright Alvaro Ortiz Troncoso). Check exact CC NC/SA/ND terms on xeno-canto.
 - Five shipped creature SFX (`bee.mp3`, `chime.mp3`, `cricket.mp3`, `frog.mp3`, `puffin.mp3`) contain only an FFmpeg encoder tag (`Lavf63.1.101`) with no documented source, author, or license.
-- No UI-level OpenStreetMap ODbL attribution notice appears in `index.html` or `game/i18n.js`.
+- No UI-level OpenStreetMap ODbL copyright/license attribution notice appears in `index.html` or `game/i18n.js` (the product name OpenStreetMap appears only in FAQ/manual text).
 - Seven local Piper ONNX voice models in gitignored `piper_models/` lack bundled `LICENSE` or model-card files, and Gemini TTS API redistribution terms for the 1,857 generated speech clips are undocumented (342 entries in `audio_cache/story_manifest.json` also lack `synthesis_model`).
 - `icon-192.png` and `icon-512.png` origin/author/license are undocumented.
 - `game/raudavatn-paths.js` cites a removed generator script (fetch_raudavatn_paths.py), which is no longer present in `scripts/`.

@@ -246,6 +246,7 @@ test('core-event-tap recursively freezes cross-realm vm plain objects and arrays
   assert.equal(Object.isFrozen(received.payload), true);
   assert.equal(Object.isFrozen(received.payload.nested), true);
   assert.equal(Object.isFrozen(received.payload.list), true);
+  assert.equal(Object.isFrozen(received.payload.createdAt), false);
   assert.throws(() => {
     'use strict';
     received.payload.nested.x = 99;

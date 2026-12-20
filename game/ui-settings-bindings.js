@@ -462,7 +462,7 @@
     const nav = _getUpdateNavigator();
     if (nav && nav.onLine === false) {
       await settleForVoiceOver(350);
-      _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck('step'));
+      _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck('step')); /* intentional silent optional ack */
       setUpdateStatus(L.msgUpdateOffline || L.msgCleanUpdateOffline);
       checkUpdateInProgress = false;
       return;
@@ -475,7 +475,7 @@
       const res = await _checkSwRegistrationUpdate(_d, _reg, sw);
       checkedWithSw = res.checked;
       if (res.updated) {
-        _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck('confirm'));
+        _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck('confirm')); /* intentional silent optional ack */
         setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
         checkUpdateInProgress = false;
         location.reload();
@@ -487,7 +487,7 @@
       checkUpdateInProgress = false;
     }
     await settleForVoiceOver(450);
-    _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'));
+    _tryWithDiag(null, 'audio', 'ack', () => _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm')); /* intentional silent optional ack */
     setUpdateStatus(_formatUpdateFinalMessage(_d.t(), verStr, checkFailedOffline, checkedWithSw));
   }
 

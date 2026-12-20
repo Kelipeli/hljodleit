@@ -48,7 +48,7 @@ Record of the binding architectural decisions governing SoundSeekers 2.0 through
 ## ADR-008: Explicit Error Handling, Corrupt-Data Quarantine, and Real-Failure Diagnostics (Accepted)
 
 - Context: Baseline contained 120 empty catch blocks, and Wave E2's audit of 89 `trivialVoidOnly` catches found 14 real-failure sites that swallowed storage, audio, Clean Update, or update-check errors silently.
-- Decision: Wire `quarantineCorruptValue()` into all 12 persistent JSON loaders in `game/storage.js`, add an optional `onError` hook to `storage.js` and `base64ToArrayBuffer()`, wire `recordDiag` / `reportAudioDiag` / labeled `_tryWithDiag` at all 14 real-failure sites (with TDZ-safe `_diagSink` in `game/app.js`), and retain all 75 legitimate optional-API/teardown guards.
+- Decision: Wire `quarantineCorruptValue()` into all 12 persistent JSON loaders in `game/storage.js`, add an optional `onError` hook to `storage.js` and `base64ToArrayBuffer()`, wire `recordDiag` / `reportAudioDiag` / labeled `_tryWithDiag` at all 14 real-failure sites (with TDZ-safe `_diagSink` in `game/app.js`), and retain all 75 legitimate optional-API/teardown guards (plus 2 new `onError` isolation guards, 77 `trivialVoidOnly` total).
 - Consequences: Zero truly empty catches across core code, genuine diagnostic visibility on real failures, and zero console noise.
 
 ## ADR-009: Zero-Allocation Class-Free Frame Pipeline for `game/play-tick.js` (Accepted)

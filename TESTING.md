@@ -4,7 +4,7 @@ SoundSeekers 2.0 verifies correctness through layered Node.js unit and DOM-simul
 
 ## Standard Verification Commands
 
-- Full JavaScript suite (recommended concurrency 2 for deterministic DOM-harness execution): `node --test --test-concurrency=2 tests/*.test.js` (81 JavaScript test files).
+- Full JavaScript suite (recommended concurrency 2 for deterministic DOM-harness execution): `node --test --test-concurrency=2 tests/*.test.js` (82 JavaScript test files).
 - Single JavaScript test file: `node --test tests/<name>.test.js`.
 - Python test suite (with UTF-8 mode disabled on Windows): `python -X utf8=0 -m unittest discover -s tests -p "test_*.py"` (16 tests across 3 test files).
 - Audio catalog validator: `python -X utf8=0 scripts/validate_audio_catalog.py`.
@@ -26,6 +26,7 @@ SoundSeekers 2.0 verifies correctness through layered Node.js unit and DOM-simul
 - `tests/arch_8d1_polish.test.js`: `rules.js` difficulty registry and profile-driven `computeActiveLevelRules`, tutorial end recovery, `ui-a11y.js`, custom zone/linear route cleanup, and `sounds.js`.
 - `tests/arch_8d1_app_wiring.test.js`: `loadPrefs` visibility, live `eventTap` emission, isolated controller `ListenerRegistry` instances, narrow ports, and dead-prop removal.
 - `tests/arch_8d1_coverage.test.js`: targeted unit tests covering diagnostics, onboarding, dev bridge, dev API, language, settings, gameplay bindings, and invariant checks.
+- `tests/arch_8d1_wave_e_diag.test.js`: runtime verification of Wave E2 real-failure diagnostic catch paths and `onError` isolation guards across `storage.js`, `spatial-audio.js`, `audio-director.js`, `ops-lifecycle.js`, `play-tick.js`, and `ui-settings-bindings.js`.
 
 ## External Lab & Firewall Checks
 
@@ -45,5 +46,5 @@ From the sibling lab repository `soundseekers-gps-lab-active-inference`:
 ## Known Measurement Caveats
 
 - `architecture-lab-8d/arch-analyzer.mjs` (v1.0) graded Testability by filename substring presence and missed `core-state-schema.js` and `void err;` catches; use `architecture-lab-8d1/` (`architecture-8d-1.1`) for real AST and V8 coverage evidence.
-- `architecture-lab-8d1/grade-arch-8d1.cjs` line 161 reads `w.suppliedCount` instead of `w.suppliedProps` (frozen rubric field mismatch); report both the frozen score and raw AST `suppliedProps` (reduced from 2,228 to 1,941, 0 unused).
+- `architecture-lab-8d1/grade-arch-8d1.cjs` lines 161, 162, and 164 read `w.suppliedCount` and `w.accessedCount` instead of `w.suppliedProps` and `w.accessedPropsInTarget` (frozen rubric field mismatches); report both the frozen score and raw AST `suppliedProps` (reduced from 2,228 to 1,941, 0 unused).
 - Automated suites cannot replace physical iPhone and Android testing for real accelerometer/gyroscope drift, GPS multipath, VoiceOver/TalkBack speech timing, or bone-conduction spatial clarity.

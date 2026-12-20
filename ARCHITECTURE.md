@@ -54,7 +54,7 @@ Forty-three core application modules plus three small static data files (`game/o
 - Total core code lines: 40,800 across 43,939 total lines.
 - Script tags in `index.html`: 57 external (zero missing, zero dangling) plus 1 inline `EMBEDDED_AUDIO`.
 - Non-frozen complexity: every non-frozen function has own CC at most 30 and cognitive complexity at most 37 (`game/play-tick.js` reduced from CC 416 to CC 21).
-- Catch blocks across core code: 169 total (0 truly empty, 77 legitimate optional-API/teardown `trivialVoidOnly`, 92 logging/recovering, 17 calling `recordDiag`).
+- Catch blocks across core code: 169 total (0 truly empty, 77 `trivialVoidOnly` = 75 optional-API/teardown guards plus 2 `onError` isolation guards, 92 logging/recovering, 17 calling `recordDiag`).
 - Documented module headers: 54 of 54.
 - Listeners: 247 managed via `ListenerRegistry` (`_reg.on(...)`), 28 `removeEventListener`, and 18 remaining raw `addEventListener` sites (0 in `game/app.js`).
 - Dispose contracts: 43 modules expose `dispose()` (36 non-trivial, 7 noop pure-delegation forwarders).

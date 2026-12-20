@@ -116,7 +116,6 @@ test('PlayTick GPS recovery sequence uses getter/setter instead of ++function Na
     isGpsReady: () => true,
     get_gpsRecoveryAnnounceSeq: () => seq,
     set_gpsRecoveryAnnounceSeq: (v) => { seq = v; return v; },
-    get_inBeckonSyncTick: () => false,
     getActiveLevelRules: () => ({ calmMode: true, latePolicy: 'full' }),
     getCurrentAdventureObjectiveReminder: () => 'Follow the owl!',
     t: () => ({ msgGpsRecovered: 'GPS back', msgGpsRecoveredObjective: (r) => `GPS back. ${r}` }),

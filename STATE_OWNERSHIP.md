@@ -55,7 +55,7 @@ All 14 persistent `localStorage` keys are owned exclusively by `game/storage.js`
 - Optional `onError(op, key, err)` hook reports `clearOwnKeys`, `flushPendingWrites` retry, and `safeSet` retry failures into `recordDiag('storage', ...)`.
 - `game/ops-bug-reporter.js` routes pending report persistence through `storage.loadPendingReports()` / `savePendingReports()` rather than raw `safeStore`.
 - Calling `storage.reset()` or `storage.dispose()` clears only the in-memory `memCache` and `dirtyKeys` without deleting durable `localStorage` data.
-- Remaining direct store access sites outside `storage.js`: `game/app.js` performs the initial `localStorage` probe before constructing `storage`; `game/ops-lifecycle.js` (`performCleanUpdateAndReset`) iterates and removes owned `localStorage` keys directly; `engine/gps-navigator.js` reads/writes the OSM cache via `safeStore`.
+- Remaining direct store access sites outside `storage.js`: `game/app.js` checks `typeof localStorage !== 'undefined'` before passing it to `createStorage()` (while `game/storage.js` performs the `__soundseekers_storage_probe_v1__` probe); `game/ops-lifecycle.js` (`performCleanUpdateAndReset`) iterates and removes owned `localStorage` keys directly; `engine/gps-navigator.js` accepts a generic `storage` parameter for OSM cache reads/writes.
 
 ## Stride Calibration State Distinction
 
