@@ -31,7 +31,7 @@ Eleven standalone modules provide pure movement, geometry, filtering, tracking c
 
 Forty-three core application modules plus three small static data files (`game/oskjuhlid-paths.js`, `game/raudavatn-paths.js`, `game/story-score.js`) live directly in `game/`:
 
-- Composition root: `game/app.js` (4,993 lines, down 75.1% from the 20,091-line baseline `acf8473`, representing 11.87% of total core code lines). Owns script wiring, `loadPrefs()`/`savePrefs()`, boot sequencing, and thin top-level forwarders.
+- Composition root: `game/app.js` (4,995 lines, down 75.1% from the 20,091-line baseline `acf8473`, representing 11.92% of total core code lines). Owns script wiring, `loadPrefs()`/`savePrefs()`, boot sequencing, and thin top-level forwarders.
 - State and seams: `game/core-state-schema.js` (single source of truth declaring all 184 active `state.*` keys), `game/core-event-tap.js` (read-only zero-allocation event tap seam for future Session Recorder work), `game/storage.js` (all 14 persistent `localStorage` keys with corrupt-JSON quarantine), and `game/diagnostics.js`.
 - Static content and rules: `game/content.js`, `game/rules.js`, `game/i18n.js`, `game/story-content.js`.
 - Audio and onboarding controllers: `game/audio-director.js`, `game/audio-creatures.js`, `game/audio-recovery.js`, `game/sounds.js`, `game/flow-onboarding.js`, `game/flow-tutorial.js`.
@@ -48,13 +48,13 @@ Forty-three core application modules plus three small static data files (`game/o
 - Non-adapter `engine/` modules (all except `sensor-provider.js`, `voice-player.js`, and `spatial-audio.js`) have zero `document.` and zero unauthorized `localStorage` leaks.
 - Every Wave 3 through Wave 5C controller receives explicit dependencies via a `_d` deps object and fails fast if constructed without one.
 
-## Measured Post-Wave 6A Baseline
+## Measured Post-Wave 6D Baseline
 
 - Total core files (excluding 3 data files): 54 (11 engine, 43 game core).
-- Total core code lines: 39,774 across 42,544 total lines.
+- Total core code lines: 39,636 across 42,395 total lines.
 - Script tags in `index.html`: 57 (zero missing, zero dangling).
-- Empty catch blocks across core code: 0.
+- Empty catch blocks across core code: 0 (note: 117+ optional-API/teardown catches use explicit `void err;` markers rather than new recovery pipelines).
 - Documented module headers: 54 of 54.
-- Symmetric `removeEventListener` call sites: 13 (plus 205 DOM listeners routed through `ListenerRegistry` for symmetric teardown).
-- Modules exposing `reset()`/`dispose()` hooks: 41 of 54.
+- Symmetric `removeEventListener` call sites: 13 (plus 205 DOM listeners in `ui-gameplay-bindings.js` and `ui-settings-bindings.js` routed through `ListenerRegistry` for symmetric teardown; note older Wave 1/2/3/5A modules still contain internal raw listeners not yet detached in `dispose()`).
+- Modules exposing `reset()`/`dispose()` hooks: 41 counted by `arch-analyzer.mjs` (note: frozen `arch-analyzer.mjs` counts `game/app.js`'s fallback literal and misses object-property `reset:`/`dispose:` on `engine/voice-player.js`, `game/storage.js`, and `game/diagnostics.js`).
 - Differential preservation against baseline `acf8473`: 7 of 7 scenarios identical (0 diffs) with 6 of 6 negative controls detected.

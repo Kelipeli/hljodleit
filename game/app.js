@@ -3977,7 +3977,7 @@
     getBugReportNoteInput: () => bugReportNoteInput, getBetaReportNoteInput: () => betaReportNoteInput,
     getReportStatusText: () => reportStatusText, getBetaReportStatusText: () => betaReportStatusText,
     getBtnSendReport: () => btnSendReport, getBtnBetaSendReport: () => btnBetaSendReport,
-    getChkSrMode: () => chkSrMode
+    getChkSrMode: () => chkSrMode, recordDiag: (...a) => recordDiag(...a)
   });
   const { scrubReportCoords, sanitizeBugReportPayload, loadPendingBugReports, savePendingBugReports, enqueuePendingBugReport, removePendingBugReportById, hasPendingBugReport, updateBetaBannerLabel, isValidBugReportAck, setReportStatus, submitBugReport, flushPendingBugReport } = _bugReporter;
 
@@ -4039,6 +4039,7 @@
   }
   const _UiSettingsBindings = _mod_UiSettingsBindings.createUiSettingsBindingsController({
     $,
+    _OpsLifecycle,
     DEV_SIM_ENABLED,
     I18N,
     OSM_PRESETS,
@@ -4925,7 +4926,8 @@
         const msg = ev && ev.data;
         if (!msg || typeof msg !== 'object') return;
         // Ignore stale progress/result messages from an earlier language or superseded request
-        if (msg.requestId !== undefined && msg.requestId !== null && msg.requestId !== activeOfflinePrepReqId) return;
+        const prepState = _OpsLifecycle.getOfflinePrepState();
+        if (msg.requestId !== undefined && msg.requestId !== null && msg.requestId !== prepState.reqId) return;
         if (msg.lang && msg.lang !== state.lang) return;
         const LL = Llearn();
         const statusEl = $('offlinePrepStatus');
@@ -4937,8 +4939,8 @@
             setTextIfChanged(statusEl, LL.offlineQuotaFull);
           } else if (!msg.ok && LL.offlineInterrupted) {
             setTextIfChanged(statusEl, LL.offlineInterrupted);
-          } else if (msg.ok && activeOfflinePrepMissingChapters > 0 && LL.offlinePartial) {
-            setTextIfChanged(statusEl, LL.offlinePartial(activeOfflinePrepMissingChapters));
+          } else if (msg.ok && prepState.missingChapters > 0 && LL.offlinePartial) {
+            setTextIfChanged(statusEl, LL.offlinePartial(prepState.missingChapters));
           } else if (msg.ok && LL.offlineReady) {
             const doneLang = msg.lang || state.lang;
             const langNames = { is: state.lang === 'is' ? 'íslenski' : (state.lang === 'da' ? 'islandsk' : 'Icelandic'), en: state.lang === 'is' ? 'enski' : (state.lang === 'da' ? 'engelsk' : 'English'), da: state.lang === 'is' ? 'danski' : (state.lang === 'da' ? 'dansk' : 'Danish') };

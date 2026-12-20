@@ -34,6 +34,7 @@ All 14 persistent `localStorage` keys are owned exclusively by `game/storage.js`
 - Every persistent JSON loader (`loadScoreRecord`, `loadPrefsRaw`, `loadCollection`, `loadSavedRoutes`, `loadSavedCustomZones`, `loadSavedLinearRoutes`, `loadSavedIndoorRooms`, `loadPracticeProgress`, `loadUsedIdMap`, `loadLocalNotes`, `loadPendingReports`) preserves corrupt raw payloads under `<key>__corrupt_backup` via `quarantineCorruptValue()` and invokes the optional `onCorruptRead` hook before returning safe defaults.
 - Calling `storage.reset()` or `storage.dispose()` clears only the in-memory `memCache` and `dirtyKeys` without deleting durable `localStorage` data.
 - `game/app.js` no longer contains any duplicate `'soundseekers_pending_report_v1'` string literal; it references `window.HljodleitStorage.KEYS.PENDING_REPORT`.
+- Remaining direct store access sites outside `storage.js`: `game/app.js` performs the initial `localStorage` probe before constructing `storage`; `game/ops-lifecycle.js` (`performCleanUpdateAndReset`) iterates and removes owned `localStorage` keys directly; `game/ops-bug-reporter.js` accesses `safeStore` (`storage.rawStore`) directly for the pending bug report queue; `engine/gps-navigator.js` reads/writes the OSM cache via `safeStore`.
 
 ## Stride Calibration State Distinction
 

@@ -19,7 +19,7 @@
       buildTransmissibleDiagnostics, getGeneralPlatformCategory, inferReportCategory,
       isBrowsingMenus, nowEpoch, haptic, playHeadsetAck, sanitizeSafeDiagnosticsObject,
       getBugReportNoteInput, getBetaReportNoteInput, getReportStatusText, getBetaReportStatusText,
-      getBtnSendReport, getBtnBetaSendReport, getChkSrMode
+      getBtnSendReport, getBtnBetaSendReport, getChkSrMode, recordDiag
     } = deps;
 
   function scrubReportCoords(str) {

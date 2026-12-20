@@ -1,6 +1,6 @@
 # Technical Debt
 
-Honest ledger of known remaining technical debt, intentionally deferred work, and measurement caveats as of Assignment 8D Wave 6A.
+Honest ledger of known remaining technical debt, intentionally deferred work, and measurement caveats as of Assignment 8D Wave 6D.
 
 ## Remaining High-Complexity Functions (Functional Complexity 0.87 / 10.0)
 
@@ -27,9 +27,14 @@ Nine Wave 1 and Wave 2 closure factories were flattened in Assignment 8D Wave 6C
 - Legacy `audio_packs_manifest.json` does not yet include `clipPackMap` (one catalog validator warning); runtime uses compatibility inference until the next release pack build.
 - `game/app.js` retains 4,993 lines (~11.87% of core code), mainly DOM `$()` bindings, module wiring objects, thin forwarders, `loadPrefs()`, `setGameRunning()`, `startTutorial()`, and boot code.
 
-## Testability Metric Caveat
+## Measurement Honesty Notes (Error Handling, Testability, Lifecycle, Firewall)
 
-- `architecture-lab-8d/arch-analyzer.mjs` marks a module as tested based on filename substring presence inside `tests/*.js`. That metric is optimistic by design; real verification relies on direct unit tests, the 672-test JS suite, 16-test Python suite, contract validator, and 7-scenario differential firewall.
+- Error handling (`10.00 / 10.0`): while all 16 `dangerous_swallowed` sites were genuinely hardened (including `loadStoryProgress()` quarantine in Wave 6D and wired `recordDiag` in `ops-bug-reporter.js`), over 115 optional-API and teardown catch blocks use explicit `void err;` markers rather than new recovery pipelines. Treat `10.00` as zero blank catches, not proof that every platform failure recovers automatically.
+- Testability (`10.00 / 10.0`): `architecture-lab-8d/arch-analyzer.mjs` checks filename substring presence inside `tests/*.js` (it was already `10.00` at baseline). Real confidence comes from the 677 JS tests, 16 Python tests, contract validator, and differential firewall.
+- Resource lifecycle (`8.07 / 10.0`): `arch-analyzer.mjs` counts `game/app.js`'s fallback literal and misses object-property `reset:`/`dispose:` on `engine/voice-player.js`, `game/storage.js`, and `game/diagnostics.js`. Older Wave 1/2/3/5A modules do not yet detach their internal raw `addEventListener` registrations in `dispose()`.
+- Differential firewall (`diff-firewall.js`): compares observable gameplay outcomes across 7 scenarios (`0` diffs) and detects 6/6 injected negative controls, but does not diff `lastUttLen`/`srLiveLen` lengths; NC2–NC5 target pre-refactor `app.js` on `refDir`.
+- `game/app.js` retains 4,995 lines (~11.92% of core code), mainly DOM `$()` bindings, module wiring objects, thin forwarders, `loadPrefs()`, `setGameRunning()`, `startTutorial()`, and boot code.
+- `game/core-event-tap.js` is an unwired standalone scaffold (0 live `.emit()` calls, no payload deep-freeze), and `engine/sensor-provider.js` is imported in `game/app.js` without yet replacing direct `window` listener wiring.
 
 ## Non-Software Verification Still Required
 

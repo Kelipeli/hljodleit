@@ -4,22 +4,21 @@ This guide explains how to add a new creature to SoundSeekers 2.0 cleanly while 
 
 ## 1. Define the Creature Entry (`game/content.js`)
 
-- Add a unique lowercase ASCII `id` to `CREATURES` in `game/content.js`.
-- Provide base acoustic tuning metadata (playback interval range, volume scale, speed characteristics) and ensure the creature fits cleanly within the spread protocol.
-- Add creature educational facts in `is`, `en`, and `da` so My Collection and discovery prompts stay complete across all languages.
-
-## 2. Add Trilingual Localization and Riddles (`game/i18n.js`)
-
-- Add the creature's display name, short audio cue hint, discovery phrase, and full riddle bank identically across `is`, `en`, and `da`.
-- Check every new key with `node --test tests/game_content.test.js`, which fails on any missing translation key across the three languages.
+- Add a unique lowercase ASCII `id` to `CREATURES` in `game/content.js`, or scaffold a new draft with `scripts/create_creature.py`.
+- Include display names, acoustic cue metadata, discovery phrases, educational facts, and the full riddle bank in `is`, `en`, and `da` directly inside `game/content.js` (not `game/i18n.js`).
 - Keep spoken phrasing concise, child-safe, and free of decorative emoji characters so screen readers read cleanly.
+
+## 2. Check Shared UI Copy (`game/i18n.js`)
+
+- Only add shared UI strings (if needed) to `game/i18n.js` identically across `is`, `en`, and `da`.
+- Verify key parity with `node --test tests/game_content.test.js`.
 
 ## 3. Supply Audio Assets (No Paid API Calls During Routine Work)
 
-- Provide one clean mono/stereo creature SFX recording compatible with Web Audio decoding and bone-conduction headphones.
+- Provide one clean mono/stereo creature SFX recording compatible with Web Audio decoding and bone-conduction headphones (or reuse an existing `sfxId` during prototyping).
 - Avoid excessive leading/trailing silence, clipping, or extreme narrow-band frequencies that collapse under the rear-facing low-pass pinna filter (`engine/spatial-audio.js`).
 - Register all required trilingual TTS clips (`name_<id>`, riddles, facts) in the audio catalog manifest without overwriting existing creature packs.
-- Note that `validate_creatures.py` checks release completeness (`missingAudio=0`) for every creature marked `status=release`.
+- Note that `validate_creatures.py` supports `--file <draft.json>` for single drafts and checks release completeness (`missingAudio=0`) for every creature marked `status=release`.
 
 ## 4. Check Progression and Story Integration (`game/rules.js`, `game/story-content.js`)
 

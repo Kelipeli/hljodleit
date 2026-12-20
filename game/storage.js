@@ -795,7 +795,9 @@
             saveStoryProgress(parsed, ageProfile);
           }
           return parsed;
-        } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        } catch (err) {
+          quarantineCorruptValue(KEYS.STORY_PROGRESS, rawStr, err);
+        }
       }
       var migrated = defaultStoryProgress();
       var legacyCol = loadCollection();

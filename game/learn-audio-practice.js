@@ -37,7 +37,8 @@
     return Math.max(0.45, (_c.deps.state.strideM || 0.52) * 1.1);
   }
 
-  function _isPracticeExerciseWalking(_c, exId, mvType = practiceState.mvType) {
+  function _isPracticeExerciseWalking(_c, exId, mvType) {
+    if (mvType === undefined) mvType = _c.practiceState.mvType;
     if (exId === 'walk_to_sound' || exId === 'find_home' || exId === 'practice_adventure') return true;
     if (exId === 'movement_practice' && mvType === 'steps') return true;
     return false;
@@ -977,14 +978,17 @@
     return Math.hypot(px, py) >= Math.max(0.5, _c.deps.state.indoorRadiusM - margin);
   }
 
-  function _getRemainingPracticeSpaceM(_c, px = practiceState.practicePlayer.x, py = practiceState.practicePlayer.y) {
+  function _getRemainingPracticeSpaceM(_c, px, py) {
+    if (px === undefined) px = _c.practiceState.practicePlayer.x;
+    if (py === undefined) py = _c.practiceState.practicePlayer.y;
     if (_c.deps.isIndoorRoomActive()) {
       return Math.max(0, Math.min(_c.deps.state.indoorRoom.halfW - Math.abs(px), _c.deps.state.indoorRoom.halfL - Math.abs(py)));
     }
     return Math.max(0, _c.deps.state.indoorRadiusM - Math.hypot(px, py));
   }
 
-  function _getPracticeSensorRequirements(_c, exId, mvType = practiceState.mvType) {
+  function _getPracticeSensorRequirements(_c, exId, mvType) {
+    if (mvType === undefined) mvType = _c.practiceState.mvType;
     if (exId === 'find_direction' || exId === 'near_far') {
       return { needsHeading: false, needsAccel: false };
     }
@@ -1382,7 +1386,7 @@
       getPracticeCaptureRadiusM() { return _getPracticeCaptureRadiusM(_c); },
       getPracticeHomeRadiusM() { return _getPracticeHomeRadiusM(_c); },
       getPracticeBoundaryMarginM() { return _getPracticeBoundaryMarginM(_c); },
-      isPracticeExerciseWalking(exId, mvType = practiceState.mvType) { return _isPracticeExerciseWalking(_c, exId, mvType); },
+      isPracticeExerciseWalking(exId, mvType) { return _isPracticeExerciseWalking(_c, exId, mvType); },
       getDirectionToPracticeHome() { return _getDirectionToPracticeHome(_c); },
       getPracticeCreatureId() { return _getPracticeCreatureId(_c); },
       getReadinessHintText() { return _getReadinessHintText(_c); },
@@ -1419,8 +1423,8 @@
       getPracticeAvailSpaceM() { return _getPracticeAvailSpaceM(_c); },
       isPracticeOutOfBounds(px, py) { return _isPracticeOutOfBounds(_c, px, py); },
       isPracticeNearBoundary(px, py) { return _isPracticeNearBoundary(_c, px, py); },
-      getRemainingPracticeSpaceM(px = practiceState.practicePlayer.x, py = practiceState.practicePlayer.y) { return _getRemainingPracticeSpaceM(_c, px, py); },
-      getPracticeSensorRequirements(exId, mvType = practiceState.mvType) { return _getPracticeSensorRequirements(_c, exId, mvType); },
+      getRemainingPracticeSpaceM(px, py) { return _getRemainingPracticeSpaceM(_c, px, py); },
+      getPracticeSensorRequirements(exId, mvType) { return _getPracticeSensorRequirements(_c, exId, mvType); },
       isPracticeSafetyBlocked() { return _isPracticeSafetyBlocked(_c); },
       schedulePracticeSensorWatchdog() { return _schedulePracticeSensorWatchdog(_c); },
       showPracticeSafeOriginPrompt() { return _showPracticeSafeOriginPrompt(_c); },

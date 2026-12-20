@@ -64,12 +64,8 @@
     if (typeof _d.stopFairytaleChorus === 'function') _d.stopFairytaleChorus();
     _d.stopAllVoice();
     _d.state.lang = newLang;
-    if (typeof activeOfflinePrepReqId !== 'undefined') {
-      activeOfflinePrepReqId++;
-      activeOfflinePrepLang = null;
-      activeOfflinePrepMissingChapters = 0;
-      const offEl = _d.$('offlinePrepStatus');
-      if (offEl) _d.setTextIfChanged(offEl, '');
+    if (_d._OpsLifecycle && typeof _d._OpsLifecycle.cancelOfflinePrep === 'function') {
+      _d._OpsLifecycle.cancelOfflinePrep();
     }
     if (_d.langSelect) _d.setValIfChanged(_d.langSelect, _d.state.lang);
     if (_d.homeLangSelect) _d.setValIfChanged(_d.homeLangSelect, _d.state.lang);

@@ -122,7 +122,7 @@ function _tick(d) {
     if (
       d.state.mode === 'indoor' &&
       d.state.running &&
-      !document.hidden &&
+      (typeof document === 'undefined' || !document.hidden) &&
       d.state.tutorialStep === 0 &&
       !d.state.activeRiddle &&
       !d.state.indoorFallbackControls &&

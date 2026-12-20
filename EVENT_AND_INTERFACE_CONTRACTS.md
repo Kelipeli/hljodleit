@@ -23,15 +23,16 @@ This document describes the module interfaces, lifecycle hooks, listener cleanup
 ## Read-Only Event Tap Seam (`game/core-event-tap.js`)
 
 - Provides a zero-allocation fast path when no subscribers are attached.
-- Subscribers receive immutable event snapshots isolated by `try/catch` so a faulty observer can never interrupt gameplay.
+- Subscribers receive event snapshots isolated by `try/catch` so a faulty observer cannot interrupt gameplay. Note: payloads are NOT currently deep-frozen or cloned, so observers must treat events as read-only by convention.
 - Unsubscribe functions are idempotent, and `dispose()` detaches all subscribers.
-- Intended as the clean integration seam for future Session Recorder tooling without embedding recorder logic in the game runtime.
+- Status as of Wave 6D: `eventTap` is instantiated in `game/app.js` as a clean standalone scaffold with zero live `.emit()` or `.subscribe()` calls yet. Wiring a future Session Recorder will require adding read-only `.emit()` calls in core gameplay sites (such as `game/app.js`, `game/play-encounter.js`, and `game/play-portal.js`) without changing gameplay decisions.
 
 ## External Validator Contracts
 
 - `whole-game-lab-8c1/contract-validator.js` verifies all runtime state properties, methods, return types, and preference keys referenced by automated simulation suites.
 - `game/app.js` MUST retain `function loadPrefs(` referencing `p.<key>` directly so static preference-key extraction remains accurate.
-- Development inspection API (`window.__soundseekersDev`, implemented in `game/ops-dev-api.js`) is only mounted when `DEV_SIM_ENABLED` is true.
+- Development inspection API (`window.__SOUNDSEEKERS_DEV__`, implemented in `game/ops-dev-api.js`) is only mounted when `DEV_SIM_ENABLED` is true.
+- Note on sensors: `engine/sensor-provider.js` is loaded and exported as a reusable Layer-2 abstraction, but the live runtime has not yet replaced direct `window` listener wiring in `game/play-sensors.js`, `game/play-modes.js`, and `game/ui-gameplay-bindings.js`.
 
 ## Privacy and Share-Link Contracts
 

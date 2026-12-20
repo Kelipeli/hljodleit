@@ -1,6 +1,6 @@
 # Module Index
 
-Complete index of every JavaScript file loaded by `index.html` after Assignment 8D Wave 6A (54 core modules plus 3 static data files, totaling 42,544 core lines and 39,774 core code lines).
+Complete index of every JavaScript file loaded by `index.html` after Assignment 8D Wave 6D (54 core modules plus 3 static data files, totaling 42,395 core lines and 39,636 core code lines).
 
 ## Layer 2: Reusable Engine (`engine/`, 11 files)
 
@@ -53,23 +53,23 @@ Complete index of every JavaScript file loaded by `index.html` after Assignment 
 - `game/play-controls.js` (588 lines, 532 code lines, max CC 79, `reset`/`dispose`): sim controls, Call Home toggle, headset actions, restart, and exit hunt.
 - `game/play-sensors.js` (588 lines, 521 code lines, max CC 158, `reset`/`dispose`): iOS/Android permissions, tilt-compensated heading cache, orientation and motion routers.
 - `game/play-modes.js` (866 lines, 823 code lines, max CC 1, `reset`/`dispose`): Indoor, Outdoor GPS, and Simulation mode transitions.
-- `game/play-custom-zone.js` (486 lines, 445 code lines, max CC 136, `reset`/`dispose`): custom walked GPS perimeter recording and management.
-- `game/play-linear-route.js` (455 lines, 417 code lines, max CC 113, `reset`/`dispose`): linear/trail GPS route recording and turn detection.
+- `game/play-custom-zone.js` (472 lines, 432 code lines, max CC 38, `reset`/`dispose`): flattened custom walked GPS perimeter recording and management.
+- `game/play-linear-route.js` (441 lines, 405 code lines, max CC 28, `reset`/`dispose`): flattened linear/trail GPS route recording and turn detection.
 
 ## Layer 1: Learning, Story, Operations, and UI (`game/`)
 
-- `game/learn-audio-practice.js` (1,463 lines, 1,392 code lines, max CC 435, `reset`/`dispose`): audio readiness tracking and isolated practice exercises.
-- `game/learn-hub-controller.js` (1,562 lines, 1,489 code lines, max CC 577, `reset`/`dispose`): Learn to Play hub, skill progress, and What Did I Just Hear.
-- `game/story-player.js` (872 lines, 800 code lines, max CC 398, `reset`/`dispose`): branching fairytale story player, checkpoints, and character reactions.
+- `game/learn-audio-practice.js` (1,447 lines, 1,379 code lines, max CC 50, `reset`/`dispose`): flattened audio readiness tracking and isolated practice exercises (note: internal raw listeners not yet detached in `dispose()`).
+- `game/learn-hub-controller.js` (1,547 lines, 1,476 code lines, max CC 123, `reset`/`dispose`): flattened Learn to Play hub, skill progress, and What Did I Just Hear (internal raw listeners not yet detached in `dispose()`).
+- `game/story-player.js` (861 lines, 794 code lines, max CC 47, `reset`/`dispose`): flattened branching fairytale story player, checkpoints, and character reactions (internal raw listeners not yet detached in `dispose()`).
 - `game/ops-bug-reporter.js` (367 lines, 323 code lines, max CC 157, `reset`/`dispose`): privacy-scrubbed `safe-v2` bug reporting and non-evicting offline queue.
-- `game/ops-share-links.js` (355 lines, 326 code lines, max CC 149, `reset`/`dispose`): relative-meter share link export, import, and Web Share/clipboard fallback.
+- `game/ops-share-links.js` (344 lines, 316 code lines, max CC 11, `reset`/`dispose`): flattened relative-meter share link export, import, and Web Share/clipboard fallback.
 - `game/ops-dev-bridge.js` (221 lines, 192 code lines, max CC 27, `reset`/`dispose`): O&M CSV/text builder, buffered logs, and privacy-allowlisted diagnostics sanitizer.
 - `game/ops-lifecycle.js` (358 lines, 319 code lines, max CC 86, `reset`/`dispose`): diagnostics report builder, Clean Update/data wipe, and offline audio pack warming.
 - `game/ops-dev-api.js` (904 lines, 888 code lines, max CC 184, `reset`/`dispose`): dev-only `window.__soundseekersDev` deterministic simulation API (hidden in production).
 - `game/ui-a11y.js` (454 lines, 408 code lines, max CC 207, `reset`/`dispose`): `createListenerRegistry()`, live-region routing, modal isolation, and focus restoration.
-- `game/ui-hud.js` (797 lines, 753 code lines, max CC 399, `reset`/`dispose`): HUD, collection grid, storybook UI, and CVI focus view rendering.
-- `game/ui-language.js` (625 lines, 598 code lines, max CC 192, `reset`/`dispose`): dynamic trilingual label application across all views.
-- `game/ui-settings.js` (425 lines, 388 code lines, max CC 164, `reset`/`dispose`): age profiles, stride presets, tone style, and settings synchronization.
+- `game/ui-hud.js` (769 lines, 725 code lines, max CC 59, `reset`/`dispose`): flattened HUD, collection grid, storybook UI, and CVI focus view rendering.
+- `game/ui-language.js` (587 lines, 562 code lines, max CC 49, `reset`/`dispose`): flattened dynamic trilingual label application across all views.
+- `game/ui-settings.js` (405 lines, 365 code lines, max CC 45, `reset`/`dispose`): flattened age profiles, stride presets, tone style, and settings synchronization.
 - `game/ui-gameplay-bindings.js` (484 lines, 439 code lines, max CC 145, `reset`/`dispose`): 46 gameplay/tab/touch/sensor/headset listeners registered via `ListenerRegistry`.
 - `game/ui-settings-bindings.js` (1,506 lines, 1,436 code lines, max CC 127, `reset`/`dispose`): 159 settings/mode/OSM/recovery/welcome listeners decomposed into 6 section binders via `ListenerRegistry`.
 - `game/radar-renderer.js` (355 lines, 317 code lines, max CC 122): optional visual radar canvas renderer for sighted helpers.

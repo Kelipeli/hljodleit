@@ -250,7 +250,9 @@ async function _performCleanUpdateAndReset(_d) {
   }
 
 
-async function _prepareOfflineAudioForLang(_d, targetLang = _d.state.lang) {
+async function _prepareOfflineAudioForLang(_d, targetLang) {
+    const lang = targetLang !== undefined ? targetLang : _d.state.lang;
+    targetLang = lang;
     const LL = _d.Llearn();
     const statusEl = _d.$('offlinePrepStatus');
     const reqId = ++activeOfflinePrepReqId;
@@ -330,7 +332,23 @@ async function _prepareOfflineAudioForLang(_d, targetLang = _d.state.lang) {
 
     buildDiagnosticsReport() { return _buildDiagnosticsReport(this.deps); }
     async performCleanUpdateAndReset() { return _performCleanUpdateAndReset(this.deps); }
-    async prepareOfflineAudioForLang(targetLang = state.lang) { return _prepareOfflineAudioForLang(this.deps, targetLang); }
+    async prepareOfflineAudioForLang(targetLang) { return _prepareOfflineAudioForLang(this.deps, targetLang); }
+
+    getOfflinePrepState() {
+      return {
+        reqId: activeOfflinePrepReqId,
+        lang: activeOfflinePrepLang,
+        missingChapters: activeOfflinePrepMissingChapters
+      };
+    }
+
+    cancelOfflinePrep() {
+      activeOfflinePrepReqId++;
+      activeOfflinePrepLang = null;
+      activeOfflinePrepMissingChapters = 0;
+      const offEl = this.deps && typeof this.deps.$ === 'function' ? this.deps.$('offlinePrepStatus') : null;
+      if (offEl && typeof this.deps.setTextIfChanged === 'function') this.deps.setTextIfChanged(offEl, '');
+    }
 
     reset() {
       cleanUpdateInProgress = false;
