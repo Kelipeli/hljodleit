@@ -1785,39 +1785,45 @@
     setTextIfChanged(omSummaryBox, `${base} • ${L.omMetrics(Math.round(state.om.walkedMetersTotal), effPct, leftAvg, rightAvg)}`);
   }
 
-  function buildOmReportText() {
-    return HljodleitRules.buildOmReportText(omSummaryBox.textContent, state.om.events);
+  const _mod_OpsDevBridge = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./ops-dev-bridge.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsDevBridge);
+  if (!_mod_OpsDevBridge || typeof _mod_OpsDevBridge.createOpsDevBridgeController !== 'function') {
+    throw new Error('SoundSeekers requires game/ops-dev-bridge.js to be loaded before game/app.js');
   }
-
-  function buildOmCsv() {
-    return HljodleitRules.buildOmCsv(state.om.events);
-  }
-
-  let lastLevelRulesSig = '';
-  function renderLevelRules() {
-    const L = t();
-    if (!levelRulesList) return;
-    const sig = `${state.lang}|${state.level}`;
-    if (sig === lastLevelRulesSig) return;
-    lastLevelRulesSig = sig;
-    levelRulesList.innerHTML = '';
-    for (let lvl = 1; lvl <= 5; lvl++) {
-      const cfg = getLevelConfig(lvl);
-      const row = document.createElement('div');
-      row.className = 'rule-row' + (state.level === lvl ? ' current' : '');
-      row.innerHTML = L.levelRuleRow(cfg);
-      levelRulesList.appendChild(row);
-    }
-  }
-
-  function announceSR(text, forceLive = false) {
-    return _uiA11y.announceSR(text, forceLive);
-  }
-
-  function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) {
-    return _audioDirector.speakSystem(text, interrupt, sysKeys, skipLog, onEnded, queueOpts);
-  }
-
+  const _OpsDevBridge = _mod_OpsDevBridge.createOpsDevBridgeController({
+    get_ALLOWED_REPORT_CATEGORIES: () => (typeof ALLOWED_REPORT_CATEGORIES !== 'undefined' ? ALLOWED_REPORT_CATEGORIES : null),
+    HljodleitRules,
+    _audioDirector,
+    _uiA11y,
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    chkSpeech,
+    chkSrMode,
+    get_diag: () => (typeof diag !== 'undefined' ? diag : null),
+    getGpsReadinessState: (...a) => getGpsReadinessState(...a),
+    getLevelConfig: (...a) => getLevelConfig(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    isIndoorRoomActive: (...a) => isIndoorRoomActive(...a),
+    levelRulesList,
+    logBox,
+    omSummaryBox,
+    get_pendingLogEntries: () => (typeof pendingLogEntries !== 'undefined' ? pendingLogEntries : null),
+    state,
+    t,
+    voice
+  });
+  function buildOmReportText() { return _OpsDevBridge.buildOmReportText(); }
+  function buildOmCsv() { return _OpsDevBridge.buildOmCsv(); }
+  function renderLevelRules() { return _OpsDevBridge.renderLevelRules(); }
+  function announceSR(text, forceLive = false) { return _OpsDevBridge.announceSR(text, forceLive); }
+  function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) { return _OpsDevBridge.speakSystem(text, interrupt, sysKeys, skipLog, onEnded, queueOpts); }
+  function flushPendingLogs() { return _OpsDevBridge.flushPendingLogs(); }
+  function addLog(text) { return _OpsDevBridge.addLog(text); }
+  function getGeneralPlatformCategory() { return _OpsDevBridge.getGeneralPlatformCategory(); }
+  function inferReportCategory(rawCategory, typedNote) { return _OpsDevBridge.inferReportCategory(rawCategory, typedNote); }
+  function sanitizeSafeDiagnosticsObject(parsed) { return _OpsDevBridge.sanitizeSafeDiagnosticsObject(parsed); }
+  function buildTransmissibleDiagnostics() { return _OpsDevBridge.buildTransmissibleDiagnostics(); }
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
     ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
@@ -1925,30 +1931,6 @@
   }
 
   const pendingLogEntries = [];
-  function flushPendingLogs() {
-    if (!logBox || pendingLogEntries.length === 0) return;
-    while (pendingLogEntries.length > 0) {
-      const el = document.createElement('div');
-      el.textContent = pendingLogEntries.shift();
-      logBox.prepend(el);
-      while (logBox.children.length > 35) logBox.removeChild(logBox.lastChild);
-    }
-  }
-
-  function addLog(text) {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const entry = `[${time}] ${text}`;
-    if (isBrowsingMenus()) {
-      pendingLogEntries.push(entry);
-      if (pendingLogEntries.length > 35) pendingLogEntries.shift();
-      return;
-    }
-    if (!logBox) return;
-    const el = document.createElement('div');
-    el.textContent = entry;
-    logBox.prepend(el);
-    while (logBox.children.length > 35) logBox.removeChild(logBox.lastChild);
-  }
 
   // =========================================================================
   // 6. Orientation Math & Radius-Aware Creature Spawning (core geometry from engine/spatial-geometry.js)
@@ -3287,691 +3269,218 @@
   // =========================================================================
   // 10. Simulator, GPS & Settings Controls
   // =========================================================================
-  function dismissLevelBanner() {
-    if (state.levelBannerOpen || (victoryCard && !victoryCard.classList.contains('hidden'))) {
-      const hadFocus = isFocusInside(victoryCard);
-      const lostFocus = typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body);
-      state.levelBannerOpen = false;
-      if (victoryCard) victoryCard.classList.add('hidden');
-      syncModalIsolation();
-      if (hadFocus || lostFocus) restorePlayFocus();
-    }
+  const _mod_PlayControls = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./play-controls.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayControls);
+  if (!_mod_PlayControls || typeof _mod_PlayControls.createPlayControlsController !== 'function') {
+    throw new Error('SoundSeekers requires game/play-controls.js to be loaded before game/app.js');
   }
-
-  function moveSim(dirSign) {
-    const allowIndoorFallback = state.mode === 'indoor' && !!state.indoorFallbackControls;
-    if (state.mode !== 'sim' && !allowIndoorFallback) return;
-    dismissLevelBanner();
-    const prevX = state.player.x;
-    const prevY = state.player.y;
-    const unitStep = allowIndoorFallback ? (state.strideM || 0.55) : simStepMeters();
-    const step = unitStep * dirSign;
-    const rad = (state.player.heading * Math.PI) / 180;
-    state.player.x += Math.sin(rad) * step;
-    state.player.y += Math.cos(rad) * step;
-    recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
-    playFootstepSound();
-    tick();
-  }
-
-  function turnSim(deltaDeg) {
-    const allowIndoorFallback = state.mode === 'indoor' && !!state.indoorFallbackControls;
-    if (state.mode !== 'sim' && !allowIndoorFallback) return;
-    dismissLevelBanner();
-    state.player.heading = normalizeDeg(state.player.heading + deltaDeg);
-    playCompassTick();
-    tick();
-  }
-
-  function calibrateHeadingForward() {
-    if (state.mode === 'gps') {
-      // Outdoors uses true north-referenced coordinates: never zero arbitrary headings against north
-      state.headingOffsetDeg = 0;
-      speakSystem(t().msgCalibrateOutdoorInfo, true);
-      tick();
-      return;
-    } else if (state.mode === 'indoor') {
-      state.indoorOriginDeg = Number.isFinite(state.lastRawCompassDeg) ? state.lastRawCompassDeg : null;
-      state.player.heading = 0;
-      state.lastLeashHeadingDeg = null;
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) {
-        indoorPdr.headingDeg = 0;
-        if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
-      }
-    } else {
-      state.player.heading = 0;
-    }
-    speakSystem(t().msgCalibrated, true, ['cal_done']);
-    tick();
-  }
-
-  function toggleCallHome() {
-    initAudio();
-    if (!state.callHomeActive && state.mode === 'gps' && !isGpsReady()) {
-      speakSystem(t().msgGpsUnreliableStop, true);
-      return;
-    }
-    state.callHomeActive = !state.callHomeActive;
-    state.lastTickAt = nowPerf();
-    if (state.callHomeActive) {
-      const hdx = state.parkCenter.x - state.player.x;
-      const hdy = state.parkCenter.y - state.player.y;
-      const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
-      const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
-      speakSystem(t().msgCallHomeOn(directionPhrase(rel), dist), true, ['home_beacon', directionSysKey(rel)]);
-    } else {
-      speakSystem(t().msgCallHomeOff, true, ['call_home_off']);
-    }
-    renderUI();
-    updateMediaMetadata(true);
-  }
-
-  // =========================================================================
-  // Headset Media Controls Protocol (MediaSession + Silent WAV Anchor from engine/spatial-audio.js)
-  // =========================================================================
-  function syncMediaSessionHandlers(forceClear = false) { return _audioDirector.syncMediaSessionHandlers(forceClear); }
-  function reassertMediaAnchor() { return _audioDirector.reassertMediaAnchor(); }
-  function startMediaAnchor() { return _audioDirector.startMediaAnchor(); }
-  function stopMediaAnchor(keepHandlers = false) { return _audioDirector.stopMediaAnchor(keepHandlers); }
-  function updateMediaMetadata(force = false) { return _audioDirector.updateMediaMetadata(force); }
-
-  function speakSingleRiddleChoice(riddle, selIdx) {
-    if (!riddle || chkSrMode.checked || !chkSpeech.checked) return;
-    stopAllVoice();
-    if (riddle.isSoundMatch && Array.isArray(riddle.choiceIds) && riddle.choiceIds[selIdx]) {
-      playSysClipQueue([`num_${selIdx + 1}`, `name_${riddle.choiceIds[selIdx]}`]);
-      return;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window && hasNativeSpeechVoice(t().locale)) {
-      let utt = null;
-      try {
-        utt = new SpeechSynthesisUtterance(`${selIdx + 1}. ${riddle.choices[selIdx]}`);
-        utt.lang = t().locale;
-        utt.rate = 1.0;
-        const doneSingle = () => {
-          activeSynthUtterances.delete(utt);
-          if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
-          updateContinuousSpeechDucking();
-        };
-        trackSynthUtterance(utt);
-        voice.setSynthSpeakUntil(nowPerf() + Math.min(9000, Math.max(4000, String(riddle.choices[selIdx] || '').length * 80)));
-        updateContinuousSpeechDucking();
-        utt.onend = doneSingle;
-        utt.onerror = doneSingle;
-        window.speechSynthesis.speak(utt);
-        return;
-      } catch (_) {
-        if (utt) activeSynthUtterances.delete(utt);
-      }
-    }
-    playSysClipQueue([`num_${selIdx + 1}`]);
-  }
-
-  function handleHeadsetAction(gesture, sourceAction = 'media') {
-    if (state.headsetMode === 'off') return false;
-    if (audioCtx && (audioCtx.state === 'interrupted' || audioCtx.state === 'suspended')) {
-      if (state.running) {
-        ensureAudioRunning();
-        reassertMediaAnchor();
-      } else if (audioCtx.state === 'interrupted') {
-        return false;
-      }
-    }
-
-    // Keep OS media session playing during hands-free single-click pauses (before any early lockout return)
-    if (state.running && state.headsetMode === 'handsfree' && sourceAction === 'pause') {
-      reassertMediaAnchor();
-    }
-
-    // Narrowly scoped hands-free recording exception: allow designated single-click marking while
-    // Outdoor Quick Settings is open for an explicitly active boundary or linear route recording session,
-    // without allowing unrelated headset actions or accidental gameplay resume.
-    const outdoorRecordingEligible = Boolean(
-      gesture === 'single' &&
-      state.activeTab === 'play' &&
-      !(typeof storyState !== 'undefined' && storyState && storyState.open) &&
-      !(typeof practiceState !== 'undefined' && practiceState && practiceState.open) &&
-      (!state.quickDrawerOpen || state.quickDrawerPane === 'outdoor') &&
-      (
-        (state.customZone && (state.customZone.phase === 'recording' || state.customZone.phase === 'choose_home')) ||
-        (state.linearRoute && state.linearRoute.recording)
-      )
-    );
-    if (outdoorRecordingEligible) {
-      const nowRec = nowPerf();
-      if (nowRec - state.lastHeadsetActionAt < 450) return false;
-      state.lastHeadsetActionAt = nowRec;
-      if (state.customZone && state.customZone.phase === 'recording') return markCustomZoneCorner();
-      if (state.customZone && state.customZone.phase === 'choose_home') return finalizeCustomZoneHome('here');
-      if (state.linearRoute && state.linearRoute.recording) return markLinearRoutePoint(true);
-    }
-
-    if (isBrowsingMenus()) return false;
-
-    const now = nowPerf();
-    if (now - state.lastHeadsetActionAt < 450) return false;
-    state.lastHeadsetActionAt = now;
-
-    if (!state.running) {
-      if (gesture === 'single' && (state.headsetMode === 'pausesafe' || sourceAction === 'play' || sourceAction === 'key')) {
-        setGameRunning(true, true);
-        return true;
-      }
-      return false;
-    }
-
-    if (state.headsetMode === 'pausesafe' && gesture === 'single') {
-      playHeadsetAck('beacon');
-      setGameRunning(false, true);
-      return true;
-    }
-
-    const cmd = state.headsetMode === 'handsfree'
-      ? (gesture === 'single' ? 'primary' : gesture === 'double' ? 'secondary' : 'tertiary')
-      : (gesture === 'double' ? 'primary' : gesture === 'triple' ? 'secondary' : null);
-    if (!cmd) return false;
-
-    if (state.levelBannerOpen) dismissLevelBanner();
-
-    if (state.callHomeActive) {
-      if (cmd === 'primary' || cmd === 'tertiary') {
-        playHeadsetAck('beacon');
-        toggleCallHome();
-        return true;
-      }
-      if (cmd === 'secondary') {
-        playHeadsetAck('step');
-        const hdx = state.parkCenter.x - state.player.x;
-        const hdy = state.parkCenter.y - state.player.y;
-        const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
-        const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
-        speakSystem(t().msgCallHomeHint(directionPhrase(rel), dist), true, ['home_beacon', directionSysKey(rel)]);
-        return true;
-      }
-    }
-
-    if (state.activeMovement) {
-      if (cmd === 'primary') {
-        if (now - state.movementOpenedAt < 1200) return false;
-        playHeadsetAck('step');
-        playActiveMovementAudio(true);
-        return true;
-      }
-      if (cmd === 'secondary') {
-        const mv = state.activeMovement;
-        playHeadsetAck('step');
-        if (mv.hintsUsed < mv.maxHints) {
-          mv.hintsUsed++;
-          renderMovementCard();
-          playMovementHintClip(getStallHintId(mv));
-        } else {
-          playActiveMovementAudio(true);
-        }
-        return true;
-      }
-      if (cmd === 'tertiary') {
-        playHeadsetAck('confirm');
-        recordMovementAction(state.activeMovement.challenge.action, true);
-        return true;
-      }
-    }
-
-    if (state.activeRiddle) {
-      if (cmd === 'primary') {
-        // 1200 ms lockout prevents a child's extra catch click from accidentally submitting choice #1
-        if (now - state.riddleOpenedAt < 1200) return false;
-        playHeadsetAck('confirm');
-        submitRiddleAnswer(state.activeRiddle.selectedIdx);
-        updateMediaMetadata(true);
-        return true;
-      }
-      if (cmd === 'secondary') {
-        playHeadsetAck('step');
-        highlightRiddleChoice(state.activeRiddle.selectedIdx + 1, true);
-        speakSingleRiddleChoice(state.activeRiddle.riddle, state.activeRiddle.selectedIdx);
-        return true;
-      }
-      if (cmd === 'tertiary') {
-        playHeadsetAck('step');
-        playActiveRiddleAudio();
-        return true;
-      }
-    }
-
-    if (cmd === 'primary') {
-      playHeadsetAck('confirm');
-      interactWithNearest();
-      updateMediaMetadata(true);
-      return true;
-    }
-    if (cmd === 'secondary') {
-      playHeadsetAck('step');
-      announceNearest();
-      return true;
-    }
-    if (cmd === 'tertiary') {
-      playHeadsetAck('beacon');
-      toggleCallHome();
-      return true;
-    }
-    return false;
-  }
-
-  async function requestWakeLock() { return _audioDirector.requestWakeLock(); }
-  async function releaseWakeLock() { return _audioDirector.releaseWakeLock(); }
-
-  function recoverForegroundSession(ev) {
-    if (document.hidden || (ev && ev.type === 'pagehide')) {
-      if (isIndoorRoomRecording() || (state.indoorRoom && state.indoorRoom.pending)) cancelIndoorRoomMapping(false, false);
-      if (state.strideCal && (state.strideCal.active || state.strideCal.pending)) cancelStrideCalibration(false);
-      if (typeof storyState !== 'undefined' && storyState && storyState.open && storyState.playing) {
-        pauseStoryPlayer();
-      }
-      if (typeof practiceState !== 'undefined' && practiceState && practiceState.active && !practiceState.paused) {
-        pausePracticeSession({ fromHidden: true });
-      }
-      // Protect ordinary adventures from hidden-page timeouts, escape penalties, and movement challenge hints.
-      if (state.mode === 'indoor' && (state.running || state.sessionConfigured)) {
-        if (indoorTracker) {
-          indoorTracker.onBackgroundEntry(nowPerf(), captureCurrentIndoorReference());
-          syncIndoorTrackerToState();
-        }
-      }
-      if (state.mode === 'gps' && state.gpsFilterState) {
-        GpsNav.resetGpsFilterState(state.gpsFilterState);
-      }
-      if (state.running) {
-        state.wasHiddenWhileRunning = true;
-        state.lastTickAt = nowPerf();
-        clearMovementHintTimer();
-      }
-      stopAllTargetSfxSources();
-      stopAllVoice();
-      if (typeof clearTestAudioTimers === 'function') clearTestAudioTimers();
-      if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
-      if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
-        indoorPdr.clearPendingMotion();
-      }
-      return;
-    }
-    if (typeof practiceState !== 'undefined' && practiceState && practiceState.active) {
-      // Never clear boundary or safe-origin recovery automatically on foreground return
-      if (practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery') {
-        speakSystem(Llearn().practiceBoundaryPausedSafety, true);
-        if ($('btnExBoundarySafeRestart')) focusSafely($('btnExBoundarySafeRestart'));
-        return;
-      }
-      if (practiceState.phase === 'need_safe_origin') {
-        speakSystem(Llearn().practiceNeedSafeOrigin, true);
-        if ($('btnExConfirmSafeOrigin')) focusSafely($('btnExConfirmSafeOrigin'));
-        return;
-      }
-      if (practiceState.pausedFromHidden && practiceState.paused) {
-        practiceState.pausedFromHidden = false;
-        speakSystem(Llearn().practiceResumedFromHidden, true);
-        if ($('btnExPause')) focusSafely($('btnExPause'));
-        return;
-      }
-    }
-    // Always process indoor foreground return for configured sessions (even if paused while hidden!)
-    let indoorFgRes = null;
-    if (state.mode === 'indoor' && indoorTracker && indoorTracker.getSnapshot().hidden) {
-      indoorFgRes = indoorTracker.onForegroundReturn(nowPerf());
-      syncIndoorTrackerToState();
-      resumeIndoorMotion();
-      rearmIndoorSensorWatchdog(nowPerf());
-      if (indoorFgRes.enteredConfirmation && state.running) {
-        presentPositionConfirmationUI(indoorFgRes.state.reason || 'unobserved_background_motion', { returningFromHidden: true });
-      } else {
-        syncPositionRecoveryUI();
-      }
-    }
-    if (state.running || isOutdoorRecordingActive()) {
-      const returningFromHidden = Boolean(state.wasHiddenWhileRunning);
-      state.wasHiddenWhileRunning = false;
-      state.lastTickAt = nowPerf();
-      const resumePromise = ensureAudioRunning();
-      requestWakeLock();
-      if (state.headsetMode !== 'off') startMediaAnchor();
-      if (returningFromHidden && state.running) {
-        if (state.mode === 'indoor' && !indoorFgRes) {
-          if (typeof indoorPdr !== 'undefined' && indoorPdr) {
-            indoorPdr.onResume();
-            indoorPdr.clearPendingMotion();
-          }
-          syncPositionRecoveryUI();
-        }
-        if (state.audioRecoveryOpen) {
-          attemptAudioRecovery({ fromForeground: true });
-        } else if (isAudioContextUnavailable() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || (!_audioDirector.getAudioResumePromise() && _audioDirector.isResumeRejectedUntilGesture()))) {
-          showAudioRecoveryBanner();
-        }
-        if (state.activeMovement) {
-          scheduleMovementHintTimer(9000);
-        }
-        if (!state.audioRecoveryOpen && (!audioCtx || audioCtx.state === 'running') && !isBrowsingMenus() && !state.activeRiddle && !state.activeMovement && !isPositionConfirmationRequired() && (state.mode !== 'gps' || isGpsReady())) {
-          if (!flushPendingTutorialActionIfReady()) {
-            const rem = getCurrentAdventureObjectiveReminder();
-            const msg = typeof t().msgForegroundResumeReminder === 'function' ? t().msgForegroundResumeReminder(rem) : '';
-            if (msg) speakSystem(msg, false);
-          }
-        } else if (state.tutorialPendingAction && resumePromise && typeof resumePromise.then === 'function') {
-          resumePromise.then(() => { flushPendingTutorialActionIfReady(); }).catch(() => {});
-        }
-      }
-    }
-  }
+  const _PlayControls = _mod_PlayControls.createPlayControlsController({
+    $,
+    GpsNav,
+    Llearn: (...a) => Llearn(...a),
+    _audioDirector,
+    activeSynthUtterances,
+    announceNearest: (...a) => announceNearest(...a),
+    attemptAudioRecovery: (...a) => attemptAudioRecovery(...a),
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    btnAnnounce,
+    btnIntroNextHunt,
+    btnIntroOpenCollection,
+    btnStart,
+    cancelIndoorRoomMapping: (...a) => cancelIndoorRoomMapping(...a),
+    cancelStrideCalibration: (...a) => cancelStrideCalibration(...a),
+    captureCurrentIndoorReference: (...a) => captureCurrentIndoorReference(...a),
+    chkSpeech,
+    chkSrMode,
+    clearMovementHintTimer: (...a) => clearMovementHintTimer(...a),
+    clearPendingTutorialAction: (...a) => clearPendingTutorialAction(...a),
+    clearTargets: (...a) => clearTargets(...a),
+    clearTestAudioTimers: (...a) => clearTestAudioTimers(...a),
+    closeMovementChallenge: (...a) => closeMovementChallenge(...a),
+    closeRiddle: (...a) => closeRiddle(...a),
+    get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
+    directionPhrase,
+    directionSysKey,
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    finalizeCustomZoneHome: (...a) => finalizeCustomZoneHome(...a),
+    flushPendingTutorialActionIfReady: (...a) => flushPendingTutorialActionIfReady(...a),
+    focusSafely: (...a) => focusSafely(...a),
+    getCurrentAdventureObjectiveReminder: (...a) => getCurrentAdventureObjectiveReminder(...a),
+    getStallHintId: (...a) => getStallHintId(...a),
+    hasNativeSpeechVoice: (...a) => hasNativeSpeechVoice(...a),
+    hideAudioRecoveryBanner: (...a) => hideAudioRecoveryBanner(...a),
+    highlightRiddleChoice: (...a) => highlightRiddleChoice(...a),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    initAudio: (...a) => initAudio(...a),
+    interactWithNearest: (...a) => interactWithNearest(...a),
+    introNextActionCard,
+    introNextDesc,
+    introNextTitle,
+    isAudioContextUnavailable: (...a) => isAudioContextUnavailable(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isFocusInside: (...a) => isFocusInside(...a),
+    isGpsReady: (...a) => isGpsReady(...a),
+    isIndoorRoomRecording: (...a) => isIndoorRoomRecording(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
+    isPositionConfirmationRequired: (...a) => isPositionConfirmationRequired(...a),
+    loadEmbeddedSfx: (...a) => loadEmbeddedSfx(...a),
+    markCustomZoneCorner: (...a) => markCustomZoneCorner(...a),
+    markLinearRoutePoint: (...a) => markLinearRoutePoint(...a),
+    normalizeDeg,
+    nowPerf,
+    openStartPrompt: (...a) => openStartPrompt(...a),
+    pausePracticeSession: (...a) => pausePracticeSession(...a),
+    pauseStoryPlayer: (...a) => pauseStoryPlayer(...a),
+    playActiveMovementAudio: (...a) => playActiveMovementAudio(...a),
+    playActiveRiddleAudio: (...a) => playActiveRiddleAudio(...a),
+    playCompassTick,
+    playFootstepSound,
+    playHeadsetAck,
+    playMovementHintClip: (...a) => playMovementHintClip(...a),
+    playSysClipQueue: (...a) => playSysClipQueue(...a),
+    get_practiceState: () => (typeof practiceState !== 'undefined' ? practiceState : null),
+    presentPositionConfirmationUI: (...a) => presentPositionConfirmationUI(...a),
+    rearmIndoorSensorWatchdog: (...a) => rearmIndoorSensorWatchdog(...a),
+    recordMovementAction: (...a) => recordMovementAction(...a),
+    recordPlayerMovement: (...a) => recordPlayerMovement(...a),
+    relativeAngleDeg,
+    releasePortalQueue: (...a) => releasePortalQueue(...a),
+    renderMovementCard: (...a) => renderMovementCard(...a),
+    renderUI: (...a) => renderUI(...a),
+    resetIndoorSensorWatchdog: (...a) => resetIndoorSensorWatchdog(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a),
+    resumeIndoorMotion: (...a) => resumeIndoorMotion(...a),
+    safeResumeAudioContext: (...a) => safeResumeAudioContext(...a),
+    scheduleMovementHintTimer: (...a) => scheduleMovementHintTimer(...a),
+    sessionControlRowWrap,
+    setGameRunning: (...a) => setGameRunning(...a),
+    setLabelWithIcon,
+    setTextIfChanged,
+    get_sfxLoadPromise: () => (typeof sfxLoadPromise !== 'undefined' ? sfxLoadPromise : null),
+    showAudioRecoveryBanner: (...a) => showAudioRecoveryBanner(...a),
+    simStepMeters,
+    spawnParkTargets,
+    speakSystem: (...a) => speakSystem(...a),
+    startPromptCard,
+    startTickLoop: (...a) => startTickLoop(...a),
+    state,
+    stopAllTargetSfxSources: (...a) => stopAllTargetSfxSources(...a),
+    stopAllVoice: (...a) => stopAllVoice(...a),
+    stopFairytaleChorus: (...a) => stopFairytaleChorus(...a),
+    stopTickLoop: (...a) => stopTickLoop(...a),
+    get_storyState: () => (typeof storyState !== 'undefined' ? storyState : null),
+    stripTrailingIcon,
+    submitRiddleAnswer: (...a) => submitRiddleAnswer(...a),
+    syncIndoorTrackerToState: (...a) => syncIndoorTrackerToState(...a),
+    syncModalIsolation: (...a) => syncModalIsolation(...a),
+    syncPositionRecoveryUI: (...a) => syncPositionRecoveryUI(...a),
+    t,
+    tick: (...a) => tick(...a),
+    trackSynthUtterance,
+    tutorialCard,
+    tutorialStartedFromPausedSession,
+    updateContinuousSpeechDucking: (...a) => updateContinuousSpeechDucking(...a),
+    validateIndoorCalibration: (...a) => validateIndoorCalibration(...a),
+    victoryCard,
+    voice,
+    set_sfxLoadPromise: (v) => { sfxLoadPromise = v; return v; }
+  });
+  function dismissLevelBanner() { return _PlayControls.dismissLevelBanner(); }
+  function moveSim(dirSign) { return _PlayControls.moveSim(dirSign); }
+  function turnSim(deltaDeg) { return _PlayControls.turnSim(deltaDeg); }
+  function calibrateHeadingForward() { return _PlayControls.calibrateHeadingForward(); }
+  function toggleCallHome() { return _PlayControls.toggleCallHome(); }
+  function syncMediaSessionHandlers(forceClear = false) { return _PlayControls.syncMediaSessionHandlers(forceClear); }
+  function reassertMediaAnchor() { return _PlayControls.reassertMediaAnchor(); }
+  function startMediaAnchor() { return _PlayControls.startMediaAnchor(); }
+  function stopMediaAnchor(keepHandlers = false) { return _PlayControls.stopMediaAnchor(keepHandlers); }
+  function updateMediaMetadata(force = false) { return _PlayControls.updateMediaMetadata(force); }
+  function speakSingleRiddleChoice(riddle, selIdx) { return _PlayControls.speakSingleRiddleChoice(riddle, selIdx); }
+  function handleHeadsetAction(gesture, sourceAction = 'media') { return _PlayControls.handleHeadsetAction(gesture, sourceAction); }
+  async function requestWakeLock() { return _PlayControls.requestWakeLock(); }
+  async function releaseWakeLock() { return _PlayControls.releaseWakeLock(); }
+  function recoverForegroundSession(ev) { return _PlayControls.recoverForegroundSession(ev); }
+  function showIntroNextActionCard(creatureName) { return _PlayControls.showIntroNextActionCard(creatureName); }
+  function hideIntroNextActionCard() { return _PlayControls.hideIntroNextActionCard(); }
+  function syncSessionControlRow() { return _PlayControls.syncSessionControlRow(); }
+  function restartCurrentHunt(fromGesture = false) { return _PlayControls.restartCurrentHunt(fromGesture); }
+  function exitCurrentHunt() { return _PlayControls.exitCurrentHunt(); }
   document.addEventListener('visibilitychange', recoverForegroundSession);
   window.addEventListener('focus', recoverForegroundSession);
   window.addEventListener('pageshow', recoverForegroundSession);
   window.addEventListener('pagehide', recoverForegroundSession);
 
-  async function requestMotionPermissions() {
-    // Skip redundant iOS permission awaits once granted in this session so user gestures stay synchronous for Web Audio
-    if (
-      !(DEV_SIM_ENABLED && (devSim.permissions.motion !== null || devSim.permissions.orientation !== null)) &&
-      state.permissions.motion === 'granted' &&
-      state.permissions.orientation === 'granted'
-    ) {
-      return { orientation: 'granted', motion: 'granted' };
-    }
-    // Sequential iOS-safe permission flow: Motion & Orientation share a single iOS system dialog;
-    // calling both concurrently in Promise.all can cause Safari to reject the second request.
-    let motion = 'granted';
-    let orientation = 'granted';
-
-    if (DEV_SIM_ENABLED && devSim.permissions.motion !== null) {
-      motion = devSim.permissions.motion;
-    } else if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-      try {
-        motion = (await DeviceMotionEvent.requestPermission()) || 'denied';
-      } catch (_) {
-        motion = 'denied';
-      }
-    } else if (typeof DeviceMotionEvent === 'undefined') {
-      motion = 'unsupported';
-    }
-
-    if (DEV_SIM_ENABLED && devSim.permissions.orientation !== null) {
-      orientation = devSim.permissions.orientation;
-    } else if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      if (motion === 'denied') {
-        orientation = 'denied';
-      } else {
-        try {
-          orientation = (await DeviceOrientationEvent.requestPermission()) || 'denied';
-        } catch (_) {
-          // If DeviceMotionEvent already succeeded, iOS has already granted the shared Motion & Orientation permission.
-          orientation = motion === 'granted' ? 'granted' : 'denied';
-        }
-      }
-    } else if (typeof DeviceOrientationEvent === 'undefined') {
-      orientation = 'unsupported';
-    }
-
-    state.permissions.orientation = orientation;
-    state.permissions.motion = motion;
-    return { orientation, motion };
+  let lastTiltAlpha = NaN, lastTiltBeta = NaN, lastTiltGamma = NaN, lastTiltScreen = NaN, lastTiltHeading = 0, motionEventCount = 0;
+  const _mod_PlaySensors = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./play-sensors.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.PlaySensors);
+  if (!_mod_PlaySensors || typeof _mod_PlaySensors.createPlaySensorsController !== 'function') {
+    throw new Error('SoundSeekers requires game/play-sensors.js to be loaded before game/app.js');
   }
-
-  function attachIndoorOrientationListeners() {
-    // Always re-attach BOTH orientation and motion listeners after iOS permission grants so Safari starts streaming events.
-    window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
-    window.removeEventListener('deviceorientation', handleOrientation, true);
-    window.removeEventListener('devicemotion', handleDeviceMotionEvent);
-    window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-    window.addEventListener('deviceorientation', handleOrientation, true);
-    if (typeof handleDeviceMotionEvent === 'function') {
-      window.removeEventListener('devicemotion', handleDeviceMotionEvent);
-      window.addEventListener('devicemotion', handleDeviceMotionEvent);
-    }
-  }
-
-  function isPracticeHeadingSession() {
-    return Boolean(typeof practiceState !== 'undefined' && practiceState && practiceState.active);
-  }
-
-  function getActiveSessionHeading() {
-    if (isPracticeHeadingSession()) {
-      return Number.isFinite(practiceState.practicePlayer.heading) ? practiceState.practicePlayer.heading : 0;
-    }
-    return Number.isFinite(state.player.heading) ? state.player.heading : 0;
-  }
-
-  function setActiveSessionHeading(deg) {
-    const norm = normalizeDeg(deg);
-    if (isPracticeHeadingSession()) {
-      practiceState.practicePlayer.heading = norm;
-    } else {
-      state.player.heading = norm;
-    }
-    if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = norm;
-    return norm;
-  }
-
-  let lastTiltAlpha = NaN;
-  let lastTiltBeta = NaN;
-  let lastTiltGamma = NaN;
-  let lastTiltScreen = NaN;
-  let lastTiltHeading = 0;
-  function getCachedTiltHeading(alpha, beta, gamma, screenAngle) {
-    if (alpha === lastTiltAlpha && beta === lastTiltBeta && gamma === lastTiltGamma && screenAngle === lastTiltScreen) {
-      return lastTiltHeading;
-    }
-    const h = PdrMotion.computeTiltCompensatedHeading(alpha, beta, gamma, screenAngle);
-    lastTiltAlpha = alpha;
-    lastTiltBeta = beta;
-    lastTiltGamma = gamma;
-    lastTiltScreen = screenAngle;
-    lastTiltHeading = h;
-    return h;
-  }
-
-  function handleOrientation(ev) {
-    if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    const practiceActive = isPracticeHeadingSession();
-    if (!practiceActive && state.mode !== 'gps' && state.mode !== 'indoor') return;
-    if (practiceActive && (practiceState.paused || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'need_safe_origin' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission' || practiceState.phase === 'done')) {
-      return;
-    }
-
-    const now = nowPerf();
-    const isAbsEvent = ev.type === 'deviceorientationabsolute' || ev.absolute === true;
-    const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle) || window.orientation || 0;
-    const hasWebkit = typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading);
-    const hasAlpha = typeof ev.alpha === 'number' && Number.isFinite(ev.alpha);
-    if (!hasWebkit && !hasAlpha) return;
-
-    // Determine raw orientation heading, supporting seamless fallback from absolute to relative if absolute disappears.
-    let rawHeading = null;
-    const useIndoorFlow = practiceActive || state.mode === 'indoor';
-    if (hasWebkit) {
-      state.hasAbsoluteCompass = true;
-      state.relativeFallbackOffsetDeg = 0;
-      state.lastAbsoluteOrientationAt = now;
-      rawHeading = ev.webkitCompassHeading;
-    } else if (isAbsEvent) {
-      state.hasAbsoluteCompass = true;
-      state.relativeFallbackOffsetDeg = 0;
-      state.lastAbsoluteOrientationAt = now;
-      rawHeading = (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-        ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
-        : (360 - ev.alpha + screenAngle);
-    } else {
-      // Relative deviceorientation event
-      const absTimedOut = Boolean(state.hasAbsoluteCompass && state.lastAbsoluteOrientationAt && (now - state.lastAbsoluteOrientationAt > 2500));
-      if (absTimedOut) {
-        // Absolute stream disappeared: smoothly rebase origin so virtual heading stays continuous on relative fallback.
-        const relNorm = normalizeDeg(
-          (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-            ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
-            : (360 - ev.alpha + screenAngle)
-        );
-        const curH = getActiveSessionHeading();
-        if (practiceActive) {
-          practiceState.orientOriginDeg = normalizeDeg(relNorm - curH);
-        } else if (state.mode === 'indoor') {
-          state.indoorOriginDeg = normalizeDeg(relNorm - curH);
-        } else {
-          state.relativeFallbackOffsetDeg = normalizeDeg(relNorm - curH - (state.headingOffsetDeg || 0));
-        }
-        state.hasAbsoluteCompass = false;
-      }
-      if (useIndoorFlow || !state.hasAbsoluteCompass) {
-        rawHeading = (useIndoorFlow && PdrMotion && typeof PdrMotion.computeTiltCompensatedHeading === 'function')
-          ? getCachedTiltHeading(ev.alpha, ev.beta, ev.gamma, screenAngle)
-          : (360 - ev.alpha + screenAngle);
-      }
-    }
-
-    if (rawHeading === null) return;
-    const normRaw = normalizeDeg(rawHeading);
-    if (useIndoorFlow) {
-      state.lastOrientationPacketAt = now;
-    }
-    const prevRaw = state.lastRawCompassDeg;
-    const prevAt = state.lastOrientationAt || 0;
-
-    // Compute how far raw orientation moved since our last gyro anchor to detect sensor disagreement.
-    let orientDeltaFromGyro = 0;
-    if (practiceActive) {
-      if (practiceState.lastGyroRawCompassDeg !== null && practiceState.lastGyroRawCompassDeg !== undefined) {
-        orientDeltaFromGyro = Math.abs(((normRaw - practiceState.lastGyroRawCompassDeg + 540) % 360) - 180);
-      }
-    } else if (state.lastGyroRawCompassDeg !== null && state.lastGyroRawCompassDeg !== undefined) {
-      orientDeltaFromGyro = Math.abs(((normRaw - state.lastGyroRawCompassDeg + 540) % 360) - 180);
-    }
-
-    if (useIndoorFlow && (practiceActive || state.indoorHeadingMode === 'gyro')) {
-      const pdr = typeof indoorPdr !== 'undefined' ? indoorPdr : null;
-      const shouldFallback = !pdr || ev._forceSimGyro || pdr.shouldUseOrientationFallback({
-        nowMs: now,
-        orientDeltaDeg: orientDeltaFromGyro,
-        gyroTimeoutMs: 2500
-      });
-      if (pdr && pdr.hasGyro && !shouldFallback) {
-        // Gyro is healthy and driving heading: feed magnetometer innovation & stillness OLS to M3sw
-        // without overwriting heading with raw magnetic interference.
-        state.lastRawCompassDeg = normRaw;
-        if (typeof pdr.onOrientationFallback === 'function') {
-          pdr.headingDeg = getActiveSessionHeading();
-          pdr.onOrientationFallback(
-            ev.alpha,
-            hasWebkit ? ev.webkitCompassHeading : null,
-            screenAngle,
-            now,
-            ev.beta,
-            ev.gamma
-          );
-          if (pdr.hasGyro) {
-            if (practiceActive) {
-              practiceState.practicePlayer.heading = pdr.headingDeg;
-            } else {
-              state.player.heading = pdr.headingDeg;
-            }
-            if (practiceActive) {
-              if (practiceState.lastGyroRawCompassDeg === null || practiceState.lastGyroRawCompassDeg === undefined) {
-                practiceState.lastGyroRawCompassDeg = normRaw;
-              }
-              practiceState.lastValidHeadingAt = now;
-              practiceState.lastSensorPacketAt = now;
-            } else if (state.lastGyroRawCompassDeg === null || state.lastGyroRawCompassDeg === undefined) {
-              state.lastGyroRawCompassDeg = normRaw;
-            }
-            return;
-          }
-          // Internal fallback occurred inside onOrientationFallback(): sync origin & process transition packet immediately.
-          if (practiceActive) {
-            practiceState.orientOriginDeg = normalizeDeg(normRaw - pdr.headingDeg);
-            practiceState.practicePlayer.heading = pdr.headingDeg;
-            practiceState.lastGyroRawCompassDeg = null;
-          } else {
-            state.indoorOriginDeg = normalizeDeg(normRaw - pdr.headingDeg);
-            state.player.heading = pdr.headingDeg;
-            state.lastGyroRawCompassDeg = null;
-          }
-          state.hasOrientationHeading = true;
-          state.lastOrientationAt = now;
-          return;
-        }
-        if (practiceActive) {
-          if (practiceState.lastGyroRawCompassDeg === null || practiceState.lastGyroRawCompassDeg === undefined) {
-            practiceState.lastGyroRawCompassDeg = normRaw;
-          }
-          practiceState.lastValidHeadingAt = now;
-          practiceState.lastSensorPacketAt = now;
-        } else if (state.lastGyroRawCompassDeg === null || state.lastGyroRawCompassDeg === undefined) {
-          state.lastGyroRawCompassDeg = normRaw;
-        }
-        return;
-      }
-      if (pdr && pdr.hasGyro && shouldFallback) {
-        // Switching from gyro to orientation: preserve the ACTIVE session's virtual heading (never stale main-game heading!).
-        pdr.markFallbackToOrientation(now);
-        const activeH = getActiveSessionHeading();
-        if (practiceActive) {
-          practiceState.orientOriginDeg = normalizeDeg(normRaw - activeH);
-          practiceState.lastGyroRawCompassDeg = null;
-        } else {
-          state.indoorOriginDeg = normalizeDeg(normRaw - activeH);
-          state.lastGyroRawCompassDeg = null;
-        }
-      }
-    }
-
-    state.lastRawCompassDeg = normRaw;
-    state.hasOrientationHeading = true;
-    state.lastOrientationAt = now;
-
-    if (prevRaw !== null && prevAt > 0 && now > prevAt && now - prevAt < 600) {
-      const dHeading = Math.abs(((normRaw - prevRaw + 540) % 360) - 180);
-      const turnRate = dHeading / Math.max(0.016, (now - prevAt) / 1000);
-      const turnTargetPdr = (state.mode === 'gps' && !practiceActive)
-        ? (typeof outdoorPdr !== 'undefined' ? outdoorPdr : null)
-        : (typeof indoorPdr !== 'undefined' ? indoorPdr : null);
-      if (turnTargetPdr && typeof turnTargetPdr.noteExternalTurnRate === 'function') {
-        turnTargetPdr.noteExternalTurnRate(turnRate, now);
-      }
-    }
-
-    if (practiceActive) {
-      if (practiceState.orientOriginDeg === null || practiceState.orientOriginDeg === undefined) {
-        practiceState.orientOriginDeg = normalizeDeg(normRaw - getActiveSessionHeading());
-      }
-      const relHeading = normalizeDeg(normRaw - practiceState.orientOriginDeg);
-      const nextH = smoothHeading(practiceState.practicePlayer.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
-      setActiveSessionHeading(nextH);
-      practiceState.lastValidHeadingAt = now;
-      practiceState.lastSensorPacketAt = now;
-      practiceState.sensorStatus = 'active';
-      updatePracticeSession({ headingDeg: nextH, sensorLive: true });
-      return;
-    }
-
-    if (state.mode === 'indoor') {
-      if (state.indoorOriginDeg === null) {
-        state.indoorOriginDeg = normalizeDeg(normRaw - (Number.isFinite(state.player.heading) ? state.player.heading : 0));
-      }
-      const prevHeading = state.player.heading;
-      const relHeading = normalizeDeg(normRaw - state.indoorOriginDeg);
-      state.player.heading = smoothHeading(state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.headingDeg = state.player.heading;
-      if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
-      const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-      if (state.running && !isBrowsingMenus() && hDiff >= 0.8) {
-        if (ev._forceSimGyro || (now - (state.lastHeadingTickAt || 0) >= 40 && now - (state.lastTickAt || 0) >= 40)) {
-          state.lastHeadingTickAt = now;
-          tick();
-        }
-      }
-    } else if (state.headingMode === 'compass' || state.headingMode === 'auto') {
-      const effOffset = (state.headingOffsetDeg || 0) + (state.hasAbsoluteCompass ? 0 : (state.relativeFallbackOffsetDeg || 0));
-      const calibrated = normalizeDeg(normRaw - effOffset);
-      state.player.heading = smoothHeading(state.player.heading, calibrated, 0.28);
-      if (state.running && state.activeMovement && !isBrowsingMenus()) feedMovementHeading(state.player.heading);
-    }
-  }
+  const _PlaySensors = _mod_PlaySensors.createPlaySensorsController({
+    DEV_SIM_ENABLED,
+    PdrMotion,
+    activePlayRadiusM: (...a) => activePlayRadiusM(...a),
+    beckonNearestCreature: (...a) => beckonNearestCreature(...a),
+    captureCurrentIndoorReference: (...a) => captureCurrentIndoorReference(...a),
+    chkShakeGreet,
+    get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
+    dismissLevelBanner: (...a) => dismissLevelBanner(...a),
+    evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
+    feedMovementHeading: (...a) => feedMovementHeading(...a),
+    handleDeviceMotionEvent,
+    handleOrientation,
+    hasUnobservedMotionSample: (...a) => hasUnobservedMotionSample(...a),
+    get_indoorDriftLeash: () => (typeof indoorDriftLeash !== 'undefined' ? indoorDriftLeash : null),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    interactWithNearest: (...a) => interactWithNearest(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isIndoorMovementAllowed: (...a) => isIndoorMovementAllowed(...a),
+    isIndoorRoomActive: (...a) => isIndoorRoomActive(...a),
+    isIndoorRoomRecording: (...a) => isIndoorRoomRecording(...a),
+    isPortalDeliveryPending: (...a) => isPortalDeliveryPending(...a),
+    get_lastTiltAlpha: () => (typeof lastTiltAlpha !== 'undefined' ? lastTiltAlpha : null),
+    get_lastTiltBeta: () => (typeof lastTiltBeta !== 'undefined' ? lastTiltBeta : null),
+    get_lastTiltGamma: () => (typeof lastTiltGamma !== 'undefined' ? lastTiltGamma : null),
+    get_lastTiltHeading: () => (typeof lastTiltHeading !== 'undefined' ? lastTiltHeading : null),
+    get_lastTiltScreen: () => (typeof lastTiltScreen !== 'undefined' ? lastTiltScreen : null),
+    get_motionEventCount: () => (typeof motionEventCount !== 'undefined' ? motionEventCount : null),
+    normalizeDeg,
+    nowPerf,
+    get_outdoorPdr: () => (typeof outdoorPdr !== 'undefined' ? outdoorPdr : null),
+    playFootstepSound,
+    playIndoorJumpFallbackChime: (...a) => playIndoorJumpFallbackChime(...a),
+    get_practiceState: () => (typeof practiceState !== 'undefined' ? practiceState : null),
+    recordDiag: (...a) => recordDiag(...a),
+    recordIndoorMotionGap: (...a) => recordIndoorMotionGap(...a),
+    recordMovementAction: (...a) => recordMovementAction(...a),
+    recordPlayerMovement: (...a) => recordPlayerMovement(...a),
+    smoothHeading,
+    state,
+    syncIndoorRoomUI: (...a) => syncIndoorRoomUI(...a),
+    syncIndoorTrackerToState: (...a) => syncIndoorTrackerToState(...a),
+    syncStrideCalUI: (...a) => syncStrideCalUI(...a),
+    tick: (...a) => tick(...a),
+    updatePracticeSession: (...a) => updatePracticeSession(...a),
+    set_motionEventCount: (v) => { motionEventCount = v; return v; },
+    set_lastTiltAlpha: (v) => { lastTiltAlpha = v; return v; },
+    set_lastTiltBeta: (v) => { lastTiltBeta = v; return v; },
+    set_lastTiltGamma: (v) => { lastTiltGamma = v; return v; },
+    set_lastTiltScreen: (v) => { lastTiltScreen = v; return v; },
+    set_lastTiltHeading: (v) => { lastTiltHeading = v; return v; }
+  });
+  async function requestMotionPermissions() { return _PlaySensors.requestMotionPermissions(); }
+  function attachIndoorOrientationListeners() { return _PlaySensors.attachIndoorOrientationListeners(); }
+  function isPracticeHeadingSession() { return _PlaySensors.isPracticeHeadingSession(); }
+  function getActiveSessionHeading() { return _PlaySensors.getActiveSessionHeading(); }
+  function setActiveSessionHeading(deg) { return _PlaySensors.setActiveSessionHeading(deg); }
+  function getCachedTiltHeading(alpha, beta, gamma, screenAngle) { return _PlaySensors.getCachedTiltHeading(alpha, beta, gamma, screenAngle); }
+  function handleOrientation(ev) { return _PlaySensors.handleOrientation(ev); }
+  function detectGravityPolaritySign() { return _PlaySensors.detectGravityPolaritySign(); }
+  function handleDeviceMotionEvent(ev) { return _PlaySensors.handleDeviceMotionEvent(ev); }
 
   // Non-destructive Home-Base Check-In: clears accumulated position drift at (0, 0) while keeping active creatures in place!
   function recenterIndoorHome(silent = false, resetHeadingToo = false) {
@@ -4254,991 +3763,125 @@
   function showAudioRecoveryBanner(opts = {}) { return _audioRecovery.showAudioRecoveryBanner(opts); }
   function hideAudioRecoveryBanner() { return _audioRecovery.hideAudioRecoveryBanner(); }
 
-  function showIntroNextActionCard(creatureName) {
-    state.introAwaitingChoice = true;
-    state.pendingRespawns = [];
-    state.deferredPortalRespawn = null;
-    if (Array.isArray(state.targets)) {
-      for (const tg of state.targets) {
-        if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
-          tg._activeSfxSource = null;
-        }
-      }
-    }
-    const L = t();
-    if (introNextTitle) setTextIfChanged(introNextTitle, L.introNextTitle(creatureName));
-    if (introNextDesc) setTextIfChanged(introNextDesc, L.introNextDesc(creatureName));
-    if (btnIntroNextHunt) setTextIfChanged(btnIntroNextHunt, L.introNextHuntBtn);
-    if (btnIntroOpenCollection) setTextIfChanged(btnIntroOpenCollection, stripTrailingIcon(L.tabCollection));
-    if (introNextActionCard) introNextActionCard.classList.remove('hidden');
-    if (!isBrowsingMenus()) {
-      if (introNextTitle) focusSafely(introNextTitle);
-      const didFocus = Boolean(introNextTitle && document.activeElement === introNextTitle);
-      const msg = `${L.introNextTitle(creatureName)} ${L.introNextDesc(creatureName)}`;
-      if (didFocus && chkSrMode && chkSrMode.checked) {
-        devSim.lastSpokenText = msg;
-      } else {
-        speakSystem(msg, true);
-      }
-    }
-  }
-
-  function hideIntroNextActionCard() {
-    state.introAwaitingChoice = false;
-    if (introNextActionCard) introNextActionCard.classList.add('hidden');
-  }
-
-  function syncSessionControlRow() {
-    if (sessionControlRowWrap) {
-      const showControls = Boolean((state.running || state.sessionConfigured) && state.tutorialStep === 0);
-      sessionControlRowWrap.classList.toggle('hidden', !showControls);
-    }
-  }
-
-  function restartCurrentHunt(fromGesture = false) {
-    stopAllVoice();
-    const wasAudioRecovery = Boolean(state.audioRecoveryOpen);
-    const audioInterrupted = Boolean(audioCtx && audioCtx.state === 'interrupted');
-    const droppedCarried = Array.isArray(state.carriedCreatures) ? state.carriedCreatures.length : 0;
-    if (state.tutorialStep > 0) {
-      clearPendingTutorialAction();
-      state.tutorialStep = 0;
-      if (tutorialCard) tutorialCard.classList.add('hidden');
-      tutorialStartedFromPausedSession = false;
-    }
-    if (!audioInterrupted) hideAudioRecoveryBanner();
-    hideIntroNextActionCard();
-    closeRiddle();
-    closeMovementChallenge();
-    releasePortalQueue(false);
-    state.pendingRespawns = [];
-    state.deferredPortalRespawn = null;
-
-    let keepPosConfirmation = false;
-    let restartConfirmReason = 'restart_unresolved';
-    if (state.mode === 'indoor') {
-      const calCheck = validateIndoorCalibration();
-      const hasValidCoords = Number.isFinite(state.player.x) && Number.isFinite(state.player.y) && Number.isFinite(state.player.heading);
-      if (!calCheck.valid || !hasValidCoords) {
-        state.running = false;
-        stopTickLoop();
-        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true, initialAnnouncement: t().msgInvalidIndoorCalibration });
-        else speakSystem(t().msgInvalidIndoorCalibration, true);
-        return;
-      }
-      if (indoorTracker) {
-        const rst = indoorTracker.onRestart(nowPerf());
-        syncIndoorTrackerToState();
-        keepPosConfirmation = Boolean(rst.state.confirmationRequired);
-        restartConfirmReason = rst.state.reason || 'restart_unresolved';
-      } else {
-        keepPosConfirmation = isPositionConfirmationRequired();
-      }
-      // Preserve current physical position, heading, calibrated parkCenter, room dimensions,
-      // and any unresolved position confirmation state.
-    }
-
-    state.sessionConfigured = true;
-    state.running = true;
-    state.lastTickAt = nowPerf();
-    if (typeof indoorPdr !== 'undefined' && indoorPdr) {
-      indoorPdr.onResume();
-      indoorPdr.clearPendingMotion();
-    }
-    btnStart.classList.remove('primary');
-    btnStart.classList.add('warn');
-    btnAnnounce.disabled = false;
-    setLabelWithIcon(btnStart, t().pause);
-    startTickLoop();
-    const spawnedOk = spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
-    syncSessionControlRow();
-    syncPositionRecoveryUI();
-    renderUI(undefined, true);
-    if (!spawnedOk) return;
-    if (keepPosConfirmation) {
-      presentPositionConfirmationUI(restartConfirmReason);
-      return;
-    }
-    if (wasAudioRecovery || audioInterrupted) {
-      safeResumeAudioContext(Boolean(fromGesture));
-      sfxLoadPromise = null;
-      loadEmbeddedSfx().then(() => {
-        if (state.running) tick();
-      });
-    } else {
-      tick();
-    }
-    if (audioInterrupted && audioCtx && audioCtx.state === 'interrupted') {
-      showAudioRecoveryBanner();
-    } else {
-      const L = t();
-      const carriedNote = (droppedCarried > 0 && typeof L.msgHuntReleasedCarried === 'function')
-        ? ` ${L.msgHuntReleasedCarried(droppedCarried)}`
-        : '';
-      speakSystem(`${L.msgHuntRestarted}${carriedNote}`, true);
-    }
-  }
-
-  function exitCurrentHunt() {
-    const droppedCarried = Array.isArray(state.carriedCreatures) ? state.carriedCreatures.length : 0;
-    hideAudioRecoveryBanner();
-    hideIntroNextActionCard();
-    if (indoorTracker) {
-      indoorTracker.terminateSession();
-    }
-    syncPositionRecoveryUI();
-    closeRiddle();
-    closeMovementChallenge();
-    releasePortalQueue(false);
-    clearPendingTutorialAction();
-    state.tutorialStep = 0;
-    if (tutorialCard) tutorialCard.classList.add('hidden');
-    tutorialStartedFromPausedSession = false;
-    if (state.introHunt) state.introHunt.active = false;
-    if (state.running) setGameRunning(false, false);
-    else stopAllVoice();
-    state.sessionConfigured = false;
-    resetIndoorSensorWatchdog(nowPerf());
-    clearTargets();
-    setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
-    syncSessionControlRow();
-    renderUI(undefined, true);
-    if (btnStart) focusSafely(btnStart);
-    const L = t();
-    const carriedNote = (droppedCarried > 0 && typeof L.msgHuntReleasedCarried === 'function')
-      ? ` ${L.msgHuntReleasedCarried(droppedCarried)}`
-      : '';
-    speakSystem(`${L.msgHuntExited}${carriedNote}`, true);
-  }
 
   let indoorStartSuperseded = false;
-  async function enableIndoorMode(autoStart = false, opts = {}) {
-    if (state.indoorStarting) return;
-    if (autoStart) {
-      const calCheck = validateIndoorCalibration();
-      if (!calCheck.valid) {
-        state.running = false;
-        if (startPromptCard) openStartPrompt({ initialIndoorView: 'configure', silent: true, initialAnnouncement: t().msgInvalidIndoorCalibration });
-        else speakSystem(t().msgInvalidIndoorCalibration, true);
-        return;
-      }
-    }
-    state.indoorStarting = true;
-    indoorStartSuperseded = false;
-    try {
-      invalidatePendingOsmFetches();
-      cancelStrideCalibration(false);
-      if (autoStart) cancelIndoorRoomMapping(false, false);
-      hideAudioRecoveryBanner();
-      hideIntroNextActionCard();
-      // Unlock Web Audio and kick off iOS Motion & Orientation permission synchronously BEFORE mediaAnchor/DOM churn!
-      initAudio();
-      const permPromise = requestMotionPermissions();
-      if (autoStart) startMediaAnchor();
-      clearActiveGpsWatch();
-    invalidatePendingOsmFetches();
-      const perm = await permPromise;
-      // Critical on iOS Safari: permission dialogs can interrupt AudioContext, so resume & reassert right after!
-      await ensureAudioRunning(true);
-      if (autoStart) reassertMediaAnchor();
-
-      const motionUnsupported = perm.orientation === 'unsupported' || perm.motion === 'unsupported';
-      const motionDenied = perm.orientation === 'denied' || perm.motion === 'denied' || motionUnsupported;
-      const hiddenAfterAwait = Boolean(typeof document !== 'undefined' && document.hidden);
-      state.indoorFallbackControls = motionDenied;
-      state.hasAbsoluteCompass = false;
-      state.indoorOriginDeg = null;
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-      resetIndoorSensorWatchdog(nowPerf());
-      attachIndoorOrientationListeners();
-
-      const modeChanged = state.mode !== 'indoor';
-      if (modeChanged) {
-        if (state.tutorialStep > 0) endTutorial(false, { skipSpawn: true });
-        closeStartPrompt(false);
-        state.sessionConfigured = false;
-        if (!autoStart && !state.running) state.hasStartedOnce = false;
-        releasePortalQueue(false);
-        if (typeof resetCustomZoneDraft === 'function') resetCustomZoneDraft();
-        if (typeof resetLinearRouteDraft === 'function') resetLinearRouteDraft();
-        state.walkGoalProgress = 0;
-      }
-      state.mode = 'indoor';
-      state.lastBoundaryWarnAt = 0;
-      if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
-      state.gpsAccuracy = null;
-      let restoredIndoor = null;
-      let shouldOpenIndoorSetup = false;
-      if (autoStart) {
-        if (indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
-        state.player.x = 0;
-        state.player.y = 0;
-        state.player.heading = 0;
-        state.parkCenter = { x: 0, y: 0 };
-        if (indoorTracker) {
-          indoorTracker.onModeRestored(nowPerf(), {
-            freshCenterStart: true,
-            freshReference: captureCurrentIndoorReference()
-          });
-        }
-        syncPositionRecoveryUI();
-      } else if (indoorTracker) {
-        restoredIndoor = indoorTracker.onModeRestored(nowPerf(), {
-          freshCenterStart: false,
-          currentRoomGeometry: getCurrentIndoorRoomGeometry(),
-          isRunning: Boolean(state.running)
-        });
-        if (restoredIndoor.restoredReference) {
-          state.player.x = restoredIndoor.restoredReference.x;
-          state.player.y = restoredIndoor.restoredReference.y;
-          state.player.heading = restoredIndoor.restoredReference.heading;
-          state.parkCenter = { ...restoredIndoor.restoredReference.parkCenter };
-          state.sessionConfigured = true;
-        } else {
-          state.player.x = 0;
-          state.player.y = 0;
-          state.player.heading = 0;
-          state.parkCenter = { x: 0, y: 0 };
-        }
-        if (restoredIndoor.requiresConfirmation) {
-          presentPositionConfirmationUI(restoredIndoor.state.reason || 'mode_restored_unresolved', { silent: Boolean(opts && opts.silent) });
-        } else {
-          if (opts && opts.fromModeSwitch && (opts.wasRunning || state.running)) {
-            // Never silently establish a new indoor physical centre from an active outdoor session.
-            state.running = false;
-            state.sessionConfigured = false;
-            stopTickLoop();
-            btnStart.classList.remove('warn');
-            btnStart.classList.add('primary');
-            btnAnnounce.disabled = true;
-            setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
-            shouldOpenIndoorSetup = true;
-          }
-          syncPositionRecoveryUI();
-        }
-      } else {
-        state.player.x = 0;
-        state.player.y = 0;
-        state.player.heading = 0;
-        state.parkCenter = { x: 0, y: 0 };
-        syncPositionRecoveryUI();
-      }
-      if (autoStart && indoorStartSuperseded) {
-        return;
-      }
-      if (autoStart && !hiddenAfterAwait) {
-        const allowIntro = Boolean(opts && (opts.allowIntroHunt === true || opts.isFirstIndoorPlay === true));
-        const isFirstIntroHunt = Boolean(allowIntro && isEligibleForIntroHunt());
-        state.introHunt = { active: isFirstIntroHunt, completed: !!state.introHuntCompleted, creatureId: 'cricket' };
-        closeStartPrompt(false);
-        state.sessionConfigured = true;
-        state.hasPlayedIndoorBefore = true;
-        savePrefs();
-        state.running = true;
-        state.hasStartedOnce = true;
-        state.lastTickAt = nowPerf();
-        requestWakeLock();
-        startMediaAnchor();
-        btnStart.classList.remove('primary');
-        btnStart.classList.add('warn');
-        btnAnnounce.disabled = false;
-        setLabelWithIcon(btnStart, t().pause);
-      } else if (hiddenAfterAwait && autoStart) {
-        state.sessionConfigured = true;
-        state.running = false;
-        if (indoorTracker) indoorTracker.onPause(nowPerf(), captureCurrentIndoorReference());
-      }
-      if (state.running) startTickLoop();
-      else stopTickLoop();
-      if (modeChanged || autoStart || state.targets.length === 0) {
-        spawnParkTargets(false, { keepParkCenter: Boolean(restoredIndoor && restoredIndoor.restoredReference) });
-      }
-      syncSessionControlRow();
-      if (!(opts && opts.keepTab)) switchTab('play');
-      if (autoStart && !hiddenAfterAwait) setQuickDrawerOpen(false, 'play');
-      applyLanguage();
-      if (shouldOpenIndoorSetup && startPromptCard && !hiddenAfterAwait) {
-        openStartPrompt();
-        return;
-      }
-      if (hiddenAfterAwait) return;
-      if (autoStart && (!audioCtx || audioCtx.state !== 'running')) {
-        showAudioRecoveryBanner();
-      }
-      if (autoStart && state.targets.length === 0) return;
-      if (autoStart) tick();
-      if (opts && opts.silent) return;
-      if (isPositionConfirmationRequired() || isAudioRecoveryBlocking()) return;
-      if (motionDenied) {
-        if (motionUnsupported) {
-          speakSystem(t().msgMotionUnsupportedPlay || t().msgMotionUnsupported || t().msgMotionDenied, true);
-        } else {
-          speakSystem(t().msgMotionDenied, true, ['motion_denied']);
-        }
-      } else {
-        const L = t();
-        let msg;
-        if (autoStart && state.introHunt && state.introHunt.active) {
-          const pip = getCreatureById('cricket');
-          const pipName = pip && pip.names ? (pip.names[state.lang] || pip.names.en) : 'Pip';
-          msg = L.msgIntroHuntStart(pipName);
-        } else if (autoStart && isIndoorRoomActive()) {
-          const w = Number(state.indoorRoom.widthM || 3).toFixed(1);
-          const l = Number(state.indoorRoom.lengthM || 3).toFixed(1);
-          msg = `${L.lastIndoorRoom(w, l)} — ${L.msgIndoorStart}`;
-        } else {
-          msg = autoStart
-            ? L.msgIndoorCenterReady(state.indoorRadiusM.toFixed(1), state.indoorCatchRadiusM.toFixed(1))
-            : L.msgIndoorStart;
-        }
-        speakSystem(msg);
-      }
-    } finally {
-      state.indoorStarting = false;
-    }
+  const _mod_PlayModes = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./play-modes.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayModes);
+  if (!_mod_PlayModes || typeof _mod_PlayModes.createPlayModesController !== 'function') {
+    throw new Error('SoundSeekers requires game/play-modes.js to be loaded before game/app.js');
   }
-
-  async function startIndoorFromCenter(opts = {}) {
-    return enableIndoorMode(true, opts);
-  }
-
-  async function enableGpsMode(opts = {}) {
-    const simGeoPerm = DEV_SIM_ENABLED ? devSim.permissions.geolocation : null;
-    const hasNativeGeo = ('geolocation' in navigator) && navigator.geolocation && typeof navigator.geolocation.watchPosition === 'function';
-    if (simGeoPerm === 'unsupported' || (!DEV_SIM_ENABLED && !hasNativeGeo)) {
-      state.permissions.geolocation = 'unsupported';
-      enableSimMode({ silent: true });
-      updateGpsStatusUI();
-      speakSystem(t().msgGpsUnsupported, true);
-      return;
-    }
-    if (state.gpsStarting) return;
-    state.gpsStarting = true;
-    try {
-      initAudio();
-      clearActiveGpsWatch();
-    invalidatePendingOsmFetches();
-
-      const gpsMotionPerm = await requestMotionPermissions();
-      const gpsMotionDenied = Boolean(gpsMotionPerm && (gpsMotionPerm.motion === 'denied' || gpsMotionPerm.orientation === 'denied' || gpsMotionPerm.motion === 'unsupported' || gpsMotionPerm.orientation === 'unsupported'));
-      await ensureAudioRunning();
-
-      state.indoorFallbackControls = false;
-      state.hasAbsoluteCompass = false;
-      state.relativeFallbackOffsetDeg = 0;
-      state.indoorOriginDeg = null;
-      state.gpsSignalLost = false;
-      state.gpsUnreliableAnnounced = false;
-      attachIndoorOrientationListeners();
-
-      if (state.tutorialStep > 0) {
-        endTutorial(false, { skipSpawn: true });
-      }
-      // Clear any previous indoor/phone targets so they cannot be caught before GPS locks
-      clearTargets();
-      releasePortalQueue(false);
-      closeStartPrompt(false);
-      cancelIndoorRoomMapping(false, false);
-      cancelStrideCalibration(false);
-      resetCustomZoneDraft();
-      resetLinearRouteDraft();
-      state.sessionConfigured = false;
-      if (!state.running) state.hasStartedOnce = false;
-      if (state.mode === 'indoor' && indoorTracker) {
-        indoorTracker.onModeDeactivated(nowPerf(), captureCurrentIndoorReference());
-      }
-      state.mode = 'gps';
-      syncPositionRecoveryUI();
-      if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
-      state.gpsOrigin = null;
-      state.gpsLatestLatLon = null;
-      state.gpsOriginAccuracy = Infinity;
-      state.gpsAccuracy = null;
-      state.lastGpsMoveAt = 0;
-      state.lastGpsTrustedObsAt = 0;
-      state.lastGpsAnyObsAt = 0;
-      state.lastGpsObsEpochMs = 0;
-      state.gpsReceiptLagMs = 0;
-      clearOsmMapData({ statusKey: 'osmStatusIdle' });
-      state.osm.origin = null;
-      state.osm.fetchedCenter = null;
-      state.lastDisplayedReady = null;
-      state.lastOutdoorStepAt = 0;
-      state.outdoorMotionSeenAt = 0;
-      resetIndoorSensorWatchdog(nowPerf());
-      if (typeof outdoorPdr !== 'undefined' && outdoorPdr) outdoorPdr.reset({ preserveGyroBias: false });
-      state.player.x = 0;
-      state.player.y = 0;
-      state.parkCenter = { x: 0, y: 0 };
-      simControls.classList.add('hidden');
-      if (state.running) startTickLoop();
-      else stopTickLoop();
-      if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
-      applyLanguage();
-      if (!(opts && opts.keepTab)) closeSettings();
-      if (gpsMotionDenied && t().msgMotionDeniedOutdoor) {
-        speakSystem(`${t().msgMotionDeniedOutdoor} ${t().msgGpsWait}`, true, null);
-      } else {
-        speakSystem(t().msgGpsWait, true, ['gps_wait']);
-      }
-
-      const myGpsSession = ++gpsSessionSeq;
-      let autoFetchedOsmForOrigin = false;
-      const onGpsPos = (pos) => {
-        if (myGpsSession !== gpsSessionSeq || state.mode !== 'gps') return;
-        if (!pos || !pos.coords) return;
-        const { latitude, longitude, accuracy } = pos.coords;
-        if (typeof latitude !== 'number' || !Number.isFinite(latitude) || typeof longitude !== 'number' || !Number.isFinite(longitude)) return;
-        state.permissions.geolocation = 'granted';
-        const nowGps = nowPerf();
-        const rawObsTs = (typeof pos.timestamp === 'number' && Number.isFinite(pos.timestamp) && pos.timestamp > 1e12)
-          ? pos.timestamp
-          : null;
-        const fixAge = rawObsTs !== null ? Math.max(0, nowEpoch() - rawObsTs) : 0;
-        // Reject stale OS-cached fixes (e.g. >18s old on foreground resume) without refreshing trusted timestamp.
-        if (fixAge > GPS_THRESHOLDS.gameplayMaxAgeMs) {
-          recordDiag('gps', `stale_os_ts age=${Math.round(fixAge / 1000)}s`);
-          return;
-        }
-        // Reject duplicate or out-of-order observations compared to last accepted trusted observation (OUT-001C).
-        if (rawObsTs !== null && state.lastGpsObsEpochMs > 0 && rawObsTs <= state.lastGpsObsEpochMs) {
-          recordDiag('gps', 'stale_or_ooo_os_ts');
-          return;
-        }
-        const MIN_CONFIRM_SEP_MS = 750;
-        const anyProgress = state.catchesTotal > 0 || state.targets.some((tg) => tg.found);
-        let confirmedAfterGap = false;
-        if (state.gpsPendingConfirm) {
-          const pendAge = nowGps - state.gpsPendingConfirm.ts;
-          const canCorroborateAcc = Number.isFinite(accuracy) && accuracy <= 25;
-          if (!canCorroborateAcc) {
-            if (pendAge > 12000) state.gpsPendingConfirm = null;
-          } else {
-            const pendDelta = Geo.gpsToMeters(latitude, longitude, state.gpsPendingConfirm);
-            const pendAcc = Number.isFinite(state.gpsPendingConfirm.acc) ? state.gpsPendingConfirm.acc : 10;
-            const curAcc = accuracy;
-            const maxAgreeM = Math.min(20, Math.max(8, (pendAcc + curAcc) * 0.5 + (Math.max(0, pendAge) / 1000) * 2.2));
-            const agreesWithPending = Math.hypot(pendDelta.x, pendDelta.y) <= maxAgreeM;
-            const obsDelta = (rawObsTs !== null && state.gpsPendingConfirm.obsTs !== null)
-              ? (rawObsTs - state.gpsPendingConfirm.obsTs)
-              : null;
-            // Require genuinely newer observation timestamp when valid timestamps are available (OUT-001C).
-            if (obsDelta !== null && obsDelta <= 0) {
-              recordDiag('gps', 'duplicate_or_ooo_confirm_ts');
-              return;
-            }
-            // Require minimum temporal separation (>= 750ms) to prevent rapid correlated bursts from confirming (OUT-001D / ALPHA-02).
-            if (agreesWithPending && (pendAge < MIN_CONFIRM_SEP_MS || (obsDelta !== null && obsDelta < MIN_CONFIRM_SEP_MS))) {
-              recordDiag('gps', 'rapid_correlated_confirm_blocked');
-              return;
-            }
-            if (pendAge >= MIN_CONFIRM_SEP_MS && pendAge <= 12000 && agreesWithPending) {
-              confirmedAfterGap = true;
-            }
-            state.gpsPendingConfirm = null;
-          }
-        }
-        const filterOpts = {
-          lat: latitude,
-          lon: longitude,
-          acc: accuracy,
-          origin: state.gpsOrigin,
-          originAccuracy: state.gpsOriginAccuracy,
-          playerX: state.player.x,
-          playerY: state.player.y,
-          playerHeading: state.player.heading,
-          lastMoveAtMs: state.lastGpsMoveAt,
-          lastTrustedObsAtMs: state.lastGpsTrustedObsAt,
-          lastAnyObsAtMs: state.lastGpsAnyObsAt,
-          nowMs: nowGps,
-          confirmedAfterGap,
-          canRefineOrigin: !anyProgress && state.tutorialStep === 0 && !isOutdoorRecordingActive(),
-          gateBySpeed: state.running && !isOutdoorRecordingActive(),
-          motionActive: Boolean(state.running && !isOutdoorRecordingActive() && state.outdoorMotionSeenAt > 0 && (nowGps - state.outdoorMotionSeenAt) <= 4000),
-          recentStep: Boolean(state.lastOutdoorStepAt > 0 && (nowGps - state.lastOutdoorStepAt) <= 3200),
-          headingMode: state.headingMode,
-          hasAbsoluteCompass: state.hasAbsoluteCompass,
-          filterState: state.gpsFilterState || (state.gpsFilterState = GpsNav.createGpsFilterState())
-        };
-        // Expire bounded post-gap contradiction recovery eligibility after 20s or 3 trusted follow-up fixes (OUT-001E).
-        if (state.gpsRecoveryEligibility && (nowGps > state.gpsRecoveryEligibility.expiresAtMs || state.gpsRecoveryEligibility.trustedFollowups >= 3)) {
-          state.gpsRecoveryEligibility = null;
-          state.gpsContradiction = null;
-        }
-        let filt = GpsNav.filterGpsPosition(filterOpts);
-        if (filt.action === 'ignore') return;
-        const acc = filt.acc;
-        let didContradictionRollback = false;
-        // Bounded contradiction-cluster recovery is ONLY eligible following a recently accepted post-gap relocation (OUT-001D / OUT-001E).
-        const isContradictionEligible = Boolean(
-          state.gpsRecoveryEligibility &&
-          nowGps <= state.gpsRecoveryEligibility.expiresAtMs &&
-          state.gpsRecoveryEligibility.trustedFollowups < 3
-        );
-        if (isContradictionEligible && filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && Number.isFinite(acc) && acc <= 25) {
-          const prevC = state.gpsContradiction;
-          if (prevC && (nowGps - prevC.lastTs) <= 12000) {
-            const cAge = nowGps - prevC.lastTs;
-            const cDelta = Geo.gpsToMeters(latitude, longitude, prevC);
-            const cMaxAgree = Math.min(20, Math.max(8, (prevC.acc + acc) * 0.5 + (Math.max(0, cAge) / 1000) * 2.2));
-            const cObsDelta = (rawObsTs !== null && prevC.lastObsTs !== null) ? (rawObsTs - prevC.lastObsTs) : null;
-            if (Math.hypot(cDelta.x, cDelta.y) <= cMaxAgree) {
-              if (cAge >= MIN_CONFIRM_SEP_MS && (cObsDelta === null || cObsDelta >= MIN_CONFIRM_SEP_MS)) {
-                prevC.count += 1;
-                prevC.lat = latitude;
-                prevC.lon = longitude;
-                prevC.acc = acc;
-                prevC.lastTs = nowGps;
-                prevC.lastObsTs = rawObsTs;
-              }
-            } else {
-              state.gpsContradiction = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
-            }
-          } else {
-            state.gpsContradiction = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
-          }
-          const curC = state.gpsContradiction;
-          const inCooldown = state.gpsLastContradictionRecoveryAt > 0 && (nowGps - state.gpsLastContradictionRecoveryAt) < 10000;
-          const reqCount = inCooldown ? 5 : 3;
-          const reqSpanMs = inCooldown ? 3500 : 1500;
-          const spanMs = nowGps - curC.firstTs;
-          const obsSpanMs = (rawObsTs !== null && curC.firstObsTs !== null) ? (rawObsTs - curC.firstObsTs) : spanMs;
-          if (curC.count >= reqCount && spanMs >= reqSpanMs && obsSpanMs >= reqSpanMs) {
-            state.gpsContradiction = null;
-            state.gpsRecoveryEligibility = null; // Consume eligibility on rollback to prevent oscillation
-            state.gpsLastContradictionRecoveryAt = nowGps;
-            didContradictionRollback = true;
-            filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
-            recordDiag('gps', `contradiction_recovery count=${curC.count} span=${Math.round(spanMs)}ms`);
-          } else if (curC.count >= 2 && state.running && state.gpsOrigin) {
-            silenceDirectionalAudioForGpsLoss();
-          }
-        }
-        // Distinguish time since trusted movement, actual observation silence, and rejected clusters (VERIFIER-7C3D-01):
-        // A cluster born physically implausible must never gain trust just by persisting, while a new returning coherent
-        // cluster at a plausible pedestrian displacement over dtTrusted can recover cleanly after 3 corroborated fixes.
-        // Poor-accuracy spikes (acc > 25m) are ignored here so reacquisition noise never poisons gpsRejectedClusters.
-        if (!isContradictionEligible && filt.action === 'rejected_spike' && !filt.needsConfirm && !filt.duringRefine && filt.reason !== 'post_gap_low_trust' && Number.isFinite(acc) && acc <= 25) {
-          if (!Array.isArray(state.gpsRejectedClusters)) state.gpsRejectedClusters = [];
-          state.gpsRejectedClusters = state.gpsRejectedClusters.filter((c) => (nowGps - c.lastTs) <= 15000);
-          const dtTrustedSec = state.lastGpsTrustedObsAt > 0
-            ? Math.max(0, (nowGps - state.lastGpsTrustedObsAt) / 1000)
-            : 0;
-          const maxPlausibleM = dtTrustedSec * 2.8 + Math.min(5, acc * 0.35);
-          const isPlausibleForTrustedDt = Boolean(
-            dtTrustedSec >= 5 &&
-            Number.isFinite(filt.jump) && filt.jump <= maxPlausibleM
-          );
-          let matchedImplausible = null;
-          for (let i = 0; i < state.gpsRejectedClusters.length; i++) {
-            const c = state.gpsRejectedClusters[i];
-            const cAgeMs = Math.max(0, nowGps - c.lastTs);
-            const dFirst = Geo.gpsToMeters(latitude, longitude, { lat: c.firstLat, lon: c.firstLon });
-            const agreeFirst = Math.min(22, Math.max(15, (c.acc + acc) * 0.5 + 10));
-            let matched = Math.hypot(dFirst.x, dFirst.y) <= agreeFirst;
-            if (!matched && c.implausibleCount >= 3 && cAgeMs <= 4000) {
-              const dLast = Geo.gpsToMeters(latitude, longitude, { lat: c.lat, lon: c.lon });
-              const agreeLast = Math.min(18, Math.max(10, (c.acc + acc) * 0.5 + Math.min(8, (cAgeMs / 1000) * 2.2)));
-              matched = Math.hypot(dLast.x, dLast.y) <= agreeLast;
-            }
-            if (matched) {
-              matchedImplausible = c;
-              break;
-            }
-          }
-          if (matchedImplausible) {
-            const prevAgeMs = Math.max(0, nowGps - matchedImplausible.lastTs);
-            if (!isPlausibleForTrustedDt) matchedImplausible.implausibleCount += 1;
-            if (matchedImplausible.implausibleCount >= 3 && prevAgeMs <= 4000) {
-              matchedImplausible.lat = latitude;
-              matchedImplausible.lon = longitude;
-              matchedImplausible.acc = acc;
-            }
-            matchedImplausible.lastTs = nowGps;
-            matchedImplausible.lastObsTs = rawObsTs;
-            matchedImplausible.count += 1;
-            if (state.gpsInterferenceRecovery && (nowGps - state.gpsInterferenceRecovery.lastTs) > 12000) {
-              state.gpsInterferenceRecovery = null;
-            }
-          } else {
-            if (!isPlausibleForTrustedDt) {
-              state.gpsRejectedClusters.push({
-                firstLat: latitude,
-                firstLon: longitude,
-                lat: latitude,
-                lon: longitude,
-                acc,
-                firstTs: nowGps,
-                lastTs: nowGps,
-                firstObsTs: rawObsTs,
-                lastObsTs: rawObsTs,
-                count: 1,
-                implausibleCount: 1
-              });
-              if (state.gpsRejectedClusters.length > 16) {
-                let evictIdx = 0;
-                for (let i = 1; i < state.gpsRejectedClusters.length; i++) {
-                  const a = state.gpsRejectedClusters[i];
-                  const b = state.gpsRejectedClusters[evictIdx];
-                  if (a.count < b.count || (a.count === b.count && a.lastTs < b.lastTs)) {
-                    evictIdx = i;
-                  }
-                }
-                state.gpsRejectedClusters.splice(evictIdx, 1);
-              }
-            } else {
-              const prevR = state.gpsInterferenceRecovery;
-              if (prevR && (nowGps - prevR.lastTs) <= 12000) {
-                const rAge = nowGps - prevR.lastTs;
-                const rObsDelta = (rawObsTs !== null && prevR.lastObsTs !== null) ? (rawObsTs - prevR.lastObsTs) : null;
-                if (rObsDelta !== null && rObsDelta <= 0) {
-                  recordDiag('gps', 'duplicate_or_ooo_interference_ts');
-                  return;
-                }
-                const rDelta = Geo.gpsToMeters(latitude, longitude, prevR);
-                const rMaxAgree = Math.min(20, Math.max(8, (prevR.acc + acc) * 0.5 + (Math.max(0, rAge) / 1000) * 2.2));
-                if (Math.hypot(rDelta.x, rDelta.y) <= rMaxAgree) {
-                  if (rAge >= MIN_CONFIRM_SEP_MS && (rObsDelta === null || rObsDelta >= MIN_CONFIRM_SEP_MS)) {
-                    prevR.count += 1;
-                    prevR.lat = latitude;
-                    prevR.lon = longitude;
-                    prevR.acc = acc;
-                    prevR.lastTs = nowGps;
-                    prevR.lastObsTs = rawObsTs;
-                  }
-                } else {
-                  state.gpsInterferenceRecovery = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
-                }
-              } else {
-                state.gpsInterferenceRecovery = { lat: latitude, lon: longitude, acc, count: 1, firstTs: nowGps, lastTs: nowGps, firstObsTs: rawObsTs, lastObsTs: rawObsTs };
-              }
-              const curR = state.gpsInterferenceRecovery;
-              const rSpanMs = nowGps - curR.firstTs;
-              const rObsSpanMs = (rawObsTs !== null && curR.firstObsTs !== null) ? (rawObsTs - curR.firstObsTs) : rSpanMs;
-              if (curR.count >= 3 && rSpanMs >= 1500 && rObsSpanMs >= 1500) {
-                state.gpsInterferenceRecovery = null;
-                state.gpsRejectedClusters = [];
-                filt = GpsNav.filterGpsPosition(Object.assign({}, filterOpts, { confirmedAfterGap: true }));
-                recordDiag('gps', `interference_cluster_recovery count=${curR.count} span=${Math.round(rSpanMs)}ms dtTrusted=${Math.round(dtTrustedSec)}s`);
-              } else if (state.running && state.gpsOrigin) {
-                silenceDirectionalAudioForGpsLoss();
-              }
-            }
-          }
-        }
-        const isAcceptedFix = filt.action === 'lock' || filt.action === 'refine' || filt.action === 'move' || filt.action === 'jitter';
-        if (isAcceptedFix) {
-          state.gpsPendingConfirm = null;
-          state.gpsContradiction = null;
-          state.gpsInterferenceRecovery = null;
-          state.gpsRejectedClusters = [];
-          if (filt.action === 'move' && filt.isRecovery) {
-            state.gpsRecoveryAwaitingFollowup = true;
-          } else {
-            state.gpsRecoveryAwaitingFollowup = false;
-          }
-          if (filt.action === 'move' && filt.isRecovery && !didContradictionRollback) {
-            // Open bounded recovery eligibility window (20s or 3 trusted follow-up fixes) after a post-gap relocation.
-            state.gpsRecoveryEligibility = {
-              acceptedAtMs: nowGps,
-              expiresAtMs: nowGps + 20000,
-              trustedFollowups: 0,
-              prevX: filt.prevX,
-              prevY: filt.prevY
-            };
-          } else if (filt.action === 'lock' || filt.action === 'refine') {
-            state.gpsRecoveryEligibility = null;
-          } else if (state.gpsRecoveryEligibility && (filt.action === 'move' || filt.action === 'jitter')) {
-            state.gpsRecoveryEligibility.trustedFollowups += 1;
-            if (state.gpsRecoveryEligibility.trustedFollowups >= 3) {
-              state.gpsRecoveryEligibility = null;
-            }
-          }
-        }
-        if (isAcceptedFix || filt.action === 'low_accuracy') {
-          state.gpsAccuracy = Number.isFinite(acc) ? acc : null;
-        }
-        if (filt.action === 'low_accuracy') {
-          if (state.running && state.gpsOrigin) silenceDirectionalAudioForGpsLoss();
-          if (state.running && state.gpsOrigin && !state.gpsUnreliableAnnounced && !isBrowsingMenus()) {
-            state.gpsUnreliableAnnounced = true;
-            speakSystem(t().msgGpsUnreliableStop, true);
-          }
-          if (!isBrowsingMenus()) {
-            updateGpsStatusUI();
-            renderUI(undefined, true);
-          }
-          return;
-        }
-        if (filt.action === 'rejected_spike' && filt.needsConfirm) {
-          state.gpsPendingConfirm = { lat: latitude, lon: longitude, acc, ts: nowGps, obsTs: rawObsTs };
-          if (state.running && state.gpsOrigin) silenceDirectionalAudioForGpsLoss();
-          recordDiag('gps', `gap_confirm_pending jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
-          if (!isBrowsingMenus()) {
-            updateGpsStatusUI();
-            renderUI(undefined, true);
-          }
-          return;
-        }
-        if (isAcceptedFix) {
-          const wasInterrupted = Boolean(state.gpsSignalLost || state.gpsUnreliableAnnounced);
-          state.lastGpsTrustedObsAt = nowGps;
-          state.lastGpsAnyObsAt = nowGps;
-          if (rawObsTs !== null) state.lastGpsObsEpochMs = rawObsTs;
-          state.gpsReceiptLagMs = fixAge;
-          state.gpsLatestLatLon = { lat: latitude, lon: longitude, acc, ts: nowGps - fixAge, lagMs: fixAge };
-          if (wasInterrupted && acc <= GPS_THRESHOLDS.gameplayMaxAccM) {
-            state.gpsSignalLost = false;
-            state.gpsUnreliableAnnounced = false;
-            updateContinuousSpeechDucking();
-            if (!isBrowsingMenus()) {
-              const myRecSeq = ++gpsRecoveryAnnounceSeq;
-              const rem = getCurrentAdventureObjectiveReminder();
-              const recMsg = typeof t().msgGpsRecoveredObjective === 'function' ? t().msgGpsRecoveredObjective(rem) : t().msgGpsRecovered;
-              state.boundaryPriorityUntil = Math.max(state.boundaryPriorityUntil || 0, nowGps + 2500);
-              const hasRecordedRecoveryClip = Boolean(!chkSrMode.checked && chkSpeech.checked && audioCtx && voiceBus && EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|gps_recovered`]);
-              const onRecoveredClipEnd = (hasRecordedRecoveryClip && rem) ? () => {
-                if (myRecSeq !== gpsRecoveryAnnounceSeq || !state.running || state.mode !== 'gps' || !isGpsReady() || isBrowsingMenus() || state.activeRiddle || state.activeMovement || chkSrMode.checked) return;
-                const liveRem = getCurrentAdventureObjectiveReminder();
-                if (liveRem) speakSystem(liveRem, false, null, true);
-              } : null;
-              speakSystem(recMsg, true, ['gps_recovered'], false, onRecoveredClipEnd);
-            }
-          }
-        }
-
-        const syncGpsPresetForOrigin = (origin) => {
-          if (!state.osm.preset) return false;
-          const offMap = getOfflinePresetMap(state.osm.preset);
-          const presetOrigin = (offMap && offMap.origin) || OSM_PRESETS[state.osm.preset];
-          if (!presetOrigin) return false;
-          const d = Geo.gpsToMeters(origin.lat, origin.lon, presetOrigin);
-          const distM = Math.hypot(d.x, d.y);
-          const maxDist = offMap ? ((offMap.radiusM || 3000) + 300) : 2500;
-          if (distM > maxDist) {
-            const prevPreset = state.osm.preset;
-            const L = t();
-            const presetLabelMap = {
-              klambratun: L.presetKlambratun,
-              laugardalur: L.presetLaugardalur,
-              tjornin: L.presetTjornin,
-              vedurstofuhaed: L.presetVedurstofuhaed,
-              raudavatn: L.presetRaudavatn,
-              oskjuhlid: L.presetOskjuhlid
-            };
-            const presetName = (offMap && offMap.name) || presetLabelMap[prevPreset] || prevPreset;
-            state.osm.preset = '';
-            clearOsmMapData({ statusKey: 'osmStatusIdle' });
-            if (osmPresetSelect) setValIfChanged(osmPresetSelect, '');
-            if (state.osm.autoFlippedPathsOnly) {
-              state.osm.mode = 'parks_paths';
-              state.osm.autoFlippedPathsOnly = false;
-              if (osmModeSelect) setValIfChanged(osmModeSelect, 'parks_paths');
-            }
-            savePrefs();
-            if (!isBrowsingMenus()) updateOsmStatusUI();
-            if (typeof L.msgOsmOutOfArea === 'function') {
-              const outMsg = L.msgOsmOutOfArea(presetName);
-              addLog(outMsg);
-              if (!isBrowsingMenus()) speakSystem(outMsg, false);
-            }
-            return false;
-          }
-          if (offMap && state.osm.mode !== 'off') {
-            applyOfflinePresetPaths(state.osm.preset, origin, { quiet: true, fallbackToPresetOrigin: false });
-            return true;
-          }
-          return false;
-        };
-
-        if (filt.action === 'lock') {
-          invalidatePendingOsmFetches();
-          recordDiag('gps', `lock acc=${Math.round(acc)}m`);
-          state.gpsOrigin = filt.origin;
-          state.gpsOriginAccuracy = filt.originAccuracy;
-          state.player.x = 0;
-          state.player.y = 0;
-          state.lastGpsMoveAt = nowGps;
-          reprojectActiveCustomZone();
-          reprojectActiveLinearRoute({ anchorHome: true });
-          if (state.linearRoute && state.linearRoute.recording && (state.linearRoute.draftPoints.length === 0 || (state.linearRoute.draftPoints.length === 1 && !state.linearRoute.draftPoints[0].hasRealGps))) {
-            state.linearRoute.draftPoints = [{ lat: latitude, lon: longitude, acc, auto: false, hasRealGps: true }];
-            state.linearRoute.prevLegPt = { lat: latitude, lon: longitude };
-            renderLinearRouteUI();
-          }
-          const appliedOfflinePreset = syncGpsPresetForOrigin(state.gpsOrigin);
-          if (state.tutorialStep === 0) spawnParkTargets(true);
-          addLog(`GPS lock (±${Math.round(acc)}m)`);
-          if (state.osm.mode !== 'off' && !appliedOfflinePreset && !autoFetchedOsmForOrigin) {
-            autoFetchedOsmForOrigin = true;
-            fetchOsmMapForOrigin(state.gpsOrigin);
-          }
-        } else if (filt.action === 'refine') {
-          invalidatePendingOsmFetches();
-          state.gpsOrigin = filt.origin;
-          state.gpsOriginAccuracy = filt.originAccuracy;
-          state.player.x = 0;
-          state.player.y = 0;
-          state.lastGpsMoveAt = nowGps;
-          reprojectActiveCustomZone();
-          reprojectActiveLinearRoute({ anchorHome: true });
-          const appliedOfflinePreset = syncGpsPresetForOrigin(state.gpsOrigin);
-          if (!appliedOfflinePreset) {
-            if (state.osm.mode !== 'off' && state.osm.autoOfflinePack && getOfflinePresetMap(state.osm.autoOfflinePack)) {
-              applyOfflinePresetPaths(state.osm.autoOfflinePack, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: false });
-            } else if (state.osm.active && state.osm.origin && Number.isFinite(state.osm.origin.lat) && Number.isFinite(state.osm.origin.lon)) {
-              const shift = Geo.gpsToMeters(state.osm.origin.lat, state.osm.origin.lon, state.gpsOrigin);
-              if (Math.hypot(shift.x, shift.y) > 0.01) {
-                const shifted = translateOsmLocalData(state.osm, shift.x, shift.y);
-                applyOsmDataToState(shifted, state.gpsOrigin);
-                state.osm.fetchedCenter = { x: 0, y: 0 };
-              }
-            }
-          }
-          spawnParkTargets(false);
-          addLog(`GPS refined (±${Math.round(acc)}m)`);
-          if (state.osm.mode !== 'off' && !appliedOfflinePreset) {
-            const keepExisting = Boolean(state.osm.active);
-            fetchOsmMapForOrigin(state.gpsOrigin, { quiet: keepExisting, preserveExistingOnError: keepExisting });
-          }
-        } else if (filt.action === 'rejected_spike') {
-          if (!filt.needsConfirm && filt.reason !== 'post_gap_low_trust') {
-            state.lastGpsAnyObsAt = nowGps;
-          }
-          recordDiag('gps', `spike jump=${Math.round(filt.jump || 0)}m acc=${Math.round(acc)}m`);
-          if (!isBrowsingMenus()) {
-            updateGpsStatusUI();
-            renderUI(undefined, true);
-          }
-          return;
-        } else if (filt.action === 'move') {
-          if (filt.jump >= 2.0) dismissLevelBanner();
-          state.lastGpsMoveAt = nowGps;
-          if (!filt.isRecovery) {
-            recordPlayerMovement(filt.prevX, filt.prevY, filt.x, filt.y, filt.walkCredit);
-          }
-          state.player.x = filt.x;
-          state.player.y = filt.y;
-          if (!filt.isRecovery && state.linearRoute && state.linearRoute.recording) {
-            feedLinearRouteGpsPoint(latitude, longitude, acc);
-          }
-          if (!filt.isRecovery && state.customZone && state.customZone.phase === 'recording' && GpsNav.checkLoopCloseAlert(state.customZone.draftCorners, latitude, longitude, state.customZone.announcedLoopClose, 5.5)) {
-            state.customZone.announcedLoopClose = true;
-            playZoneLoopClosePing();
-            haptic([25, 35, 25]);
-            speakSystem(t().msgZoneNearStart, false, ['zone_near_start']);
-          }
-          if (filt.headingUpdated) {
-            state.player.heading = filt.heading;
-          }
-          // Slide offline recorded preset path window along with the walker across the 3 km area (zero network)
-          const activeOfflineKey = getOfflinePresetMap(state.osm.preset)
-            ? state.osm.preset
-            : (getOfflinePresetMap(state.osm.autoOfflinePack) ? state.osm.autoOfflinePack : '');
-          if (state.osm.mode !== 'off' && activeOfflineKey && state.tutorialStep === 0) {
-            const fc = state.osm.fetchedCenter || { x: 0, y: 0 };
-            if (Math.hypot(filt.x - fc.x, filt.y - fc.y) >= 65) {
-              applyOfflinePresetPaths(activeOfflineKey, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: false });
-            }
-          }
-          if (state.running && !filt.isRecovery) tick();
-        }
-        if (!isBrowsingMenus()) {
-          updateGpsStatusUI();
-          renderUI(undefined, true);
-        }
-      };
-
-      const onGpsErr = (err) => {
-        if (myGpsSession !== gpsSessionSeq || state.mode !== 'gps') return;
-        const code = err && typeof err.code === 'number' ? err.code : 2;
-        const detail = err && err.message ? err.message : 'unavailable';
-        addLog(`GPS (${code}): ${detail}`);
-        if (code === 1) {
-          state.permissions.geolocation = 'denied';
-          clearActiveGpsWatch();
-          invalidatePendingOsmFetches();
-          enableSimMode({ silent: true });
-          updateGpsStatusUI();
-          speakSystem(t().msgGpsDenied, true);
-          return;
-        }
-        if (!state.gpsSignalLost) {
-          state.gpsSignalLost = true;
-          if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
-          silenceDirectionalAudioForGpsLoss();
-          if (!isBrowsingMenus()) {
-            state.lastDisplayedReady = false;
-            updateGpsStatusUI();
-            state.gpsUnreliableAnnounced = Boolean(state.running && state.gpsOrigin);
-            speakSystem(state.gpsUnreliableAnnounced ? t().msgGpsUnreliableStop : t().msgGpsError, true);
-          }
-        }
-      };
-
-      if (DEV_SIM_ENABLED && (simGeoPerm !== null || !hasNativeGeo)) {
-        state.gpsWatchId = devSim.geoWatchNextId++;
-        state.gpsWatchIsSim = true;
-        devSim.geoWatchSuccess = onGpsPos;
-        devSim.geoWatchError = onGpsErr;
-        if (simGeoPerm === 'denied') {
-          onGpsErr({ code: 1, message: 'User denied Geolocation' });
-        }
-      } else {
-        devSim.geoWatchSuccess = DEV_SIM_ENABLED ? onGpsPos : null;
-        devSim.geoWatchError = DEV_SIM_ENABLED ? onGpsErr : null;
-        state.gpsWatchIsSim = false;
-        state.gpsWatchId = navigator.geolocation.watchPosition(
-          onGpsPos,
-          onGpsErr,
-          { enableHighAccuracy: true, maximumAge: 1000, timeout: 12000 }
-        );
-      }
-    } finally {
-      state.gpsStarting = false;
-    }
-  }
-
-  function enableSimMode(opts = {}) {
-    const wasNonSim = state.mode !== 'sim';
-    if (wasNonSim) {
-      if (state.tutorialStep > 0) {
-        endTutorial(false, { skipSpawn: true });
-        clearTargets();
-      }
-      releasePortalQueue(false);
-      state.walkGoalProgress = 0;
-    }
-    resetCustomZoneDraft();
-    resetLinearRouteDraft();
-    clearActiveGpsWatch();
-    invalidatePendingOsmFetches();
-    window.removeEventListener('deviceorientationabsolute', handleOrientation, true);
-    window.removeEventListener('deviceorientation', handleOrientation, true);
-    window.removeEventListener('devicemotion', handleDeviceMotionEvent);
-    if (state.mode === 'indoor' && indoorTracker) {
-      indoorTracker.onModeDeactivated(nowPerf(), captureCurrentIndoorReference());
-    }
-    state.mode = 'sim';
-    syncPositionRecoveryUI();
-    if (indoorBoundaryBanner) indoorBoundaryBanner.classList.add('hidden');
-    state.indoorFallbackControls = false;
-    state.indoorOriginDeg = null;
-    state.gpsAccuracy = null;
-    state.gpsSignalLost = false;
-    if (wasNonSim && state.tutorialStep === 0) {
-      state.player.x = 0;
-      state.player.y = 0;
-      state.player.heading = 0;
-      spawnParkTargets(false);
-    }
-    applyDisplayVisibility();
-    applyLanguage();
-    if (!opts || !opts.silent) {
-      addLog(t().msgSimBack);
-    }
-  }
+  const _PlayModes = _mod_PlayModes.createPlayModesController({
+    DEV_SIM_ENABLED,
+    EMBEDDED_AUDIO,
+    GPS_THRESHOLDS,
+    Geo,
+    GpsNav,
+    OSM_PRESETS,
+    addLog: (...a) => addLog(...a),
+    applyDisplayVisibility: (...a) => applyDisplayVisibility(...a),
+    applyLanguage: (...a) => applyLanguage(...a),
+    applyOfflinePresetPaths: (...a) => applyOfflinePresetPaths(...a),
+    applyOsmDataToState: (...a) => applyOsmDataToState(...a),
+    attachIndoorOrientationListeners: (...a) => attachIndoorOrientationListeners(...a),
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    btnAnnounce,
+    btnStart,
+    cancelIndoorRoomMapping: (...a) => cancelIndoorRoomMapping(...a),
+    cancelStrideCalibration: (...a) => cancelStrideCalibration(...a),
+    captureCurrentIndoorReference: (...a) => captureCurrentIndoorReference(...a),
+    chkSpeech,
+    chkSrMode,
+    clearActiveGpsWatch: (...a) => clearActiveGpsWatch(...a),
+    clearOsmMapData: (...a) => clearOsmMapData(...a),
+    clearTargets: (...a) => clearTargets(...a),
+    closeSettings: (...a) => closeSettings(...a),
+    closeStartPrompt: (...a) => closeStartPrompt(...a),
+    get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
+    dismissLevelBanner: (...a) => dismissLevelBanner(...a),
+    endTutorial: (...a) => endTutorial(...a),
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    feedLinearRouteGpsPoint: (...a) => feedLinearRouteGpsPoint(...a),
+    fetchOsmMapForOrigin: (...a) => fetchOsmMapForOrigin(...a),
+    getCreatureById: (...a) => getCreatureById(...a),
+    getCurrentAdventureObjectiveReminder: (...a) => getCurrentAdventureObjectiveReminder(...a),
+    getCurrentIndoorRoomGeometry: (...a) => getCurrentIndoorRoomGeometry(...a),
+    getOfflinePresetMap: (...a) => getOfflinePresetMap(...a),
+    get_gpsRecoveryAnnounceSeq: () => (typeof gpsRecoveryAnnounceSeq !== 'undefined' ? gpsRecoveryAnnounceSeq : null),
+    get_gpsSessionSeq: () => (typeof gpsSessionSeq !== 'undefined' ? gpsSessionSeq : null),
+    handleDeviceMotionEvent,
+    handleOrientation,
+    haptic,
+    hideAudioRecoveryBanner: (...a) => hideAudioRecoveryBanner(...a),
+    hideIntroNextActionCard: (...a) => hideIntroNextActionCard(...a),
+    indoorBoundaryBanner,
+    get_indoorDriftLeash: () => (typeof indoorDriftLeash !== 'undefined' ? indoorDriftLeash : null),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_indoorStartSuperseded: () => (typeof indoorStartSuperseded !== 'undefined' ? indoorStartSuperseded : null),
+    get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    initAudio: (...a) => initAudio(...a),
+    invalidatePendingOsmFetches: (...a) => invalidatePendingOsmFetches(...a),
+    isAudioRecoveryBlocking: (...a) => isAudioRecoveryBlocking(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isEligibleForIntroHunt: (...a) => isEligibleForIntroHunt(...a),
+    isGpsReady: (...a) => isGpsReady(...a),
+    isIndoorRoomActive: (...a) => isIndoorRoomActive(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
+    isPositionConfirmationRequired: (...a) => isPositionConfirmationRequired(...a),
+    nowEpoch,
+    nowPerf,
+    openStartPrompt: (...a) => openStartPrompt(...a),
+    osmModeSelect,
+    osmPresetSelect,
+    get_outdoorPdr: () => (typeof outdoorPdr !== 'undefined' ? outdoorPdr : null),
+    playZoneLoopClosePing: (...a) => playZoneLoopClosePing(...a),
+    presentPositionConfirmationUI: (...a) => presentPositionConfirmationUI(...a),
+    reassertMediaAnchor: (...a) => reassertMediaAnchor(...a),
+    recordDiag: (...a) => recordDiag(...a),
+    recordPlayerMovement: (...a) => recordPlayerMovement(...a),
+    releasePortalQueue: (...a) => releasePortalQueue(...a),
+    renderLinearRouteUI: (...a) => renderLinearRouteUI(...a),
+    renderUI: (...a) => renderUI(...a),
+    reprojectActiveCustomZone: (...a) => reprojectActiveCustomZone(...a),
+    reprojectActiveLinearRoute: (...a) => reprojectActiveLinearRoute(...a),
+    requestMotionPermissions: (...a) => requestMotionPermissions(...a),
+    requestWakeLock: (...a) => requestWakeLock(...a),
+    resetCustomZoneDraft: (...a) => resetCustomZoneDraft(...a),
+    resetIndoorSensorWatchdog: (...a) => resetIndoorSensorWatchdog(...a),
+    resetLinearRouteDraft: (...a) => resetLinearRouteDraft(...a),
+    savePrefs: (...a) => savePrefs(...a),
+    setLabelWithIcon,
+    setQuickDrawerOpen: (...a) => setQuickDrawerOpen(...a),
+    setValIfChanged,
+    showAudioRecoveryBanner: (...a) => showAudioRecoveryBanner(...a),
+    silenceDirectionalAudioForGpsLoss: (...a) => silenceDirectionalAudioForGpsLoss(...a),
+    simControls,
+    spawnParkTargets,
+    speakSystem: (...a) => speakSystem(...a),
+    startMediaAnchor: (...a) => startMediaAnchor(...a),
+    startPromptCard,
+    startTickLoop: (...a) => startTickLoop(...a),
+    state,
+    stopTickLoop: (...a) => stopTickLoop(...a),
+    switchTab: (...a) => switchTab(...a),
+    syncPositionRecoveryUI: (...a) => syncPositionRecoveryUI(...a),
+    syncSessionControlRow: (...a) => syncSessionControlRow(...a),
+    t,
+    tick: (...a) => tick(...a),
+    translateOsmLocalData: (...a) => translateOsmLocalData(...a),
+    updateContinuousSpeechDucking: (...a) => updateContinuousSpeechDucking(...a),
+    updateGpsStatusUI: (...a) => updateGpsStatusUI(...a),
+    updateOsmStatusUI: (...a) => updateOsmStatusUI(...a),
+    validateIndoorCalibration: (...a) => validateIndoorCalibration(...a),
+    get_voiceBus: () => (typeof voiceBus !== 'undefined' ? voiceBus : null),
+    set_indoorStartSuperseded: (v) => { indoorStartSuperseded = v; return v; },
+    set_gpsSessionSeq: (v) => { gpsSessionSeq = v; return v; },
+    set_gpsRecoveryAnnounceSeq: (v) => { gpsRecoveryAnnounceSeq = v; return v; }
+  });
+  async function enableIndoorMode(autoStart = false, opts = {}) { return _PlayModes.enableIndoorMode(autoStart, opts); }
+  async function startIndoorFromCenter(opts = {}) { return _PlayModes.startIndoorFromCenter(opts); }
+  async function enableGpsMode(opts = {}) { return _PlayModes.enableGpsMode(opts); }
+  function enableSimMode(opts = {}) { return _PlayModes.enableSimMode(opts); }
 
   function closeSettings() {
     switchTab('play');
@@ -5385,121 +4028,7 @@
     'sound', 'movement', 'direction', 'screen_reader', 'gps', 'story', 'offline', 'freeze', 'other'
   ]);
 
-  function getGeneralPlatformCategory() {
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
-    if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
-    if (/Android/i.test(ua)) return 'Android';
-    if (/Mobile/i.test(ua)) return 'Mobile';
-    return 'Browser';
-  }
-
-  const ALLOWED_DIAG_EVENT_TAGS = new Set([
-    'info', 'error', 'audio', 'gps', 'motion', 'sensor', 'story', 'riddle',
-    'movement', 'boundary', 'storage', 'offline', 'permission', 'practice', 'tutorial', 'portal'
-  ]);
-  const ALLOWED_PLATFORMS = new Set(['iOS', 'Android', 'Mobile', 'Browser']);
-  const ALLOWED_MODES = new Set(['indoor', 'gps', 'sim']);
-  const ALLOWED_AGES = new Set(['under6', 'age6to12', 'adult']);
-  const ALLOWED_TONES = new Set(['auto', 'kid', 'explorer']);
-  const ALLOWED_AUDIO_STATES = new Set(['running', 'suspended', 'interrupted', 'closed', 'idle']);
-  const ALLOWED_PERMS = new Set(['granted', 'denied', 'prompt', 'unsupported', 'unknown', 'pending']);
-  const ALLOWED_GPS_BUCKETS = new Set(['none', '<=10m', '11-30m', '>30m']);
   const MAX_PENDING_BUG_REPORTS = 5;
-
-  function inferReportCategory(rawCategory, typedNote) {
-    if (ALLOWED_REPORT_CATEGORIES.has(rawCategory) && rawCategory !== 'other') return rawCategory;
-    const s = String(typedNote || '').toLowerCase();
-    // Check screen-reader/accessibility keywords BEFORE sound so "VoiceOver lost focus" is never misclassified as sound.
-    if (/voiceover|talkback|screen\s*reader|focus|fókus|skjáles|skærmlæs|a11y|aðgeng|tilgæng/.test(s)) return 'screen_reader';
-    if (/movement|step|walk|motion|gyro|skref|ganga|hreyf|skridt|bevæg/.test(s)) return 'movement';
-    if (/dir|turn|compass|north|heading|stefn|snún|retning|drej/.test(s)) return 'direction';
-    if (/sound|audio|voice|speech|hljóð|tal|lyd/.test(s)) return 'sound';
-    if (/gps|outdoor|úti|uden/.test(s)) return 'gps';
-    if (/story|chapter|saga|kafl|historie|kapitel/.test(s)) return 'story';
-    if (/offline|cache|netteng|án nets/.test(s)) return 'offline';
-    if (/freeze|frozen|stuck|crash|stopp|fros/.test(s)) return 'freeze';
-    return ALLOWED_REPORT_CATEGORIES.has(rawCategory) ? rawCategory : 'other';
-  }
-
-  function sanitizeSafeDiagnosticsObject(parsed) {
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const permsIn = (parsed.perms && typeof parsed.perms === 'object' && !Array.isArray(parsed.perms)) ? parsed.perms : {};
-    const countsIn = (parsed.eventCounts && typeof parsed.eventCounts === 'object' && !Array.isArray(parsed.eventCounts)) ? parsed.eventCounts : {};
-    const safeCounts = {};
-    for (const k of Object.keys(countsIn)) {
-      if (ALLOWED_DIAG_EVENT_TAGS.has(k)) {
-        const n = Number(countsIn[k]);
-        if (Number.isFinite(n) && n >= 0) safeCounts[k] = Math.min(9999, Math.floor(n));
-      }
-    }
-    // Reconstruct strictly from allowlisted fields; discard all unknown or injected properties.
-    return {
-      schema: 'safe-v2',
-      platform: ALLOWED_PLATFORMS.has(parsed.platform) ? parsed.platform : getGeneralPlatformCategory(),
-      mode: ALLOWED_MODES.has(parsed.mode) ? parsed.mode : 'indoor',
-      lang: ['is', 'en', 'da'].includes(parsed.lang) ? parsed.lang : 'is',
-      ageProfile: ALLOWED_AGES.has(parsed.ageProfile) ? parsed.ageProfile : 'age6to12',
-      toneStyle: ALLOWED_TONES.has(parsed.toneStyle) ? parsed.toneStyle : 'auto',
-      srMode: Boolean(parsed.srMode),
-      speechOn: Boolean(parsed.speechOn),
-      portalOn: Boolean(parsed.portalOn),
-      audioState: ALLOWED_AUDIO_STATES.has(parsed.audioState) ? parsed.audioState : 'idle',
-      perms: {
-        motion: ALLOWED_PERMS.has(permsIn.motion) ? permsIn.motion : 'unknown',
-        orientation: ALLOWED_PERMS.has(permsIn.orientation) ? permsIn.orientation : 'unknown',
-        geo: ALLOWED_PERMS.has(permsIn.geo) ? permsIn.geo : 'unknown'
-      },
-      gpsAccuracyBucket: ALLOWED_GPS_BUCKETS.has(parsed.gpsAccuracyBucket) ? parsed.gpsAccuracyBucket : 'none',
-      indoorAreaType: parsed.indoorAreaType === 'room' ? 'room' : 'radius',
-      catchesTotal: Number.isFinite(Number(parsed.catchesTotal)) ? Math.max(0, Math.min(99999, Math.floor(Number(parsed.catchesTotal)))) : 0,
-      level: Number.isFinite(Number(parsed.level)) ? Math.max(1, Math.min(10, Math.floor(Number(parsed.level)))) : 1,
-      eventCounts: safeCounts
-    };
-  }
-
-  function buildTransmissibleDiagnostics() {
-    const gpsReadiness = (typeof getGpsReadinessState === 'function') ? getGpsReadinessState() : null;
-    const gpsAcc = Number(state.gpsAccuracy);
-    const hasUsableGpsAcc = Boolean(
-      Number.isFinite(gpsAcc) && gpsAcc > 0 &&
-      (Boolean(gpsReadiness && gpsReadiness.ready) || Boolean(state.gpsOrigin && state.gpsLatestLatLon))
-    );
-    const gpsBucket = !hasUsableGpsAcc
-      ? 'none'
-      : (gpsAcc <= 10 ? '<=10m' : (gpsAcc <= 30 ? '11-30m' : '>30m'));
-    const eventCounts = {};
-    if (diag && typeof diag.getEventCounts === 'function') {
-      const rawCounts = diag.getEventCounts();
-      for (const k of Object.keys(rawCounts || {})) {
-        if (ALLOWED_DIAG_EVENT_TAGS.has(k)) {
-          eventCounts[k] = Math.min(9999, Math.floor(Number(rawCounts[k]) || 0));
-        }
-      }
-    }
-    const safeObj = sanitizeSafeDiagnosticsObject({
-      schema: 'safe-v2',
-      platform: getGeneralPlatformCategory(),
-      mode: state.mode,
-      lang: state.lang,
-      ageProfile: state.ageProfile,
-      toneStyle: state.toneStyle,
-      srMode: Boolean(chkSrMode && chkSrMode.checked),
-      speechOn: Boolean(chkSpeech && chkSpeech.checked),
-      portalOn: Boolean(isHomePortalActive()),
-      audioState: audioCtx ? audioCtx.state : 'idle',
-      perms: {
-        motion: state.permissions.motion || 'unknown',
-        orientation: state.permissions.orientation || 'unknown',
-        geo: state.permissions.geolocation || 'unknown'
-      },
-      gpsAccuracyBucket: gpsBucket,
-      indoorAreaType: isIndoorRoomActive() ? 'room' : 'radius',
-      catchesTotal: Number(state.catchesTotal) || 0,
-      level: Number(state.level) || 1,
-      eventCounts
-    });
-    return JSON.stringify(safeObj);
-  }
 
   const _mod_OpsBugReporter = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./ops-bug-reporter.js')
@@ -5713,250 +4242,9 @@
   // =========================================================================
   // Indoor 3D Attitude, Heading & Walking-Band Step Engine (shared from engine/pdr-motion.js)
   // =========================================================================
-  function detectGravityPolaritySign() {
-    return PdrMotion.detectGravityPolaritySign(
-      typeof navigator !== 'undefined' ? navigator : null,
-      DEV_SIM_ENABLED ? devSim.polaritySign : undefined
-    );
-  }
 
   const indoorPdr = new PdrMotion.IndoorPdrEngine();
   const outdoorPdr = new PdrMotion.IndoorPdrEngine({ outdoorLegacy: true });
-
-  let motionEventCount = 0;
-  function handleDeviceMotionEvent(ev) {
-    if (DEV_SIM_ENABLED && devSim.sensorsUnavailable) return;
-    // MOV-006: Ignore all movement, scoring, and calibration samples while the app is hidden.
-    if (typeof document !== 'undefined' && document.hidden) {
-      if (state.mode === 'indoor' && (state.running || state.sessionConfigured || state.wasHiddenWhileRunning) && hasUnobservedMotionSample(ev)) {
-        if (indoorTracker) {
-          indoorTracker.onObservedMotionWhileSuspended(nowPerf());
-          syncIndoorTrackerToState();
-        } else {
-            state.indoorTrackingConfidence = 'interrupted';
-        }
-      }
-      if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
-        indoorPdr.clearPendingMotion();
-      }
-      return;
-    }
-    motionEventCount++;
-    const roomRec = isIndoorRoomRecording();
-    const strideCalActive = Boolean(state.strideCal && state.strideCal.active);
-    const practiceActive = Boolean(typeof practiceState !== 'undefined' && practiceState.active && !practiceState.paused);
-    if (!state.running && !roomRec && !strideCalActive && !practiceActive) {
-      if (state.mode === 'indoor' && state.sessionConfigured && hasUnobservedMotionSample(ev)) {
-        if (indoorTracker) {
-          indoorTracker.onObservedMotionWhileSuspended(nowPerf());
-          syncIndoorTrackerToState();
-        } else {
-            state.indoorTrackingConfidence = 'interrupted';
-        }
-      }
-      return;
-    }
-    if (state.mode === 'indoor' && !isIndoorMovementAllowed() && !roomRec && !strideCalActive && !practiceActive) return;
-    const now = nowPerf();
-    const isOutdoorMotion = (state.mode === 'gps' && !practiceActive && !roomRec && !strideCalActive);
-    const activePdr = isOutdoorMotion ? outdoorPdr : indoorPdr;
-    const prevHeading = practiceActive ? practiceState.practicePlayer.heading : state.player.heading;
-    activePdr.headingDeg = prevHeading;
-
-    // Practice always uses indoor gyro/orientation fusion regardless of outdoor GPS/course heading settings.
-    // MOV-003: Also allow gyro fallback in indoor compass mode if orientation events have stalled (>2.5s).
-    const orientStalled = Boolean(state.lastOrientationAt && (now - state.lastOrientationAt > 2500));
-    const useGyroHeading = practiceActive || (state.mode === 'indoor' && (state.indoorHeadingMode === 'gyro' || !state.hasOrientationHeading || orientStalled));
-    const res = activePdr.update({
-      nowMs: now,
-      accWithGrav: ev.accelerationIncludingGravity,
-      linAcc: ev.acceleration,
-      rotationRate: ev.rotationRate,
-      polaritySign: detectGravityPolaritySign(),
-      sensMode: state.indoorStepSens || 'medium',
-      baseStrideM: state.strideM || 0.52,
-      adaptiveStride: state.adaptiveStride !== false,
-      calibratedSwingRef: (!isOutdoorMotion && state.strideActiveSource === 'calibrated' && Number.isFinite(state.personalSwingRef)) ? state.personalSwingRef : null,
-      shakeEnabled: !!chkShakeGreet.checked && !state.activeMovement && !state.activeRiddle && state.running && !practiceActive,
-      allowGyroHeading: useGyroHeading || !!state.activeMovement || practiceActive
-    });
-
-    if (!isOutdoorMotion && (res.hasValidAccel || res.gyroUpdated || (res.gyroStationary && !res.gyroFrozen))) {
-      recordIndoorMotionGap(now, state.lastMotionEventAt);
-      state.lastMotionEventAt = now;
-    }
-    if (!isOutdoorMotion && (res.gyroUpdated || (res.gyroStationary && !res.gyroFrozen))) {
-      state.lastGyroValidAt = now;
-      if (res.gyroUpdated) {
-        if (practiceActive) {
-          practiceState.lastGyroRawCompassDeg = state.lastRawCompassDeg;
-        } else {
-          state.lastGyroRawCompassDeg = state.lastRawCompassDeg;
-        }
-      }
-    }
-
-    if (practiceActive) {
-      if (document.hidden || practiceState.boundarySuspended || practiceState.phase === 'boundary_recovery' || practiceState.phase === 'need_safe_origin' || practiceState.phase === 'awaiting_permission' || practiceState.phase === 'paused_after_permission' || practiceState.phase === 'done') {
-        return;
-      }
-      // Empty motion events must never refresh sensor health.
-      if (!res.hasValidAccel && !res.hasValidRot) return;
-      if (res.hasValidAccel) practiceState.lastValidAccelAt = now;
-      if (res.hasValidRot && (res.gyroUpdated || res.gyroStationary)) {
-        practiceState.lastValidHeadingAt = now;
-      }
-      practiceState.lastSensorPacketAt = now;
-      practiceState.sensorStatus = 'active';
-      updatePracticeSession({
-        headingDeg: (useGyroHeading && res.gyroUpdated) ? res.headingDeg : null,
-        stepCount: res.step ? (res.stepCount || 1) : 0,
-        distanceM: res.step ? (res.strideM || state.strideM || 0.52) : 0,
-        stepHeadingDeg: res.step && typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : null,
-        jump: Boolean(res.jump),
-        sensorLive: Boolean(res.hasValidRot && (res.gyroUpdated || res.gyroStationary))
-      });
-      return;
-    }
-
-    if (state.mode === 'gps' && state.running) {
-      if (res.hasValidAccel) state.outdoorMotionSeenAt = now;
-      if (res.step) state.lastOutdoorStepAt = now;
-    }
-
-    if (useGyroHeading && res.gyroUpdated) {
-      state.player.heading = res.headingDeg;
-    }
-    if (strideCalActive) {
-      if (res.step) {
-        state.strideCal.steps = (state.strideCal.steps || 0) + (res.stepCount || 1);
-        if (!Array.isArray(state.strideCal.stepSwings)) state.strideCal.stepSwings = [];
-        if (Array.isArray(res.stepSwings)) {
-          for (const sw of res.stepSwings) {
-            if (typeof sw === 'number' && Number.isFinite(sw) && sw >= 0.4 && state.strideCal.stepSwings.length < 200) {
-              state.strideCal.stepSwings.push(sw);
-            }
-          }
-        } else if (typeof res.rawSwing === 'number' && Number.isFinite(res.rawSwing) && res.rawSwing >= 0.4 && state.strideCal.stepSwings.length < 200) {
-          state.strideCal.stepSwings.push(res.rawSwing);
-        }
-        if (state.indoorStepTick) playFootstepSound();
-        syncStrideCalUI();
-      }
-      return;
-    }
-    if (roomRec) {
-      if (res.step) {
-        const stepLen = res.strideM || state.strideM || 0.52;
-        state.indoorRoom.legDistM = (state.indoorRoom.legDistM || 0) + stepLen;
-        state.indoorRoom.legSteps = (state.indoorRoom.legSteps || 0) + (res.stepCount || 1);
-        if (state.indoorStepTick) playFootstepSound();
-        syncIndoorRoomUI();
-      }
-      return;
-    }
-    // Never mutate live gameplay, audio, or #srLive while browsing Quick Setup or Settings
-    if (isBrowsingMenus()) return;
-    // Keep 3D Gyro heading locked while thinking about a riddle, while ignoring steps/jumps/shakes
-    if (state.activeRiddle) return;
-
-    if (state.activeMovement) {
-      if (res.gyroUpdated && (useGyroHeading || !state.hasOrientationHeading || state.headingMode === 'course')) {
-        state.player.heading = res.headingDeg;
-        feedMovementHeading(res.headingDeg);
-        // If rotation completed or closed the movement challenge, do not access cleared state.activeMovement
-        if (!state.activeMovement) return;
-      }
-      if (res.jump) {
-        recordDiag('movement', `detect jump expected=${state.activeMovement.challenge.action}`);
-        recordMovementAction('jump', false);
-        return;
-      }
-      if (res.step) {
-        // SAF-002: Conservatively track physical displacement and check indoor boundaries during sensor-driven step challenges.
-        if (state.mode === 'indoor') {
-          const useH = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : state.player.heading;
-          const headRad = (useH * Math.PI) / 180;
-          const stepLen = res.strideM || state.strideM || 0.52;
-          const prevX = state.player.x;
-          const prevY = state.player.y;
-          state.player.x = prevX + Math.sin(headRad) * stepLen;
-          state.player.y = prevY + Math.cos(headRad) * stepLen;
-          recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
-          if (evaluateAndAnnounceBoundary(now, activePlayRadiusM())) {
-            return;
-          }
-        }
-        const mvNow = state.activeMovement;
-        if (!mvNow) return;
-        const count = Math.max(1, Math.min(res.stepCount || 1, mvNow.challenge.action === 'steps' ? (mvNow.challenge.targetCount - mvNow.progress) : 1));
-        recordDiag('movement', `detect step x${count} expected=${mvNow.challenge.action}`);
-        for (let si = 0; si < count && state.activeMovement === mvNow; si++) {
-          recordMovementAction('steps', false);
-        }
-        return;
-      }
-      return;
-    }
-
-    if (res.shake) {
-      state.lastShakeAt = now;
-      interactWithNearest();
-      return;
-    }
-
-    if (state.mode === 'indoor' && res.jump) {
-      const lured = beckonNearestCreature({ fromJump: true, stepM: state.jumpLureM });
-      if (!lured && !isPortalDeliveryPending() && state.indoorStepTick) {
-        playIndoorJumpFallbackChime();
-      }
-      return;
-    }
-
-    if (state.mode === 'indoor' && res.step) {
-      const useHeading = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : state.player.heading;
-      const headRad = (useHeading * Math.PI) / 180;
-      const stepLen = res.strideM || state.strideM || 0.52;
-      state.lastIndoorStepAt = now;
-      if (indoorDriftLeash) indoorDriftLeash.onStep(stepLen, useHeading);
-      const prevX = state.player.x;
-      const prevY = state.player.y;
-      let nx = prevX + Math.sin(headRad) * stepLen;
-      let ny = prevY + Math.cos(headRad) * stepLen;
-      // Soft indoor drift ceiling: prevent PDR drift from running away 15–30 m outside the room so returning or resetting is always effortless
-      if (isIndoorRoomActive()) {
-        const maxX = state.indoorRoom.halfW + 1.0;
-        const maxY = state.indoorRoom.halfL + 1.0;
-        nx = Math.max(state.parkCenter.x - maxX, Math.min(state.parkCenter.x + maxX, nx));
-        ny = Math.max(state.parkCenter.y - maxY, Math.min(state.parkCenter.y + maxY, ny));
-      } else {
-        const maxDriftR = activePlayRadiusM() * 1.25 + 0.5;
-        const nextDistFromCenter = Math.hypot(nx - state.parkCenter.x, ny - state.parkCenter.y);
-        if (nextDistFromCenter > maxDriftR) {
-          const scale = maxDriftR / nextDistFromCenter;
-          nx = state.parkCenter.x + (nx - state.parkCenter.x) * scale;
-          ny = state.parkCenter.y + (ny - state.parkCenter.y) * scale;
-        }
-      }
-      recordPlayerMovement(prevX, prevY, nx, ny);
-      state.player.x = nx;
-      state.player.y = ny;
-      if (indoorTracker) indoorTracker.updateLiveReference(captureCurrentIndoorReference());
-      evaluateAndAnnounceBoundary(now, activePlayRadiusM());
-      if (state.indoorStepTick) playFootstepSound();
-      dismissLevelBanner();
-      tick();
-      return;
-    }
-
-    if (state.mode === 'indoor' && res.gyroUpdated) {
-      const hDiff = Math.abs(((state.player.heading - prevHeading + 540) % 360) - 180);
-      if (hDiff >= 0.4 && now - (state.lastHeadingTickAt || 0) >= 40) {
-        state.lastHeadingTickAt = now;
-        tick();
-      }
-    }
-  }
   window.addEventListener('devicemotion', handleDeviceMotionEvent);
   // Suppress indoor step counting briefly only when actively tapping UI buttons/controls
   // so resting a thumb on the phone edge while walking never blocks real steps.

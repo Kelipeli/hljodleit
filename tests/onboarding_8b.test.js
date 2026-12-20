@@ -249,9 +249,9 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       // Check source guarantees manual beckon pulls lastPlayedAt forward and GPS denial drops stale gps_denied clip
       const gameDir = path.resolve(__dirname, '..', 'game');
       const appSrc = fs.readdirSync(gameDir).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(gameDir, f), 'utf8')).join('\n');
-      assert.ok(/speakSystem\(msg,\s*true,\s*\[`name_\$\{tg\.arch\.id\}`,\s*'beckoned'\]\);\s*tg\.lastPlayedAt\s*=\s*Math\.min/.test(appSrc));
-      assert.ok(!/speakSystem\(t\(\)\.msgGpsDenied,\s*true,\s*\['gps_denied'\]\)/.test(appSrc));
-      assert.ok(/speakSystem\(`\$\{t\(\)\.msgMotionDeniedOutdoor\}\s*\$\{t\(\)\.msgGpsWait\}`,\s*true,\s*null\)/.test(appSrc));
+      assert.ok(/(?:_d\.)?speakSystem\(msg,\s*true,\s*\[`name_\$\{tg\.arch\.id\}`,\s*'beckoned'\]\);\s*tg\.lastPlayedAt\s*=\s*Math\.min/.test(appSrc));
+      assert.ok(!/(?:_d\.)?speakSystem\((?:_d\.)?t\(\)\.msgGpsDenied,\s*true,\s*\['gps_denied'\]\)/.test(appSrc));
+      assert.ok(/(?:_d\.)?speakSystem\(`\$\{(?:_d\.)?t\(\)\.msgMotionDeniedOutdoor\}\s*\$\{(?:_d\.)?t\(\)\.msgGpsWait\}`,\s*true,\s*null\)/.test(appSrc));
     } finally {
       env2.cleanup();
     }

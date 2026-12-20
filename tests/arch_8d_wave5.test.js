@@ -9,6 +9,10 @@ const PlayMovementMod = require('../game/play-movement.js');
 const PlayPortalMod = require('../game/play-portal.js');
 const PlayEncounterMod = require('../game/play-encounter.js');
 const PlayTickMod = require('../game/play-tick.js');
+const OpsDevBridgeMod = require('../game/ops-dev-bridge.js');
+const PlayControlsMod = require('../game/play-controls.js');
+const PlaySensorsMod = require('../game/play-sensors.js');
+const PlayModesMod = require('../game/play-modes.js');
 
 test('Wave 5A modules fail fast when deps object is missing', () => {
   assert.throws(() => PlaySpawnMod.createPlaySpawnController(), /deps object is required/);
@@ -84,4 +88,53 @@ test('play-tick computes indoor clearance and all Wave 5A controllers reset/disp
   riddle.reset(); riddle.dispose();
   movement.reset(); movement.dispose();
   encounter.reset(); encounter.dispose();
+});
+
+test('Wave 5B modules fail fast when deps object is missing', () => {
+  assert.throws(() => OpsDevBridgeMod.createOpsDevBridgeController(), /deps object is required/);
+  assert.throws(() => PlayControlsMod.createPlayControlsController(), /deps object is required/);
+  assert.throws(() => PlaySensorsMod.createPlaySensorsController(), /deps object is required/);
+  assert.throws(() => PlayModesMod.createPlayModesController(), /deps object is required/);
+});
+
+test('ops-dev-bridge categorizes reports and sanitizes safe diagnostics allowlist', () => {
+  const cats = new Set(['screen_reader', 'movement', 'direction', 'sound', 'gps', 'story', 'offline', 'freeze', 'other']);
+  const ctrl = OpsDevBridgeMod.createOpsDevBridgeController({
+    get_ALLOWED_REPORT_CATEGORIES: () => cats,
+    state: { mode: 'indoor', lang: 'en' }
+  });
+  assert.equal(ctrl.inferReportCategory('other', 'VoiceOver lost focus near sound'), 'screen_reader');
+  assert.equal(ctrl.inferReportCategory('other', 'no voice output heard'), 'sound');
+  assert.equal(ctrl.inferReportCategory('gps', 'anything'), 'gps');
+  assert.ok(['iOS', 'Android', 'Mobile', 'Browser'].includes(ctrl.getGeneralPlatformCategory()));
+  const clean = ctrl.sanitizeSafeDiagnosticsObject({
+    platform: 'iOS',
+    mode: 'indoor',
+    lang: 'en',
+    lat: 64.123,
+    secretNote: 'should be stripped',
+    eventCounts: { audio: 3.9, bogus: 99, error: 2 }
+  });
+  assert.equal(clean.schema, 'safe-v2');
+  assert.equal(clean.platform, 'iOS');
+  assert.equal('lat' in clean, false);
+  assert.equal('secretNote' in clean, false);
+  assert.deepEqual(clean.eventCounts, { audio: 3, error: 2 });
+  assert.equal(ctrl.sanitizeSafeDiagnosticsObject(null), null);
+  ctrl.reset();
+  ctrl.dispose();
+});
+
+test('play-controls, play-sensors, and play-modes instantiate, detect polarity, and reset/dispose cleanly', () => {
+  const controls = PlayControlsMod.createPlayControlsController({ state: { lang: 'en', mode: 'indoor' } });
+  const sensors = PlaySensorsMod.createPlaySensorsController({
+    state: { lang: 'en', mode: 'indoor' },
+    PdrMotion: { detectGravityPolaritySign: () => -1 },
+    DEV_SIM_ENABLED: false
+  });
+  const modes = PlayModesMod.createPlayModesController({ state: { lang: 'en', mode: 'indoor' } });
+  assert.equal(sensors.detectGravityPolaritySign(), -1);
+  controls.reset(); controls.dispose();
+  sensors.reset(); sensors.dispose();
+  modes.reset(); modes.dispose();
 });
