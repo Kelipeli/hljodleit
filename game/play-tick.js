@@ -1,732 +1,774 @@
 /**
  * @module game/play-tick
- * Main update loop (decomposed into cohesive helpers), indoor/outdoor boundary evaluation, and sensor status line.
+ * Main update loop as a zero-allocation frame pipeline (class-free factory,
+ * pure eligibility predicates/classifiers, and ordered phase executors), plus
+ * indoor/outdoor boundary evaluation and sensor status line formatting.
  *
- * Extracted in Assignment 8D Wave 5A (ADR-001 flat two-tier UMD layout).
+ * Phase 2 Challenger D wildcard architecture (ADR-001 flat two-tier UMD layout).
  */
 (function (root) {
   'use strict';
 
-function _getRemainingIndoorClearanceM(d) {
-    if (d.isIndoorRoomActive()) {
-      return Math.max(0, Math.min(
-        d.state.indoorRoom.halfW - Math.abs(d.state.player.x - d.state.parkCenter.x),
-        d.state.indoorRoom.halfL - Math.abs(d.state.player.y - d.state.parkCenter.y)
-      ));
-    }
-    const r = d.activePlayRadiusM();
-    return Math.max(0, r - Math.hypot(d.state.player.x - d.state.parkCenter.x, d.state.player.y - d.state.parkCenter.y));
+  function createTickFrame() {
+    return resetTickFrame({ pose: { dx: 0, dy: 0, dist: 0, relDeg: 0 }, activeTargets: [], others: [] });
   }
 
-function _evaluateAndAnnounceBoundary(d, now, activeR) {
-    if (d.state.customZone && d.state.customZone.phase !== 'idle') return false;
-    if (d.state.callHomeActive && d.state.mode !== 'indoor') return false;
-    const hdx = d.state.parkCenter.x - d.state.player.x;
-    const hdy = d.state.parkCenter.y - d.state.player.y;
-    const homeRel = d.relativeAngleDeg(hdx, hdy, d.state.player.heading);
-    const outOfBounds = d.AudioWorld.evaluatePlayerBoundary({
-      mode: d.state.mode,
-      outdoorAreaMode: d.state.outdoorAreaMode,
-      playerX: d.state.player.x,
-      playerY: d.state.player.y,
-      homeCenter: d.state.parkCenter,
-      activeRadiusM: activeR,
-      indoorRoom: d.isIndoorRoomActive() ? d.state.indoorRoom : null,
-      customPoly: d.hasActiveCustomZone() ? d.state.customZone.localPoly : null,
-      osm: d.state.osm
-    });
+  function resetTickFrame(f) {
+    f.now = 0; f.dtSec = 0; f.activeR = 0; f.maxParkR = 0; f.wanderSpeed = 0;
+    f.portalEscortFull = false; f.audioReady = false; f.gpsReady = false;
+    f.isIndoor = false; f.boundaryOutThisTick = false; f.nearest = null;
+    f.capR = 0; f.audioRangeM = 0; f.farThresh = 0; f.closeThresh = 0;
+    f.facingNearest = false; f.linearPassDist = 0; f.activeUnfoundCount = 0;
+    f.pose.dx = 0; f.pose.dy = 0; f.pose.dist = 0; f.pose.relDeg = 0;
+    f.activeTargets.length = 0;
+    f.others.length = 0;
+    return f;
+  }
 
-    if (outOfBounds) {
-      const boundaryWarnCooldownMs = d.state.mode === 'indoor' ? 14000 : 8000;
-      // Separate first-warning eligibility from repeat cooldown so crossing immediately after start announces at once.
-      const isFirstCrossing = !d.state.boundaryOutActive;
-      const cooldownElapsed = !d.state.lastBoundaryWarnAt || (now - d.state.lastBoundaryWarnAt > boundaryWarnCooldownMs);
-      if (isFirstCrossing || cooldownElapsed) {
-        d.state.boundaryOutActive = true;
-        d.state.boundaryNearWarned = true;
-        d.state.boundaryPriorityUntil = now + 6500;
-        if (d.get_audioCtx() && d.get_audioCtx().state === 'running') {
-          try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        }
-        d.haptic([40, 60, 40]);
-        if (d.state.activeMovement) {
-          d.closeMovementChallenge();
-        }
-        const msg = d.state.mode === 'indoor'
-          ? d.t().msgBoundaryIndoor(d.directionPhrase(homeRel))
-          : d.t().msgBoundary(d.directionPhrase(homeRel));
-        const sysKeys = d.state.mode === 'indoor'
-          ? ['boundary_indoor', d.directionSysKey(homeRel)]
-          : ['boundary', d.directionSysKey(homeRel)];
-        const dispatched = d.speakSystem(msg, true, sysKeys);
-        if (dispatched !== false) d.state.lastBoundaryWarnAt = now;
-      }
+  // --- Pure predicates & classifiers (zero side effects, zero allocations) ---
+
+  function isPlayActive(s, gpsReady) {
+    return Boolean(s.running && gpsReady && !s.activeRiddle && !s.activeMovement);
+  }
+
+  function isRoaming(s, gpsReady) {
+    return Boolean(isPlayActive(s, gpsReady) && !s.callHomeActive);
+  }
+
+  function isOutdoorModePlay(s, gpsReady, areaMode) {
+    return Boolean(isRoaming(s, gpsReady) && s.mode === 'gps' && s.outdoorAreaMode === areaMode && s.tutorialStep === 0);
+  }
+
+  function areTimersActive(s, f) {
+    return Boolean(
+      isRoaming(s, f.gpsReady) && f.audioReady && s.tutorialStep === 0 &&
+      !s.settingsOpen && !s.collectionOpen && !s.quickDrawerOpen &&
+      !s.levelBannerOpen && !f.portalEscortFull
+    );
+  }
+
+  function isPausedOverlay(d) {
+    return Boolean(d.isBrowsingMenus() || d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice);
+  }
+
+  function classifyIndoorStallReason(hasMotion, motionAgeMs, orientAgeMs, hasOrientPacket, gyroLive, gapSumMs) {
+    if (!hasMotion && motionAgeMs >= 8000) return orientAgeMs >= 8000 ? 'no_first_sensor_sample' : 'motion_sensor_stall';
+    if (!hasMotion) return null;
+    if (motionAgeMs >= 6000) return orientAgeMs >= 6000 ? 'sensor_stall' : 'motion_sensor_stall';
+    if (!gyroLive && hasOrientPacket && orientAgeMs >= 8000) return 'heading_sensor_stall';
+    return gapSumMs >= 6000 ? 'sensor_stall' : null;
+  }
+
+  function classifyTargetAutoAnnounce(tg, dist, capR, closeThresh, farThresh, sinceMs, isGps) {
+    const nearCd = isGps ? 1800 : 1200;
+    const midCd = isGps ? 2500 : 1500;
+    if (dist <= capR && !tg.announcedNear && (sinceMs >= nearCd || dist <= capR * 0.75)) return 'near';
+    if (dist <= closeThresh && dist > capR && !tg.announcedClose && sinceMs >= midCd) return 'close';
+    if (dist <= farThresh && dist > closeThresh && !tg.announcedFar && sinceMs >= midCd) return 'far';
+    return null;
+  }
+
+  function selectHomeBeaconMode(d, s, homeDist, now) {
+    if (s.callHomeActive) return 'call_home';
+    if (d.isHomePortalActive() && s.carriedCreatures.length > 0 && homeDist > 0.35 && now >= (s.portalBeaconHoldUntil || 0)) return 'portal';
+    return (d.chkHomeAnchor.checked && homeDist > 2.5) ? 'anchor' : null;
+  }
+
+  function computeTutorialTransition(s, absRel, dist, capR) {
+    if (dist <= capR && s.tutorialStep < 4) return 'arrive';
+    if (s.tutorialStep === 1 && absRel <= 28) return 'align';
+    if (s.tutorialStep === 2 && s.tutorialStartDist > 0 && dist <= s.tutorialStartDist - 0.75) return 'advance';
+    return null;
+  }
+
+  function fillUnfoundTargets(targets, out, exclude) {
+    out.length = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const tg = targets[i];
+      if (tg && !tg.found && tg !== exclude) out.push(tg);
+    }
+    return out;
+  }
+
+  function renderPlayTabIfVisible(d, nearest) {
+    if (d.state.activeTab === 'play' && !d.state.quickDrawerOpen) d.renderUI(nearest, false);
+  }
+
+  // --- Shared boundary helpers ---
+
+  function getRemainingIndoorClearanceM(d) {
+    const s = d.state;
+    const dx = Math.abs(s.player.x - s.parkCenter.x);
+    const dy = Math.abs(s.player.y - s.parkCenter.y);
+    if (d.isIndoorRoomActive()) return Math.max(0, Math.min(s.indoorRoom.halfW - dx, s.indoorRoom.halfL - dy));
+    return Math.max(0, d.activePlayRadiusM() - Math.hypot(dx, dy));
+  }
+
+  function playBoundaryFeedback(d, hapticPattern) {
+    const ctx = d.get_audioCtx();
+    if (ctx && ctx.state === 'running') {
+      try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    }
+    d.haptic(hapticPattern);
+  }
+
+  function announceBoundaryCrossing(d, now, homeRel) {
+    const s = d.state;
+    const isIndoor = s.mode === 'indoor';
+    const cooldownMs = isIndoor ? 14000 : 8000;
+    if (s.boundaryOutActive && s.lastBoundaryWarnAt && now - s.lastBoundaryWarnAt <= cooldownMs) return;
+    s.boundaryOutActive = true;
+    s.boundaryNearWarned = true;
+    s.boundaryPriorityUntil = now + 6500;
+    playBoundaryFeedback(d, [40, 60, 40]);
+    if (s.activeMovement) d.closeMovementChallenge();
+    const dirPhrase = d.directionPhrase(homeRel);
+    const dirKey = d.directionSysKey(homeRel);
+    const msg = isIndoor ? d.t().msgBoundaryIndoor(dirPhrase) : d.t().msgBoundary(dirPhrase);
+    const sysKeys = isIndoor ? ['boundary_indoor', dirKey] : ['boundary', dirKey];
+    if (d.speakSystem(msg, true, sysKeys) !== false) s.lastBoundaryWarnAt = now;
+  }
+
+  function evaluateIndoorNearBoundary(d, now, activeR) {
+    const s = d.state;
+    const roomActive = d.isIndoorRoomActive();
+    const baseMarginM = Math.max(0.45, (s.strideM || 0.52) * 1.1);
+    const minHalfSpanM = roomActive ? Math.min(s.indoorRoom.halfW || activeR, s.indoorRoom.halfL || activeR) : activeR;
+    const leash = d.get_indoorDriftLeash();
+    const marginM = leash ? leash.computeAdaptiveNearMarginM(baseMarginM, minHalfSpanM) : baseMarginM;
+    const nearEdge = d.AudioWorld.evaluatePlayerNearBoundary({
+      mode: s.mode, playerX: s.player.x, playerY: s.player.y,
+      homeCenter: s.parkCenter, activeRadiusM: activeR,
+      indoorRoom: roomActive ? s.indoorRoom : null, marginM
+    });
+    if (nearEdge && !s.boundaryNearWarned) {
+      s.boundaryNearWarned = true;
+      s.boundaryPriorityUntil = now + 3500;
+      playBoundaryFeedback(d, [25, 35, 25]);
+      d.speakSystem(d.t().msgBoundaryNearIndoor, true);
+    } else if (!nearEdge) {
+      s.boundaryNearWarned = false;
+    }
+  }
+
+  function evaluateAndAnnounceBoundary(d, now, activeR) {
+    const s = d.state;
+    if (s.customZone && s.customZone.phase !== 'idle') return false;
+    if (s.callHomeActive && s.mode !== 'indoor') return false;
+    const homeRel = d.relativeAngleDeg(s.parkCenter.x - s.player.x, s.parkCenter.y - s.player.y, s.player.heading);
+    const outOfBounds = d.AudioWorld.evaluatePlayerBoundary({
+      mode: s.mode, outdoorAreaMode: s.outdoorAreaMode,
+      playerX: s.player.x, playerY: s.player.y, homeCenter: s.parkCenter, activeRadiusM: activeR,
+      indoorRoom: d.isIndoorRoomActive() ? s.indoorRoom : null,
+      customPoly: d.hasActiveCustomZone() ? s.customZone.localPoly : null, osm: s.osm
+    });
+    if (outOfBounds) { announceBoundaryCrossing(d, now, homeRel); return true; }
+    s.boundaryOutActive = false;
+    if (s.mode === 'indoor' && typeof d.AudioWorld.evaluatePlayerNearBoundary === 'function') {
+      evaluateIndoorNearBoundary(d, now, activeR);
+    }
+    return false;
+  }
+
+  // --- Phase 1: Indoor sensor watchdog, movement suspension, drift leash, pause gate ---
+
+  function pruneSensorGapWindow(gapWindow, now) {
+    if (!Array.isArray(gapWindow) || gapWindow.length === 0) return 0;
+    let sum = 0, writeIdx = 0;
+    for (let i = 0; i < gapWindow.length; i++) {
+      const g = gapWindow[i];
+      if (now - g.at <= 15000) { gapWindow[writeIdx++] = g; sum += g.gapMs; }
+    }
+    gapWindow.length = writeIdx;
+    return sum;
+  }
+
+  function checkIndoorSensorWatchdog(d, now) {
+    const s = d.state;
+    const eligible = (
+      s.mode === 'indoor' && s.running && s.tutorialStep === 0 && !s.activeRiddle &&
+      !s.indoorFallbackControls && !isPausedOverlay(d) && d.get_indoorTracker() && !d.isPositionConfirmationRequired()
+    );
+    if (!eligible) return false;
+    const anchor = s.indoorSensorWatchdogAnchorAt || 0;
+    const hasMotion = s.lastMotionEventAt > anchor;
+    const motionAgeMs = now - Math.max(anchor, s.lastMotionEventAt || 0);
+    const orientAgeMs = now - Math.max(anchor, s.lastOrientationPacketAt || 0);
+    const pdr = d.get_indoorPdr() || null;
+    const gyroLive = Boolean(pdr && pdr.hasGyro && !pdr.gyroFrozen && (now - (s.lastGyroValidAt || 0) < 6000));
+    const gapSumMs = pruneSensorGapWindow(s.indoorSensorGapWindow, now);
+    const ongoingGapMs = (hasMotion && motionAgeMs > 1000) ? motionAgeMs : 0;
+    const reason = classifyIndoorStallReason(hasMotion, motionAgeMs, orientAgeMs, s.lastOrientationPacketAt > 0, gyroLive, gapSumMs + ongoingGapMs);
+    if (!reason) return false;
+    d.get_indoorTracker().onMissingSensorCoverage(now, reason);
+    d.syncIndoorTrackerToState();
+    d.presentPositionConfirmationUI(reason);
+    renderPlayTabIfVisible(d, undefined);
+    return true;
+  }
+
+  function stepIndoorDriftLeash(d, now, dtSec) {
+    const leash = d.get_indoorDriftLeash();
+    if (!leash) return;
+    const s = d.state;
+    const pdr = d.get_indoorPdr();
+    const curH = Number.isFinite(s.player.heading) ? s.player.heading : 0;
+    const prevH = Number.isFinite(s.lastLeashHeadingDeg) ? s.lastLeashHeadingDeg : curH;
+    s.lastLeashHeadingDeg = curH;
+    leash.onTime(dtSec, {
+      moving: Boolean(now - (s.lastIndoorStepAt || 0) < 2500),
+      headingSource: (pdr && pdr.hasGyro) ? 'gyro' : 'compass',
+      dTurnRad: (Math.abs(((curH - prevH + 540) % 360) - 180) * Math.PI) / 180
+    });
+  }
+
+  function runIndoorSafetyGate(d, f) {
+    const s = d.state;
+    if (checkIndoorSensorWatchdog(d, f.now)) return true;
+    if (d.isPositionConfirmationRequired() || (f.isIndoor && s.running && !d.isIndoorMovementAllowed())) {
+      renderPlayTabIfVisible(d, undefined);
       return true;
     }
+    if (f.isIndoor && s.running) {
+      stepIndoorDriftLeash(d, f.now, f.dtSec);
+      f.boundaryOutThisTick = evaluateAndAnnounceBoundary(d, f.now, f.activeR);
+      if (isPausedOverlay(d)) { renderPlayTabIfVisible(d, undefined); return true; }
+      return false;
+    }
+    return isPausedOverlay(d);
+  }
 
-    // Returned inside boundary: reset active crossing state so next crossing announces immediately.
-    d.state.boundaryOutActive = false;
+  // --- Phase 2: Empty-hunt auto-spawn ---
 
-    if (d.state.mode === 'indoor' && typeof d.AudioWorld.evaluatePlayerNearBoundary === 'function') {
-      const baseMarginM = Math.max(0.45, (d.state.strideM || 0.52) * 1.1);
-      const roomMinHalfSpanM = d.isIndoorRoomActive()
-        ? Math.min(d.state.indoorRoom.halfW || activeR, d.state.indoorRoom.halfL || activeR)
-        : activeR;
-      const marginM = (typeof d.get_indoorDriftLeash() !== 'undefined' && d.get_indoorDriftLeash())
-        ? d.get_indoorDriftLeash().computeAdaptiveNearMarginM(baseMarginM, roomMinHalfSpanM)
-        : baseMarginM;
-      const nearEdge = d.AudioWorld.evaluatePlayerNearBoundary({
-        mode: d.state.mode,
-        playerX: d.state.player.x,
-        playerY: d.state.player.y,
-        homeCenter: d.state.parkCenter,
-        activeRadiusM: activeR,
-        indoorRoom: d.isIndoorRoomActive() ? d.state.indoorRoom : null,
-        marginM
-      });
-      if (nearEdge && !d.state.boundaryNearWarned) {
-        d.state.boundaryNearWarned = true;
-        d.state.boundaryPriorityUntil = now + 3500;
-        if (d.get_audioCtx() && d.get_audioCtx().state === 'running') {
-          try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        }
-        d.haptic([25, 35, 25]);
-        d.speakSystem(d.t().msgBoundaryNearIndoor, true);
-      } else if (!nearEdge) {
-        d.state.boundaryNearWarned = false;
+  function ensureActiveHuntTargets(d, f) {
+    const s = d.state;
+    const eligible = (
+      s.tutorialStep === 0 && !f.portalEscortFull && !s.activeRiddle && !s.activeMovement &&
+      !s.levelBannerOpen && s.pendingRespawns.length === 0 && !s.deferredPortalRespawn
+    );
+    if (!eligible) { s.emptyHuntElapsedSec = 0; return true; }
+    if (s.targets.length > 0 && s.targets.every((tg) => tg.found)) {
+      s.emptyHuntElapsedSec = 0;
+      return Boolean(d.spawnParkTargets(false, { keepParkCenter: f.isIndoor }));
+    }
+    if (s.targets.length === 0 && s.running) {
+      s.emptyHuntElapsedSec = (s.emptyHuntElapsedSec || 0) + f.dtSec;
+      if (s.emptyHuntElapsedSec < 2.0) return true;
+      s.emptyHuntElapsedSec = 0;
+      return Boolean(d.spawnParkTargets(false, { keepParkCenter: f.isIndoor }));
+    }
+    s.emptyHuntElapsedSec = 0;
+    return true;
+  }
+
+  // --- Phase 3: Audio & GPS readiness sync ---
+
+  function announceGpsRecovery(d, now) {
+    const s = d.state;
+    s.gpsUnreliableAnnounced = false;
+    d.updateContinuousSpeechDucking();
+    if (d.isBrowsingMenus()) return;
+    const prevRecSeq = (typeof d.get_gpsRecoveryAnnounceSeq === 'function' ? d.get_gpsRecoveryAnnounceSeq() : d.gpsRecoveryAnnounceSeq) || 0;
+    const myRecSeq = typeof d.set_gpsRecoveryAnnounceSeq === 'function'
+      ? d.set_gpsRecoveryAnnounceSeq(prevRecSeq + 1)
+      : (d.gpsRecoveryAnnounceSeq = prevRecSeq + 1);
+    const rem = d.getCurrentAdventureObjectiveReminder();
+    const tObj = d.t();
+    const recMsg = typeof tObj.msgGpsRecoveredObjective === 'function' ? tObj.msgGpsRecoveredObjective(rem) : tObj.msgGpsRecovered;
+    s.boundaryPriorityUntil = Math.max(s.boundaryPriorityUntil || 0, now + 2500);
+    const hasClip = Boolean(
+      !d.chkSrMode.checked && d.chkSpeech.checked && d.get_audioCtx() &&
+      d.get_voiceBus() && d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${s.lang}|sys|gps_recovered`]
+    );
+    const onClipEnd = (hasClip && rem) ? () => {
+      const liveRecSeq = typeof d.get_gpsRecoveryAnnounceSeq === 'function' ? d.get_gpsRecoveryAnnounceSeq() : d.gpsRecoveryAnnounceSeq;
+      if (myRecSeq !== liveRecSeq || !isPlayActive(s, d.isGpsReady()) || s.mode !== 'gps' || d.isBrowsingMenus() || d.chkSrMode.checked) return;
+      const liveRem = d.getCurrentAdventureObjectiveReminder();
+      if (liveRem) d.speakSystem(liveRem, false, null, true);
+    } : null;
+    d.speakSystem(recMsg, true, ['gps_recovered'], false, onClipEnd);
+  }
+
+  function syncGpsReadiness(d, f) {
+    const s = d.state;
+    const ctx = d.get_audioCtx();
+    f.audioReady = !ctx || ctx.state === 'running';
+    f.gpsReady = d.isGpsReady();
+    if (s.mode !== 'gps') return;
+    if (f.gpsReady !== s.lastDisplayedReady) {
+      s.lastDisplayedReady = f.gpsReady;
+      d.updateGpsStatusUI();
+    }
+    if (!s.running) return;
+    if (!f.gpsReady) {
+      d.silenceDirectionalAudioForGpsLoss();
+      if (s.gpsOrigin && !s.gpsUnreliableAnnounced) {
+        s.gpsUnreliableAnnounced = true;
+        d.speakSystem(d.t().msgGpsUnreliableStop, true);
+      }
+    } else if (s.gpsUnreliableAnnounced && !s.gpsSignalLost) {
+      announceGpsRecovery(d, f.now);
+    }
+  }
+
+  // --- Phase 4: Pending respawns & target deadlines ---
+
+  function handleNoSafeSpawnRecovery(d, isIndoor) {
+    const s = d.state;
+    s.pendingRespawns = [];
+    s.deferredPortalRespawn = null;
+    s.emptyHuntElapsedSec = 0;
+    const msg = d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn;
+    if (isIndoor) {
+      d.enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: msg });
+      return;
+    }
+    d.clearTargets();
+    s.running = false;
+    d.stopTickLoop();
+    d.btnStart.classList.remove('warn');
+    d.btnStart.classList.add('primary');
+    d.btnAnnounce.disabled = true;
+    d.setLabelWithIcon(d.btnStart, s.toneStyle === 'explorer' ? d.t().explorerStartBtn : d.t().start);
+    d.syncSessionControlRow();
+    d.renderUI(undefined, true);
+    if (!d.isBrowsingMenus()) d.speakSystem(msg, true);
+  }
+
+  function stepPendingRespawns(d, f) {
+    const s = d.state;
+    for (let i = s.pendingRespawns.length - 1; i >= 0; i--) {
+      const item = s.pendingRespawns[i];
+      item.remainingSec -= f.dtSec;
+      if (item.remainingSec > 0) continue;
+      if (d.spawnSingleCreature(item.avoidArchId, item.reason)) {
+        s.pendingRespawns.splice(i, 1);
+        continue;
+      }
+      const nextRetry = (item.retryCount || 0) + 1;
+      item.retryCount = nextRetry;
+      item.remainingSec = Math.min(8, 1.5 * Math.pow(2, Math.min(nextRetry - 1, 2)));
+      if (nextRetry >= 3 && !s.targets.some((tg) => !tg.found)) {
+        handleNoSafeSpawnRecovery(d, f.isIndoor);
+        return true;
       }
     }
     return false;
   }
 
-function _tick(d) {
-    const now = d.nowPerf();
-    const dtSec = Math.min(0.25, Math.max(0.01, (now - d.state.lastTickAt) / 1000));
-    d.state.lastTickAt = now;
-
-    // Freeze gameplay deadlines, wandering, relocation, and announcements while page is hidden.
-    if (typeof document !== 'undefined' && document.hidden) return;
-
-    if (d.state.levelBannerOpen && now >= d.state.levelBannerAutoCloseAt) {
-      d.dismissLevelBanner();
+  function maybeWarnTargetDeadline(d, f, tg, rules) {
+    const s = d.state;
+    const remSec = d.getTargetRemainingDeadlineSec(tg, rules);
+    const totalLimit = (tg.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
+    if (!tg.warnedHalf && totalLimit > 0 && tg.elapsedSec >= totalLimit * 0.5) {
+      tg.warnedHalf = true;
+      if (!d.voice.isBusy() && f.now >= (s.boundaryPriorityUntil || 0)) d.playTimerTick(false);
     }
-
-    const wanderSpeed = d.creatureWanderSpeed();
-    const activeR = d.activePlayRadiusM();
-    const maxParkR = activeR * 0.92;
-    const portalEscortFull = d.isPortalDeliveryPending();
-    d.updateContinuousSpeechDucking();
-    // Independent indoor sensor coverage watchdog: catches total stall (6s), motion-only stall
-    // masked by continuing orientation (6s), no-first-sample (8s), heading-only stall when gyro is
-    // unavailable (8s), and cumulative burst gaps >= 6s in a 15s sliding window.
-    if (
-      d.state.mode === 'indoor' &&
-      d.state.running &&
-      (typeof document === 'undefined' || !document.hidden) &&
-      d.state.tutorialStep === 0 &&
-      !d.state.activeRiddle &&
-      !d.state.indoorFallbackControls &&
-      !d.isBrowsingMenus() &&
-      !d.isAudioRecoveryBlocking() &&
-      !d.state.introAwaitingChoice &&
-      d.get_indoorTracker() &&
-      !d.isPositionConfirmationRequired()
-    ) {
-      const anchor = d.state.indoorSensorWatchdogAnchorAt || 0;
-      const hasMotionSinceAnchor = d.state.lastMotionEventAt > anchor;
-      const motionAgeMs = now - Math.max(anchor, d.state.lastMotionEventAt || 0);
-      const orientAgeMs = now - Math.max(anchor, d.state.lastOrientationPacketAt || 0);
-      const pdrRef = d.get_indoorPdr() || null;
-      const gyroLive = Boolean(pdrRef && pdrRef.hasGyro && !pdrRef.gyroFrozen && (now - (d.state.lastGyroValidAt || 0) < 6000));
-      let gapSumMs = 0;
-      if (Array.isArray(d.state.indoorSensorGapWindow) && d.state.indoorSensorGapWindow.length > 0) {
-        let wIdx = 0;
-        for (let i = 0; i < d.state.indoorSensorGapWindow.length; i++) {
-          const g = d.state.indoorSensorGapWindow[i];
-          if (now - g.at <= 15000) {
-            d.state.indoorSensorGapWindow[wIdx++] = g;
-            gapSumMs += g.gapMs;
-          }
-        }
-        d.state.indoorSensorGapWindow.length = wIdx;
-      }
-      const ongoingGapMs = (hasMotionSinceAnchor && motionAgeMs > 1000) ? motionAgeMs : 0;
-      let stallReason = null;
-      if (!hasMotionSinceAnchor && motionAgeMs >= 8000 && orientAgeMs >= 8000) {
-        stallReason = 'no_first_sensor_sample';
-      } else if (!hasMotionSinceAnchor && motionAgeMs >= 8000) {
-        stallReason = 'motion_sensor_stall';
-      } else if (hasMotionSinceAnchor && motionAgeMs >= 6000 && orientAgeMs >= 6000) {
-        stallReason = 'sensor_stall';
-      } else if (hasMotionSinceAnchor && motionAgeMs >= 6000) {
-        stallReason = 'motion_sensor_stall';
-      } else if (hasMotionSinceAnchor && !gyroLive && d.state.lastOrientationPacketAt > 0 && orientAgeMs >= 8000) {
-        stallReason = 'heading_sensor_stall';
-      } else if (hasMotionSinceAnchor && (gapSumMs + ongoingGapMs) >= 6000) {
-        stallReason = 'sensor_stall';
-      }
-      if (stallReason) {
-        d.get_indoorTracker().onMissingSensorCoverage(now, stallReason);
-        d.syncIndoorTrackerToState();
-        d.presentPositionConfirmationUI(stallReason);
-        if (d.state.activeTab === 'play' && !d.state.quickDrawerOpen) d.renderUI(undefined, false);
-        return;
-      }
+    if (tg.warnedUrgent || remSec === null || remSec > 8 || remSec <= 0) return;
+    tg.warnedUrgent = true;
+    d.playTimerTick(true);
+    if (d.chkAutoAnnounce.checked && !d.voice.isBusy() && f.now >= (s.accomplishmentHoldUntil || 0) && f.now >= (s.boundaryPriorityUntil || 0)) {
+      d.speakSystem(d.t().msgHurry(tg.arch.names[s.lang], Math.ceil(remSec)), false, ['hurry']);
     }
-    // Keep indoor boundary monitoring operational whenever live indoor displacement is tracked,
-    // even while audio recovery, introductory completion choices, or menus are open.
-    // When position confirmation is required, suspend movement-dependent gameplay and misleading guidance.
-    if (d.isPositionConfirmationRequired() || (d.state.mode === 'indoor' && d.state.running && !d.isIndoorMovementAllowed())) {
-      if (d.state.activeTab === 'play' && !d.state.quickDrawerOpen) d.renderUI(undefined, false);
-      return;
-    }
-    let boundaryOutThisTick = false;
-    if (d.state.mode === 'indoor' && d.state.running) {
-      if (d.get_indoorDriftLeash()) {
-        const headingSource = (typeof d.get_indoorPdr() !== 'undefined' && d.get_indoorPdr() && d.get_indoorPdr().hasGyro) ? 'gyro' : 'compass';
-        const curH = Number.isFinite(d.state.player.heading) ? d.state.player.heading : 0;
-        const prevH = Number.isFinite(d.state.lastLeashHeadingDeg) ? d.state.lastLeashHeadingDeg : curH;
-        const dTurnRad = (Math.abs(((curH - prevH + 540) % 360) - 180) * Math.PI) / 180;
-        d.state.lastLeashHeadingDeg = curH;
-        d.get_indoorDriftLeash().onTime(dtSec, { moving: Boolean(now - (d.state.lastIndoorStepAt || 0) < 2500), headingSource, dTurnRad });
-      }
-      boundaryOutThisTick = _evaluateAndAnnounceBoundary(d, now, activeR);
-      if (d.isBrowsingMenus() || d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice) {
-        if (d.state.activeTab === 'play' && !d.state.quickDrawerOpen) d.renderUI(undefined, false);
-        return;
-      }
-    } else if (d.isBrowsingMenus() || d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice) {
-      return;
-    }
-    if (
-      d.state.tutorialStep === 0 &&
-      !d.isPortalDeliveryPending() &&
-      !d.state.activeRiddle &&
-      !d.state.activeMovement &&
-      !d.state.levelBannerOpen &&
-      d.state.pendingRespawns.length === 0 &&
-      !d.state.deferredPortalRespawn
-    ) {
-      if (d.state.targets.length > 0 && d.state.targets.every((tg) => tg.found)) {
-        d.state.emptyHuntElapsedSec = 0;
-        if (!d.spawnParkTargets(false, { keepParkCenter: d.state.mode === 'indoor' })) {
-          return;
-        }
-      } else if (d.state.targets.length === 0 && d.state.running) {
-        d.state.emptyHuntElapsedSec = (d.state.emptyHuntElapsedSec || 0) + dtSec;
-        if (d.state.emptyHuntElapsedSec >= 2.0) {
-          d.state.emptyHuntElapsedSec = 0;
-          if (!d.spawnParkTargets(false, { keepParkCenter: d.state.mode === 'indoor' })) {
-            return;
-          }
-        }
-      } else {
-        d.state.emptyHuntElapsedSec = 0;
-      }
-    } else {
-      d.state.emptyHuntElapsedSec = 0;
-    }
-    const audioReady = !d.get_audioCtx() || d.get_audioCtx().state === 'running';
-    const gpsReady = d.isGpsReady();
-    if (d.state.mode === 'gps' && gpsReady !== d.state.lastDisplayedReady) {
-      d.state.lastDisplayedReady = gpsReady;
-      d.updateGpsStatusUI();
-    }
-    if (d.state.mode === 'gps' && d.state.running && !gpsReady) {
-      d.silenceDirectionalAudioForGpsLoss();
-      if (d.state.gpsOrigin && !d.state.gpsUnreliableAnnounced) {
-        d.state.gpsUnreliableAnnounced = true;
-        d.speakSystem(d.t().msgGpsUnreliableStop, true);
-      }
-    } else if (d.state.mode === 'gps' && d.state.running && gpsReady && d.state.gpsUnreliableAnnounced && !d.state.gpsSignalLost) {
-      d.state.gpsUnreliableAnnounced = false;
-      d.updateContinuousSpeechDucking();
-      if (!d.isBrowsingMenus()) {
-        const myRecSeq = ++d.gpsRecoveryAnnounceSeq;
-        const rem = d.getCurrentAdventureObjectiveReminder();
-        const recMsg = typeof d.t().msgGpsRecoveredObjective === 'function' ? d.t().msgGpsRecoveredObjective(rem) : d.t().msgGpsRecovered;
-        d.state.boundaryPriorityUntil = Math.max(d.state.boundaryPriorityUntil || 0, now + 2500);
-        const hasRecordedRecoveryClip = Boolean(!d.chkSrMode.checked && d.chkSpeech.checked && d.get_audioCtx() && d.get_voiceBus() && d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${d.state.lang}|sys|gps_recovered`]);
-        const onRecoveredClipEnd = (hasRecordedRecoveryClip && rem) ? () => {
-          if (myRecSeq !== d.gpsRecoveryAnnounceSeq || !d.state.running || d.state.mode !== 'gps' || !d.isGpsReady() || d.isBrowsingMenus() || d.state.activeRiddle || d.state.activeMovement || d.chkSrMode.checked) return;
-          const liveRem = d.getCurrentAdventureObjectiveReminder();
-          if (liveRem) d.speakSystem(liveRem, false, null, true);
-        } : null;
-        d.speakSystem(recMsg, true, ['gps_recovered'], false, onRecoveredClipEnd);
-      }
-    }
-    const timersActive = d.state.running && audioReady && gpsReady && !d.state.activeRiddle && !d.state.activeMovement && d.state.tutorialStep === 0
-      && !d.state.settingsOpen && !d.state.collectionOpen && !d.state.quickDrawerOpen && !d.state.levelBannerOpen && !d.state.callHomeActive && !portalEscortFull;
-
-    // Per-level Respawn Protocol & Catch-Speed Timers (paused during riddles/modals/call-home)
-    if (timersActive && !d.get_inBeckonSyncTick()) {
-      for (let i = d.state.pendingRespawns.length - 1; i >= 0; i--) {
-        d.state.pendingRespawns[i].remainingSec -= dtSec;
-        if (d.state.pendingRespawns[i].remainingSec <= 0) {
-          const item = d.state.pendingRespawns[i];
-          const spawnedOk = d.spawnSingleCreature(item.avoidArchId, item.reason);
-          if (spawnedOk) {
-            d.state.pendingRespawns.splice(i, 1);
-          } else {
-            const nextRetry = (item.retryCount || 0) + 1;
-            item.retryCount = nextRetry;
-            item.remainingSec = Math.min(8, 1.5 * Math.pow(2, Math.min(nextRetry - 1, 2)));
-            const activeLeft = d.state.targets.filter((tg) => !tg.found).length;
-            if (nextRetry >= 3 && activeLeft === 0) {
-              d.state.pendingRespawns = [];
-              d.state.deferredPortalRespawn = null;
-              d.state.emptyHuntElapsedSec = 0;
-              if (d.state.mode === 'indoor') {
-                d.enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn });
-              } else {
-                d.clearTargets();
-                d.state.running = false;
-                d.stopTickLoop();
-                d.btnStart.classList.remove('warn');
-                d.btnStart.classList.add('primary');
-                d.btnAnnounce.disabled = true;
-                d.setLabelWithIcon(d.btnStart, d.state.toneStyle === 'explorer' ? d.t().explorerStartBtn : d.t().start);
-                d.syncSessionControlRow();
-                d.renderUI(undefined, true);
-                if (!d.isBrowsingMenus()) d.speakSystem(d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn, true);
-              }
-              return;
-            }
-          }
-        }
-      }
-
-      const rules = d.getActiveLevelRules();
-      const nearestNow = d.getNearestUnfound();
-      const canEscape = !rules.calmMode && (rules.latePolicy === 'escape' || rules.latePolicy === 'grace_then_escape');
-      let escapedTarget = null;
-
-      for (const tg of d.state.targets) {
-        if (tg.found || tg.noTimeout) continue;
-        const isFocusedOutdoors = d.state.mode !== 'gps' || !nearestNow || nearestNow.target === tg;
-        tg.elapsedSec += isFocusedOutdoors ? dtSec : dtSec * 0.25;
-
-        if (!rules.calmMode && nearestNow && nearestNow.target === tg && rules.latePolicy !== 'full') {
-          const remSec = d.getTargetRemainingDeadlineSec(tg, rules);
-          const totalLimit = (tg.timeLimitSec || 0) + (rules.latePolicy === 'grace_then_escape' ? (tg.graceSec || 0) : 0);
-          if (!tg.warnedHalf && totalLimit > 0 && tg.elapsedSec >= totalLimit * 0.5) {
-            tg.warnedHalf = true;
-            if (!d.voice.isBusy() && now >= (d.state.boundaryPriorityUntil || 0)) d.playTimerTick(false);
-          }
-          if (!tg.warnedUrgent && remSec !== null && remSec <= 8 && remSec > 0) {
-            tg.warnedUrgent = true;
-            d.playTimerTick(true);
-            if (d.chkAutoAnnounce.checked && !d.voice.isBusy() && now >= (d.state.accomplishmentHoldUntil || 0) && now >= (d.state.boundaryPriorityUntil || 0)) {
-              d.speakSystem(d.t().msgHurry(tg.arch.names[d.state.lang], Math.ceil(remSec)), false, ['hurry']);
-            }
-          }
-        }
-
-        if (canEscape && !escapedTarget) {
-          const remEscape = d.getTargetRemainingDeadlineSec(tg, rules);
-          if (remEscape !== null && remEscape <= 0) {
-            escapedTarget = tg;
-          }
-        }
-      }
-
-      if (escapedTarget) {
-        d.handleCreatureEscape(escapedTarget, rules);
-      }
-    }
-
-    // Move creatures gently while keeping spread-protocol separation (delegated to engine/audio-world.js)
-    if (d.state.running && gpsReady && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive && wanderSpeed > 0) {
-      const activeTargets = d.state.targets.filter((x) => !x.found);
-      const protocol = d.getSpreadProtocol(activeR, Math.max(2, activeTargets.length));
-      const useRoomBound = d.isIndoorRoomActive();
-      d.AudioWorld.stepTargetsWandering(activeTargets, {
-        isIndoor: d.state.mode === 'indoor',
-        osmActive: Boolean(d.state.mode !== 'indoor' && d.state.osm && d.state.osm.active && d.state.osm.mode !== 'off'),
-        osm: (d.state.mode !== 'indoor' && d.state.osm && d.state.osm.active && d.state.osm.mode !== 'off') ? d.state.osm : null,
-        dtSec,
-        wanderSpeed,
-        repelRadius: protocol.repelRadius,
-        maxParkR: d.state.mode === 'indoor' ? protocol.maxFromCenter : maxParkR,
-        homeCenter: d.state.parkCenter,
-        indoorRoom: useRoomBound ? d.state.indoorRoom : null,
-        useCustomBound: d.state.mode === 'gps' && d.state.outdoorAreaMode === 'custom' && d.hasActiveCustomZone(),
-        customPoly: d.hasActiveCustomZone() ? d.state.customZone.localPoly : null,
-        useLinearBound: d.state.mode === 'gps' && d.state.outdoorAreaMode === 'linear' && d.hasActiveLinearRoute(),
-        linearLine: d.hasActiveLinearRoute() ? d.state.linearRoute.localLine : null,
-        useCircleBound: d.state.mode === 'indoor'
-          ? !useRoomBound
-          : d.isOutdoorCircularRadiusActive(),
-        safeSpots: d.state.mode === 'gps' ? [] : d.state.safeSpots,
-        rand: d.rand,
-        isPointSafe: d.isPointSafe
-      });
-      if (d.state.mode === 'indoor' && activeTargets.some((tg) => !d.isPointInsideIndoorPlacementBounds(tg.x, tg.y) || !d.isPointSafe(tg.x, tg.y, true))) {
-        d.reconcileIndoorTargetsAfterConfigChange();
-      }
-    }
-
-    const nearest = d.getNearestUnfound();
-    const capR = d.captureRadius();
-    const audioRangeM = d.state.mode === 'indoor' ? activeR : Math.max(15, d.getOutdoorSpawnRange().maxM);
-    const farThresh = Math.max(capR + 1.5, Math.round(audioRangeM * 0.58));
-    const closeThresh = Math.max(capR + (d.state.mode === 'indoor' ? 0.8 : 3), Math.round(audioRangeM * 0.28));
-    const facingNearest = nearest && Math.abs(d.relativeAngleDeg(nearest.dx, nearest.dy, d.state.player.heading)) <= 25;
-    const linearPassDist = Math.max(25, d.getOutdoorSpawnRange().maxM * 1.4);
-
-    // SAF-001: Evaluate outdoor boundary safety BEFORE target auto-announcements so boundary warnings take priority on the same tick.
-    if (d.state.mode !== 'indoor' && d.state.running && gpsReady && !d.state.activeRiddle && !d.isBrowsingMenus()) {
-      boundaryOutThisTick = _evaluateAndAnnounceBoundary(d, now, activeR);
-    }
-
-    const activeUnfoundCount = d.state.targets.reduce((n, x) => n + (x && !x.found ? 1 : 0), 0);
-    for (const tg of d.state.targets) {
-      if (tg.found) continue;
-      if (!tg.panner && d.get_audioCtx()) tg.panner = new d.HeadShadowPanner(d.get_audioCtx(), d.get_sfxBus(), d.get_reverbBus());
-
-      let dx = tg.x - d.state.player.x;
-      let dy = tg.y - d.state.player.y;
-      let dist = Math.hypot(dx, dy);
-      let relDeg = d.relativeAngleDeg(dx, dy, d.state.player.heading);
-
-      // In Linear / Trail Mode, debounced behind-player hop (delegated to engine/audio-world.js)
-      if (d.AudioWorld.evaluateBehindPlayerHop(tg, {
-        enabled: d.state.running && gpsReady && d.state.mode === 'gps' && d.state.outdoorAreaMode === 'linear' && d.state.tutorialStep === 0 && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive,
-        dist,
-        relDeg,
-        linearPassDist,
-        nowMs: now
-      })) {
-        const others = d.state.targets.filter((o) => !o.found && o !== tg);
-        const nextPos = d.pickOutdoorPosition({ x: d.state.player.x, y: d.state.player.y }, others);
-        if (nextPos) {
-          const nextDx = nextPos.x - d.state.player.x;
-          const nextDy = nextPos.y - d.state.player.y;
-          const nextRel = d.relativeAngleDeg(nextDx, nextDy, d.state.player.heading);
-          const movedDist = Math.hypot(nextPos.x - tg.x, nextPos.y - tg.y);
-          if (Math.abs(nextRel) <= 125 && movedDist >= 3) {
-            tg.x = nextPos.x;
-            tg.y = nextPos.y;
-            tg.announcedFar = false;
-            tg.announcedClose = false;
-            tg.announcedNear = false;
-            tg.lastAutoAnnounceAt = now;
-            dx = nextDx;
-            dy = nextDy;
-            dist = Math.hypot(dx, dy);
-            relDeg = nextRel;
-            if (tg.panner && d.get_audioCtx()) {
-              tg.panner.update(dist, relDeg, audioRangeM, d.chkHeadShadow.checked, d.state.mode === 'indoor');
-              d.playRespawnChime(tg.panner.input);
-            }
-            d.recordDiag('respawn', `linear-hop ${tg.arch.id} dist=${dist.toFixed(1)}m`);
-            d.addLog(d.t().msgLinearAutoAhead(tg.arch.names[d.state.lang]));
-          }
-        }
-      } else if (d.state.running && gpsReady && d.state.mode === 'gps' && d.state.outdoorAreaMode === 'area' && d.state.tutorialStep === 0 && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive) {
-        // In Outdoor Area Mode, relocate stranded creatures into the player's current spawn ring if they drift far away
-        const areaHopDist = Math.max(45, d.getOutdoorSpawnRange().maxM * 1.5);
-        if (dist > areaHopDist) {
-          if (!tg._areaFarSince) tg._areaFarSince = now;
-          if (now - tg._areaFarSince >= 4000) {
-            tg._areaFarSince = 0;
-            const others = d.state.targets.filter((o) => !o.found && o !== tg);
-            const nextPos = d.pickOutdoorPosition({ x: d.state.player.x, y: d.state.player.y }, others);
-            if (nextPos) {
-              const nextDx = nextPos.x - d.state.player.x;
-              const nextDy = nextPos.y - d.state.player.y;
-              tg.x = nextPos.x;
-              tg.y = nextPos.y;
-              tg.announcedFar = false;
-              tg.announcedClose = false;
-              tg.announcedNear = false;
-              tg.lastAutoAnnounceAt = now;
-              dx = nextDx;
-              dy = nextDy;
-              dist = Math.hypot(dx, dy);
-              relDeg = d.relativeAngleDeg(dx, dy, d.state.player.heading);
-              if (tg.panner && d.get_audioCtx()) {
-                tg.panner.update(dist, relDeg, audioRangeM, d.chkHeadShadow.checked, d.state.mode === 'indoor');
-                d.playRespawnChime(tg.panner.input);
-              }
-              d.recordDiag('respawn', `area-hop ${tg.arch.id} newDist=${dist.toFixed(1)}m`);
-              d.addLog(d.t().msgLinearAutoAhead(tg.arch.names[d.state.lang]));
-            }
-          }
-        } else {
-          tg._areaFarSince = 0;
-        }
-      }
-
-      if (tg.panner) tg.panner.update(dist, relDeg, audioRangeM, d.chkHeadShadow.checked, d.state.mode === 'indoor');
-
-      // Reset arrival announcement if player walked far away (supports dropped waypoints)
-      if (tg.announcedNear && dist > capR + (d.state.mode === 'indoor' ? 1.5 : 4)) {
-        tg.announcedNear = false;
-      }
-      // Subtle distance-reactive "almost there!" 3D sparkle when nearing catch range
-      if (tg.playedNearChirp && dist > capR * 2.2) {
-        tg.playedNearChirp = false;
-      } else if (d.state.running && gpsReady && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive && (d.state.tutorialStep === 0 || d.state.tutorialStep === 3) && tg.panner && d.get_audioCtx() && dist <= capR * 1.45 && dist > capR && !tg.playedNearChirp) {
-        tg.playedNearChirp = true;
-        d.playNearExcitementChirp(tg.panner.input, d.isVoiceSpeaking() ? 0.25 : 1.0);
-      }
-
-      const sfxBufForInterval = d.getCreatureSfxBuffer(tg.arch);
-      const minClipIntervalMs = (sfxBufForInterval && Number.isFinite(sfxBufForInterval.duration) && sfxBufForInterval.duration > 0)
-        ? Math.round(sfxBufForInterval.duration * 1000) + 250
-        : 0;
-      const dynamicInterval = Math.max(
-        d.AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, audioRangeM, d.state.mode === 'indoor'),
-        minClipIntervalMs
-      );
-      const sinceAnyCallMs = now - (d.state.lastAnyCreatureCallAt || 0);
-      const callStaggerReady = activeUnfoundCount < 3 || sinceAnyCallMs >= 850 || (now - tg.lastPlayedAt >= dynamicInterval + 1400);
-
-      if (d.state.running && gpsReady && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive && d.get_audioCtx() && now - tg.lastPlayedAt >= dynamicInterval && callStaggerReady) {
-        if (d.get_audioCtx().state !== 'running') {
-          if ((d.get_audioCtx().state === 'interrupted' || d.get_audioCtx().state === 'closed') && d._audioDirector.isResumeRejected() && !d.isBrowsingMenus()) {
-            d.showAudioRecoveryBanner();
-          } else {
-            d.safeResumeAudioContext(false);
-          }
-        } else if (!d.get_sfxLoadInFlight()) {
-          tg.lastPlayedAt = now;
-          d.state.lastAnyCreatureCallAt = now;
-          const duckGain = d.AudioWorld.computeTargetDuckGain({
-            isIndoor: d.state.mode === 'indoor',
-            focusDuckEnabled: d.chkFocusDuck.checked,
-            facingNearest,
-            isNearest: nearest && nearest.target === tg,
-            portalEscortFull,
-            voiceSpeaking: d.isVoiceSpeaking()
-          });
-          d.playCreatureSfx(tg, duckGain);
-        }
-      }
-
-      const isNearestTarget = Boolean(nearest && nearest.target === tg);
-      const boundaryPriorityActive = now < (d.state.boundaryPriorityUntil || 0);
-      const accomplishmentHoldActive = now < (d.state.accomplishmentHoldUntil || 0);
-      const srAutoBusy = Boolean(d.chkSrMode && d.chkSrMode.checked && now < (d.state.srBusyUntilMs || 0));
-      if (!d.get_inBeckonSyncTick() && !boundaryOutThisTick && isNearestTarget && d.state.running && gpsReady && d.state.activeTab === 'play' && !d.state.quickDrawerOpen && !d.state.activeRiddle && !d.state.activeMovement && !d.state.callHomeActive && !portalEscortFull && !boundaryPriorityActive && !accomplishmentHoldActive && !d.voice.isBusy() && !srAutoBusy && d.state.tutorialStep === 0 && d.chkAutoAnnounce.checked) {
-        const name = tg.arch.names[d.state.lang];
-        const dirText = d.directionPhrase(relDeg);
-        const dirKey = d.directionSysKey(relDeg);
-        const distText = d.distancePhrase(dist);
-        const distKey = d.distanceSysKey(dist);
-        const sinceLastAnnounceMs = now - (tg.lastAutoAnnounceAt || 0);
-        const gpsMode = d.state.mode === 'gps';
-        const liveCueOpts = {
-          shouldAbort: () => Boolean(tg.found || !d.state.running || d.state.activeRiddle || d.state.activeMovement || d.state.callHomeActive),
-          resolveKey: (idx, origKey) => {
-            if (idx !== 1 && idx !== 2) return origKey;
-            const ldx = tg.x - d.state.player.x;
-            const ldy = tg.y - d.state.player.y;
-            if (idx === 1) return d.directionSysKey(d.relativeAngleDeg(ldx, ldy, d.state.player.heading));
-            return d.distanceSysKey(Math.hypot(ldx, ldy));
-          }
-        };
-        if (dist <= capR && !tg.announcedNear && (sinceLastAnnounceMs >= (gpsMode ? 1800 : 1200) || dist <= capR * 0.75)) {
-          tg.announcedNear = true;
-          tg.lastAutoAnnounceAt = now;
-          d.haptic([25, 40, 25]);
-          d.speakSystem(d.t().msgNearPrompt(name), true, ['near']);
-        } else if (dist <= closeThresh && dist > capR && !tg.announcedClose && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
-          tg.announcedClose = true;
-          tg.lastAutoAnnounceAt = now;
-          d.speakSystem(d.t().msgDistClose(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
-        } else if (dist <= farThresh && dist > closeThresh && !tg.announcedFar && sinceLastAnnounceMs >= (gpsMode ? 2500 : 1500)) {
-          tg.announcedFar = true;
-          tg.lastAutoAnnounceAt = now;
-          d.speakSystem(d.t().msgDistFar(name, dirText, distText), false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
-        }
-      }
-    }
-
-    // Home-base audio anchor + Call-Home Beacon + Play-boundary safety cue
-    if (d.state.running && gpsReady && !d.state.activeRiddle && !d.state.activeMovement && d.get_audioCtx()) {
-      const hdx = d.state.parkCenter.x - d.state.player.x;
-      const hdy = d.state.parkCenter.y - d.state.player.y;
-      const homeDist = Math.hypot(hdx, hdy);
-      const homeRel = d.relativeAngleDeg(hdx, hdy, d.state.player.heading);
-
-      if (d.get_homePanner()) d.get_homePanner().update(homeDist, homeRel, activeR, d.chkHeadShadow.checked, d.state.mode === 'indoor');
-      const homeBeaconDuck = d.isVoiceSpeaking() ? 0.22 : 1.0;
-
-      if (d.state.callHomeActive && d.get_homePanner()) {
-        if (now - d.state.lastCallHomePulseAt > 1250) {
-          d.state.lastCallHomePulseAt = now;
-          d.state.lastPortalBeaconDuck = homeBeaconDuck;
-          d.playCallHomeBeacon(d.get_homePanner().input, homeBeaconDuck);
-        }
-      } else if (d.isHomePortalActive() && d.state.carriedCreatures.length > 0 && d.get_homePanner() && homeDist > 0.35 && now >= (d.state.portalBeaconHoldUntil || 0)) {
-        if (now - d.state.lastPortalBeaconAt > 1650) {
-          d.state.lastPortalBeaconAt = now;
-          d.state.lastPortalBeaconDuck = homeBeaconDuck;
-          d.playFairytalePortalBeacon(d.get_homePanner().input, homeBeaconDuck);
-        }
-      } else if (d.chkHomeAnchor.checked && d.get_homePanner() && homeDist > 2.5) {
-        if (now - d.state.lastHomePulseAt > 1900) {
-          d.state.lastHomePulseAt = now;
-          d.playHomeBrookPulse(d.get_homePanner().input, homeBeaconDuck);
-        }
-      }
-
-      // Optional gentle ambient meadow breeze (off by default, ducks cleanly during speech)
-      if (d.chkAmbientBreeze && d.chkAmbientBreeze.checked && now - (d.state.lastAmbientBreezeAt || 0) >= 3400) {
-        d.state.lastAmbientBreezeAt = now;
-        d.playAmbientBreezePulse(homeBeaconDuck);
-      }
-
-      // Fairytale Portal arrival detection, boundary warnings, and linear trail guidance pause while browsing menus or when GPS is unreliable
-      if (!d.isBrowsingMenus() && gpsReady) {
-        if (d.isHomePortalActive() && d.state.carriedCreatures.length > 0 && !(d.state.mode === 'gps' && d.state.gpsRecoveryAwaitingFollowup)) {
-          const pRad = d.portalRadiusM();
-          const anyFromOutside = d.state.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
-          if (homeDist <= pRad && anyFromOutside) {
-            d.deliverCarriedToPortal({ silentFocus: true });
-          } else if (homeDist <= pRad * 1.45 && homeDist > pRad && !d.state.portalAnnouncedNear && anyFromOutside && !d.voice.isBusy() && now >= (d.state.boundaryPriorityUntil || 0) && now >= (d.state.accomplishmentHoldUntil || 0)) {
-            d.state.portalAnnouncedNear = true;
-            d.haptic([25, 35, 25]);
-            d.playPortalVoice('near', d.t().msgPortalNear, d.t().explorerMsgNear, null, true);
-          }
-        }
-
-        // Recorded Linear Trail O&M guidance (delegated to engine/gps-navigator.js)
-        if (d.state.mode === 'gps' && d.state.outdoorAreaMode === 'linear' && d.hasActiveLinearRoute() && d.state.tutorialStep === 0 && !d.state.linearRoute.recording && !d.state.callHomeActive) {
-          const lr = d.state.linearRoute;
-          const guide = d.GpsNav.evaluateLinearTrailGuidance({
-            playerX: d.state.player.x,
-            playerY: d.state.player.y,
-            playerHeading: d.state.player.heading,
-            localLine: lr.localLine,
-            turnVertices: lr.turnVertices,
-            lastEndpointReached: lr.lastEndpointReached,
-            leftStartEnough: lr.leftStartEnough,
-            announcedTurnKeys: lr.announcedTurnKeys,
-            nowMs: now,
-            lastBoundaryWarnAt: d.state.lastBoundaryWarnAt,
-            lastEndAnnouncedAt: lr.lastEndAnnouncedAt,
-            lastTurnCueAt: lr.lastTurnCueAt,
-            voiceSpeaking: d.isVoiceSpeaking()
-          });
-          lr.leftStartEnough = guide.leftStartEnough;
-          if (guide.offTrail) {
-            d.playBoundaryRustle();
-            d.haptic([40, 60, 40]);
-            const dispatched = d.speakSystem(d.t().msgLinearOffTrail(Math.round(guide.offTrail.distM), d.directionPhrase(guide.offTrail.backRelDeg)), true, ['off_trail', d.directionSysKey(guide.offTrail.backRelDeg)]);
-            if (dispatched !== false) d.state.lastBoundaryWarnAt = now;
-          } else if (guide.endpointReached) {
-            d.playLinearEndChime();
-            d.haptic([35, 50, 35]);
-            const dispatched = d.speakSystem(d.t().msgLinearEndReached(lr.activeRoute.name), true, ['route_end']);
-            if (dispatched !== false) {
-              lr.lastEndpointReached = guide.endpointReached;
-              lr.lastEndAnnouncedAt = now;
-              lr.announcedTurnKeys = {};
-            }
-          } else if (guide.upcomingTurn && now >= (d.state.accomplishmentHoldUntil || 0) && now >= (d.state.boundaryPriorityUntil || 0)) {
-            if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
-            lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
-            lr.lastTurnCueAt = now;
-            d.playLinearTurnAheadChime(guide.upcomingTurn.isRight);
-            d.haptic(25);
-            d.speakSystem(d.t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false, [guide.upcomingTurn.isRight ? 'turn_right_ahead' : 'turn_left_ahead']);
-          }
-        }
-      }
-    }
-
-    // Tutorial automatic step progression (never strands player if they walk straight up to the creature!)
-    if (d.state.running && gpsReady && !(d.state.mode === 'gps' && d.state.gpsRecoveryAwaitingFollowup) && !d.isBrowsingMenus() && nearest && d.state.tutorialStep > 0) {
-      const absRel = Math.abs(d.relativeAngleDeg(nearest.dx, nearest.dy, d.state.player.heading));
-      if (nearest.dist <= capR && d.state.tutorialStep < 4) {
-        d.clearPendingTutorialAction();
-        d.setTutorialStep(4);
-      } else if (d.state.tutorialStep === 1 && absRel <= 28) {
-        d.playAlignmentChime();
-        d.setTutorialStep(2);
-      } else if (d.state.tutorialStep === 2 && d.state.tutorialStartDist > 0 && nearest.dist <= d.state.tutorialStartDist - 0.75) {
-        d.clearPendingTutorialAction();
-        d.setTutorialStep(3);
-      }
-    }
-
-    // Named character first-discovery reaction (low priority: never interrupts active speech, riddles, or movement)
-    if (d.state.running && gpsReady && !d.isBrowsingMenus() && d.state.tutorialStep === 0 && nearest && nearest.dist > capR + 0.5 && nearest.dist <= 3.5 && !nearest.target._discReacted && !d.isPortalDeliveryPending() && !d.state.activeRiddle && !d.state.activeMovement) {
-      if (d.playCharacterReaction(nearest.target.arch.id, 'discovery', { target: nearest.target })) {
-        nearest.target._discReacted = true;
-      }
-    }
-
-    const alignDest = d.getActiveNavigationDestination();
-    if (d.state.running && gpsReady && audioReady && !d.state.activeRiddle && !d.state.activeMovement && d.chkFocusSparkle.checked && alignDest && alignDest.dist > alignDest.captureR) {
-      const absRel = Math.abs(d.relativeAngleDeg(alignDest.dx, alignDest.dy, d.state.player.heading));
-      if (absRel <= 15 && now - d.state.lastAlignChimeAt > 2600 && !d.voice.isBusy() && now >= (d.state.boundaryPriorityUntil || 0)) {
-        d.state.lastAlignChimeAt = now;
-        d.playAlignmentChime();
-      }
-    }
-
-    if (d.state.activeTab === 'play' && !d.state.quickDrawerOpen) {
-      d.renderUI(nearest, false);
-    }
-    if (d.state.running && d.state.headsetMode !== 'off') d.updateMediaMetadata(false);
   }
 
-function _updateIndoorSensorStatus(d, force = false) {
+  function stepRespawnsAndDeadlines(d, f) {
+    const s = d.state;
+    if (!areTimersActive(s, f) || d.get_inBeckonSyncTick()) return false;
+    if (stepPendingRespawns(d, f)) return true;
+    const rules = d.getActiveLevelRules();
+    const nearestNow = d.getNearestUnfound();
+    const canEscape = !rules.calmMode && (rules.latePolicy === 'escape' || rules.latePolicy === 'grace_then_escape');
+    let escapedTarget = null;
+    for (const tg of s.targets) {
+      if (tg.found || tg.noTimeout) continue;
+      tg.elapsedSec += (s.mode !== 'gps' || !nearestNow || nearestNow.target === tg) ? f.dtSec : f.dtSec * 0.25;
+      if (!rules.calmMode && nearestNow && nearestNow.target === tg && rules.latePolicy !== 'full') {
+        maybeWarnTargetDeadline(d, f, tg, rules);
+      }
+      if (canEscape && !escapedTarget) {
+        const remEscape = d.getTargetRemainingDeadlineSec(tg, rules);
+        if (remEscape !== null && remEscape <= 0) escapedTarget = tg;
+      }
+    }
+    if (escapedTarget) d.handleCreatureEscape(escapedTarget, rules);
+    return false;
+  }
+
+  // --- Phase 5: Target wandering ---
+
+  function stepTargetWandering(d, f) {
+    const s = d.state;
+    if (!isRoaming(s, f.gpsReady) || f.wanderSpeed <= 0) return;
+    const activeTargets = fillUnfoundTargets(s.targets, f.activeTargets, null);
+    const protocol = d.getSpreadProtocol(f.activeR, Math.max(2, activeTargets.length));
+    const useRoomBound = d.isIndoorRoomActive();
+    const osmActive = Boolean(!f.isIndoor && s.osm && s.osm.active && s.osm.mode !== 'off');
+    d.AudioWorld.stepTargetsWandering(activeTargets, {
+      isIndoor: f.isIndoor, osmActive, osm: osmActive ? s.osm : null,
+      dtSec: f.dtSec, wanderSpeed: f.wanderSpeed, repelRadius: protocol.repelRadius,
+      maxParkR: f.isIndoor ? protocol.maxFromCenter : f.maxParkR, homeCenter: s.parkCenter,
+      indoorRoom: useRoomBound ? s.indoorRoom : null,
+      useCustomBound: s.mode === 'gps' && s.outdoorAreaMode === 'custom' && d.hasActiveCustomZone(),
+      customPoly: d.hasActiveCustomZone() ? s.customZone.localPoly : null,
+      useLinearBound: s.mode === 'gps' && s.outdoorAreaMode === 'linear' && d.hasActiveLinearRoute(),
+      linearLine: d.hasActiveLinearRoute() ? s.linearRoute.localLine : null,
+      useCircleBound: f.isIndoor ? !useRoomBound : d.isOutdoorCircularRadiusActive(),
+      safeSpots: s.mode === 'gps' ? [] : s.safeSpots, rand: d.rand, isPointSafe: d.isPointSafe
+    });
+    if (f.isIndoor && activeTargets.some((tg) => !d.isPointInsideIndoorPlacementBounds(tg.x, tg.y) || !d.isPointSafe(tg.x, tg.y, true))) {
+      d.reconcileIndoorTargetsAfterConfigChange();
+    }
+  }
+
+  // --- Phase 6: Target sensing, relocation, spatial calls, auto-announcements ---
+
+  function relocateTargetToOutdoorPos(d, f, tg, requireForwardArc, diagTag) {
+    const s = d.state;
+    const others = fillUnfoundTargets(s.targets, f.others, tg);
+    const nextPos = d.pickOutdoorPosition({ x: s.player.x, y: s.player.y }, others);
+    if (!nextPos) return false;
+    const nextDx = nextPos.x - s.player.x;
+    const nextDy = nextPos.y - s.player.y;
+    const nextRel = d.relativeAngleDeg(nextDx, nextDy, s.player.heading);
+    if (requireForwardArc && (Math.abs(nextRel) > 125 || Math.hypot(nextPos.x - tg.x, nextPos.y - tg.y) < 3)) return false;
+
+    tg.x = nextPos.x; tg.y = nextPos.y;
+    tg.announcedFar = false; tg.announcedClose = false; tg.announcedNear = false;
+    tg.lastAutoAnnounceAt = f.now;
+    f.pose.dx = nextDx; f.pose.dy = nextDy;
+    f.pose.dist = Math.hypot(nextDx, nextDy);
+    f.pose.relDeg = nextRel;
+    if (tg.panner && d.get_audioCtx()) {
+      tg.panner.update(f.pose.dist, f.pose.relDeg, f.audioRangeM, d.chkHeadShadow.checked, f.isIndoor);
+      d.playRespawnChime(tg.panner.input);
+    }
+    const label = requireForwardArc ? 'dist' : 'newDist';
+    d.recordDiag('respawn', `${diagTag} ${tg.arch.id} ${label}=${f.pose.dist.toFixed(1)}m`);
+    d.addLog(d.t().msgLinearAutoAhead(tg.arch.names[s.lang]));
+    return true;
+  }
+
+  function maybeRelocateOutdoorTarget(d, f, tg) {
+    const s = d.state;
+    if (d.AudioWorld.evaluateBehindPlayerHop(tg, {
+      enabled: isOutdoorModePlay(s, f.gpsReady, 'linear'),
+      dist: f.pose.dist, relDeg: f.pose.relDeg, linearPassDist: f.linearPassDist, nowMs: f.now
+    })) {
+      relocateTargetToOutdoorPos(d, f, tg, true, 'linear-hop');
+      return;
+    }
+    if (!isOutdoorModePlay(s, f.gpsReady, 'area')) return;
+    if (f.pose.dist <= Math.max(45, d.getOutdoorSpawnRange().maxM * 1.5)) { tg._areaFarSince = 0; return; }
+    if (!tg._areaFarSince) tg._areaFarSince = f.now;
+    if (f.now - tg._areaFarSince >= 4000) {
+      tg._areaFarSince = 0;
+      relocateTargetToOutdoorPos(d, f, tg, false, 'area-hop');
+    }
+  }
+
+  function maybePlayCreatureCall(d, f, tg, dist) {
+    const s = d.state;
+    const sfxBuf = d.getCreatureSfxBuffer(tg.arch);
+    const minClipMs = (sfxBuf && Number.isFinite(sfxBuf.duration) && sfxBuf.duration > 0) ? Math.round(sfxBuf.duration * 1000) + 250 : 0;
+    const dynamicInterval = Math.max(d.AudioWorld.computeDynamicCallInterval(tg.arch.intervalMs, dist, f.audioRangeM, f.isIndoor), minClipMs);
+    const staggerReady = f.activeUnfoundCount < 3 || (f.now - (s.lastAnyCreatureCallAt || 0) >= 850) || (f.now - tg.lastPlayedAt >= dynamicInterval + 1400);
+    const ctx = d.get_audioCtx();
+    if (!isRoaming(s, f.gpsReady) || !ctx || f.now - tg.lastPlayedAt < dynamicInterval || !staggerReady) return;
+    if (ctx.state !== 'running') {
+      if ((ctx.state === 'interrupted' || ctx.state === 'closed') && d._audioDirector.isResumeRejected() && !d.isBrowsingMenus()) {
+        d.showAudioRecoveryBanner();
+      } else {
+        d.safeResumeAudioContext(false);
+      }
+      return;
+    }
+    if (d.get_sfxLoadInFlight()) return;
+    tg.lastPlayedAt = f.now;
+    s.lastAnyCreatureCallAt = f.now;
+    d.playCreatureSfx(tg, d.AudioWorld.computeTargetDuckGain({
+      isIndoor: f.isIndoor, focusDuckEnabled: d.chkFocusDuck.checked,
+      facingNearest: f.facingNearest, isNearest: f.nearest && f.nearest.target === tg,
+      portalEscortFull: f.portalEscortFull, voiceSpeaking: d.isVoiceSpeaking()
+    }));
+  }
+
+  function canAutoAnnounceTarget(d, s, f, tg) {
+    const isNearest = Boolean(f.nearest && f.nearest.target === tg);
+    const boundaryBusy = f.now < (s.boundaryPriorityUntil || 0);
+    const holdBusy = f.now < (s.accomplishmentHoldUntil || 0);
+    const srBusy = Boolean(d.chkSrMode && d.chkSrMode.checked && f.now < (s.srBusyUntilMs || 0));
+    return Boolean(
+      !d.get_inBeckonSyncTick() && !f.boundaryOutThisTick && isNearest && isRoaming(s, f.gpsReady) &&
+      s.activeTab === 'play' && !s.quickDrawerOpen && !f.portalEscortFull && !boundaryBusy &&
+      !holdBusy && !d.voice.isBusy() && !srBusy && s.tutorialStep === 0 && d.chkAutoAnnounce.checked
+    );
+  }
+
+  function maybeAutoAnnounceNearest(d, f, tg, dist, relDeg) {
+    const s = d.state;
+    if (!canAutoAnnounceTarget(d, s, f, tg)) return;
+    const name = tg.arch.names[s.lang];
+    const dirText = d.directionPhrase(relDeg), dirKey = d.directionSysKey(relDeg);
+    const distText = d.distancePhrase(dist), distKey = d.distanceSysKey(dist);
+    const tier = classifyTargetAutoAnnounce(tg, dist, f.capR, f.closeThresh, f.farThresh, f.now - (tg.lastAutoAnnounceAt || 0), s.mode === 'gps');
+    if (!tier) return;
+    tg.lastAutoAnnounceAt = f.now;
+    if (tier === 'near') {
+      tg.announcedNear = true;
+      d.haptic([25, 40, 25]);
+      d.speakSystem(d.t().msgNearPrompt(name), true, ['near']);
+      return;
+    }
+    const liveCueOpts = {
+      shouldAbort: () => Boolean(tg.found || !isRoaming(s, true)),
+      resolveKey: (idx, origKey) => {
+        if (idx !== 1 && idx !== 2) return origKey;
+        const ldx = tg.x - s.player.x, ldy = tg.y - s.player.y;
+        return idx === 1 ? d.directionSysKey(d.relativeAngleDeg(ldx, ldy, s.player.heading)) : d.distanceSysKey(Math.hypot(ldx, ldy));
+      }
+    };
+    const isClose = tier === 'close';
+    if (isClose) tg.announcedClose = true; else tg.announcedFar = true;
+    const msg = isClose ? d.t().msgDistClose(name, dirText, distText) : d.t().msgDistFar(name, dirText, distText);
+    d.speakSystem(msg, false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
+  }
+
+  function updateSingleTarget(d, f, tg) {
+    const s = d.state, ctx = d.get_audioCtx(), p = f.pose;
+    if (!tg.panner && ctx) tg.panner = new d.HeadShadowPanner(ctx, d.get_sfxBus(), d.get_reverbBus());
+    p.dx = tg.x - s.player.x; p.dy = tg.y - s.player.y;
+    p.dist = Math.hypot(p.dx, p.dy);
+    p.relDeg = d.relativeAngleDeg(p.dx, p.dy, s.player.heading);
+    maybeRelocateOutdoorTarget(d, f, tg);
+    if (tg.panner) tg.panner.update(p.dist, p.relDeg, f.audioRangeM, d.chkHeadShadow.checked, f.isIndoor);
+    if (tg.announcedNear && p.dist > f.capR + (f.isIndoor ? 1.5 : 4)) tg.announcedNear = false;
+    if (tg.playedNearChirp && p.dist > f.capR * 2.2) {
+      tg.playedNearChirp = false;
+    } else if (
+      isRoaming(s, f.gpsReady) && (s.tutorialStep === 0 || s.tutorialStep === 3) &&
+      tg.panner && ctx && p.dist <= f.capR * 1.45 && p.dist > f.capR && !tg.playedNearChirp
+    ) {
+      tg.playedNearChirp = true;
+      d.playNearExcitementChirp(tg.panner.input, d.isVoiceSpeaking() ? 0.25 : 1.0);
+    }
+    maybePlayCreatureCall(d, f, tg, p.dist);
+    maybeAutoAnnounceNearest(d, f, tg, p.dist, p.relDeg);
+  }
+
+  function updateTargetsAndOutdoorBoundary(d, f) {
+    const s = d.state;
+    f.nearest = d.getNearestUnfound();
+    f.capR = d.captureRadius();
+    f.audioRangeM = f.isIndoor ? f.activeR : Math.max(15, d.getOutdoorSpawnRange().maxM);
+    f.farThresh = Math.max(f.capR + 1.5, Math.round(f.audioRangeM * 0.58));
+    f.closeThresh = Math.max(f.capR + (f.isIndoor ? 0.8 : 3), Math.round(f.audioRangeM * 0.28));
+    f.facingNearest = Boolean(f.nearest && Math.abs(d.relativeAngleDeg(f.nearest.dx, f.nearest.dy, s.player.heading)) <= 25);
+    f.linearPassDist = Math.max(25, d.getOutdoorSpawnRange().maxM * 1.4);
+    // SAF-001: Evaluate outdoor boundary safety BEFORE target auto-announcements.
+    if (!f.isIndoor && s.running && f.gpsReady && !s.activeRiddle && !d.isBrowsingMenus()) {
+      f.boundaryOutThisTick = evaluateAndAnnounceBoundary(d, f.now, f.activeR);
+    }
+    let count = 0;
+    for (let i = 0; i < s.targets.length; i++) if (s.targets[i] && !s.targets[i].found) count++;
+    f.activeUnfoundCount = count;
+    for (let i = 0; i < s.targets.length; i++) {
+      const tg = s.targets[i];
+      if (!tg.found) updateSingleTarget(d, f, tg);
+    }
+  }
+
+  // --- Phase 7: Home beacon, portal, linear trail, tutorial, reactions, render ---
+
+  function updatePortalArrival(d, f, homeDist) {
+    const s = d.state;
+    if (!d.isHomePortalActive() || s.carriedCreatures.length === 0 || (s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) return;
+    const pRad = d.portalRadiusM();
+    const anyFromOutside = s.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
+    if (homeDist <= pRad && anyFromOutside) {
+      d.deliverCarriedToPortal({ silentFocus: true });
+    } else if (
+      homeDist <= pRad * 1.45 && homeDist > pRad && !s.portalAnnouncedNear && anyFromOutside &&
+      !d.voice.isBusy() && f.now >= (s.boundaryPriorityUntil || 0) && f.now >= (s.accomplishmentHoldUntil || 0)
+    ) {
+      s.portalAnnouncedNear = true;
+      d.haptic([25, 35, 25]);
+      d.playPortalVoice('near', d.t().msgPortalNear, d.t().explorerMsgNear, null, true);
+    }
+  }
+
+  function updateLinearTrailGuidance(d, f) {
+    const s = d.state;
+    if (s.mode !== 'gps' || s.outdoorAreaMode !== 'linear' || !d.hasActiveLinearRoute() || s.tutorialStep !== 0 || s.linearRoute.recording || s.callHomeActive) return;
+    const lr = s.linearRoute;
+    const guide = d.GpsNav.evaluateLinearTrailGuidance({
+      playerX: s.player.x, playerY: s.player.y, playerHeading: s.player.heading,
+      localLine: lr.localLine, turnVertices: lr.turnVertices,
+      lastEndpointReached: lr.lastEndpointReached, leftStartEnough: lr.leftStartEnough,
+      announcedTurnKeys: lr.announcedTurnKeys, nowMs: f.now,
+      lastBoundaryWarnAt: s.lastBoundaryWarnAt, lastEndAnnouncedAt: lr.lastEndAnnouncedAt,
+      lastTurnCueAt: lr.lastTurnCueAt, voiceSpeaking: d.isVoiceSpeaking()
+    });
+    lr.leftStartEnough = guide.leftStartEnough;
+    if (guide.offTrail) {
+      d.playBoundaryRustle();
+      d.haptic([40, 60, 40]);
+      const msg = d.t().msgLinearOffTrail(Math.round(guide.offTrail.distM), d.directionPhrase(guide.offTrail.backRelDeg));
+      if (d.speakSystem(msg, true, ['off_trail', d.directionSysKey(guide.offTrail.backRelDeg)]) !== false) s.lastBoundaryWarnAt = f.now;
+    } else if (guide.endpointReached) {
+      d.playLinearEndChime();
+      d.haptic([35, 50, 35]);
+      if (d.speakSystem(d.t().msgLinearEndReached(lr.activeRoute.name), true, ['route_end']) !== false) {
+        lr.lastEndpointReached = guide.endpointReached;
+        lr.lastEndAnnouncedAt = f.now;
+        lr.announcedTurnKeys = {};
+      }
+    } else if (guide.upcomingTurn && f.now >= (s.accomplishmentHoldUntil || 0) && f.now >= (s.boundaryPriorityUntil || 0)) {
+      if (!lr.announcedTurnKeys) lr.announcedTurnKeys = {};
+      lr.announcedTurnKeys[guide.upcomingTurn.tKey] = true;
+      lr.lastTurnCueAt = f.now;
+      d.playLinearTurnAheadChime(guide.upcomingTurn.isRight);
+      d.haptic(25);
+      d.speakSystem(d.t().msgLinearTurnAhead(guide.upcomingTurn.isRight), false, [guide.upcomingTurn.isRight ? 'turn_right_ahead' : 'turn_left_ahead']);
+    }
+  }
+
+  function updateHomePortalAndTrail(d, f) {
+    const s = d.state;
+    if (!isPlayActive(s, f.gpsReady) || !d.get_audioCtx()) return;
+    const hdx = s.parkCenter.x - s.player.x, hdy = s.parkCenter.y - s.player.y;
+    const homeDist = Math.hypot(hdx, hdy);
+    const homePanner = d.get_homePanner();
+    if (homePanner) homePanner.update(homeDist, d.relativeAngleDeg(hdx, hdy, s.player.heading), f.activeR, d.chkHeadShadow.checked, f.isIndoor);
+    const duck = d.isVoiceSpeaking() ? 0.22 : 1.0;
+    const mode = homePanner ? selectHomeBeaconMode(d, s, homeDist, f.now) : null;
+    if (mode === 'call_home' && f.now - s.lastCallHomePulseAt > 1250) {
+      s.lastCallHomePulseAt = f.now; s.lastPortalBeaconDuck = duck; d.playCallHomeBeacon(homePanner.input, duck);
+    } else if (mode === 'portal' && f.now - s.lastPortalBeaconAt > 1650) {
+      s.lastPortalBeaconAt = f.now; s.lastPortalBeaconDuck = duck; d.playFairytalePortalBeacon(homePanner.input, duck);
+    } else if (mode === 'anchor' && f.now - s.lastHomePulseAt > 1900) {
+      s.lastHomePulseAt = f.now; d.playHomeBrookPulse(homePanner.input, duck);
+    }
+    if (d.chkAmbientBreeze && d.chkAmbientBreeze.checked && f.now - (s.lastAmbientBreezeAt || 0) >= 3400) {
+      s.lastAmbientBreezeAt = f.now; d.playAmbientBreezePulse(duck);
+    }
+    if (!d.isBrowsingMenus() && f.gpsReady) {
+      updatePortalArrival(d, f, homeDist);
+      updateLinearTrailGuidance(d, f);
+    }
+  }
+
+  function updateTutorialAndDiscovery(d, f) {
+    const s = d.state, nearest = f.nearest;
+    if (!s.running || !f.gpsReady || d.isBrowsingMenus() || !nearest) return;
+    if (s.tutorialStep > 0 && !(s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) {
+      const transition = computeTutorialTransition(s, Math.abs(d.relativeAngleDeg(nearest.dx, nearest.dy, s.player.heading)), nearest.dist, f.capR);
+      if (transition === 'arrive') { d.clearPendingTutorialAction(); d.setTutorialStep(4); }
+      else if (transition === 'align') { d.playAlignmentChime(); d.setTutorialStep(2); }
+      else if (transition === 'advance') { d.clearPendingTutorialAction(); d.setTutorialStep(3); }
+    }
+    if (
+      s.tutorialStep === 0 && nearest.dist > f.capR + 0.5 && nearest.dist <= 3.5 &&
+      !nearest.target._discReacted && !d.isPortalDeliveryPending() && !s.activeRiddle && !s.activeMovement &&
+      d.playCharacterReaction(nearest.target.arch.id, 'discovery', { target: nearest.target })
+    ) {
+      nearest.target._discReacted = true;
+    }
+  }
+
+  function maybePlayAlignmentChime(d, f) {
+    const s = d.state, alignDest = d.getActiveNavigationDestination();
+    if (!isPlayActive(s, f.gpsReady) || !f.audioReady || !d.chkFocusSparkle.checked || !alignDest || alignDest.dist <= alignDest.captureR) return;
+    const absRel = Math.abs(d.relativeAngleDeg(alignDest.dx, alignDest.dy, s.player.heading));
+    if (absRel <= 15 && f.now - s.lastAlignChimeAt > 2600 && !d.voice.isBusy() && f.now >= (s.boundaryPriorityUntil || 0)) {
+      s.lastAlignChimeAt = f.now;
+      d.playAlignmentChime();
+    }
+  }
+
+  // --- Main orchestrator (readable phase pipeline, zero allocations) ---
+
+  function runTick(d, f) {
+    const s = d.state, now = d.nowPerf();
+    f.now = now;
+    f.dtSec = Math.min(0.25, Math.max(0.01, (now - s.lastTickAt) / 1000));
+    s.lastTickAt = now;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (s.levelBannerOpen && now >= s.levelBannerAutoCloseAt) d.dismissLevelBanner();
+
+    f.isIndoor = s.mode === 'indoor';
+    f.wanderSpeed = d.creatureWanderSpeed();
+    f.activeR = d.activePlayRadiusM();
+    f.maxParkR = f.activeR * 0.92;
+    f.portalEscortFull = d.isPortalDeliveryPending();
+    f.boundaryOutThisTick = false;
+    d.updateContinuousSpeechDucking();
+
+    if (runIndoorSafetyGate(d, f)) return;
+    if (!ensureActiveHuntTargets(d, f)) return;
+    syncGpsReadiness(d, f);
+    if (stepRespawnsAndDeadlines(d, f)) return;
+    stepTargetWandering(d, f);
+    updateTargetsAndOutdoorBoundary(d, f);
+    updateHomePortalAndTrail(d, f);
+    updateTutorialAndDiscovery(d, f);
+    maybePlayAlignmentChime(d, f);
+    renderPlayTabIfVisible(d, f.nearest);
+    if (s.running && s.headsetMode !== 'off') d.updateMediaMetadata(false);
+  }
+
+  function updateIndoorSensorStatus(d, force = false) {
     const el = d.$('indoorSensorStatus');
     if (!el) return;
     const now = d.nowPerf();
-    // Never live-mutate #indoorSensorStatus from background sensors while Quick Settings or Settings is open
-    // (even when paused and even if Screen Reader Mode is unchecked, to keep VoiceOver / TalkBack focus rock-solid).
     if (!force && (d.isBrowsingMenus() || now - d.get_lastSensorStatusAt() < 400)) return;
     d.set_lastSensorStatusAt(now);
-    const L = d.t();
-    const h = Math.round(d.normalizeDeg(d.state.player.heading));
-    const c = d.cardinalFromDeg(h);
-    const steps = (typeof d.get_indoorPdr() !== 'undefined' && d.get_indoorPdr()) ? d.get_indoorPdr().steps : 0;
-    const src = d.state.indoorFallbackControls
+    const L = d.t(), s = d.state;
+    const h = Math.round(d.normalizeDeg(s.player.heading));
+    const pdr = d.get_indoorPdr();
+    const src = s.indoorFallbackControls
       ? (L.sensorSrcFallback || 'Fallback')
-      : (d.state.indoorHeadingMode === 'gyro' || !d.state.hasOrientationHeading
-        ? (L.sensorSrcGyro || '3D Gyro')
-        : (L.sensorSrcCompass || 'Compass'));
-    const rawAud = d.get_audioCtx() ? d.get_audioCtx().state : 'idle';
-    const audMap = {
-      running: L.audioStateRunning || 'running',
-      suspended: L.audioStateSuspended || 'suspended',
-      interrupted: L.audioStateInterrupted || 'interrupted',
-      idle: L.audioStateIdle || 'idle'
-    };
-    const aud = audMap[rawAud] || rawAud;
+      : (s.indoorHeadingMode === 'gyro' || !s.hasOrientationHeading ? (L.sensorSrcGyro || '3D Gyro') : (L.sensorSrcCompass || 'Compass'));
+    const ctx = d.get_audioCtx();
+    const rawAud = ctx ? ctx.state : 'idle';
+    const audMap = { running: L.audioStateRunning || 'running', suspended: L.audioStateSuspended || 'suspended', interrupted: L.audioStateInterrupted || 'interrupted', idle: L.audioStateIdle || 'idle' };
     if (typeof L.sensorStatusLine === 'function') {
-      d.setTextIfChanged(el, L.sensorStatusLine(h, c, steps, src, aud));
+      d.setTextIfChanged(el, L.sensorStatusLine(h, d.cardinalFromDeg(h), pdr ? pdr.steps : 0, src, audMap[rawAud] || rawAud));
     }
   }
 
-  class PlayTickController {
-    constructor(deps) {
-      if (!deps || typeof deps !== 'object') {
-        throw new Error('createPlayTickController: deps object is required');
-      }
-      this.deps = deps;
-    }
-
-    getRemainingIndoorClearanceM() { return _getRemainingIndoorClearanceM(this.deps); }
-    evaluateAndAnnounceBoundary(now, activeR) { return _evaluateAndAnnounceBoundary(this.deps, now, activeR); }
-    tick() { return _tick(this.deps); }
-    updateIndoorSensorStatus(force = false) { return _updateIndoorSensorStatus(this.deps, force); }
-
-    reset() {}
-    dispose() { this.reset(); }
-  }
+  // --- Class-free composable controller factory with reusable frame context ---
 
   function createPlayTickController(deps) {
-    return new PlayTickController(deps);
+    if (!deps || typeof deps !== 'object') throw new Error('createPlayTickController: deps object is required');
+    const frame = createTickFrame();
+    const reset = () => resetTickFrame(frame);
+    return {
+      deps,
+      getRemainingIndoorClearanceM: () => getRemainingIndoorClearanceM(deps),
+      evaluateAndAnnounceBoundary: (now, activeR) => evaluateAndAnnounceBoundary(deps, now, activeR),
+      tick: () => runTick(deps, frame),
+      updateIndoorSensorStatus: (force = false) => updateIndoorSensorStatus(deps, force),
+      reset,
+      dispose: reset
+    };
   }
 
-  const api = { createPlayTickController, PlayTickController };
+  const api = {
+    createPlayTickController,
+    PlayTickController: createPlayTickController,
+    pure: {
+      isPlayActive,
+      isRoaming,
+      isOutdoorModePlay,
+      areTimersActive,
+      isPausedOverlay,
+      classifyIndoorStallReason,
+      classifyTargetAutoAnnounce,
+      selectHomeBeaconMode,
+      computeTutorialTransition
+    }
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) {
     root.SoundSeekersModules = root.SoundSeekersModules || {};
