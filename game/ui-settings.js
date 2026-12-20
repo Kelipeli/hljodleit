@@ -10,408 +10,388 @@
 (function (root) {
   'use strict';
 
-  function createUiSettingsController(deps) {
-    if (!deps || typeof deps !== 'object') {
-      throw new Error('createUiSettingsController: deps object is required');
-    }
-    const {
-      $, state, storage, t, HELP_CONTENT,
-      ageProfileSelect, chkAmbientBreeze, chkAutoAnnounce, chkCalmMode,
-      chkComputerControls, chkCviFocus, chkFocusDuck, chkFocusSparkle,
-      chkHeadShadow, chkHighContrast, chkHomeAnchor, chkModeIndoor, chkModeOutdoor,
-      chkRiddlesEnabled, chkShakeGreet, chkShowCreatures, chkShowHud, chkShowRadar,
-      chkShowStats, chkSpeech, chkSrMode, chkStepSounds, creatureList,
-      diffSelect, dirStyleSelect, displayModeSelect, distStyleSelect, levelHud,
-      panelCollection, panelPlay, panelSettings, phoneSimPad, pillModeIndoor,
-      pillModeOutdoor, radarCard, simControls, soundHistory, statsGrid,
-      stepSensSelect, strideProfileSelect, strideSlider, strideVal,
-      tabCollection, tabPlay, tabSettings, visualSubTogglesWrap, volSlider,
-      applyDisplayVisibilityHook, cancelStrideCalibration, clearSchedTimeout,
-      closeMovementChallenge, closeRiddle, drawRadar, flushPendingLogs,
-      flushPendingTutorialActionIfReady, focusSafely, getActiveLevelRules,
-      getLevelForScore, hasActiveIndoorRoom, isFocusInside, isHomePortalActive,
-      isPortalDeliveryPending, renderCollection, renderLevelRules, renderRoutes,
-      renderSafeSpots, renderUI, restorePlayFocus, schedTimeout, scheduleRespawn,
-      setAttrIfChanged, setQuickDrawerOpen, setTextIfChanged, spawnParkTargets,
-      speakSystem, stopAllTargetSfxSources, stopAllVoice, stopFairytaleChorus,
-      syncOutdoorModeUI, syncQuickDrawerMode, syncSliderAria, syncWelcomeCard,
-      updateAgeProfileSummary, updateGpsStatusUI, updateIndoorSensorStatus,
-      updateOsmStatusUI, updateSummaryBox
-    } = deps;
-
-    const OSM_CACHE_KEY = storage.KEYS.OSM_CACHE;
-    const PREFS_SCHEMA_VERSION = storage.PREFS_SCHEMA_VERSION;
-
-    function applyUnder6Profile(keepActivePersonalStride) {
-      state.dirStyle = 'simple';
-      state.distStyle = 'words';
-      state.difficulty = 'easy';
-      if (!state.riddlesExplicitUserSet) state.riddlesUserOverride = null;
-      if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
-      if (state.activeRiddle && typeof closeRiddle === 'function') closeRiddle();
-      if (chkCalmMode) chkCalmMode.checked = true;
-      if (state.activeMovement && !state.activeMovement.challenge.calmSafe) closeMovementChallenge();
+  function _applyUnder6Profile(_c, keepActivePersonalStride) {
+      _c.deps.state.dirStyle = 'simple';
+      _c.deps.state.distStyle = 'words';
+      _c.deps.state.difficulty = 'easy';
+      if (!_c.deps.state.riddlesExplicitUserSet) _c.deps.state.riddlesUserOverride = null;
+      if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = false;
+      if (_c.deps.state.activeRiddle && typeof _c.deps.closeRiddle === 'function') _c.deps.closeRiddle();
+      if (_c.deps.chkCalmMode) _c.deps.chkCalmMode.checked = true;
+      if (_c.deps.state.activeMovement && !_c.deps.state.activeMovement.challenge.calmSafe) _c.deps.closeMovementChallenge();
       if (!keepActivePersonalStride) {
-        state.strideProfile = 'under6';
-        state.strideM = 0.38;
-        state.strideActiveSource = 'age_default';
+        _c.deps.state.strideProfile = 'under6';
+        _c.deps.state.strideM = 0.38;
+        _c.deps.state.strideActiveSource = 'age_default';
       }
-      state.indoorStepSens = 'light';
-      state.outdoorSpawnMinM = 8;
-      state.outdoorSpawnMaxM = 15;
-      state.level = Math.max(1, Math.floor((state.starTokens || 0) / 3) + 1);
+      _c.deps.state.indoorStepSens = 'light';
+      _c.deps.state.outdoorSpawnMinM = 8;
+      _c.deps.state.outdoorSpawnMaxM = 15;
+      _c.deps.state.level = Math.max(1, Math.floor((_c.deps.state.starTokens || 0) / 3) + 1);
     }
 
-    function applyAdultProfile(keepActivePersonalStride) {
-      state.dirStyle = 'clock';
-      state.distStyle = 'meters';
-      state.difficulty = 'medium';
-      if (state.riddlesExplicitUserSet && state.riddlesUserOverride === 'off') {
-        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
+  function _applyAdultProfile(_c, keepActivePersonalStride) {
+      _c.deps.state.dirStyle = 'clock';
+      _c.deps.state.distStyle = 'meters';
+      _c.deps.state.difficulty = 'medium';
+      if (_c.deps.state.riddlesExplicitUserSet && _c.deps.state.riddlesUserOverride === 'off') {
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = false;
       } else {
-        state.riddlesUserOverride = 'on';
-        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
+        _c.deps.state.riddlesUserOverride = 'on';
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = true;
       }
-      if (chkCalmMode) chkCalmMode.checked = false;
+      if (_c.deps.chkCalmMode) _c.deps.chkCalmMode.checked = false;
       if (!keepActivePersonalStride) {
-        state.strideProfile = 'adult';
-        state.strideM = 0.66;
-        state.strideActiveSource = 'age_default';
+        _c.deps.state.strideProfile = 'adult';
+        _c.deps.state.strideM = 0.66;
+        _c.deps.state.strideActiveSource = 'age_default';
       }
-      state.indoorStepSens = 'medium';
-      state.outdoorSpawnMinM = 15;
-      state.outdoorSpawnMaxM = 30;
-      if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
+      _c.deps.state.indoorStepSens = 'medium';
+      _c.deps.state.outdoorSpawnMinM = 15;
+      _c.deps.state.outdoorSpawnMaxM = 30;
+      if (typeof _c.deps.getLevelForScore === 'function') _c.deps.state.level = _c.deps.getLevelForScore(_c.deps.state.score);
     }
 
-    function applyChild6to12Profile(keepActivePersonalStride) {
-      state.dirStyle = 'clock';
-      state.distStyle = 'meters';
-      state.difficulty = 'easy';
-      if (typeof getLevelForScore === 'function') state.level = getLevelForScore(state.score);
-      if (state.riddlesExplicitUserSet && state.riddlesUserOverride === 'off') {
-        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = false;
-      } else if (state.riddlesExplicitUserSet && state.riddlesUserOverride === 'on') {
-        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = true;
+  function _applyChild6to12Profile(_c, keepActivePersonalStride) {
+      _c.deps.state.dirStyle = 'clock';
+      _c.deps.state.distStyle = 'meters';
+      _c.deps.state.difficulty = 'easy';
+      if (typeof _c.deps.getLevelForScore === 'function') _c.deps.state.level = _c.deps.getLevelForScore(_c.deps.state.score);
+      if (_c.deps.state.riddlesExplicitUserSet && _c.deps.state.riddlesUserOverride === 'off') {
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = false;
+      } else if (_c.deps.state.riddlesExplicitUserSet && _c.deps.state.riddlesUserOverride === 'on') {
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = true;
       } else {
-        state.riddlesUserOverride = null;
-        if (chkRiddlesEnabled) chkRiddlesEnabled.checked = state.level >= 2;
+        _c.deps.state.riddlesUserOverride = null;
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = _c.deps.state.level >= 2;
       }
-      if (chkCalmMode) chkCalmMode.checked = false;
+      if (_c.deps.chkCalmMode) _c.deps.chkCalmMode.checked = false;
       if (!keepActivePersonalStride) {
-        state.strideProfile = 'child_older';
-        state.strideM = 0.52;
-        state.strideActiveSource = 'age_default';
+        _c.deps.state.strideProfile = 'child_older';
+        _c.deps.state.strideM = 0.52;
+        _c.deps.state.strideActiveSource = 'age_default';
       }
-      state.indoorStepSens = 'medium';
-      state.outdoorSpawnMinM = 15;
-      state.outdoorSpawnMaxM = 30;
+      _c.deps.state.indoorStepSens = 'medium';
+      _c.deps.state.outdoorSpawnMinM = 15;
+      _c.deps.state.outdoorSpawnMaxM = 30;
     }
 
-    function syncAgeProfileControls() {
-      if (dirStyleSelect) dirStyleSelect.value = state.dirStyle;
-      if (distStyleSelect) distStyleSelect.value = state.distStyle;
-      if (diffSelect) diffSelect.value = state.difficulty;
-      if (strideProfileSelect) strideProfileSelect.value = state.strideProfile;
-      if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
-      if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
-      if (stepSensSelect) stepSensSelect.value = state.indoorStepSens;
+  function _syncAgeProfileControls(_c) {
+      if (_c.deps.dirStyleSelect) _c.deps.dirStyleSelect.value = _c.deps.state.dirStyle;
+      if (_c.deps.distStyleSelect) _c.deps.distStyleSelect.value = _c.deps.state.distStyle;
+      if (_c.deps.diffSelect) _c.deps.diffSelect.value = _c.deps.state.difficulty;
+      if (_c.deps.strideProfileSelect) _c.deps.strideProfileSelect.value = _c.deps.state.strideProfile;
+      if (_c.deps.strideSlider) _c.deps.strideSlider.value = _c.deps.state.strideM.toFixed(2);
+      if (_c.deps.strideVal) _c.deps.strideVal.textContent = `${_c.deps.state.strideM.toFixed(2)} m`;
+      if (_c.deps.stepSensSelect) _c.deps.stepSensSelect.value = _c.deps.state.indoorStepSens;
     }
 
-    function flushDeferredPortalRespawn() {
-      if (!state.deferredPortalRespawn || isPortalDeliveryPending() || state.tutorialStep !== 0) return;
-      const def = state.deferredPortalRespawn;
-      state.deferredPortalRespawn = null;
-      const activeLeft = state.targets.filter((tg) => !tg.found).length;
+  function _flushDeferredPortalRespawn(_c) {
+      if (!_c.deps.state.deferredPortalRespawn || _c.deps.isPortalDeliveryPending() || _c.deps.state.tutorialStep !== 0) return;
+      const def = _c.deps.state.deferredPortalRespawn;
+      _c.deps.state.deferredPortalRespawn = null;
+      const activeLeft = _c.deps.state.targets.filter((tg) => !tg.found).length;
       if (def.spawnFullWave) {
-        spawnParkTargets(false, { keepBanner: state.levelBannerOpen, keepParkCenter: isHomePortalActive() });
-      } else if (activeLeft + state.pendingRespawns.length < getActiveLevelRules().maxActive) {
-        scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
+        _c.deps.spawnParkTargets(false, { keepBanner: _c.deps.state.levelBannerOpen, keepParkCenter: _c.deps.isHomePortalActive() });
+      } else if (activeLeft + _c.deps.state.pendingRespawns.length < _c.deps.getActiveLevelRules().maxActive) {
+        _c.deps.scheduleRespawn(Math.min(1.5, def.delaySec || 1.5), 'catch', def.avoidArchId);
       }
     }
 
-    function applyAgeProfile(profile, opts = { save: true }) {
+  function _applyAgeProfile(_c, profile, opts = { save: true }) {
       const valid = ['under6', 'age6to12', 'adult'].includes(profile) ? profile : 'age6to12';
-      state.ageProfile = valid;
-      if (ageProfileSelect) ageProfileSelect.value = valid;
+      _c.deps.state.ageProfile = valid;
+      if (_c.deps.ageProfileSelect) _c.deps.ageProfileSelect.value = valid;
 
       const keepActivePersonalStride = (
-        (state.strideActiveSource === 'calibrated' || state.strideActiveSource === 'manual') &&
-        Number.isFinite(state.personalStrideM)
+        (_c.deps.state.strideActiveSource === 'calibrated' || _c.deps.state.strideActiveSource === 'manual') &&
+        Number.isFinite(_c.deps.state.personalStrideM)
       );
 
-      if (valid === 'under6') applyUnder6Profile(keepActivePersonalStride);
-      else if (valid === 'adult') applyAdultProfile(keepActivePersonalStride);
-      else applyChild6to12Profile(keepActivePersonalStride);
+      if (valid === 'under6') _applyUnder6Profile(_c, keepActivePersonalStride);
+      else if (valid === 'adult') _applyAdultProfile(_c, keepActivePersonalStride);
+      else _applyChild6to12Profile(_c, keepActivePersonalStride);
 
-      syncAgeProfileControls();
-      updateAgeProfileSummary();
-      if (typeof syncOutdoorModeUI === 'function') syncOutdoorModeUI();
-      if (typeof syncWelcomeCard === 'function') syncWelcomeCard();
-      if (typeof syncSliderAria === 'function') syncSliderAria();
-      if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
-      if (typeof renderUI === 'function') renderUI(undefined, true);
-      flushDeferredPortalRespawn();
-      if (opts && opts.save && typeof savePrefs === 'function') savePrefs();
+      _syncAgeProfileControls(_c);
+      _c.deps.updateAgeProfileSummary();
+      if (typeof _c.deps.syncOutdoorModeUI === 'function') _c.deps.syncOutdoorModeUI();
+      if (typeof _c.deps.syncWelcomeCard === 'function') _c.deps.syncWelcomeCard();
+      if (typeof _c.deps.syncSliderAria === 'function') _c.deps.syncSliderAria();
+      if (typeof _applyDisplayVisibility === 'function') _applyDisplayVisibility(_c);
+      if (typeof _c.deps.renderUI === 'function') _c.deps.renderUI(undefined, true);
+      _flushDeferredPortalRespawn(_c);
+      if (opts && opts.save && typeof _savePrefs === 'function') _savePrefs(_c);
     }
 
-  function syncModeCheckboxes() {
-    const isIndoor = state.mode === 'indoor';
-    const isOutdoor = state.mode === 'gps';
-    const notice = $('simulationModeNotice');
+  function _syncModeCheckboxes(_c) {
+    const isIndoor = _c.deps.state.mode === 'indoor';
+    const isOutdoor = _c.deps.state.mode === 'gps';
+    const notice = _c.deps.$('simulationModeNotice');
     if (notice) {
-      notice.hidden = state.mode !== 'sim';
-      setTextIfChanged(notice, HELP_CONTENT[state.lang].simulation);
+      notice.hidden = _c.deps.state.mode !== 'sim';
+      _c.deps.setTextIfChanged(notice, _c.deps.HELP_CONTENT[_c.deps.state.lang].simulation);
     }
-    if (chkModeIndoor) chkModeIndoor.checked = isIndoor;
-    if (chkModeOutdoor) chkModeOutdoor.checked = isOutdoor;
-    if (pillModeIndoor) pillModeIndoor.classList.toggle('active', isIndoor);
-    if (pillModeOutdoor) pillModeOutdoor.classList.toggle('active', isOutdoor);
-    syncQuickDrawerMode();
+    if (_c.deps.chkModeIndoor) _c.deps.chkModeIndoor.checked = isIndoor;
+    if (_c.deps.chkModeOutdoor) _c.deps.chkModeOutdoor.checked = isOutdoor;
+    if (_c.deps.pillModeIndoor) _c.deps.pillModeIndoor.classList.toggle('active', isIndoor);
+    if (_c.deps.pillModeOutdoor) _c.deps.pillModeOutdoor.classList.toggle('active', isOutdoor);
+    _c.deps.syncQuickDrawerMode();
   }
 
-  function cancelRadarPeek() {
-    if (state.radarPeekTimerId) {
-      clearSchedTimeout(state.radarPeekTimerId);
-      state.radarPeekTimerId = null;
+  function _cancelRadarPeek(_c) {
+    if (_c.deps.state.radarPeekTimerId) {
+      _c.deps.clearSchedTimeout(_c.deps.state.radarPeekTimerId);
+      _c.deps.state.radarPeekTimerId = null;
     }
-    if (state.radarPeekActive) {
-      state.radarPeekActive = false;
-      if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
+    if (_c.deps.state.radarPeekActive) {
+      _c.deps.state.radarPeekActive = false;
+      if (_c.deps.radarCard) _c.deps.radarCard.classList.toggle('hidden', !_c.deps.state.showRadar);
     }
   }
 
-  function triggerRadarPeek() {
-    if (state.showRadar) return;
-    if (state.radarPeekTimerId) clearSchedTimeout(state.radarPeekTimerId);
-    state.radarPeekActive = true;
-    if (radarCard) radarCard.classList.remove('hidden');
-    if (typeof drawRadar === 'function') drawRadar();
-    speakSystem(t().msgRadarPeek, false, null, true);
-    state.radarPeekTimerId = schedTimeout(() => {
-      state.radarPeekTimerId = null;
-      state.radarPeekActive = false;
-      if (radarCard) radarCard.classList.toggle('hidden', !state.showRadar);
+  function _triggerRadarPeek(_c) {
+    if (_c.deps.state.showRadar) return;
+    if (_c.deps.state.radarPeekTimerId) _c.deps.clearSchedTimeout(_c.deps.state.radarPeekTimerId);
+    _c.deps.state.radarPeekActive = true;
+    if (_c.deps.radarCard) _c.deps.radarCard.classList.remove('hidden');
+    if (typeof _c.deps.drawRadar === 'function') _c.deps.drawRadar();
+    _c.deps.speakSystem(_c.deps.t().msgRadarPeek, false, null, true);
+    _c.deps.state.radarPeekTimerId = _c.deps.schedTimeout(() => {
+      _c.deps.state.radarPeekTimerId = null;
+      _c.deps.state.radarPeekActive = false;
+      if (_c.deps.radarCard) _c.deps.radarCard.classList.toggle('hidden', !_c.deps.state.showRadar);
     }, 2500);
   }
 
-  function applyDisplayVisibility() {
-    if (state.showRadar) cancelRadarPeek();
-    const showCviSimControls = Boolean(state.cviFocus && state.running && (state.mode === 'sim' || (state.mode === 'indoor' && !!state.indoorFallbackControls)));
-    const showIndoorFallbackOnly = Boolean(state.mode === 'indoor' && state.indoorFallbackControls);
-    const showPhonePad = !showCviSimControls && (state.mode === 'sim' || (showIndoorFallbackOnly && !state.showComputerControls));
-    const showCompCard = Boolean(state.showComputerControls || showCviSimControls);
-    const hideRadarForCvi = Boolean(state.cviFocus && state.running);
-    if (radarCard) radarCard.classList.toggle('hidden', hideRadarForCvi || !(state.showRadar || state.radarPeekActive));
-    const radarPeekWrap = $('btnRadarPeekWrap');
-    if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!state.showRadar);
-    if (levelHud) levelHud.classList.toggle('hidden', !state.showHud);
-    if (statsGrid) statsGrid.classList.toggle('hidden', !state.showStats);
-    if (creatureList) creatureList.classList.toggle('hidden', !state.showCreatures);
-    if (phoneSimPad) phoneSimPad.classList.toggle('hidden', !showPhonePad);
-    if (simControls) simControls.classList.toggle('hidden', !showCompCard);
-    const homeCheckWrap = $('btnHomeCheckInPlayWrap');
-    const gameStartedOrRunning = Boolean(state.running || state.hasStartedOnce);
-    if (homeCheckWrap) homeCheckWrap.classList.toggle('hidden', state.mode !== 'indoor' || !gameStartedOrRunning);
-    const callHomeWrap = $('btnCallHomeWrap');
+  function _applyDisplayVisibility(_c) {
+    if (_c.deps.state.showRadar) _cancelRadarPeek(_c);
+    const showCviSimControls = Boolean(_c.deps.state.cviFocus && _c.deps.state.running && (_c.deps.state.mode === 'sim' || (_c.deps.state.mode === 'indoor' && !!_c.deps.state.indoorFallbackControls)));
+    const showIndoorFallbackOnly = Boolean(_c.deps.state.mode === 'indoor' && _c.deps.state.indoorFallbackControls);
+    const showPhonePad = !showCviSimControls && (_c.deps.state.mode === 'sim' || (showIndoorFallbackOnly && !_c.deps.state.showComputerControls));
+    const showCompCard = Boolean(_c.deps.state.showComputerControls || showCviSimControls);
+    const hideRadarForCvi = Boolean(_c.deps.state.cviFocus && _c.deps.state.running);
+    if (_c.deps.radarCard) _c.deps.radarCard.classList.toggle('hidden', hideRadarForCvi || !(_c.deps.state.showRadar || _c.deps.state.radarPeekActive));
+    const radarPeekWrap = _c.deps.$('btnRadarPeekWrap');
+    if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!_c.deps.state.showRadar);
+    if (_c.deps.levelHud) _c.deps.levelHud.classList.toggle('hidden', !_c.deps.state.showHud);
+    if (_c.deps.statsGrid) _c.deps.statsGrid.classList.toggle('hidden', !_c.deps.state.showStats);
+    if (_c.deps.creatureList) _c.deps.creatureList.classList.toggle('hidden', !_c.deps.state.showCreatures);
+    if (_c.deps.phoneSimPad) _c.deps.phoneSimPad.classList.toggle('hidden', !showPhonePad);
+    if (_c.deps.simControls) _c.deps.simControls.classList.toggle('hidden', !showCompCard);
+    const homeCheckWrap = _c.deps.$('btnHomeCheckInPlayWrap');
+    const gameStartedOrRunning = Boolean(_c.deps.state.running || _c.deps.state.hasStartedOnce);
+    if (homeCheckWrap) homeCheckWrap.classList.toggle('hidden', _c.deps.state.mode !== 'indoor' || !gameStartedOrRunning);
+    const callHomeWrap = _c.deps.$('btnCallHomeWrap');
     if (callHomeWrap) callHomeWrap.classList.toggle('hidden', !gameStartedOrRunning);
-    const whatHeardWrap = $('btnWhatDidIHearWrap');
-    if (whatHeardWrap) whatHeardWrap.classList.toggle('hidden', state.running || soundHistory.length === 0);
-    const beckonWrap = $('btnBeckonWrap');
-    if (beckonWrap) beckonWrap.classList.toggle('hidden', state.mode !== 'indoor' && !(chkCalmMode && chkCalmMode.checked));
-    if (displayModeSelect) displayModeSelect.value = state.displayMode;
-    if (visualSubTogglesWrap) visualSubTogglesWrap.classList.toggle('hidden', state.displayMode !== 'visual');
-    if (chkComputerControls) chkComputerControls.checked = !!state.showComputerControls;
-    if (chkShowRadar) chkShowRadar.checked = !!state.showRadar;
-    if (chkShowHud) chkShowHud.checked = !!state.showHud;
-    if (chkShowStats) chkShowStats.checked = !!state.showStats;
-    if (chkShowCreatures) chkShowCreatures.checked = !!state.showCreatures;
-    if (chkCviFocus) chkCviFocus.checked = !!state.cviFocus;
-    syncModeCheckboxes();
-    if (typeof applyThemeFlags === 'function') applyThemeFlags();
+    const whatHeardWrap = _c.deps.$('btnWhatDidIHearWrap');
+    if (whatHeardWrap) whatHeardWrap.classList.toggle('hidden', _c.deps.state.running || _c.deps.soundHistory.length === 0);
+    const beckonWrap = _c.deps.$('btnBeckonWrap');
+    if (beckonWrap) beckonWrap.classList.toggle('hidden', _c.deps.state.mode !== 'indoor' && !(_c.deps.chkCalmMode && _c.deps.chkCalmMode.checked));
+    if (_c.deps.displayModeSelect) _c.deps.displayModeSelect.value = _c.deps.state.displayMode;
+    if (_c.deps.visualSubTogglesWrap) _c.deps.visualSubTogglesWrap.classList.toggle('hidden', _c.deps.state.displayMode !== 'visual');
+    if (_c.deps.chkComputerControls) _c.deps.chkComputerControls.checked = !!_c.deps.state.showComputerControls;
+    if (_c.deps.chkShowRadar) _c.deps.chkShowRadar.checked = !!_c.deps.state.showRadar;
+    if (_c.deps.chkShowHud) _c.deps.chkShowHud.checked = !!_c.deps.state.showHud;
+    if (_c.deps.chkShowStats) _c.deps.chkShowStats.checked = !!_c.deps.state.showStats;
+    if (_c.deps.chkShowCreatures) _c.deps.chkShowCreatures.checked = !!_c.deps.state.showCreatures;
+    if (_c.deps.chkCviFocus) _c.deps.chkCviFocus.checked = !!_c.deps.state.cviFocus;
+    _syncModeCheckboxes(_c);
+    if (typeof _applyThemeFlags === 'function') _applyThemeFlags(_c);
   }
 
-  function switchTab(tabName, moveFocus = false) {
+  function _switchTab(_c, tabName, moveFocus = false) {
     const valid = ['play', 'collection', 'settings'];
     const target = valid.includes(tabName) ? tabName : 'play';
-    if (state.activeTab === target && !moveFocus && !(target !== 'play' && state.quickDrawerOpen)) return;
-    const leavingCollection = state.activeTab === 'collection' && target !== 'collection';
-    state.activeTab = target;
-    state.settingsOpen = (target === 'settings');
-    state.collectionOpen = (target === 'collection');
-    if (target !== 'play' && state.quickDrawerOpen) setQuickDrawerOpen(false, 'none');
+    if (_c.deps.state.activeTab === target && !moveFocus && !(target !== 'play' && _c.deps.state.quickDrawerOpen)) return;
+    const leavingCollection = _c.deps.state.activeTab === 'collection' && target !== 'collection';
+    _c.deps.state.activeTab = target;
+    _c.deps.state.settingsOpen = (target === 'settings');
+    _c.deps.state.collectionOpen = (target === 'collection');
+    if (target !== 'play' && _c.deps.state.quickDrawerOpen) _c.deps.setQuickDrawerOpen(false, 'none');
     if (target !== 'play') {
-      cancelRadarPeek();
-      stopAllTargetSfxSources();
-      if (state.running || state.activeRiddle || state.activeMovement) stopAllVoice();
+      _cancelRadarPeek(_c);
+      _c.deps.stopAllTargetSfxSources();
+      if (_c.deps.state.running || _c.deps.state.activeRiddle || _c.deps.state.activeMovement) _c.deps.stopAllVoice();
     }
-    if (target !== 'settings') cancelStrideCalibration(false);
+    if (target !== 'settings') _c.deps.cancelStrideCalibration(false);
 
     if (leavingCollection || target !== 'collection') {
-      if (state.collectionPreviewTimerId) {
-        clearSchedTimeout(state.collectionPreviewTimerId);
-        state.collectionPreviewTimerId = null;
+      if (_c.deps.state.collectionPreviewTimerId) {
+        _c.deps.clearSchedTimeout(_c.deps.state.collectionPreviewTimerId);
+        _c.deps.state.collectionPreviewTimerId = null;
       }
-      if (state.collectionPreviewPlaying) {
-        stopAllVoice();
+      if (_c.deps.state.collectionPreviewPlaying) {
+        _c.deps.stopAllVoice();
       }
-      if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
+      if (typeof _c.deps.stopFairytaleChorus === 'function') _c.deps.stopFairytaleChorus();
     }
 
     const pairs = [
-      ['play', tabPlay, panelPlay],
-      ['collection', tabCollection, panelCollection],
-      ['settings', tabSettings, panelSettings]
+      ['play', _c.deps.tabPlay, _c.deps.panelPlay],
+      ['collection', _c.deps.tabCollection, _c.deps.panelCollection],
+      ['settings', _c.deps.tabSettings, _c.deps.panelSettings]
     ];
-    const focusWasInHiddenPanel = pairs.some(([name, , panelEl]) => name !== target && isFocusInside(panelEl));
+    const focusWasInHiddenPanel = pairs.some(([name, , panelEl]) => name !== target && _c.deps.isFocusInside(panelEl));
     let activeTabEl = null;
     pairs.forEach(([name, tabEl, panelEl]) => {
       const active = name === target;
       if (tabEl) {
-        setAttrIfChanged(tabEl, 'aria-selected', active ? 'true' : 'false');
+        _c.deps.setAttrIfChanged(tabEl, 'aria-selected', active ? 'true' : 'false');
         const nextTabIdx = active ? 0 : -1;
         if (tabEl.tabIndex !== nextTabIdx) tabEl.tabIndex = nextTabIdx;
         if (active) activeTabEl = tabEl;
-        if (active && moveFocus) focusSafely(tabEl);
+        if (active && moveFocus) _c.deps.focusSafely(tabEl);
       }
       if (panelEl && panelEl.hidden !== !active) panelEl.hidden = !active;
     });
 
     if (target === 'collection') {
-      if (typeof renderCollection === 'function') renderCollection();
+      if (typeof _c.deps.renderCollection === 'function') _c.deps.renderCollection();
     } else if (target === 'settings') {
-      if (typeof flushPendingLogs === 'function') flushPendingLogs();
-      if (typeof updateSummaryBox === 'function') updateSummaryBox();
-      if (typeof renderLevelRules === 'function') renderLevelRules();
-      if (typeof renderRoutes === 'function') renderRoutes();
-      if (typeof renderSafeSpots === 'function') renderSafeSpots();
-      if (typeof updateOsmStatusUI === 'function') updateOsmStatusUI();
-      if (typeof updateGpsStatusUI === 'function') updateGpsStatusUI();
-      if (typeof updateIndoorSensorStatus === 'function') updateIndoorSensorStatus(true);
+      if (typeof _c.deps.flushPendingLogs === 'function') _c.deps.flushPendingLogs();
+      if (typeof _c.deps.updateSummaryBox === 'function') _c.deps.updateSummaryBox();
+      if (typeof _c.deps.renderLevelRules === 'function') _c.deps.renderLevelRules();
+      if (typeof _c.deps.renderRoutes === 'function') _c.deps.renderRoutes();
+      if (typeof _c.deps.renderSafeSpots === 'function') _c.deps.renderSafeSpots();
+      if (typeof _c.deps.updateOsmStatusUI === 'function') _c.deps.updateOsmStatusUI();
+      if (typeof _c.deps.updateGpsStatusUI === 'function') _c.deps.updateGpsStatusUI();
+      if (typeof _c.deps.updateIndoorSensorStatus === 'function') _c.deps.updateIndoorSensorStatus(true);
     } else {
-      flushPendingTutorialActionIfReady();
-      if (typeof renderUI === 'function') renderUI(undefined, true);
+      _c.deps.flushPendingTutorialActionIfReady();
+      if (typeof _c.deps.renderUI === 'function') _c.deps.renderUI(undefined, true);
     }
 
     if (!moveFocus && focusWasInHiddenPanel) {
-      if (target === 'play') restorePlayFocus();
-      else if (activeTabEl) focusSafely(activeTabEl);
+      if (target === 'play') _c.deps.restorePlayFocus();
+      else if (activeTabEl) _c.deps.focusSafely(activeTabEl);
     }
   }
 
-    function loadUsedMovementIds() { return storage.loadUsedMovementIds(); }
-    function saveUsedMovementIds() { storage.saveUsedMovementIds(state.usedMovementIds); }
-    function loadUsedRiddleKeys() { return storage.loadUsedRiddleKeys(); }
-    function saveUsedRiddleKeys() { storage.saveUsedRiddleKeys(state.usedRiddleKeys); }
-    function loadScoreRecord() { return storage.loadScoreRecord(); }
-    function saveScoreRecord(score, level, opts) { return storage.saveScoreRecord(score, level, state.starTokens, opts); }
+  function _loadUsedMovementIds(_c) { return _c.deps.storage.loadUsedMovementIds(); }
 
-  function savePrefs() {
-    storage.savePrefsRaw({
-      prefsVersion: PREFS_SCHEMA_VERSION,
-      lang: state.lang,
-        difficulty: state.difficulty,
-        playRadiusM: state.playRadiusM,
-        outdoorAreaMode: state.outdoorAreaMode,
-        indoorPlayMode: state.indoorPlayMode,
-        hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
-        introHuntCompleted: !!state.introHuntCompleted,
-        savedIndoorRoom: hasActiveIndoorRoom()
-          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
+  function _saveUsedMovementIds(_c) { _c.deps.storage.saveUsedMovementIds(_c.deps.state.usedMovementIds); }
+
+  function _loadUsedRiddleKeys(_c) { return _c.deps.storage.loadUsedRiddleKeys(); }
+
+  function _saveUsedRiddleKeys(_c) { _c.deps.storage.saveUsedRiddleKeys(_c.deps.state.usedRiddleKeys); }
+
+  function _loadScoreRecord(_c) { return _c.deps.storage.loadScoreRecord(); }
+
+  function _saveScoreRecord(_c, score, level, opts) { return _c.deps.storage.saveScoreRecord(score, level, _c.deps.state.starTokens, opts); }
+
+  function _savePrefs(_c) {
+    _c.deps.storage.savePrefsRaw({
+      prefsVersion: _c.PREFS_SCHEMA_VERSION,
+      lang: _c.deps.state.lang,
+        difficulty: _c.deps.state.difficulty,
+        playRadiusM: _c.deps.state.playRadiusM,
+        outdoorAreaMode: _c.deps.state.outdoorAreaMode,
+        indoorPlayMode: _c.deps.state.indoorPlayMode,
+        hasPlayedIndoorBefore: !!_c.deps.state.hasPlayedIndoorBefore,
+        introHuntCompleted: !!_c.deps.state.introHuntCompleted,
+        savedIndoorRoom: _c.deps.hasActiveIndoorRoom()
+          ? { name: _c.deps.state.indoorRoom.name || '', widthM: _c.deps.state.indoorRoom.widthM, lengthM: _c.deps.state.indoorRoom.lengthM }
           : null,
-        hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
-        activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
-        activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
-        linearTurnAngleDeg: state.linearRoute ? state.linearRoute.turnAngleDeg : 25,
-        outdoorSpawnMinM: state.outdoorSpawnMinM,
-        outdoorSpawnMaxM: state.outdoorSpawnMaxM,
-        walkGoalCount: state.walkGoalCount,
-        activeCountPref: state.activeCountPref,
-        dirStyle: state.dirStyle,
-        distStyle: state.distStyle,
-        headingMode: state.headingMode,
-        headsetMode: state.headsetMode,
-        riddlesUserOverride: state.riddlesUserOverride,
-        movementChallengesEnabled: state.movementChallengesEnabled,
-        homePortalOverride: state.homePortalOverride,
-        calmMode: chkCalmMode.checked,
-        focusDuck: chkFocusDuck.checked,
-        highContrast: chkHighContrast.checked,
-        cviFocus: !!state.cviFocus,
-        toneStyle: state.toneStyle,
-        volume: parseFloat(volSlider.value),
-        srMode: chkSrMode.checked,
-        homeAnchor: chkHomeAnchor.checked,
-        ambientBreeze: Boolean(chkAmbientBreeze && chkAmbientBreeze.checked),
-        stepSounds: chkStepSounds.checked,
-        shakeGreet: chkShakeGreet.checked,
-        headShadow: chkHeadShadow.checked,
-        autoAnnounce: chkAutoAnnounce.checked,
-        focusSparkle: chkFocusSparkle.checked,
-        speech: chkSpeech.checked,
-        strideM: state.strideM,
-        strideProfile: state.strideProfile,
-        personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
-        personalSwingRef: Number.isFinite(state.personalSwingRef) ? state.personalSwingRef : null,
-        personalStrideSource: state.personalStrideSource || null,
-        strideActiveSource: state.strideActiveSource || 'age_default',
-        adaptiveStride: state.adaptiveStride,
-        indoorRadiusM: state.indoorRadiusM,
-        indoorCatchRadiusM: state.indoorCatchRadiusM,
-        jumpLureM: state.jumpLureM,
-        indoorStepSens: state.indoorStepSens,
-        ageProfile: state.ageProfile,
-        indoorStepTick: state.indoorStepTick,
-        indoorHeadingMode: state.indoorHeadingMode,
-        displayMode: state.displayMode,
-        showRadar: state.showRadar,
-        showHud: state.showHud,
-        showStats: state.showStats,
-        showCreatures: state.showCreatures,
-        showComputerControls: state.showComputerControls,
-        simTurnStepDeg: state.simTurnStepDeg,
-        safeSpots: state.safeSpots,
-        osmMode: state.osm.mode,
-        autoFlippedPathsOnly: !!state.osm.autoFlippedPathsOnly,
-        avoidStairs: state.osm.avoidStairs,
-        osmPreset: state.osm.preset,
-        onboardingDone: !!state.onboardingDone
+        hasPlayedOutdoorBefore: !!_c.deps.state.hasPlayedOutdoorBefore,
+        activeCustomZoneId: _c.deps.state.customZone ? _c.deps.state.customZone.activeZoneId : null,
+        activeLinearRouteId: _c.deps.state.linearRoute ? _c.deps.state.linearRoute.activeRouteId : null,
+        linearTurnAngleDeg: _c.deps.state.linearRoute ? _c.deps.state.linearRoute.turnAngleDeg : 25,
+        outdoorSpawnMinM: _c.deps.state.outdoorSpawnMinM,
+        outdoorSpawnMaxM: _c.deps.state.outdoorSpawnMaxM,
+        walkGoalCount: _c.deps.state.walkGoalCount,
+        activeCountPref: _c.deps.state.activeCountPref,
+        dirStyle: _c.deps.state.dirStyle,
+        distStyle: _c.deps.state.distStyle,
+        headingMode: _c.deps.state.headingMode,
+        headsetMode: _c.deps.state.headsetMode,
+        riddlesUserOverride: _c.deps.state.riddlesUserOverride,
+        movementChallengesEnabled: _c.deps.state.movementChallengesEnabled,
+        homePortalOverride: _c.deps.state.homePortalOverride,
+        calmMode: _c.deps.chkCalmMode.checked,
+        focusDuck: _c.deps.chkFocusDuck.checked,
+        highContrast: _c.deps.chkHighContrast.checked,
+        cviFocus: !!_c.deps.state.cviFocus,
+        toneStyle: _c.deps.state.toneStyle,
+        volume: parseFloat(_c.deps.volSlider.value),
+        srMode: _c.deps.chkSrMode.checked,
+        homeAnchor: _c.deps.chkHomeAnchor.checked,
+        ambientBreeze: Boolean(_c.deps.chkAmbientBreeze && _c.deps.chkAmbientBreeze.checked),
+        stepSounds: _c.deps.chkStepSounds.checked,
+        shakeGreet: _c.deps.chkShakeGreet.checked,
+        headShadow: _c.deps.chkHeadShadow.checked,
+        autoAnnounce: _c.deps.chkAutoAnnounce.checked,
+        focusSparkle: _c.deps.chkFocusSparkle.checked,
+        speech: _c.deps.chkSpeech.checked,
+        strideM: _c.deps.state.strideM,
+        strideProfile: _c.deps.state.strideProfile,
+        personalStrideM: Number.isFinite(_c.deps.state.personalStrideM) ? _c.deps.state.personalStrideM : null,
+        personalSwingRef: Number.isFinite(_c.deps.state.personalSwingRef) ? _c.deps.state.personalSwingRef : null,
+        personalStrideSource: _c.deps.state.personalStrideSource || null,
+        strideActiveSource: _c.deps.state.strideActiveSource || 'age_default',
+        adaptiveStride: _c.deps.state.adaptiveStride,
+        indoorRadiusM: _c.deps.state.indoorRadiusM,
+        indoorCatchRadiusM: _c.deps.state.indoorCatchRadiusM,
+        jumpLureM: _c.deps.state.jumpLureM,
+        indoorStepSens: _c.deps.state.indoorStepSens,
+        ageProfile: _c.deps.state.ageProfile,
+        indoorStepTick: _c.deps.state.indoorStepTick,
+        indoorHeadingMode: _c.deps.state.indoorHeadingMode,
+        displayMode: _c.deps.state.displayMode,
+        showRadar: _c.deps.state.showRadar,
+        showHud: _c.deps.state.showHud,
+        showStats: _c.deps.state.showStats,
+        showCreatures: _c.deps.state.showCreatures,
+        showComputerControls: _c.deps.state.showComputerControls,
+        simTurnStepDeg: _c.deps.state.simTurnStepDeg,
+        safeSpots: _c.deps.state.safeSpots,
+        osmMode: _c.deps.state.osm.mode,
+        autoFlippedPathsOnly: !!_c.deps.state.osm.autoFlippedPathsOnly,
+        avoidStairs: _c.deps.state.osm.avoidStairs,
+        osmPreset: _c.deps.state.osm.preset,
+        onboardingDone: !!_c.deps.state.onboardingDone
     });
   }
 
-  function applyThemeFlags() {
+  function _applyThemeFlags(_c) {
     if (typeof document !== 'undefined' && document.body && document.body.classList) {
-      document.body.classList.toggle('high-contrast', !!chkHighContrast.checked);
+      document.body.classList.toggle('high-contrast', !!_c.deps.chkHighContrast.checked);
     }
   }
 
-    function reset() {
-      cancelRadarPeek();
+  function _reset(_c) {
+      _cancelRadarPeek(_c);
     }
 
-    function dispose() {
-      reset();
+  function _dispose(_c) {
+      _reset(_c);
     }
 
+  function createUiSettingsController(deps) {
+    if (!deps || typeof deps !== 'object') {
+      throw new Error('createUiSettingsController: deps object is required');
+    }
+    const _c = { deps };
+    _c.OSM_CACHE_KEY = _c.deps.storage.KEYS.OSM_CACHE;
+    _c.PREFS_SCHEMA_VERSION = _c.deps.storage.PREFS_SCHEMA_VERSION;
     return {
-      OSM_CACHE_KEY,
-      PREFS_SCHEMA_VERSION,
-      applyAgeProfile,
-      syncModeCheckboxes,
-      cancelRadarPeek,
-      triggerRadarPeek,
-      applyDisplayVisibility,
-      switchTab,
-      loadUsedMovementIds,
-      saveUsedMovementIds,
-      loadUsedRiddleKeys,
-      saveUsedRiddleKeys,
-      loadScoreRecord,
-      saveScoreRecord,
-      savePrefs,
-      applyThemeFlags,
-      reset,
-      dispose
+      OSM_CACHE_KEY: _c.OSM_CACHE_KEY,
+      PREFS_SCHEMA_VERSION: _c.PREFS_SCHEMA_VERSION,
+      applyAgeProfile(profile, opts = { save: true }) { return _applyAgeProfile(_c, profile, opts); },
+      syncModeCheckboxes() { return _syncModeCheckboxes(_c); },
+      cancelRadarPeek() { return _cancelRadarPeek(_c); },
+      triggerRadarPeek() { return _triggerRadarPeek(_c); },
+      applyDisplayVisibility() { return _applyDisplayVisibility(_c); },
+      switchTab(tabName, moveFocus = false) { return _switchTab(_c, tabName, moveFocus); },
+      loadUsedMovementIds() { return _loadUsedMovementIds(_c); },
+      saveUsedMovementIds() { return _saveUsedMovementIds(_c); },
+      loadUsedRiddleKeys() { return _loadUsedRiddleKeys(_c); },
+      saveUsedRiddleKeys() { return _saveUsedRiddleKeys(_c); },
+      loadScoreRecord() { return _loadScoreRecord(_c); },
+      saveScoreRecord(score, level, opts) { return _saveScoreRecord(_c, score, level, opts); },
+      savePrefs() { return _savePrefs(_c); },
+      applyThemeFlags() { return _applyThemeFlags(_c); },
+      reset() { return _reset(_c); },
+      dispose() { return _dispose(_c); }
     };
   }
 

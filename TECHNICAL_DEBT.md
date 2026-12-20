@@ -2,14 +2,13 @@
 
 Honest ledger of known remaining technical debt, intentionally deferred work, and measurement caveats as of Assignment 8D Wave 6A.
 
-## Intentionally Deferred Complexity (Functional Complexity 0.18 / 10.0)
+## Remaining High-Complexity Functions (Functional Complexity 0.87 / 10.0)
 
-The frozen `architecture-lab-8d` complexity grader penalizes cyclomatic complexity (`CC >= 25`), worst single-function CC (`> 60`), and functions of 150+ lines per 10,000 code lines. Several high-CC functions remain intentionally unflattened at this stage to avoid unnecessary regression risk before physical testing:
+Nine Wave 1 and Wave 2 closure factories were flattened in Assignment 8D Wave 6C (`game/learn-hub-controller.js` dropped from CC 577 / 1,541 lines to CC 123 / 202 lines; `learn-audio-practice.js`, `story-player.js`, `ui-hud.js`, `ui-language.js`, `ui-settings.js`, `ops-share-links.js`, `play-custom-zone.js`, and `play-linear-route.js` all dropped below CC 100). The remaining high-CC functions intentionally stay unflattened to avoid unnecessary regression risk before physical testing:
 
 - Frozen Layer-2 math modules (strictly untouched per Assignment 8D rules): `engine/audio-world.js` (max CC 222, 367 lines) and `engine/gps-navigator.js` (max CC 182, 475 lines).
-- Large Wave 1 and Wave 2 closure factories (working and fully tested, candidates for future mechanical flattening into flat ES6 classes): `game/learn-hub-controller.js` (CC 577), `game/learn-audio-practice.js` (CC 435), `game/ui-hud.js` (CC 399), `game/story-player.js` (CC 398), `game/ui-a11y.js` (CC 207), `game/ui-language.js` (CC 192), `game/ui-settings.js` (CC 164), `game/ops-bug-reporter.js` (CC 157), `game/ops-share-links.js` (CC 149), `game/play-custom-zone.js` (CC 136), `game/play-linear-route.js` (CC 113).
-- Core playback and storage factories: `engine/voice-player.js` (CC 566) and `game/storage.js` (CC 379).
-- Remaining large gameplay functions: `game/play-tick.js` `_tick()` (575 lines, CC 437), `game/app.js` `loadPrefs()` (289 lines — kept intact inside `app.js` for `contract-validator.js`), `game/ops-dev-api.js` (CC 184), `game/sounds.js` (CC 174), `game/play-sensors.js` (CC 158), `game/ui-gameplay-bindings.js` (CC 145).
+- Core playback and storage factories: `engine/voice-player.js` (CC 566, 1,071 lines) and `game/storage.js` (CC 379, 950 lines).
+- Remaining large game functions: `game/play-tick.js` `_tick()` (575 lines, CC 437), `game/app.js` `loadPrefs()` (289 lines — kept intact inside `app.js` for `contract-validator.js`), `game/ui-a11y.js` (CC 207), `game/ops-dev-api.js` (CC 184), `game/sounds.js` (CC 174), `game/play-sensors.js` (CC 158), `game/ops-bug-reporter.js` (CC 157, skipped during Wave 6C flattening due to a regex-brace parse edge case), `game/ui-gameplay-bindings.js` (CC 145), `game/ui-settings-bindings.js` (CC 127), `game/learn-hub-controller.js` (CC 123), `game/radar-renderer.js` (CC 122), and `game/play-encounter.js` (CC 120).
 
 ## State Ownership Analyzer Gap (State Ownership 5.52 / 10.0)
 

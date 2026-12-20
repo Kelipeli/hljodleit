@@ -9,85 +9,42 @@
 (function (root) {
   'use strict';
 
-  function createStoryPlayerController(deps) {
-    if (!deps || typeof deps !== 'object') {
-      throw new Error('createStoryPlayerController: deps object is required');
-    }
-    const {
-      $, state, storage, t, Llearn, StoryBank, sounds, voice, DEV_SIM_ENABLED,
-      announceSR, speakSystem, focusSafely, restorePlayFocus, syncModalIsolation, syncWelcomeCard,
-      setAttrIfChanged, setTextIfChanged, schedTimeout, clearSchedTimeout, nowPerf,
-      ensureAudioRunning, initAudio, stopAllVoice, stopFairytaleChorus, playStorySfx, stopStorySfx,
-      exitPracticeSession, flushPendingTutorialActionIfReady, isBrowsingMenus, renderCollection,
-      setGameRunning, startTutorial, switchTab, rand,
-      getDevSim, getPracticeState, getWelcomeCard, getTabCollection,
-      getChkSpeech, getChkSrMode, getStorybookGrid
-    } = deps;
-
-  const storyState = {
-    open: false,
-    sceneId: null,
-    firstHomecomingCreature: null,
-    events: [],
-    idx: 0,
-    playing: false,
-    paused: false,
-    waitingChoice: false,
-    missingAudio: false,
-    choiceEvent: null,
-    selectedBranchId: null,
-    completed: false,
-    sessionId: 0,
-    timers: [],
-    returnTab: 'play',
-    returnFocusEl: null,
-    returnFocusId: null,
-    returnFocusChapterId: null,
-    transcriptOpen: false,
-    lastTranscriptSig: '',
-    lastChoiceSig: '',
-    lastPlayedClipId: null,
-    lastReactionKey: null,
-    lastReactionAt: -10000
-  };
-
-  function getStoryUi() {
-    const L = t();
+  function _getStoryUi(_c) {
+    const L = _c.deps.t();
     return (L && L.storyUi) ? L.storyUi : {};
   }
 
-  function getStorySpeakerName(speakerId) {
-    const ch = StoryBank && StoryBank.characters && StoryBank.characters[speakerId];
-    if (ch && ch.names && ch.names[state.lang]) return ch.names[state.lang];
+  function _getStorySpeakerName(_c, speakerId) {
+    const ch = _c.deps.StoryBank && _c.deps.StoryBank.characters && _c.deps.StoryBank.characters[speakerId];
+    if (ch && ch.names && ch.names[_c.deps.state.lang]) return ch.names[_c.deps.state.lang];
     return speakerId || '';
   }
 
-  function clearStoryTimers() {
-    while (storyState.timers.length) {
-      clearSchedTimeout(storyState.timers.pop());
+  function _clearStoryTimers(_c) {
+    while (_c.storyState.timers.length) {
+      _c.deps.clearSchedTimeout(_c.storyState.timers.pop());
     }
   }
 
-  function stopStoryAudio() {
-    clearStoryTimers();
-    stopAllVoice();
-    if (typeof stopStorySfx === 'function') stopStorySfx();
+  function _stopStoryAudio(_c) {
+    _clearStoryTimers(_c);
+    _c.deps.stopAllVoice();
+    if (typeof _c.deps.stopStorySfx === 'function') _c.deps.stopStorySfx();
   }
 
-  function schedStoryTimer(fn, ms) {
-    const tid = schedTimeout(() => {
-      const i = storyState.timers.indexOf(tid);
-      if (i >= 0) storyState.timers.splice(i, 1);
+  function _schedStoryTimer(_c, fn, ms) {
+    const tid = _c.deps.schedTimeout(() => {
+      const i = _c.storyState.timers.indexOf(tid);
+      if (i >= 0) _c.storyState.timers.splice(i, 1);
       fn();
     }, ms);
-    storyState.timers.push(tid);
+    _c.storyState.timers.push(tid);
     return tid;
   }
 
-  // Canonical sequence builder: always reconstructs cleanly from the unchanged StoryBank
-  function buildStorySequence(sceneId, firstHomecomingCreature, selectedBranchId) {
-    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return [];
-    const scene = StoryBank.scenes[sceneId];
+  function _buildStorySequence(_c, sceneId, firstHomecomingCreature, selectedBranchId) {
+    if (!_c.deps.StoryBank || !_c.deps.StoryBank.scenes || !_c.deps.StoryBank.scenes[sceneId]) return [];
+    const scene = _c.deps.StoryBank.scenes[sceneId];
     const pipFirst = firstHomecomingCreature === 'cricket';
     const flat = [];
     let seq = 0;
@@ -117,39 +74,39 @@
     return flat;
   }
 
-  function getStoryClipText(clip) {
+  function _getStoryClipText(_c, clip) {
     if (!clip) return '';
-    return clip[state.lang] || '';
+    return clip[_c.deps.state.lang] || '';
   }
 
-  function renderStoryTranscript(force = false) {
-    const body = $('storyTranscriptBody');
-    if (!body || !StoryBank) return;
-    const sig = `${state.lang}|${storyState.sceneId}|${storyState.firstHomecomingCreature || ''}|${storyState.selectedBranchId || ''}|${storyState.events.length}`;
-    if (!force && sig === storyState.lastTranscriptSig) return;
-    storyState.lastTranscriptSig = sig;
+  function _renderStoryTranscript(_c, force = false) {
+    const body = _c.deps.$('storyTranscriptBody');
+    if (!body || !_c.deps.StoryBank) return;
+    const sig = `${_c.deps.state.lang}|${_c.storyState.sceneId}|${_c.storyState.firstHomecomingCreature || ''}|${_c.storyState.selectedBranchId || ''}|${_c.storyState.events.length}`;
+    if (!force && sig === _c.storyState.lastTranscriptSig) return;
+    _c.storyState.lastTranscriptSig = sig;
     body.innerHTML = '';
-    storyState.events.forEach((ev) => {
-      if ((ev.type === 'dialogue' || ev.type === 'line') && StoryBank.clips[ev.clip]) {
-        const clip = StoryBank.clips[ev.clip];
+    _c.storyState.events.forEach((ev) => {
+      if ((ev.type === 'dialogue' || ev.type === 'line') && _c.deps.StoryBank.clips[ev.clip]) {
+        const clip = _c.deps.StoryBank.clips[ev.clip];
         const p = document.createElement('p');
-        p.textContent = `${getStorySpeakerName(clip.speaker)}: ${getStoryClipText(clip)}`;
+        p.textContent = `${_getStorySpeakerName(_c, clip.speaker)}: ${_getStoryClipText(_c, clip)}`;
         body.appendChild(p);
       }
     });
   }
 
-  function renderStoryChoiceUI(ev, force = false) {
-    const wrap = $('storyChoiceWrap');
-    const promptEl = $('storyChoicePrompt');
-    const btnsEl = $('storyChoiceButtons');
+  function _renderStoryChoiceUI(_c, ev, force = false) {
+    const wrap = _c.deps.$('storyChoiceWrap');
+    const promptEl = _c.deps.$('storyChoicePrompt');
+    const btnsEl = _c.deps.$('storyChoiceButtons');
     if (!wrap || !btnsEl || !ev) return;
-    const sUi = getStoryUi();
-    const promptTxt = (ev.prompt && ev.prompt[state.lang]) || sUi.choicePrompt;
-    if (promptEl) setTextIfChanged(promptEl, promptTxt);
-    const sig = `${state.lang}|${ev.id || ev.eventId || ''}|${(ev.options || []).map((o) => o.id).join(',')}`;
-    if (force || sig !== storyState.lastChoiceSig) {
-      storyState.lastChoiceSig = sig;
+    const sUi = _getStoryUi(_c);
+    const promptTxt = (ev.prompt && ev.prompt[_c.deps.state.lang]) || sUi.choicePrompt;
+    if (promptEl) _c.deps.setTextIfChanged(promptEl, promptTxt);
+    const sig = `${_c.deps.state.lang}|${ev.id || ev.eventId || ''}|${(ev.options || []).map((o) => o.id).join(',')}`;
+    if (force || sig !== _c.storyState.lastChoiceSig) {
+      _c.storyState.lastChoiceSig = sig;
       btnsEl.innerHTML = '';
       (ev.options || []).forEach((opt) => {
         const btn = document.createElement('button');
@@ -157,302 +114,302 @@
         btn.className = 'primary';
         btn.setAttribute('data-choice-id', opt.id);
         const lbls = opt.labels || opt.label || {};
-        btn.textContent = lbls[state.lang] || opt.id;
-        btn.addEventListener('click', () => selectStoryChoice(opt.id));
+        btn.textContent = lbls[_c.deps.state.lang] || opt.id;
+        btn.addEventListener('click', () => _selectStoryChoice(_c, opt.id));
         btnsEl.appendChild(btn);
       });
     }
     wrap.classList.remove('hidden');
   }
 
-  function syncStoryPlayerLocale(langChanged = false) {
-    const sUi = getStoryUi();
-    if ($('btnStoryBack10')) setTextIfChanged($('btnStoryBack10'), sUi.btnPrevDialogue);
-    if ($('btnStoryRestart')) setTextIfChanged($('btnStoryRestart'), sUi.btnRestart);
-    if ($('btnStoryClose')) setTextIfChanged($('btnStoryClose'), sUi.btnClose);
-    if ($('btnStoryTranscript')) {
-      setTextIfChanged($('btnStoryTranscript'), storyState.transcriptOpen ? sUi.btnHideTranscript : sUi.btnTranscript);
-      setAttrIfChanged($('btnStoryTranscript'), 'aria-expanded', storyState.transcriptOpen ? 'true' : 'false');
+  function _syncStoryPlayerLocale(_c, langChanged = false) {
+    const sUi = _getStoryUi(_c);
+    if (_c.deps.$('btnStoryBack10')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryBack10'), sUi.btnPrevDialogue);
+    if (_c.deps.$('btnStoryRestart')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryRestart'), sUi.btnRestart);
+    if (_c.deps.$('btnStoryClose')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryClose'), sUi.btnClose);
+    if (_c.deps.$('btnStoryTranscript')) {
+      _c.deps.setTextIfChanged(_c.deps.$('btnStoryTranscript'), _c.storyState.transcriptOpen ? sUi.btnHideTranscript : sUi.btnTranscript);
+      _c.deps.setAttrIfChanged(_c.deps.$('btnStoryTranscript'), 'aria-expanded', _c.storyState.transcriptOpen ? 'true' : 'false');
     }
-    if ($('storyTranscriptHeading')) setTextIfChanged($('storyTranscriptHeading'), sUi.transcriptHeading);
-    if ($('btnStoryStartRescue')) setTextIfChanged($('btnStoryStartRescue'), sUi.btnStartRescue);
-    if ($('btnStoryNextPreview')) setTextIfChanged($('btnStoryNextPreview'), sUi.btnNextPreview);
-    if ($('btnStoryListenAgain')) setTextIfChanged($('btnStoryListenAgain'), sUi.btnListenAgain);
-    if ($('btnStoryReturnBook')) setTextIfChanged($('btnStoryReturnBook'), sUi.btnReturnStorybook);
-    if ($('btnStoryReturnPlay')) setTextIfChanged($('btnStoryReturnPlay'), sUi.btnReturnPlay);
-    if ($('storyMissingText')) setTextIfChanged($('storyMissingText'), sUi.statusMissingClip);
-    if ($('btnStoryRetry')) setTextIfChanged($('btnStoryRetry'), sUi.btnRetryRecording);
-    if ($('btnStoryReadLine')) setTextIfChanged($('btnStoryReadLine'), sUi.btnReadLine);
-    if ($('btnStoryContinueLine')) setTextIfChanged($('btnStoryContinueLine'), sUi.btnContinueLine);
-    if ($('btnStoryMissingClose')) setTextIfChanged($('btnStoryMissingClose'), sUi.btnClose);
-    if ($('btnStoryPlayPause')) {
-      setTextIfChanged($('btnStoryPlayPause'), storyState.playing ? sUi.btnPause : (storyState.paused ? sUi.btnResume : sUi.btnPlay));
+    if (_c.deps.$('storyTranscriptHeading')) _c.deps.setTextIfChanged(_c.deps.$('storyTranscriptHeading'), sUi.transcriptHeading);
+    if (_c.deps.$('btnStoryStartRescue')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryStartRescue'), sUi.btnStartRescue);
+    if (_c.deps.$('btnStoryNextPreview')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryNextPreview'), sUi.btnNextPreview);
+    if (_c.deps.$('btnStoryListenAgain')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryListenAgain'), sUi.btnListenAgain);
+    if (_c.deps.$('btnStoryReturnBook')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryReturnBook'), sUi.btnReturnStorybook);
+    if (_c.deps.$('btnStoryReturnPlay')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryReturnPlay'), sUi.btnReturnPlay);
+    if (_c.deps.$('storyMissingText')) _c.deps.setTextIfChanged(_c.deps.$('storyMissingText'), sUi.statusMissingClip);
+    if (_c.deps.$('btnStoryRetry')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryRetry'), sUi.btnRetryRecording);
+    if (_c.deps.$('btnStoryReadLine')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryReadLine'), sUi.btnReadLine);
+    if (_c.deps.$('btnStoryContinueLine')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryContinueLine'), sUi.btnContinueLine);
+    if (_c.deps.$('btnStoryMissingClose')) _c.deps.setTextIfChanged(_c.deps.$('btnStoryMissingClose'), sUi.btnClose);
+    if (_c.deps.$('btnStoryPlayPause')) {
+      _c.deps.setTextIfChanged(_c.deps.$('btnStoryPlayPause'), _c.storyState.playing ? sUi.btnPause : (_c.storyState.paused ? sUi.btnResume : sUi.btnPlay));
     }
-    if (!storyState.open || !StoryBank || !storyState.sceneId) return;
-    const scene = StoryBank.scenes[storyState.sceneId];
-    if (scene && $('storyPlayerTitle')) {
+    if (!_c.storyState.open || !_c.deps.StoryBank || !_c.storyState.sceneId) return;
+    const scene = _c.deps.StoryBank.scenes[_c.storyState.sceneId];
+    if (scene && _c.deps.$('storyPlayerTitle')) {
       const titles = scene.titles || scene.title || {};
-      setTextIfChanged($('storyPlayerTitle'), titles[state.lang] || '');
+      _c.deps.setTextIfChanged(_c.deps.$('storyPlayerTitle'), titles[_c.deps.state.lang] || '');
     }
-    if ($('storyPlayerStatus')) {
-      const statusText = storyState.missingAudio
+    if (_c.deps.$('storyPlayerStatus')) {
+      const statusText = _c.storyState.missingAudio
         ? sUi.statusMissingClip
-        : (storyState.waitingChoice
+        : (_c.storyState.waitingChoice
           ? sUi.statusChoiceReady
-          : (storyState.completed ? sUi.statusDone : (storyState.paused ? sUi.statusPaused : sUi.statusPlaying)));
-      setTextIfChanged($('storyPlayerStatus'), statusText);
+          : (_c.storyState.completed ? sUi.statusDone : (_c.storyState.paused ? sUi.statusPaused : sUi.statusPlaying)));
+      _c.deps.setTextIfChanged(_c.deps.$('storyPlayerStatus'), statusText);
     }
-    renderStoryTranscript(langChanged);
-    const curEv = storyState.events[storyState.idx];
-    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && StoryBank.clips[curEv.clip]) {
-      const clip = StoryBank.clips[curEv.clip];
-      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), getStorySpeakerName(clip.speaker));
-      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), getStoryClipText(clip));
+    _renderStoryTranscript(_c, langChanged);
+    const curEv = _c.storyState.events[_c.storyState.idx];
+    if (curEv && (curEv.type === 'dialogue' || curEv.type === 'line') && _c.deps.StoryBank.clips[curEv.clip]) {
+      const clip = _c.deps.StoryBank.clips[curEv.clip];
+      if (_c.deps.$('storyPlayerSpeaker')) _c.deps.setTextIfChanged(_c.deps.$('storyPlayerSpeaker'), _getStorySpeakerName(_c, clip.speaker));
+      if (_c.deps.$('storyPlayerLine')) _c.deps.setTextIfChanged(_c.deps.$('storyPlayerLine'), _getStoryClipText(_c, clip));
     }
-    if (storyState.waitingChoice && storyState.choiceEvent) {
-      renderStoryChoiceUI(storyState.choiceEvent, langChanged);
+    if (_c.storyState.waitingChoice && _c.storyState.choiceEvent) {
+      _renderStoryChoiceUI(_c, _c.storyState.choiceEvent, langChanged);
     }
-    if (langChanged && storyState.playing && !storyState.waitingChoice && !storyState.missingAudio && !storyState.completed) {
-      storyState.sessionId++;
-      stopStoryAudio();
-      playStoryEventAt(storyState.idx);
+    if (langChanged && _c.storyState.playing && !_c.storyState.waitingChoice && !_c.storyState.missingAudio && !_c.storyState.completed) {
+      _c.storyState.sessionId++;
+      _stopStoryAudio(_c);
+      _playStoryEventAt(_c, _c.storyState.idx);
     }
   }
 
-  function selectStoryChoice(optionId) {
-    if (!storyState.open || !storyState.waitingChoice || !storyState.choiceEvent) return false;
-    const ev = storyState.choiceEvent;
+  function _selectStoryChoice(_c, optionId) {
+    if (!_c.storyState.open || !_c.storyState.waitingChoice || !_c.storyState.choiceEvent) return false;
+    const ev = _c.storyState.choiceEvent;
     const opt = (ev.options || []).find((o) => o.id === optionId);
     if (!opt) return false;
     const choiceEventId = ev.eventId;
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.selectedBranchId = opt.id;
-    storyState.choiceEvent = null;
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.selectedBranchId = opt.id;
+    _c.storyState.choiceEvent = null;
     // Move focus to a stable surviving element BEFORE hiding the choice controls so focus never drops to document.body
-    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
-    else if ($('btnStoryPlayPause')) focusSafely($('btnStoryPlayPause'));
-    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
+    if (_c.deps.$('storyPlayerLine')) _c.deps.focusSafely(_c.deps.$('storyPlayerLine'));
+    else if (_c.deps.$('btnStoryPlayPause')) _c.deps.focusSafely(_c.deps.$('btnStoryPlayPause'));
+    if (_c.deps.$('storyChoiceWrap')) _c.deps.$('storyChoiceWrap').classList.add('hidden');
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
     // Reconstruct canonical sequence cleanly from unchanged StoryBank so branch is inserted exactly once
-    storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, opt.id);
-    const choiceIdx = storyState.events.findIndex((e) => e.eventId === choiceEventId);
-    const nextIdx = choiceIdx >= 0 ? choiceIdx + 1 : storyState.idx + 1;
-    storyState.playing = true;
-    storyState.paused = false;
-    renderStoryTranscript(true);
-    syncStoryPlayerLocale(false);
-    playStoryEventAt(nextIdx);
+    _c.storyState.events = _buildStorySequence(_c, _c.storyState.sceneId, _c.storyState.firstHomecomingCreature, opt.id);
+    const choiceIdx = _c.storyState.events.findIndex((e) => e.eventId === choiceEventId);
+    const nextIdx = choiceIdx >= 0 ? choiceIdx + 1 : _c.storyState.idx + 1;
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    _renderStoryTranscript(_c, true);
+    _syncStoryPlayerLocale(_c, false);
+    _playStoryEventAt(_c, nextIdx);
     return true;
   }
 
-  function finishStoryScene() {
-    storyState.playing = false;
-    storyState.paused = false;
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.completed = true;
-    clearStoryTimers();
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    if (storyState.sceneId) {
+  function _finishStoryScene(_c) {
+    _c.storyState.playing = false;
+    _c.storyState.paused = false;
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.completed = true;
+    _clearStoryTimers(_c);
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    if (_c.storyState.sceneId) {
       // Teaser/preview scenes must not mark full chapters completed or unlock later chapters
-      if (!/_teaser$|_preview$/i.test(storyState.sceneId)) {
-        storage.markStoryChapterCompleted(storyState.sceneId, storyState.selectedBranchId);
+      if (!/_teaser$|_preview$/i.test(_c.storyState.sceneId)) {
+        _c.deps.storage.markStoryChapterCompleted(_c.storyState.sceneId, _c.storyState.selectedBranchId);
       }
-      storage.saveStoryCheckpoint(null, 0, null, null, storyState.sceneId);
+      _c.deps.storage.saveStoryCheckpoint(null, 0, null, null, _c.storyState.sceneId);
     }
-    const curScene = (StoryBank && StoryBank.scenes) ? StoryBank.scenes[storyState.sceneId] : null;
-    const nextPreviewId = (curScene && curScene.nextPreviewSceneId && StoryBank.scenes[curScene.nextPreviewSceneId])
+    const curScene = (_c.deps.StoryBank && _c.deps.StoryBank.scenes) ? _c.deps.StoryBank.scenes[_c.storyState.sceneId] : null;
+    const nextPreviewId = (curScene && curScene.nextPreviewSceneId && _c.deps.StoryBank.scenes[curScene.nextPreviewSceneId])
       ? curScene.nextPreviewSceneId
-      : (storyState.sceneId === 'ch1' && StoryBank && StoryBank.scenes && StoryBank.scenes.ch2_teaser ? 'ch2_teaser' : null);
-    storyState.nextPreviewSceneId = nextPreviewId;
-    const finishWrap = $('storyFinishWrap');
+      : (_c.storyState.sceneId === 'ch1' && _c.deps.StoryBank && _c.deps.StoryBank.scenes && _c.deps.StoryBank.scenes.ch2_teaser ? 'ch2_teaser' : null);
+    _c.storyState.nextPreviewSceneId = nextPreviewId;
+    const finishWrap = _c.deps.$('storyFinishWrap');
     if (finishWrap) finishWrap.classList.remove('hidden');
-    const rescueWrap = $('btnStoryStartRescueWrap');
-    if (rescueWrap) rescueWrap.classList.toggle('hidden', storyState.sceneId !== 'intro');
-    const nextWrap = $('btnStoryNextPreviewWrap');
+    const rescueWrap = _c.deps.$('btnStoryStartRescueWrap');
+    if (rescueWrap) rescueWrap.classList.toggle('hidden', _c.storyState.sceneId !== 'intro');
+    const nextWrap = _c.deps.$('btnStoryNextPreviewWrap');
     if (nextWrap) nextWrap.classList.toggle('hidden', !nextPreviewId);
-    syncStoryPlayerLocale(false);
-    renderCollection();
-    const sUi = getStoryUi();
-    announceSR(sUi.statusDone);
-    const focusTarget = (storyState.sceneId === 'intro' && $('btnStoryStartRescue'))
-      ? $('btnStoryStartRescue')
-      : ((nextPreviewId && $('btnStoryNextPreview')) ? $('btnStoryNextPreview') : $('btnStoryReturnBook'));
-    if (focusTarget) focusSafely(focusTarget);
+    _syncStoryPlayerLocale(_c, false);
+    _c.deps.renderCollection();
+    const sUi = _getStoryUi(_c);
+    _c.deps.announceSR(sUi.statusDone);
+    const focusTarget = (_c.storyState.sceneId === 'intro' && _c.deps.$('btnStoryStartRescue'))
+      ? _c.deps.$('btnStoryStartRescue')
+      : ((nextPreviewId && _c.deps.$('btnStoryNextPreview')) ? _c.deps.$('btnStoryNextPreview') : _c.deps.$('btnStoryReturnBook'));
+    if (focusTarget) _c.deps.focusSafely(focusTarget);
   }
 
-  function showMissingStoryAudio(reason = 'clip_missing') {
-    storyState.playing = false;
-    storyState.paused = true;
-    storyState.missingAudio = true;
-    storyState.missingReason = reason;
-    clearStoryTimers();
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.remove('hidden');
-    syncStoryPlayerLocale(false);
+  function _showMissingStoryAudio(_c, reason = 'clip_missing') {
+    _c.storyState.playing = false;
+    _c.storyState.paused = true;
+    _c.storyState.missingAudio = true;
+    _c.storyState.missingReason = reason;
+    _clearStoryTimers(_c);
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.remove('hidden');
+    _syncStoryPlayerLocale(_c, false);
     const interrupted = reason === 'audio_interrupted';
-    const msg = interrupted ? (t().msgAudioInterruptedStory || getStoryUi().missingAudio) : (getStoryUi() && getStoryUi().missingAudio);
-    if (interrupted && $('storyPlayerStatus') && msg) setTextIfChanged($('storyPlayerStatus'), msg);
-    if (msg) announceSR(msg, true);
-    if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
+    const msg = interrupted ? (_c.deps.t().msgAudioInterruptedStory || _getStoryUi(_c).missingAudio) : (_getStoryUi(_c) && _getStoryUi(_c).missingAudio);
+    if (interrupted && _c.deps.$('storyPlayerStatus') && msg) _c.deps.setTextIfChanged(_c.deps.$('storyPlayerStatus'), msg);
+    if (msg) _c.deps.announceSR(msg, true);
+    if (_c.deps.$('btnStoryRetry')) _c.deps.focusSafely(_c.deps.$('btnStoryRetry'));
   }
 
-  async function retryMissingStoryClip() {
-    if (!storyState.open || !storyState.missingAudio) return false;
-    const mySid = ++storyState.sessionId;
-    const ev = storyState.events[storyState.idx];
-    const LL = Llearn();
-    if (LL.storyRetryLoading) announceSR(LL.storyRetryLoading, true);
-    const clipId = ev && ev.clip ? `${state.lang}|story|${ev.clip}` : null;
+  async function _retryMissingStoryClip(_c) {
+    if (!_c.storyState.open || !_c.storyState.missingAudio) return false;
+    const mySid = ++_c.storyState.sessionId;
+    const ev = _c.storyState.events[_c.storyState.idx];
+    const LL = _c.deps.Llearn();
+    if (LL.storyRetryLoading) _c.deps.announceSR(LL.storyRetryLoading, true);
+    const clipId = ev && ev.clip ? `${_c.deps.state.lang}|story|${ev.clip}` : null;
     let packOk = true;
-    if (clipId && voice && typeof voice.ensurePackLoaded === 'function') {
+    if (clipId && _c.deps.voice && typeof _c.deps.voice.ensurePackLoaded === 'function') {
       try {
-        packOk = await voice.ensurePackLoaded({ lang: state.lang, clipId });
+        packOk = await _c.deps.voice.ensurePackLoaded({ lang: _c.deps.state.lang, clipId });
       } catch (_) {
         packOk = false;
       }
     }
-    if (!storyState.open || storyState.sessionId !== mySid) return false;
-    if (!packOk || (clipId && voice && typeof voice.hasClipData === 'function' && !voice.hasClipData(clipId))) {
-      if (LL.storyRetryFailed) announceSR(LL.storyRetryFailed, true);
-      if ($('btnStoryRetry')) focusSafely($('btnStoryRetry'));
+    if (!_c.storyState.open || _c.storyState.sessionId !== mySid) return false;
+    if (!packOk || (clipId && _c.deps.voice && typeof _c.deps.voice.hasClipData === 'function' && !_c.deps.voice.hasClipData(clipId))) {
+      if (LL.storyRetryFailed) _c.deps.announceSR(LL.storyRetryFailed, true);
+      if (_c.deps.$('btnStoryRetry')) _c.deps.focusSafely(_c.deps.$('btnStoryRetry'));
       return false;
     }
-    storyState.missingAudio = false;
+    _c.storyState.missingAudio = false;
     // Relocate focus away from the hidden recovery button before hiding #storyMissingWrap
-    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    storyState.playing = true;
-    storyState.paused = false;
-    syncStoryPlayerLocale(false);
-    if (LL.storyRetrySuccess) announceSR(LL.storyRetrySuccess, true);
-    playStoryEventAt(storyState.idx);
+    if (_c.deps.$('storyPlayerLine')) _c.deps.focusSafely(_c.deps.$('storyPlayerLine'));
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    _syncStoryPlayerLocale(_c, false);
+    if (LL.storyRetrySuccess) _c.deps.announceSR(LL.storyRetrySuccess, true);
+    _playStoryEventAt(_c, _c.storyState.idx);
     return true;
   }
 
-  function readMissingStoryLine() {
-    if (!storyState.open || !storyState.missingAudio) return false;
-    const ev = storyState.events[storyState.idx];
-    const clip = ev && StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
-    if (!clip) return continueMissingStoryLine();
-    const lineText = getStoryClipText(clip);
-    const fullSpoken = `${getStorySpeakerName(clip.speaker)}: ${lineText}`;
-    ++storyState.sessionId;
+  function _readMissingStoryLine(_c) {
+    if (!_c.storyState.open || !_c.storyState.missingAudio) return false;
+    const ev = _c.storyState.events[_c.storyState.idx];
+    const clip = ev && _c.deps.StoryBank && _c.deps.StoryBank.clips ? _c.deps.StoryBank.clips[ev.clip] : null;
+    if (!clip) return _continueMissingStoryLine(_c);
+    const lineText = _getStoryClipText(_c, clip);
+    const fullSpoken = `${_getStorySpeakerName(_c, clip.speaker)}: ${lineText}`;
+    ++_c.storyState.sessionId;
     // Always route fallback dialogue through the in-modal #storySrLive region when SR mode is on (or speech is off)
     // and keep the player on the current line until they deliberately choose Continue.
-    if ((getChkSrMode() && getChkSrMode().checked) || !getChkSpeech() || !getChkSpeech().checked) {
-      announceSR(fullSpoken, true);
+    if ((_c.deps.getChkSrMode() && _c.deps.getChkSrMode().checked) || !_c.deps.getChkSpeech() || !_c.deps.getChkSpeech().checked) {
+      _c.deps.announceSR(fullSpoken, true);
       return true;
     }
-    if (getChkSpeech() && getChkSpeech().checked) {
-      speakSystem(fullSpoken, true, null, true);
+    if (_c.deps.getChkSpeech() && _c.deps.getChkSpeech().checked) {
+      _c.deps.speakSystem(fullSpoken, true, null, true);
       return true;
     }
     return false;
   }
 
-  function continueMissingStoryLine() {
-    if (!storyState.open) return false;
-    storyState.missingAudio = false;
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    if ($('storyPlayerLine')) focusSafely($('storyPlayerLine'));
-    storyState.playing = true;
-    storyState.paused = false;
-    syncStoryPlayerLocale(false);
-    playStoryEventAt(storyState.idx + 1);
+  function _continueMissingStoryLine(_c) {
+    if (!_c.storyState.open) return false;
+    _c.storyState.missingAudio = false;
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    if (_c.deps.$('storyPlayerLine')) _c.deps.focusSafely(_c.deps.$('storyPlayerLine'));
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    _syncStoryPlayerLocale(_c, false);
+    _playStoryEventAt(_c, _c.storyState.idx + 1);
     return true;
   }
 
-  function playStoryEventAt(idx) {
-    if (!storyState.open) return;
+  function _playStoryEventAt(_c, idx) {
+    if (!_c.storyState.open) return;
     if (idx < 0) idx = 0;
-    if (idx >= storyState.events.length) {
-      finishStoryScene();
+    if (idx >= _c.storyState.events.length) {
+      _finishStoryScene(_c);
       return;
     }
-    storyState.idx = idx;
-    storyState.missingAudio = false;
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    storyState.sessionId++;
-    const mySid = storyState.sessionId;
-    stopStoryAudio();
-    const ev = storyState.events[idx];
-    if (storyState.sceneId) {
-      storage.saveStoryCheckpoint(storyState.sceneId, idx, storyState.selectedBranchId, ev.eventId || null);
+    _c.storyState.idx = idx;
+    _c.storyState.missingAudio = false;
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    _c.storyState.sessionId++;
+    const mySid = _c.storyState.sessionId;
+    _stopStoryAudio(_c);
+    const ev = _c.storyState.events[idx];
+    if (_c.storyState.sceneId) {
+      _c.deps.storage.saveStoryCheckpoint(_c.storyState.sceneId, idx, _c.storyState.selectedBranchId, ev.eventId || null);
     }
     if (ev.type === 'end' || ev.type === 'complete') {
-      finishStoryScene();
+      _finishStoryScene(_c);
       return;
     }
     if (ev.type === 'choice') {
-      storyState.playing = false;
-      storyState.paused = false;
-      storyState.waitingChoice = true;
-      storyState.choiceEvent = ev;
-      renderStoryChoiceUI(ev, false);
-      syncStoryPlayerLocale(false);
+      _c.storyState.playing = false;
+      _c.storyState.paused = false;
+      _c.storyState.waitingChoice = true;
+      _c.storyState.choiceEvent = ev;
+      _renderStoryChoiceUI(_c, ev, false);
+      _syncStoryPlayerLocale(_c, false);
       // Focus the question heading directly (no duplicate live-region announcement)
-      if ($('storyChoicePrompt')) focusSafely($('storyChoicePrompt'));
+      if (_c.deps.$('storyChoicePrompt')) _c.deps.focusSafely(_c.deps.$('storyChoicePrompt'));
       return;
     }
     if (ev.type === 'pause') {
       const waitMs = Math.max(80, Number(ev.ms) || 500);
-      schedStoryTimer(() => {
-        if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
-          playStoryEventAt(idx + 1);
+      _schedStoryTimer(_c, () => {
+        if (_c.storyState.open && _c.storyState.playing && _c.storyState.sessionId === mySid) {
+          _playStoryEventAt(_c, idx + 1);
         }
       }, waitMs);
       return;
     }
     if (ev.type === 'sfx') {
-      const isCurrentCue = () => storyState.open && storyState.playing && storyState.sessionId === mySid;
-      const nextCue = () => { if (isCurrentCue()) playStoryEventAt(idx + 1); };
+      const isCurrentCue = () => _c.storyState.open && _c.storyState.playing && _c.storyState.sessionId === mySid;
+      const nextCue = () => { if (isCurrentCue()) _playStoryEventAt(_c, idx + 1); };
       const synthFallback = () => {
         if (!isCurrentCue()) return;
-        const sfxDur = (typeof playStorySfx === 'function') ? playStorySfx(ev.sfx) : 450;
-        schedStoryTimer(nextCue, Math.max(120, Number(ev.durationMs) || sfxDur || 850));
+        const sfxDur = (typeof _c.deps.playStorySfx === 'function') ? _c.deps.playStorySfx(ev.sfx) : 450;
+        _schedStoryTimer(_c, nextCue, Math.max(120, Number(ev.durationMs) || sfxDur || 850));
       };
-      if (!sounds.startStoryScore || !sounds.startStoryScore(ev.sfx, nextCue, synthFallback)) synthFallback();
+      if (!_c.deps.sounds.startStoryScore || !_c.deps.sounds.startStoryScore(ev.sfx, nextCue, synthFallback)) synthFallback();
       return;
     }
     if (ev.type === 'dialogue' || ev.type === 'line') {
-      const clip = StoryBank && StoryBank.clips ? StoryBank.clips[ev.clip] : null;
+      const clip = _c.deps.StoryBank && _c.deps.StoryBank.clips ? _c.deps.StoryBank.clips[ev.clip] : null;
       if (!clip) {
-        playStoryEventAt(idx + 1);
+        _playStoryEventAt(_c, idx + 1);
         return;
       }
-      const lineText = getStoryClipText(clip);
-      storyState.lastPlayedClipId = ev.clip;
-      if ($('storyPlayerSpeaker')) setTextIfChanged($('storyPlayerSpeaker'), getStorySpeakerName(clip.speaker));
-      if ($('storyPlayerLine')) setTextIfChanged($('storyPlayerLine'), lineText);
+      const lineText = _getStoryClipText(_c, clip);
+      _c.storyState.lastPlayedClipId = ev.clip;
+      if (_c.deps.$('storyPlayerSpeaker')) _c.deps.setTextIfChanged(_c.deps.$('storyPlayerSpeaker'), _getStorySpeakerName(_c, clip.speaker));
+      if (_c.deps.$('storyPlayerLine')) _c.deps.setTextIfChanged(_c.deps.$('storyPlayerLine'), lineText);
       const advanceNext = () => {
-        if (!storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+        if (!_c.storyState.open || !_c.storyState.playing || _c.storyState.sessionId !== mySid) return;
         const postPause = Number(ev.pauseAfterMs) || 180;
-        schedStoryTimer(() => {
-          if (storyState.open && storyState.playing && storyState.sessionId === mySid) {
-            playStoryEventAt(idx + 1);
+        _schedStoryTimer(_c, () => {
+          if (_c.storyState.open && _c.storyState.playing && _c.storyState.sessionId === mySid) {
+            _playStoryEventAt(_c, idx + 1);
           }
         }, postPause);
       };
       let clipMissing = false;
-      voice.playClip('story', ev.clip, {
+      _c.deps.voice.playClip('story', ev.clip, {
         ignoreSpeechToggle: true,
         interrupt: true,
         onFallback: (_interrupt, reason) => {
           clipMissing = true;
-          if (storyState.open && storyState.sessionId === mySid) {
-            showMissingStoryAudio(reason || 'clip_missing');
+          if (_c.storyState.open && _c.storyState.sessionId === mySid) {
+            _showMissingStoryAudio(_c, reason || 'clip_missing');
           }
         },
         onEnded: () => {
-          if (clipMissing || !storyState.open || !storyState.playing || storyState.sessionId !== mySid) return;
+          if (clipMissing || !_c.storyState.open || !_c.storyState.playing || _c.storyState.sessionId !== mySid) return;
           advanceNext();
         }
       });
     }
   }
 
-  function resolveStoryCheckpointPosition(events, cp) {
+  function _resolveStoryCheckpointPosition(_c, events, cp) {
     if (!cp || !events.length) return 0;
     if (cp.eventId) {
       const found = events.findIndex((e) => e.eventId === cp.eventId);
@@ -469,159 +426,159 @@
     return choiceIdx >= 0 ? choiceIdx : 0;
   }
 
-  function openStoryScene(sceneId, opts = {}) {
-    if (!StoryBank || !StoryBank.scenes || !StoryBank.scenes[sceneId]) return false;
-    stopFairytaleChorus();
-    if (typeof exitPracticeSession === 'function' && getPracticeState() && getPracticeState().open) {
-      exitPracticeSession(false);
+  function _openStoryScene(_c, sceneId, opts = {}) {
+    if (!_c.deps.StoryBank || !_c.deps.StoryBank.scenes || !_c.deps.StoryBank.scenes[sceneId]) return false;
+    _c.deps.stopFairytaleChorus();
+    if (typeof _c.deps.exitPracticeSession === 'function' && _c.deps.getPracticeState() && _c.deps.getPracticeState().open) {
+      _c.deps.exitPracticeSession(false);
     }
-    if (state.running) setGameRunning(false, false);
-    storyState.sessionId++;
-    stopStoryAudio();
+    if (_c.deps.state.running) _c.deps.setGameRunning(false, false);
+    _c.storyState.sessionId++;
+    _stopStoryAudio(_c);
 
-    const prog = storage.loadStoryProgress(state.ageProfile);
+    const prog = _c.deps.storage.loadStoryProgress(_c.deps.state.ageProfile);
     const sceneCp = (prog.checkpoints && prog.checkpoints[sceneId])
       ? prog.checkpoints[sceneId]
       : ((prog.checkpoint && prog.checkpoint.sceneId === sceneId) ? prog.checkpoint : null);
     const cp = opts.resumeFromCheckpoint ? sceneCp : null;
     const restoredBranch = (cp && cp.branchId) ? cp.branchId : null;
 
-    storyState.open = true;
-    storyState.sceneId = sceneId;
-    storyState.firstHomecomingCreature = prog.firstHomecomingCreature || null;
-    storyState.selectedBranchId = restoredBranch;
-    storyState.events = buildStorySequence(sceneId, storyState.firstHomecomingCreature, restoredBranch);
-    storyState.idx = 0;
-    storyState.playing = false;
-    storyState.paused = false;
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.choiceEvent = null;
-    storyState.completed = false;
-    storyState.transcriptOpen = false;
-    storyState.lastTranscriptSig = '';
-    storyState.lastChoiceSig = '';
-    storyState.returnTab = opts.returnTab || state.activeTab || 'play';
+    _c.storyState.open = true;
+    _c.storyState.sceneId = sceneId;
+    _c.storyState.firstHomecomingCreature = prog.firstHomecomingCreature || null;
+    _c.storyState.selectedBranchId = restoredBranch;
+    _c.storyState.events = _buildStorySequence(_c, sceneId, _c.storyState.firstHomecomingCreature, restoredBranch);
+    _c.storyState.idx = 0;
+    _c.storyState.playing = false;
+    _c.storyState.paused = false;
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.choiceEvent = null;
+    _c.storyState.completed = false;
+    _c.storyState.transcriptOpen = false;
+    _c.storyState.lastTranscriptSig = '';
+    _c.storyState.lastChoiceSig = '';
+    _c.storyState.returnTab = opts.returnTab || _c.deps.state.activeTab || 'play';
     const activeEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body)
       ? document.activeElement
       : null;
-    storyState.returnFocusEl = activeEl;
-    storyState.returnFocusId = (activeEl && activeEl.id) ? activeEl.id : null;
-    storyState.returnFocusChapterId = (activeEl && typeof activeEl.getAttribute === 'function') ? activeEl.getAttribute('data-chapter-id') : null;
+    _c.storyState.returnFocusEl = activeEl;
+    _c.storyState.returnFocusId = (activeEl && activeEl.id) ? activeEl.id : null;
+    _c.storyState.returnFocusChapterId = (activeEl && typeof activeEl.getAttribute === 'function') ? activeEl.getAttribute('data-chapter-id') : null;
 
     if (sceneId === 'intro' && prog.introStatus !== 'completed') {
-      storage.setStoryIntroStatus('in_progress');
+      _c.deps.storage.setStoryIntroStatus('in_progress');
     }
-    if (getWelcomeCard()) getWelcomeCard().classList.add('hidden');
+    if (_c.deps.getWelcomeCard()) _c.deps.getWelcomeCard().classList.add('hidden');
     if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
-    if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.add('hidden');
-    if ($('storyPlayerCard')) $('storyPlayerCard').classList.remove('hidden');
+    if (_c.deps.$('storyChoiceWrap')) _c.deps.$('storyChoiceWrap').classList.add('hidden');
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    if (_c.deps.$('storyFinishWrap')) _c.deps.$('storyFinishWrap').classList.add('hidden');
+    if (_c.deps.$('storyTranscriptWrap')) _c.deps.$('storyTranscriptWrap').classList.add('hidden');
+    if (_c.deps.$('storyPlayerCard')) _c.deps.$('storyPlayerCard').classList.remove('hidden');
 
-    initAudio();
-    ensureAudioRunning();
+    _c.deps.initAudio();
+    _c.deps.ensureAudioRunning();
 
-    const startIdx = cp ? resolveStoryCheckpointPosition(storyState.events, cp) : 0;
-    storyState.idx = startIdx;
-    syncStoryPlayerLocale(false);
-    syncModalIsolation();
-    if ($('storyPlayerTitle')) focusSafely($('storyPlayerTitle'));
+    const startIdx = cp ? _resolveStoryCheckpointPosition(_c, _c.storyState.events, cp) : 0;
+    _c.storyState.idx = startIdx;
+    _syncStoryPlayerLocale(_c, false);
+    _c.deps.syncModalIsolation();
+    if (_c.deps.$('storyPlayerTitle')) _c.deps.focusSafely(_c.deps.$('storyPlayerTitle'));
 
     if (opts.autoPlay !== false) {
-      storyState.playing = true;
-      storyState.paused = false;
-      syncStoryPlayerLocale(false);
-      playStoryEventAt(startIdx);
+      _c.storyState.playing = true;
+      _c.storyState.paused = false;
+      _syncStoryPlayerLocale(_c, false);
+      _playStoryEventAt(_c, startIdx);
     }
     return true;
   }
 
-  function pauseStoryPlayer() {
-    if (!storyState.open || !storyState.playing) return false;
-    storyState.playing = false;
-    storyState.paused = true;
-    storyState.sessionId++;
-    stopStoryAudio();
-    syncStoryPlayerLocale(false);
+  function _pauseStoryPlayer(_c) {
+    if (!_c.storyState.open || !_c.storyState.playing) return false;
+    _c.storyState.playing = false;
+    _c.storyState.paused = true;
+    _c.storyState.sessionId++;
+    _stopStoryAudio(_c);
+    _syncStoryPlayerLocale(_c, false);
     return true;
   }
 
-  function resumeStoryPlayer() {
-    if (!storyState.open || storyState.waitingChoice) return false;
-    if (storyState.missingAudio) return retryMissingStoryClip();
-    if (storyState.completed) return restartStoryPlayer();
-    storyState.playing = true;
-    storyState.paused = false;
-    initAudio();
-    ensureAudioRunning();
-    syncStoryPlayerLocale(false);
-    playStoryEventAt(storyState.idx);
+  function _resumeStoryPlayer(_c) {
+    if (!_c.storyState.open || _c.storyState.waitingChoice) return false;
+    if (_c.storyState.missingAudio) return _retryMissingStoryClip(_c);
+    if (_c.storyState.completed) return _restartStoryPlayer(_c);
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    _c.deps.initAudio();
+    _c.deps.ensureAudioRunning();
+    _syncStoryPlayerLocale(_c, false);
+    _playStoryEventAt(_c, _c.storyState.idx);
     return true;
   }
 
-  function stepBackStoryPlayer() {
-    if (!storyState.open) return false;
-    storyState.sessionId++;
-    stopStoryAudio();
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.choiceEvent = null;
-    storyState.completed = false;
-    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
+  function _stepBackStoryPlayer(_c) {
+    if (!_c.storyState.open) return false;
+    _c.storyState.sessionId++;
+    _stopStoryAudio(_c);
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.choiceEvent = null;
+    _c.storyState.completed = false;
+    if (_c.deps.$('storyChoiceWrap')) _c.deps.$('storyChoiceWrap').classList.add('hidden');
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    if (_c.deps.$('storyFinishWrap')) _c.deps.$('storyFinishWrap').classList.add('hidden');
 
     // Step back 1 dialogue line (or land cleanly on the decision if stepping back across a choice)
-    const choiceIdx = storyState.events.findIndex((e) => e.type === 'choice');
-    let targetIdx = Math.max(0, storyState.idx - 1);
+    const choiceIdx = _c.storyState.events.findIndex((e) => e.type === 'choice');
+    let targetIdx = Math.max(0, _c.storyState.idx - 1);
     while (targetIdx > 0) {
-      const ev = storyState.events[targetIdx];
+      const ev = _c.storyState.events[targetIdx];
       if (ev && (ev.type === 'dialogue' || ev.type === 'line' || ev.type === 'choice')) break;
       targetIdx--;
     }
 
     // If rewinding to or before a decision, clear previous branch selection and reconstruct canonical sequence
-    if (storyState.selectedBranchId && choiceIdx >= 0 && targetIdx <= choiceIdx) {
-      const targetEvId = storyState.events[targetIdx] ? storyState.events[targetIdx].eventId : null;
-      storyState.selectedBranchId = null;
-      storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, null);
-      const mapped = targetEvId ? storyState.events.findIndex((e) => e.eventId === targetEvId) : targetIdx;
-      targetIdx = mapped >= 0 ? mapped : Math.min(targetIdx, Math.max(0, storyState.events.length - 1));
-      renderStoryTranscript(true);
+    if (_c.storyState.selectedBranchId && choiceIdx >= 0 && targetIdx <= choiceIdx) {
+      const targetEvId = _c.storyState.events[targetIdx] ? _c.storyState.events[targetIdx].eventId : null;
+      _c.storyState.selectedBranchId = null;
+      _c.storyState.events = _buildStorySequence(_c, _c.storyState.sceneId, _c.storyState.firstHomecomingCreature, null);
+      const mapped = targetEvId ? _c.storyState.events.findIndex((e) => e.eventId === targetEvId) : targetIdx;
+      targetIdx = mapped >= 0 ? mapped : Math.min(targetIdx, Math.max(0, _c.storyState.events.length - 1));
+      _renderStoryTranscript(_c, true);
     }
 
-    storyState.playing = true;
-    storyState.paused = false;
-    syncStoryPlayerLocale(false);
-    playStoryEventAt(targetIdx);
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    _syncStoryPlayerLocale(_c, false);
+    _playStoryEventAt(_c, targetIdx);
     return true;
   }
 
-  function restartStoryPlayer() {
-    if (!storyState.open || !storyState.sceneId) return false;
-    storyState.sessionId++;
-    stopStoryAudio();
-    storyState.selectedBranchId = null;
-    storyState.events = buildStorySequence(storyState.sceneId, storyState.firstHomecomingCreature, null);
-    storyState.idx = 0;
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.choiceEvent = null;
-    storyState.completed = false;
-    storyState.playing = true;
-    storyState.paused = false;
-    if ($('storyChoiceWrap')) $('storyChoiceWrap').classList.add('hidden');
-    if ($('storyMissingWrap')) $('storyMissingWrap').classList.add('hidden');
-    if ($('storyFinishWrap')) $('storyFinishWrap').classList.add('hidden');
-    renderStoryTranscript(true);
-    syncStoryPlayerLocale(false);
-    playStoryEventAt(0);
+  function _restartStoryPlayer(_c) {
+    if (!_c.storyState.open || !_c.storyState.sceneId) return false;
+    _c.storyState.sessionId++;
+    _stopStoryAudio(_c);
+    _c.storyState.selectedBranchId = null;
+    _c.storyState.events = _buildStorySequence(_c, _c.storyState.sceneId, _c.storyState.firstHomecomingCreature, null);
+    _c.storyState.idx = 0;
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.choiceEvent = null;
+    _c.storyState.completed = false;
+    _c.storyState.playing = true;
+    _c.storyState.paused = false;
+    if (_c.deps.$('storyChoiceWrap')) _c.deps.$('storyChoiceWrap').classList.add('hidden');
+    if (_c.deps.$('storyMissingWrap')) _c.deps.$('storyMissingWrap').classList.add('hidden');
+    if (_c.deps.$('storyFinishWrap')) _c.deps.$('storyFinishWrap').classList.add('hidden');
+    _renderStoryTranscript(_c, true);
+    _syncStoryPlayerLocale(_c, false);
+    _playStoryEventAt(_c, 0);
     return true;
   }
 
-  function isElementVisibleForFocus(el) {
+  function _isElementVisibleForFocus(_c, el) {
     if (!el || el.disabled) return false;
     if (typeof document.contains === 'function' && !document.contains(el)) return false;
     let cur = el;
@@ -633,115 +590,105 @@
     return true;
   }
 
-  function closeStoryPlayer(opts = {}) {
-    if (!storyState.open) return false;
-    const wasIntro = storyState.sceneId === 'intro';
-    const wasCompleted = storyState.completed;
-    const closedIdx = storyState.idx;
-    storyState.open = false;
-    storyState.playing = false;
-    storyState.paused = false;
-    storyState.waitingChoice = false;
-    storyState.missingAudio = false;
-    storyState.choiceEvent = null;
-    storyState.sessionId++;
-    stopStoryAudio();
+  function _closeStoryPlayer(_c, opts = {}) {
+    if (!_c.storyState.open) return false;
+    const wasIntro = _c.storyState.sceneId === 'intro';
+    const wasCompleted = _c.storyState.completed;
+    const closedIdx = _c.storyState.idx;
+    _c.storyState.open = false;
+    _c.storyState.playing = false;
+    _c.storyState.paused = false;
+    _c.storyState.waitingChoice = false;
+    _c.storyState.missingAudio = false;
+    _c.storyState.choiceEvent = null;
+    _c.storyState.sessionId++;
+    _stopStoryAudio(_c);
 
     if (wasIntro && !wasCompleted) {
       if (opts.skipped || closedIdx === 0) {
-        storage.setStoryIntroStatus('skipped');
-        storage.saveStoryCheckpoint(null, 0, null, null, 'intro');
+        _c.deps.storage.setStoryIntroStatus('skipped');
+        _c.deps.storage.saveStoryCheckpoint(null, 0, null, null, 'intro');
       } else {
-        storage.setStoryIntroStatus('in_progress');
+        _c.deps.storage.setStoryIntroStatus('in_progress');
       }
     }
 
-    if ($('storyPlayerCard')) $('storyPlayerCard').classList.add('hidden');
-    syncModalIsolation();
-    renderCollection();
-    const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : storyState.returnTab);
-    const restoredWelcome = !state.onboardingDone && targetTab === 'play';
+    if (_c.deps.$('storyPlayerCard')) _c.deps.$('storyPlayerCard').classList.add('hidden');
+    _c.deps.syncModalIsolation();
+    _c.deps.renderCollection();
+    const targetTab = opts.returnTab !== undefined ? opts.returnTab : (opts.returnToTab === false ? 'play' : _c.storyState.returnTab);
+    const restoredWelcome = !_c.deps.state.onboardingDone && targetTab === 'play';
     if (restoredWelcome) {
-      syncWelcomeCard();
-      syncModalIsolation();
+      _c.deps.syncWelcomeCard();
+      _c.deps.syncModalIsolation();
     }
-    if (targetTab && targetTab !== state.activeTab) {
-      switchTab(targetTab, true);
-      if (restoredWelcome && getWelcomeCard() && !getWelcomeCard().classList.contains('hidden')) {
-        focusSafely($('welcomeTitle') || getWelcomeCard());
+    if (targetTab && targetTab !== _c.deps.state.activeTab) {
+      _c.deps.switchTab(targetTab, true);
+      if (restoredWelcome && _c.deps.getWelcomeCard() && !_c.deps.getWelcomeCard().classList.contains('hidden')) {
+        _c.deps.focusSafely(_c.deps.$('welcomeTitle') || _c.deps.getWelcomeCard());
       }
       return true;
     }
-    if (restoredWelcome && getWelcomeCard() && !getWelcomeCard().classList.contains('hidden')) {
-      focusSafely($('welcomeTitle') || getWelcomeCard());
+    if (restoredWelcome && _c.deps.getWelcomeCard() && !_c.deps.getWelcomeCard().classList.contains('hidden')) {
+      _c.deps.focusSafely(_c.deps.$('welcomeTitle') || _c.deps.getWelcomeCard());
       return true;
     }
-    flushPendingTutorialActionIfReady();
+    _c.deps.flushPendingTutorialActionIfReady();
 
     // Restore focus to surviving originating control, recreated Storybook control, or safe visible tab fallback
     let focusTarget = null;
-    if (isElementVisibleForFocus(storyState.returnFocusEl)) {
-      focusTarget = storyState.returnFocusEl;
-    } else if (storyState.returnFocusChapterId && getStorybookGrid() && typeof getStorybookGrid().querySelector === 'function') {
-      const recreated = getStorybookGrid().querySelector(`button[data-chapter-id="${storyState.returnFocusChapterId}"]`);
-      if (isElementVisibleForFocus(recreated)) focusTarget = recreated;
-    } else if (storyState.returnFocusId && isElementVisibleForFocus($(storyState.returnFocusId))) {
-      focusTarget = $(storyState.returnFocusId);
+    if (_isElementVisibleForFocus(_c, _c.storyState.returnFocusEl)) {
+      focusTarget = _c.storyState.returnFocusEl;
+    } else if (_c.storyState.returnFocusChapterId && _c.deps.getStorybookGrid() && typeof _c.deps.getStorybookGrid().querySelector === 'function') {
+      const recreated = _c.deps.getStorybookGrid().querySelector(`button[data-chapter-id="${_c.storyState.returnFocusChapterId}"]`);
+      if (_isElementVisibleForFocus(_c, recreated)) focusTarget = recreated;
+    } else if (_c.storyState.returnFocusId && _isElementVisibleForFocus(_c, _c.deps.$(_c.storyState.returnFocusId))) {
+      focusTarget = _c.deps.$(_c.storyState.returnFocusId);
     }
 
     if (focusTarget) {
-      focusSafely(focusTarget);
-    } else if (state.activeTab === 'collection') {
-      focusSafely($('btnHearStoryIntro') || $('btnBackFromCollection') || getTabCollection());
+      _c.deps.focusSafely(focusTarget);
+    } else if (_c.deps.state.activeTab === 'collection') {
+      _c.deps.focusSafely(_c.deps.$('btnHearStoryIntro') || _c.deps.$('btnBackFromCollection') || _c.deps.getTabCollection());
     } else {
-      restorePlayFocus();
+      _c.deps.restorePlayFocus();
     }
     return true;
   }
 
-  const REACTION_PHASE_MAP = {
-    disc: 'discovery',
-    discovery: 'discovery',
-    greet: 'greeting',
-    greeting: 'greeting',
-    escort: 'escort',
-    home: 'homecoming',
-    homecoming: 'homecoming'
-  };
-
-  function playCharacterReaction(creatureId, phase, opts = {}) {
-    if (state.toneStyle === 'explorer') return false;
-    if (isBrowsingMenus() || storyState.open || state.activeRiddle || state.activeMovement) return false;
-    if (!(getChkSpeech() && getChkSpeech().checked) || (getChkSrMode() && getChkSrMode().checked)) return false;
-    const now = nowPerf();
-    if (!opts.chainedAfterVoice && (now < (state.boundaryPriorityUntil || 0) || now < (state.accomplishmentHoldUntil || 0))) return false;
+  function _playCharacterReaction(_c, creatureId, phase, opts = {}) {
+    if (_c.deps.state.toneStyle === 'explorer') return false;
+    if (_c.deps.isBrowsingMenus() || _c.storyState.open || _c.deps.state.activeRiddle || _c.deps.state.activeMovement) return false;
+    if (!(_c.deps.getChkSpeech() && _c.deps.getChkSpeech().checked) || (_c.deps.getChkSrMode() && _c.deps.getChkSrMode().checked)) return false;
+    const now = _c.deps.nowPerf();
+    if (!opts.chainedAfterVoice && (now < (_c.deps.state.boundaryPriorityUntil || 0) || now < (_c.deps.state.accomplishmentHoldUntil || 0))) return false;
     // Lower priority than active O&M/safety/navigation speech unless explicitly chained after it
-    if (!opts.chainedAfterVoice && voice.isBusy()) return false;
-    const normPhase = REACTION_PHASE_MAP[phase] || phase;
+    if (!opts.chainedAfterVoice && _c.deps.voice.isBusy()) return false;
+    const normPhase = _c.REACTION_PHASE_MAP[phase] || phase;
     // Story consistency: do not introduce already-rescued Pip or Bubbles as newly lost
     if (normPhase === 'discovery') {
-      const prog = storage.loadStoryProgress(state.ageProfile);
+      const prog = _c.deps.storage.loadStoryProgress(_c.deps.state.ageProfile);
       if (prog && prog.homecomingsByCreature && (prog.homecomingsByCreature[creatureId] || 0) > 0) {
         if (opts && opts.target) opts.target._discReacted = true;
         return false;
       }
     }
-    if (!opts.chainedAfterVoice && now - storyState.lastReactionAt < 3500) return false;
-    const reactionsByCreature = (StoryBank && StoryBank.reactions) ? StoryBank.reactions[creatureId] : null;
+    if (!opts.chainedAfterVoice && now - _c.storyState.lastReactionAt < 3500) return false;
+    const reactionsByCreature = (_c.deps.StoryBank && _c.deps.StoryBank.reactions) ? _c.deps.StoryBank.reactions[creatureId] : null;
     const pool = reactionsByCreature && reactionsByCreature[normPhase];
     if (!Array.isArray(pool) || !pool.length) return false;
-    const candidates = pool.length > 1 ? pool.filter((k) => k !== storyState.lastReactionKey) : pool;
-    const chosen = candidates[Math.floor(rand() * candidates.length)] || pool[0];
-    storyState.lastReactionKey = chosen;
-    storyState.lastReactionAt = now;
-    const clipEntry = DEV_SIM_ENABLED
-      ? { creatureId, phase: normPhase, clip: chosen, lang: state.lang, at: now, playbackStarted: false, playbackCompleted: false }
+    const candidates = pool.length > 1 ? pool.filter((k) => k !== _c.storyState.lastReactionKey) : pool;
+    const chosen = candidates[Math.floor(_c.deps.rand() * candidates.length)] || pool[0];
+    _c.storyState.lastReactionKey = chosen;
+    _c.storyState.lastReactionAt = now;
+    const clipEntry = _c.deps.DEV_SIM_ENABLED
+      ? { creatureId, phase: normPhase, clip: chosen, lang: _c.deps.state.lang, at: now, playbackStarted: false, playbackCompleted: false }
       : null;
     if (clipEntry) {
-      getDevSim().reactionClipsPlayed.push(clipEntry);
-      if (getDevSim().reactionClipsPlayed.length > 50) getDevSim().reactionClipsPlayed.shift();
+      _c.deps.getDevSim().reactionClipsPlayed.push(clipEntry);
+      if (_c.deps.getDevSim().reactionClipsPlayed.length > 50) _c.deps.getDevSim().reactionClipsPlayed.shift();
     }
-    const playPromise = voice.playClip('story', chosen, {
+    const playPromise = _c.deps.voice.playClip('story', chosen, {
       interrupt: false,
       onEnded: () => {
         if (clipEntry) clipEntry.playbackCompleted = true;
@@ -756,108 +703,150 @@
     return true;
   }
 
-  // Story UI event bindings
-  if ($('btnWelcomeHearStory')) {
-    $('btnWelcomeHearStory').addEventListener('click', () => {
-      openStoryScene('intro', { returnTab: 'play' });
+  function _reset(_c) {
+      _clearStoryTimers(_c);
+      _stopStoryAudio(_c);
+      _c.storyState.open = false;
+      _c.storyState.playing = false;
+      _c.storyState.paused = false;
+    }
+
+  function _dispose(_c) {
+      _reset(_c);
+    }
+
+  function _bindFactoryListeners(_c) {
+    if (_c.deps.$('btnWelcomeHearStory')) {
+    _c.deps.$('btnWelcomeHearStory').addEventListener('click', () => {
+      _openStoryScene(_c, 'intro', { returnTab: 'play' });
     });
   }
-  if ($('btnHearStoryIntro')) {
-    $('btnHearStoryIntro').addEventListener('click', () => {
-      openStoryScene('intro', { returnTab: 'collection' });
+  if (_c.deps.$('btnHearStoryIntro')) {
+    _c.deps.$('btnHearStoryIntro').addEventListener('click', () => {
+      _openStoryScene(_c, 'intro', { returnTab: 'collection' });
     });
   }
-  if ($('btnContinueStory')) {
-    $('btnContinueStory').addEventListener('click', () => {
-      const prog = storage.loadStoryProgress();
+  if (_c.deps.$('btnContinueStory')) {
+    _c.deps.$('btnContinueStory').addEventListener('click', () => {
+      const prog = _c.deps.storage.loadStoryProgress();
       if (prog.checkpoint && prog.checkpoint.sceneId) {
-        openStoryScene(prog.checkpoint.sceneId, { returnTab: 'collection', resumeFromCheckpoint: true });
+        _openStoryScene(_c, prog.checkpoint.sceneId, { returnTab: 'collection', resumeFromCheckpoint: true });
       }
     });
   }
-  if ($('btnStoryTeaser')) {
-    $('btnStoryTeaser').addEventListener('click', () => {
-      openStoryScene('ch2_teaser', { returnTab: 'collection' });
+  if (_c.deps.$('btnStoryTeaser')) {
+    _c.deps.$('btnStoryTeaser').addEventListener('click', () => {
+      _openStoryScene(_c, 'ch2_teaser', { returnTab: 'collection' });
     });
   }
-  if ($('btnStoryPlayPause')) {
-    $('btnStoryPlayPause').addEventListener('click', () => {
-      if (storyState.playing) pauseStoryPlayer();
-      else resumeStoryPlayer();
+  if (_c.deps.$('btnStoryPlayPause')) {
+    _c.deps.$('btnStoryPlayPause').addEventListener('click', () => {
+      if (_c.storyState.playing) _pauseStoryPlayer(_c);
+      else _resumeStoryPlayer(_c);
     });
   }
-  if ($('btnStoryBack10')) $('btnStoryBack10').addEventListener('click', () => stepBackStoryPlayer());
-  if ($('btnStoryRestart')) $('btnStoryRestart').addEventListener('click', () => restartStoryPlayer());
-  if ($('btnStoryTranscript')) {
-    $('btnStoryTranscript').addEventListener('click', () => {
-      storyState.transcriptOpen = !storyState.transcriptOpen;
-      if ($('storyTranscriptWrap')) $('storyTranscriptWrap').classList.toggle('hidden', !storyState.transcriptOpen);
-      syncStoryPlayerLocale(false);
+  if (_c.deps.$('btnStoryBack10')) _c.deps.$('btnStoryBack10').addEventListener('click', () => _stepBackStoryPlayer(_c));
+    if (_c.deps.$('btnStoryRestart')) _c.deps.$('btnStoryRestart').addEventListener('click', () => _restartStoryPlayer(_c));
+    if (_c.deps.$('btnStoryTranscript')) {
+    _c.deps.$('btnStoryTranscript').addEventListener('click', () => {
+      _c.storyState.transcriptOpen = !_c.storyState.transcriptOpen;
+      if (_c.deps.$('storyTranscriptWrap')) _c.deps.$('storyTranscriptWrap').classList.toggle('hidden', !_c.storyState.transcriptOpen);
+      _syncStoryPlayerLocale(_c, false);
     });
   }
-  if ($('btnStoryClose')) $('btnStoryClose').addEventListener('click', () => closeStoryPlayer());
-  if ($('btnStoryRetry')) $('btnStoryRetry').addEventListener('click', () => retryMissingStoryClip());
-  if ($('btnStoryReadLine')) $('btnStoryReadLine').addEventListener('click', () => readMissingStoryLine());
-  if ($('btnStoryContinueLine')) $('btnStoryContinueLine').addEventListener('click', () => continueMissingStoryLine());
-  if ($('btnStoryMissingClose')) $('btnStoryMissingClose').addEventListener('click', () => closeStoryPlayer());
-  if ($('btnStoryStartRescue')) {
-    $('btnStoryStartRescue').addEventListener('click', () => {
+  if (_c.deps.$('btnStoryClose')) _c.deps.$('btnStoryClose').addEventListener('click', () => _closeStoryPlayer(_c));
+    if (_c.deps.$('btnStoryRetry')) _c.deps.$('btnStoryRetry').addEventListener('click', () => _retryMissingStoryClip(_c));
+    if (_c.deps.$('btnStoryReadLine')) _c.deps.$('btnStoryReadLine').addEventListener('click', () => _readMissingStoryLine(_c));
+    if (_c.deps.$('btnStoryContinueLine')) _c.deps.$('btnStoryContinueLine').addEventListener('click', () => _continueMissingStoryLine(_c));
+    if (_c.deps.$('btnStoryMissingClose')) _c.deps.$('btnStoryMissingClose').addEventListener('click', () => _closeStoryPlayer(_c));
+    if (_c.deps.$('btnStoryStartRescue')) {
+    _c.deps.$('btnStoryStartRescue').addEventListener('click', () => {
       // Close story player synchronously and launch startTutorial inside the same user tap for iOS motion permissions
-      closeStoryPlayer({ returnToTab: false });
-      startTutorial();
+      _closeStoryPlayer(_c, { returnToTab: false });
+      _c.deps.startTutorial();
     });
   }
-  if ($('btnStoryNextPreview')) {
-    $('btnStoryNextPreview').addEventListener('click', () => {
-      openStoryScene(storyState.nextPreviewSceneId || 'ch2_teaser', { returnTab: storyState.returnTab });
+  if (_c.deps.$('btnStoryNextPreview')) {
+    _c.deps.$('btnStoryNextPreview').addEventListener('click', () => {
+      _openStoryScene(_c, _c.storyState.nextPreviewSceneId || 'ch2_teaser', { returnTab: _c.storyState.returnTab });
     });
   }
-  if ($('btnStoryListenAgain')) $('btnStoryListenAgain').addEventListener('click', () => restartStoryPlayer());
-  if ($('btnStoryReturnBook')) $('btnStoryReturnBook').addEventListener('click', () => closeStoryPlayer({ returnTab: 'collection' }));
-  if ($('btnStoryReturnPlay')) $('btnStoryReturnPlay').addEventListener('click', () => closeStoryPlayer({ returnTab: 'play' }));
+  if (_c.deps.$('btnStoryListenAgain')) _c.deps.$('btnStoryListenAgain').addEventListener('click', () => _restartStoryPlayer(_c));
+    if (_c.deps.$('btnStoryReturnBook')) _c.deps.$('btnStoryReturnBook').addEventListener('click', () => _closeStoryPlayer(_c, { returnTab: 'collection' }));
+    if (_c.deps.$('btnStoryReturnPlay')) _c.deps.$('btnStoryReturnPlay').addEventListener('click', () => _closeStoryPlayer(_c, { returnTab: 'play' }));
+  }
 
-    function reset() {
-      clearStoryTimers();
-      stopStoryAudio();
-      storyState.open = false;
-      storyState.playing = false;
-      storyState.paused = false;
+  function createStoryPlayerController(deps) {
+    if (!deps || typeof deps !== 'object') {
+      throw new Error('createStoryPlayerController: deps object is required');
     }
-
-    function dispose() {
-      reset();
-    }
-
+    const _c = { deps };
+    _c.storyState = {
+    open: false,
+    sceneId: null,
+    firstHomecomingCreature: null,
+    events: [],
+    idx: 0,
+    playing: false,
+    paused: false,
+    waitingChoice: false,
+    missingAudio: false,
+    choiceEvent: null,
+    selectedBranchId: null,
+    completed: false,
+    sessionId: 0,
+    timers: [],
+    returnTab: 'play',
+    returnFocusEl: null,
+    returnFocusId: null,
+    returnFocusChapterId: null,
+    transcriptOpen: false,
+    lastTranscriptSig: '',
+    lastChoiceSig: '',
+    lastPlayedClipId: null,
+    lastReactionKey: null,
+    lastReactionAt: -10000
+  };
+    _c.REACTION_PHASE_MAP = {
+    disc: 'discovery',
+    discovery: 'discovery',
+    greet: 'greeting',
+    greeting: 'greeting',
+    escort: 'escort',
+    home: 'homecoming',
+    homecoming: 'homecoming'
+  };
+    _bindFactoryListeners(_c);
     return {
-      storyState,
-      getStoryUi,
-      getStorySpeakerName,
-      clearStoryTimers,
-      stopStoryAudio,
-      schedStoryTimer,
-      buildStorySequence,
-      getStoryClipText,
-      renderStoryTranscript,
-      renderStoryChoiceUI,
-      syncStoryPlayerLocale,
-      selectStoryChoice,
-      finishStoryScene,
-      showMissingStoryAudio,
-      retryMissingStoryClip,
-      readMissingStoryLine,
-      continueMissingStoryLine,
-      playStoryEventAt,
-      resolveStoryCheckpointPosition,
-      openStoryScene,
-      pauseStoryPlayer,
-      resumeStoryPlayer,
-      stepBackStoryPlayer,
-      restartStoryPlayer,
-      isElementVisibleForFocus,
-      closeStoryPlayer,
-      playCharacterReaction,
-      reset,
-      dispose
+      storyState: _c.storyState,
+      getStoryUi() { return _getStoryUi(_c); },
+      getStorySpeakerName(speakerId) { return _getStorySpeakerName(_c, speakerId); },
+      clearStoryTimers() { return _clearStoryTimers(_c); },
+      stopStoryAudio() { return _stopStoryAudio(_c); },
+      schedStoryTimer(fn, ms) { return _schedStoryTimer(_c, fn, ms); },
+      buildStorySequence(sceneId, firstHomecomingCreature, selectedBranchId) { return _buildStorySequence(_c, sceneId, firstHomecomingCreature, selectedBranchId); },
+      getStoryClipText(clip) { return _getStoryClipText(_c, clip); },
+      renderStoryTranscript(force = false) { return _renderStoryTranscript(_c, force); },
+      renderStoryChoiceUI(ev, force = false) { return _renderStoryChoiceUI(_c, ev, force); },
+      syncStoryPlayerLocale(langChanged = false) { return _syncStoryPlayerLocale(_c, langChanged); },
+      selectStoryChoice(optionId) { return _selectStoryChoice(_c, optionId); },
+      finishStoryScene() { return _finishStoryScene(_c); },
+      showMissingStoryAudio(reason = 'clip_missing') { return _showMissingStoryAudio(_c, reason); },
+      async retryMissingStoryClip() { return _retryMissingStoryClip(_c); },
+      readMissingStoryLine() { return _readMissingStoryLine(_c); },
+      continueMissingStoryLine() { return _continueMissingStoryLine(_c); },
+      playStoryEventAt(idx) { return _playStoryEventAt(_c, idx); },
+      resolveStoryCheckpointPosition(events, cp) { return _resolveStoryCheckpointPosition(_c, events, cp); },
+      openStoryScene(sceneId, opts = {}) { return _openStoryScene(_c, sceneId, opts); },
+      pauseStoryPlayer() { return _pauseStoryPlayer(_c); },
+      resumeStoryPlayer() { return _resumeStoryPlayer(_c); },
+      stepBackStoryPlayer() { return _stepBackStoryPlayer(_c); },
+      restartStoryPlayer() { return _restartStoryPlayer(_c); },
+      isElementVisibleForFocus(el) { return _isElementVisibleForFocus(_c, el); },
+      closeStoryPlayer(opts = {}) { return _closeStoryPlayer(_c, opts); },
+      playCharacterReaction(creatureId, phase, opts = {}) { return _playCharacterReaction(_c, creatureId, phase, opts); },
+      reset() { return _reset(_c); },
+      dispose() { return _dispose(_c); }
     };
   }
 

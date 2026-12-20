@@ -8,86 +8,41 @@
 (function (root) {
   'use strict';
 
-  function createUiLanguageController(deps) {
-    if (!deps || typeof deps !== 'object') {
-      throw new Error('createUiLanguageController: deps object is required');
-    }
-    const {
-      $, state, t, HELP_CONTENT,
-      betaReportNoteInput, btnAddSafeSpot, btnAnnounce, btnBeckon, btnBetaSendReport,
-      btnCalibrateHeading, btnCalibrateHeadingIndoor, btnCallHome, btnCheckUpdate,
-      btnCleanUpdate, btnClearSafeSpots, btnCloseQuickSettings,
-      btnCloseQuickSettingsBottom, btnCopyDiag, btnCopyOm, btnCviAction, btnCviHint,
-      btnCviPause, btnDeliverPortal, btnDropHere, btnExportOm, btnFairytaleChorus,
-      btnFetchOsm, btnHomeCheckInPlay, btnIndoorMode, btnIndoorStartCenter, btnMode,
-      btnMovementPause, btnMovementSkip, btnMovementStep, btnOpenIndoorQuick,
-      btnOpenOutdoorQuick, btnOutdoorImportApply, btnOutdoorImportCancel,
-      btnOutdoorRecenter, btnPlayAgain, btnRadarPeek, btnRecenterHome,
-      btnRepeatMovement, btnRepeatRiddle, btnRepeatTutorial, btnResetCenterNow,
-      btnResetScore, btnRespawn, btnRiddlePause, btnSaveRoute, btnSendReport,
-      btnShareBannerClose, btnShareBannerOutdoor, btnSimMode, btnSkipTutorial,
-      btnSpeakOm, btnStart, btnTestAudio, btnToggleRadarEdit, btnVictoryCollection,
-      bugReportNoteInput, chkSrMode, homeLangSelect, indoorBoundaryBanner,
-      indoorBoundaryTitle, indoorCatchSlider, indoorCatchVal, indoorRadiusSlider,
-      indoorRadiusVal, introNextActionCard, introNextDesc, introNextTitle,
-      jumpLureSlider, jumpLureVal, langSelect, movementTitle, osmPresetSelect,
-      outdoorImportInput, radiusSlider, riddleTitle, routeNameInput,
-      safeSpotNameInput, safeSpotRadiusSlider, safeSpotRadiusVal, spawnMaxInput,
-      spawnMinInput, startPromptIndoorRadius, startPromptOutdoorRadius,
-      strideSlider, strideVal, tabCollection, tabPlay, tabSettings,
-      tutorialStepBadge, tutorialText, tutorialTitle, victoryRule, victoryTitle,
-      volSlider,
-      applyDisplayVisibility, clearTtsBuffers, formatLureDist, getActiveLevelRules,
-      getCreatureById, getPosRecoveryDesc, getTutorialStepText, isBrowsingMenus,
-      playActiveMovementAudio, pruneInactiveWebAudioLangs, refreshActiveRiddleLocale,
-      renderCollection, renderCustomZoneUI, renderLevelRules, renderLinearRouteUI,
-      renderMovementCard, renderRoutes, renderSafeSpots, renderUI,
-      setAttrIfChanged, setLabelWithIcon, setTextIfChanged, setValIfChanged,
-      stripTrailingIcon, syncHomePortalCheckbox, syncIndoorRoomUI, syncLearningLabels,
-      syncModalIsolation, syncOutdoorModeUI, syncQuickDrawerMode, syncStartPromptCard,
-      syncStoryPlayerLocale, syncStrideCalUI, syncWelcomeCard, tutorialTotalSteps,
-      updateAgeProfileSummary, updateBetaBannerLabel, updateIndoorSensorStatus,
-      updateMediaMetadata, updateOsmStatusUI, updateSummaryBox
-    } = deps;
-
-    let lastSafetyHtml = '';
-    const _langElCache = new Map();
-
-    function _getLangEl(id) {
-      let el = _langElCache.get(id);
+  function __getLangEl(_c, id) {
+      let el = _c._langElCache.get(id);
       if (!el) {
-        el = $(id);
-        if (el) _langElCache.set(id, el);
+        el = _c.deps.$(id);
+        if (el) _c._langElCache.set(id, el);
       }
       return el;
     }
 
-    function makeWriters() {
+  function _makeWriters(_c) {
       return {
-        setTxt: (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setTextIfChanged(el, val); },
-        setRich: (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setLabelWithIcon(el, val); },
-        setAria: (id, val) => { const el = _getLangEl(id); if (el && val !== undefined) setAttrIfChanged(el, 'aria-label', val); }
+        setTxt: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setTextIfChanged(el, val); },
+        setRich: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setLabelWithIcon(el, val); },
+        setAria: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setAttrIfChanged(el, 'aria-label', val); }
       };
     }
 
-    function applyLangShellAndQuick(L, isExp, w) {
+  function _applyLangShellAndQuick(_c, L, isExp, w) {
       const { setTxt, setRich, setAria } = w;
-      if (document.documentElement.lang !== state.lang) document.documentElement.lang = state.lang;
+      if (document.documentElement.lang !== _c.deps.state.lang) document.documentElement.lang = _c.deps.state.lang;
       if (document.title !== L.title) document.title = L.title;
       setTxt('uiTitle', L.title);
       setTxt('uiSubtitle', isExp ? L.explorerSubtitle : L.subtitle);
-      if (tabPlay) { setLabelWithIcon(tabPlay, L.tabPlay); setAttrIfChanged(tabPlay, 'aria-label', stripTrailingIcon(L.tabPlay)); }
-      if (tabCollection) { setLabelWithIcon(tabCollection, L.tabCollection); setAttrIfChanged(tabCollection, 'aria-label', stripTrailingIcon(L.tabCollection)); }
-      if (tabSettings) { setLabelWithIcon(tabSettings, L.tabSettings); setAttrIfChanged(tabSettings, 'aria-label', stripTrailingIcon(L.tabSettings)); }
+      if (_c.deps.tabPlay) { _c.deps.setLabelWithIcon(_c.deps.tabPlay, L.tabPlay); _c.deps.setAttrIfChanged(_c.deps.tabPlay, 'aria-label', _c.deps.stripTrailingIcon(L.tabPlay)); }
+      if (_c.deps.tabCollection) { _c.deps.setLabelWithIcon(_c.deps.tabCollection, L.tabCollection); _c.deps.setAttrIfChanged(_c.deps.tabCollection, 'aria-label', _c.deps.stripTrailingIcon(L.tabCollection)); }
+      if (_c.deps.tabSettings) { _c.deps.setLabelWithIcon(_c.deps.tabSettings, L.tabSettings); _c.deps.setAttrIfChanged(_c.deps.tabSettings, 'aria-label', _c.deps.stripTrailingIcon(L.tabSettings)); }
       setAria('modeRadioGroup', L.modeBarAria);
       setTxt('lblModeChkIndoor', L.modeChkIndoor);
       setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
       setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
       setAria('quickSettingsDrawer', L.quickDrawerAria);
-      setLabelWithIcon(btnCloseQuickSettings, L.quickCloseBtn);
-      if (btnCloseQuickSettingsBottom) setTextIfChanged(btnCloseQuickSettingsBottom, L.quickDoneBtn);
-      syncWelcomeCard();
-      syncModalIsolation();
+      _c.deps.setLabelWithIcon(_c.deps.btnCloseQuickSettings, L.quickCloseBtn);
+      if (_c.deps.btnCloseQuickSettingsBottom) _c.deps.setTextIfChanged(_c.deps.btnCloseQuickSettingsBottom, L.quickDoneBtn);
+      _c.deps.syncWelcomeCard();
+      _c.deps.syncModalIsolation();
       setTxt('playHeading', L.playHeading);
       setTxt('grpQuickIndoorSpace', L.grpQuickIndoorSpace);
       setTxt('grpQuickOutdoorArea', L.grpQuickOutdoorArea);
@@ -135,7 +90,7 @@
         freeze: L.reportCatFreeze
       };
       ['bugCategorySelect', 'betaBugCategorySelect'].forEach((selId) => {
-        const sel = $(selId);
+        const sel = _c.deps.$(selId);
         if (sel && sel.options) {
           for (let i = 0; i < sel.options.length; i++) {
             const opt = sel.options[i];
@@ -145,13 +100,13 @@
       });
       setTxt('btnLearnToPlay', L.openPracticeHubBtn || L.learnToPlayBtn);
       setTxt('btnNavLearn', L.learnToPlayBtn);
-      if ($('optStrideUnder6') && L.optStrideUnder6) setTextIfChanged($('optStrideUnder6'), L.optStrideUnder6);
+      if (_c.deps.$('optStrideUnder6') && L.optStrideUnder6) _c.deps.setTextIfChanged(_c.deps.$('optStrideUnder6'), L.optStrideUnder6);
       setTxt('btnWelcomePlayNow', L.welcomePlayNowBtn);
       setTxt('sumWelcomeOptions', L.welcomeMoreOptionsSummary);
       setTxt('btnRestartHunt', L.restartHuntBtn);
     }
 
-    function applyLangRecoveryAndManual(L, help, w) {
+  function _applyLangRecoveryAndManual(_c, L, help, w) {
       const { setTxt, setRich, setAria } = w;
       setTxt('btnExitHunt', L.exitHuntBtn);
       setTxt('audioRecoveryTitle', L.audioRecoveryTitle);
@@ -160,24 +115,24 @@
       setTxt('btnAudioRecoveryRestart', L.restartHuntBtn);
       setTxt('btnAudioRecoveryExit', L.exitHuntBtn);
       setTxt('posRecoveryTitle', L.posRecoveryTitle);
-      setTxt('posRecoveryDesc', getPosRecoveryDesc(L));
-      const sb = $('storageStatusBanner');
+      setTxt('posRecoveryDesc', _c.deps.getPosRecoveryDesc(L));
+      const sb = _c.deps.$('storageStatusBanner');
       if (sb && !sb.classList.contains('hidden') && L.msgStorageSessionOnly) {
-        setTextIfChanged(sb, L.msgStorageSessionOnly);
+        _c.deps.setTextIfChanged(sb, L.msgStorageSessionOnly);
       }
       setTxt('btnPosRecoveryStationary', L.posRecoveryStationaryBtn);
       setTxt('btnPosRecoveryRecenter', L.posRecoveryRecenterBtn);
-      if (introNextActionCard && !introNextActionCard.classList.contains('hidden')) {
-        const introArch = getCreatureById((state.introHunt && state.introHunt.creatureId) || 'cricket');
-        const introName = introArch && introArch.names ? (introArch.names[state.lang] || introArch.names.en) : '';
-        if (introNextTitle && typeof L.introNextTitle === 'function') setTextIfChanged(introNextTitle, L.introNextTitle(introName));
-        if (introNextDesc && typeof L.introNextDesc === 'function') setTextIfChanged(introNextDesc, L.introNextDesc(introName));
+      if (_c.deps.introNextActionCard && !_c.deps.introNextActionCard.classList.contains('hidden')) {
+        const introArch = _c.deps.getCreatureById((_c.deps.state.introHunt && _c.deps.state.introHunt.creatureId) || 'cricket');
+        const introName = introArch && introArch.names ? (introArch.names[_c.deps.state.lang] || introArch.names.en) : '';
+        if (_c.deps.introNextTitle && typeof L.introNextTitle === 'function') _c.deps.setTextIfChanged(_c.deps.introNextTitle, L.introNextTitle(introName));
+        if (_c.deps.introNextDesc && typeof L.introNextDesc === 'function') _c.deps.setTextIfChanged(_c.deps.introNextDesc, L.introNextDesc(introName));
       }
       setTxt('btnIntroNextHunt', L.introNextHuntBtn);
-      setTxt('btnIntroOpenCollection', stripTrailingIcon(L.tabCollection));
+      setTxt('btnIntroOpenCollection', _c.deps.stripTrailingIcon(L.tabCollection));
       setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
-      if (typeof syncLearningLabels === 'function') syncLearningLabels();
-      updateAgeProfileSummary();
+      if (typeof _c.deps.syncLearningLabels === 'function') _c.deps.syncLearningLabels();
+      _c.deps.updateAgeProfileSummary();
       setRich('sumGuide', L.sumGuide || help.title);
       setTxt('faqHeading', help.title);
       help.faq.forEach(([question, answer], i) => { setTxt(`faqQ${i}`, question); setTxt(`faqA${i}`, answer); });
@@ -198,11 +153,11 @@
       setTxt('manBodySettings', L.manBodySettings);
       setTxt('manSumGame', L.manSumGame);
       setTxt('manBodyGame', L.manBodyGame);
-      syncQuickDrawerMode();
-      updateIndoorSensorStatus(true);
+      _c.deps.syncQuickDrawerMode();
+      _c.deps.updateIndoorSensorStatus(true);
     }
 
-    function applyLangSettingsGroups(L, w) {
+  function _applyLangSettingsGroups(_c, L, w) {
       const { setTxt, setRich, setAria } = w;
       setAria('mainNav', L.mainTabsAria);
       setAria('mainTabList', L.mainTabsAria);
@@ -225,7 +180,7 @@
       setRich('sumUpdates', L.sumUpdates);
       setRich('sumAdvanced', L.secAdvanced);
       setTxt('grpIndoorSetup', L.grpIndoorSetup);
-      if (btnOpenIndoorQuick) setTextIfChanged(btnOpenIndoorQuick, L.btnOpenIndoorQuick);
+      if (_c.deps.btnOpenIndoorQuick) _c.deps.setTextIfChanged(_c.deps.btnOpenIndoorQuick, L.btnOpenIndoorQuick);
       setTxt('grpIndoorSpace', L.grpIndoorSpace);
       setTxt('grpOutdoorGps', L.grpOutdoorGps);
       setTxt('grpGeneralAudio', L.grpGeneralAudio);
@@ -245,23 +200,23 @@
       setTxt('lblShowHud', L.showHudOpt);
       setTxt('lblShowStats', L.showStatsOpt);
       setTxt('lblShowCreatures', L.showCreaturesOpt);
-      if (btnTestAudio) setLabelWithIcon(btnTestAudio, L.testAudioBtn);
-      if (btnSimMode) setLabelWithIcon(btnSimMode, L.switchToSimBtn);
+      if (_c.deps.btnTestAudio) _c.deps.setLabelWithIcon(_c.deps.btnTestAudio, L.testAudioBtn);
+      if (_c.deps.btnSimMode) _c.deps.setLabelWithIcon(_c.deps.btnSimMode, L.switchToSimBtn);
       setTxt('lblSimTurnStep', L.simTurnStepLabel);
       setTxt('lblComputerControls', L.computerControlsOpt);
       setRich('phoneSimTitle', L.phoneSimTitle);
       setTxt('phoneSimHint', L.phoneSimHint);
       setAria('phoneSwipeSurface', L.phoneSimAria);
       setTxt('lblIndoorGuide', L.indoorGuide);
-      if (btnIndoorStartCenter) setLabelWithIcon(btnIndoorStartCenter, L.indoorStartCenterBtn);
-      if (btnHomeCheckInPlay && L.homeCheckInBtn) setLabelWithIcon(btnHomeCheckInPlay, L.homeCheckInBtn);
-      if (btnBeckon && L.beckonBtn) setLabelWithIcon(btnBeckon, L.beckonBtn);
+      if (_c.deps.btnIndoorStartCenter) _c.deps.setLabelWithIcon(_c.deps.btnIndoorStartCenter, L.indoorStartCenterBtn);
+      if (_c.deps.btnHomeCheckInPlay && L.homeCheckInBtn) _c.deps.setLabelWithIcon(_c.deps.btnHomeCheckInPlay, L.homeCheckInBtn);
+      if (_c.deps.btnBeckon && L.beckonBtn) _c.deps.setLabelWithIcon(_c.deps.btnBeckon, L.beckonBtn);
       setTxt('lblIndoorRadius', L.indoorRadiusLabel);
-      if (indoorRadiusVal) indoorRadiusVal.textContent = `${state.indoorRadiusM.toFixed(1)} m`;
+      if (_c.deps.indoorRadiusVal) _c.deps.indoorRadiusVal.textContent = `${_c.deps.state.indoorRadiusM.toFixed(1)} m`;
       setTxt('lblIndoorCatch', L.indoorCatchLabel);
-      if (indoorCatchVal) indoorCatchVal.textContent = `${state.indoorCatchRadiusM.toFixed(1)} m`;
+      if (_c.deps.indoorCatchVal) _c.deps.indoorCatchVal.textContent = `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`;
       setTxt('lblJumpLure', L.jumpLureLabel);
-      if (jumpLureVal) jumpLureVal.textContent = formatLureDist(state.jumpLureM);
+      if (_c.deps.jumpLureVal) _c.deps.jumpLureVal.textContent = _c.deps.formatLureDist(_c.deps.state.jumpLureM);
       setTxt('lblStrideProfile', L.strideProfileLabel);
       setTxt('optStrideYoung', L.strideYoung);
       setTxt('optStrideOlder', L.strideOlder);
@@ -277,57 +232,57 @@
       setTxt('lblIndoorHeading', L.indoorHeadingLabel);
       setTxt('optIndoorGyro', L.indoorHeadingGyro);
       setTxt('optIndoorCompass', L.indoorHeadingCompass);
-      if (btnCalibrateHeadingIndoor) setLabelWithIcon(btnCalibrateHeadingIndoor, L.calibrateBtn);
+      if (_c.deps.btnCalibrateHeadingIndoor) _c.deps.setLabelWithIcon(_c.deps.btnCalibrateHeadingIndoor, L.calibrateBtn);
     }
 
-    function applyLangUpdatesAndCollection(L, isExp, w) {
+  function _applyLangUpdatesAndCollection(_c, L, isExp, w) {
       const { setTxt, setRich, setAria } = w;
-      if (btnCheckUpdate) setLabelWithIcon(btnCheckUpdate, L.checkUpdateBtn);
-      if ($('btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
-        setTextIfChanged($('btnOfflinePrepare'), L.learning.offlinePrepareBtn);
+      if (_c.deps.btnCheckUpdate) _c.deps.setLabelWithIcon(_c.deps.btnCheckUpdate, L.checkUpdateBtn);
+      if (_c.deps.$('btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
+        _c.deps.setTextIfChanged(_c.deps.$('btnOfflinePrepare'), L.learning.offlinePrepareBtn);
       }
       setTxt('grpAppUpdates', L.grpAppUpdates);
       setTxt('lblCleanUpdateHint', L.lblCleanUpdateHint);
-      if (btnCleanUpdate) setTextIfChanged(btnCleanUpdate, L.cleanUpdateBtn);
+      if (_c.deps.btnCleanUpdate) _c.deps.setTextIfChanged(_c.deps.btnCleanUpdate, L.cleanUpdateBtn);
       setTxt('lblOutdoorSetupHint', L.lblOutdoorSetupHint);
-      if (btnOpenOutdoorQuick) setTextIfChanged(btnOpenOutdoorQuick, L.btnOpenOutdoorQuick);
+      if (_c.deps.btnOpenOutdoorQuick) _c.deps.setTextIfChanged(_c.deps.btnOpenOutdoorQuick, L.btnOpenOutdoorQuick);
       setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
-      if (btnCopyDiag) setTextIfChanged(btnCopyDiag, L.copyDiagBtn);
+      if (_c.deps.btnCopyDiag) _c.deps.setTextIfChanged(_c.deps.btnCopyDiag, L.copyDiagBtn);
       setTxt('lblBugReportNote', L.reportNoteLabel);
-      if (bugReportNoteInput && L.reportNotePlaceholder) bugReportNoteInput.placeholder = L.reportNotePlaceholder;
-      if (btnSendReport) setTextIfChanged(btnSendReport, L.sendReportBtn);
-      if (typeof updateBetaBannerLabel === 'function') updateBetaBannerLabel();
+      if (_c.deps.bugReportNoteInput && L.reportNotePlaceholder) _c.deps.bugReportNoteInput.placeholder = L.reportNotePlaceholder;
+      if (_c.deps.btnSendReport) _c.deps.setTextIfChanged(_c.deps.btnSendReport, L.sendReportBtn);
+      if (typeof _c.deps.updateBetaBannerLabel === 'function') _c.deps.updateBetaBannerLabel();
       else setTxt('betaBannerSummary', L.betaBannerSummary);
       setTxt('betaBannerHint', L.betaBannerHint);
       setTxt('lblBetaReportNote', L.reportNoteLabel);
-      if (betaReportNoteInput && L.reportNotePlaceholder) betaReportNoteInput.placeholder = L.reportNotePlaceholder;
-      if (btnBetaSendReport) setTextIfChanged(btnBetaSendReport, L.sendReportBtn);
+      if (_c.deps.betaReportNoteInput && L.reportNotePlaceholder) _c.deps.betaReportNoteInput.placeholder = L.reportNotePlaceholder;
+      if (_c.deps.btnBetaSendReport) _c.deps.setTextIfChanged(_c.deps.btnBetaSendReport, L.sendReportBtn);
       setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
       setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
       setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
-      if (btnFairytaleChorus) {
+      if (_c.deps.btnFairytaleChorus) {
         const chorusIdleLbl = isExp ? L.explorerChorusBtn : L.btnFairytaleChorus;
-        setLabelWithIcon(btnFairytaleChorus, state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
+        _c.deps.setLabelWithIcon(_c.deps.btnFairytaleChorus, _c.deps.state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
       }
-      setLabelWithIcon(btnSaveRoute, L.saveRouteBtn);
+      _c.deps.setLabelWithIcon(_c.deps.btnSaveRoute, L.saveRouteBtn);
       setTxt('lblHomeAnchor', L.homeAnchorOpt);
       setTxt('lblAmbientBreeze', L.ambientBreezeOpt);
       setTxt('lblStepSounds', L.stepSoundsOpt);
       setTxt('lblShakeGreet', L.shakeGreetOpt);
       setTxt('lblSummaryGroup', L.summaryGroup);
-      if (btnRepeatTutorial) setLabelWithIcon(btnRepeatTutorial, L.repeatTutorialBtn);
-      btnSkipTutorial.textContent = L.skipTutorial;
-      tutorialTitle.textContent = L.tutorialTitle;
-      tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, state.tutorialStep), tutorialTotalSteps());
-      if (state.tutorialStep > 0) {
-        tutorialText.textContent = getTutorialStepText(state.tutorialStep);
+      if (_c.deps.btnRepeatTutorial) _c.deps.setLabelWithIcon(_c.deps.btnRepeatTutorial, L.repeatTutorialBtn);
+      _c.deps.btnSkipTutorial.textContent = L.skipTutorial;
+      _c.deps.tutorialTitle.textContent = L.tutorialTitle;
+      _c.deps.tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, _c.deps.state.tutorialStep), _c.deps.tutorialTotalSteps());
+      if (_c.deps.state.tutorialStep > 0) {
+        _c.deps.tutorialText.textContent = _c.deps.getTutorialStepText(_c.deps.state.tutorialStep);
       }
-      if (!state.activeRiddle && riddleTitle) {
-        riddleTitle.textContent = `${L.riddleCardAria}!`;
+      if (!_c.deps.state.activeRiddle && _c.deps.riddleTitle) {
+        _c.deps.riddleTitle.textContent = `${L.riddleCardAria}!`;
       }
     }
 
-    function applyLangOutdoorAndModes(L, isExp, w) {
+  function _applyLangOutdoorAndModes(_c, L, isExp, w) {
       const { setTxt, setRich, setAria } = w;
       setTxt('lblDiffGroup', L.diffGroup);
       setTxt('optDiffEasy', L.diffEasy);
@@ -363,97 +318,97 @@
       setTxt('lblSpawnDistGroup', L.spawnDistGroup);
       setTxt('lblSpawnMin', L.spawnMinLabel);
       setTxt('lblSpawnMax', L.spawnMaxLabel);
-      if (btnOutdoorRecenter) setLabelWithIcon(btnOutdoorRecenter, L.outdoorRecenterBtn);
-      if (btnMode) btnMode.classList.toggle('primary', state.mode !== 'gps');
-      const indoorSwitchWrap = $('settingsIndoorSwitchWrap');
-      if (indoorSwitchWrap) indoorSwitchWrap.classList.toggle('hidden', state.mode === 'indoor');
-      if (outdoorImportInput) {
-        if (outdoorImportInput.placeholder !== L.importPlaceholder) outdoorImportInput.placeholder = L.importPlaceholder;
-        setAttrIfChanged(outdoorImportInput, 'aria-label', L.importInputAria);
+      if (_c.deps.btnOutdoorRecenter) _c.deps.setLabelWithIcon(_c.deps.btnOutdoorRecenter, L.outdoorRecenterBtn);
+      if (_c.deps.btnMode) _c.deps.btnMode.classList.toggle('primary', _c.deps.state.mode !== 'gps');
+      const indoorSwitchWrap = _c.deps.$('settingsIndoorSwitchWrap');
+      if (indoorSwitchWrap) indoorSwitchWrap.classList.toggle('hidden', _c.deps.state.mode === 'indoor');
+      if (_c.deps.outdoorImportInput) {
+        if (_c.deps.outdoorImportInput.placeholder !== L.importPlaceholder) _c.deps.outdoorImportInput.placeholder = L.importPlaceholder;
+        _c.deps.setAttrIfChanged(_c.deps.outdoorImportInput, 'aria-label', L.importInputAria);
       }
-      if (btnOutdoorImportApply) setTextIfChanged(btnOutdoorImportApply, L.importApplyBtn);
-      if (btnOutdoorImportCancel) setTextIfChanged(btnOutdoorImportCancel, L.importCancelBtn);
-      if (btnShareBannerOutdoor) setTextIfChanged(btnShareBannerOutdoor, L.btnShareBannerOutdoor);
-      if (btnShareBannerClose) setTextIfChanged(btnShareBannerClose, L.importCancelBtn);
-      syncOutdoorModeUI();
-      renderCustomZoneUI();
-      renderLinearRouteUI();
+      if (_c.deps.btnOutdoorImportApply) _c.deps.setTextIfChanged(_c.deps.btnOutdoorImportApply, L.importApplyBtn);
+      if (_c.deps.btnOutdoorImportCancel) _c.deps.setTextIfChanged(_c.deps.btnOutdoorImportCancel, L.importCancelBtn);
+      if (_c.deps.btnShareBannerOutdoor) _c.deps.setTextIfChanged(_c.deps.btnShareBannerOutdoor, L.btnShareBannerOutdoor);
+      if (_c.deps.btnShareBannerClose) _c.deps.setTextIfChanged(_c.deps.btnShareBannerClose, L.importCancelBtn);
+      _c.deps.syncOutdoorModeUI();
+      _c.deps.renderCustomZoneUI();
+      _c.deps.renderLinearRouteUI();
       setTxt('lblHeadsetMode', L.headsetModeLabel);
       setTxt('optHeadsetHandsFree', L.headsetHandsFree);
       setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
       setTxt('optHeadsetOff', L.headsetOff);
       setTxt('lblHeadsetHint', L.headsetHint);
-      setLabelWithIcon(btnCalibrateHeading, L.calibrateBtn);
-      if (routeNameInput) routeNameInput.placeholder = L.routePlaceholder;
+      _c.deps.setLabelWithIcon(_c.deps.btnCalibrateHeading, L.calibrateBtn);
+      if (_c.deps.routeNameInput) _c.deps.routeNameInput.placeholder = L.routePlaceholder;
       setTxt('lblToneStyle', L.lblToneStyle);
       setTxt('optToneFairytale', L.optToneFairytale);
       setTxt('optToneExplorer', L.optToneExplorer);
       setTxt('lblRiddlesEnabled', L.riddlesEnabledOpt);
       setTxt('lblMovementChallenges', L.movementEnabledOpt);
       setTxt('lblHomePortal', isExp ? L.explorerPortalOpt : L.homePortalOpt);
-      syncHomePortalCheckbox();
-      if (btnDeliverPortal) setLabelWithIcon(btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
-      if (indoorBoundaryBanner && L.indoorBoundaryBannerAria) setAttrIfChanged(indoorBoundaryBanner, 'aria-label', L.indoorBoundaryBannerAria);
-      if (indoorBoundaryTitle && L.indoorBoundaryTitle) setTextIfChanged(indoorBoundaryTitle, L.indoorBoundaryTitle);
-      if (btnResetCenterNow && L.resetCenterNowBtn) setTextIfChanged(btnResetCenterNow, L.resetCenterNowBtn);
-      if (typeof syncStartPromptCard === 'function') syncStartPromptCard();
-      if (typeof syncIndoorRoomUI === 'function') syncIndoorRoomUI({ refreshList: true });
-      if (typeof syncStrideCalUI === 'function') syncStrideCalUI();
+      _c.deps.syncHomePortalCheckbox();
+      if (_c.deps.btnDeliverPortal) _c.deps.setLabelWithIcon(_c.deps.btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
+      if (_c.deps.indoorBoundaryBanner && L.indoorBoundaryBannerAria) _c.deps.setAttrIfChanged(_c.deps.indoorBoundaryBanner, 'aria-label', L.indoorBoundaryBannerAria);
+      if (_c.deps.indoorBoundaryTitle && L.indoorBoundaryTitle) _c.deps.setTextIfChanged(_c.deps.indoorBoundaryTitle, L.indoorBoundaryTitle);
+      if (_c.deps.btnResetCenterNow && L.resetCenterNowBtn) _c.deps.setTextIfChanged(_c.deps.btnResetCenterNow, L.resetCenterNowBtn);
+      if (typeof _c.deps.syncStartPromptCard === 'function') _c.deps.syncStartPromptCard();
+      if (typeof _c.deps.syncIndoorRoomUI === 'function') _c.deps.syncIndoorRoomUI({ refreshList: true });
+      if (typeof _c.deps.syncStrideCalUI === 'function') _c.deps.syncStrideCalUI();
       setTxt('lblCalmMode', L.calmModeOpt);
       setTxt('lblFocusDuck', L.focusDuckOpt);
       setTxt('lblHighContrast', L.highContrastOpt);
       setTxt('lblCviFocus', L.cviFocusOpt);
       setAria('cviFocusCard', L.cviFocusAria);
-      if (btnCviHint) setTextIfChanged(btnCviHint, stripTrailingIcon(L.announceBtn));
-      if (btnCviAction && !state.running) setTextIfChanged(btnCviAction, stripTrailingIcon(L.allFoundBtn));
-      if (btnCviPause) setTextIfChanged(btnCviPause, stripTrailingIcon(L.pause));
+      if (_c.deps.btnCviHint) _c.deps.setTextIfChanged(_c.deps.btnCviHint, _c.deps.stripTrailingIcon(L.announceBtn));
+      if (_c.deps.btnCviAction && !_c.deps.state.running) _c.deps.setTextIfChanged(_c.deps.btnCviAction, _c.deps.stripTrailingIcon(L.allFoundBtn));
+      if (_c.deps.btnCviPause) _c.deps.setTextIfChanged(_c.deps.btnCviPause, _c.deps.stripTrailingIcon(L.pause));
       setTxt('btnCviExit', L.cviExitBtn);
-      if (btnRadarPeek) setLabelWithIcon(btnRadarPeek, L.radarPeekBtn);
-      if (btnSpeakOm) setLabelWithIcon(btnSpeakOm, L.speakOmBtn);
-      setLabelWithIcon(btnCopyOm, L.copyOmBtn);
-      setLabelWithIcon(btnExportOm, L.exportOmBtn);
-      setLabelWithIcon(btnCallHome, state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
-      btnCallHome.removeAttribute('title');
-      btnCallHome.classList.toggle('active', !!state.callHomeActive);
+      if (_c.deps.btnRadarPeek) _c.deps.setLabelWithIcon(_c.deps.btnRadarPeek, L.radarPeekBtn);
+      if (_c.deps.btnSpeakOm) _c.deps.setLabelWithIcon(_c.deps.btnSpeakOm, L.speakOmBtn);
+      _c.deps.setLabelWithIcon(_c.deps.btnCopyOm, L.copyOmBtn);
+      _c.deps.setLabelWithIcon(_c.deps.btnExportOm, L.exportOmBtn);
+      _c.deps.setLabelWithIcon(_c.deps.btnCallHome, _c.deps.state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
+      _c.deps.btnCallHome.removeAttribute('title');
+      _c.deps.btnCallHome.classList.toggle('active', !!_c.deps.state.callHomeActive);
       setRich('settingsHeading', L.settingsTitle);
     }
 
-    function applyLangControlsAndOsm(L, isExp, opts, w) {
+  function _applyLangControlsAndOsm(_c, L, isExp, opts, w) {
       const { setTxt, setRich, setAria } = w;
       setTxt('lblLangGroup', L.langGroup);
       setTxt('lblHomeLang', L.langGroup);
-      if (langSelect) setValIfChanged(langSelect, state.lang);
-      if (homeLangSelect) setValIfChanged(homeLangSelect, state.lang);
+      if (_c.deps.langSelect) _c.deps.setValIfChanged(_c.deps.langSelect, _c.deps.state.lang);
+      if (_c.deps.homeLangSelect) _c.deps.setValIfChanged(_c.deps.homeLangSelect, _c.deps.state.lang);
       setTxt('lblRadiusGroup', L.radiusGroup);
       setTxt('lblRadiusHint', L.radiusHint);
       setTxt('lblRulesGroup', L.rulesGroup);
       setTxt('lblRulesIntro', L.rulesIntro);
-      setLabelWithIcon(btnResetScore, L.resetScoreBtn);
-      const uiSafetyEl = _getLangEl('uiSafety');
-      if (uiSafetyEl && L.safety !== lastSafetyHtml) {
-        lastSafetyHtml = L.safety;
+      _c.deps.setLabelWithIcon(_c.deps.btnResetScore, L.resetScoreBtn);
+      const uiSafetyEl = __getLangEl(_c, 'uiSafety');
+      if (uiSafetyEl && L.safety !== _c.lastSafetyHtml) {
+        _c.lastSafetyHtml = L.safety;
         uiSafetyEl.innerHTML = L.safety;
       }
       const hasResumableWork = Boolean(
-        state.targets.some((tg) => !tg.found) ||
-        state.carriedCreatures.length > 0 ||
-        state.pendingRespawns.length > 0 ||
-        state.deferredPortalRespawn
+        _c.deps.state.targets.some((tg) => !tg.found) ||
+        _c.deps.state.carriedCreatures.length > 0 ||
+        _c.deps.state.pendingRespawns.length > 0 ||
+        _c.deps.state.deferredPortalRespawn
       );
-      const showResumeBtn = Boolean(state.hasStartedOnce && state.sessionConfigured && hasResumableWork);
-      setLabelWithIcon(btnStart, state.running ? L.pause : (showResumeBtn ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
-      setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
-      if (btnIndoorMode) setLabelWithIcon(btnIndoorMode, L.switchToIndoor);
-      if (btnRecenterHome) setLabelWithIcon(btnRecenterHome, L.recenterHomeBtn);
+      const showResumeBtn = Boolean(_c.deps.state.hasStartedOnce && _c.deps.state.sessionConfigured && hasResumableWork);
+      _c.deps.setLabelWithIcon(_c.deps.btnStart, _c.deps.state.running ? L.pause : (showResumeBtn ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
+      _c.deps.setLabelWithIcon(_c.deps.btnMode, _c.deps.state.mode === 'gps' ? L.restartGps : L.switchToGps);
+      if (_c.deps.btnIndoorMode) _c.deps.setLabelWithIcon(_c.deps.btnIndoorMode, L.switchToIndoor);
+      if (_c.deps.btnRecenterHome) _c.deps.setLabelWithIcon(_c.deps.btnRecenterHome, L.recenterHomeBtn);
       setTxt('lblStride', L.strideLabel);
-      if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
+      if (_c.deps.strideVal) _c.deps.strideVal.textContent = `${_c.deps.state.strideM.toFixed(2)} m`;
       setRich('lblSafeSpots', L.safeSpotsTitle);
-      if (safeSpotNameInput) safeSpotNameInput.placeholder = L.safeSpotPlaceholder;
-      if (btnAddSafeSpot) setLabelWithIcon(btnAddSafeSpot, L.addSafeSpotBtn);
+      if (_c.deps.safeSpotNameInput) _c.deps.safeSpotNameInput.placeholder = L.safeSpotPlaceholder;
+      if (_c.deps.btnAddSafeSpot) _c.deps.setLabelWithIcon(_c.deps.btnAddSafeSpot, L.addSafeSpotBtn);
       setTxt('lblSafeSpotRadius', L.safeSpotRadiusLabel);
-      if (safeSpotRadiusVal && safeSpotRadiusSlider) safeSpotRadiusVal.textContent = `${parseFloat(safeSpotRadiusSlider.value).toFixed(1)} m`;
-      if (btnToggleRadarEdit) setLabelWithIcon(btnToggleRadarEdit, state.radarEditMode ? L.radarEditOnBtn : L.radarEditOffBtn);
-      if (btnClearSafeSpots) setLabelWithIcon(btnClearSafeSpots, L.clearSafeSpotsBtn);
+      if (_c.deps.safeSpotRadiusVal && _c.deps.safeSpotRadiusSlider) _c.deps.safeSpotRadiusVal.textContent = `${parseFloat(_c.deps.safeSpotRadiusSlider.value).toFixed(1)} m`;
+      if (_c.deps.btnToggleRadarEdit) _c.deps.setLabelWithIcon(_c.deps.btnToggleRadarEdit, _c.deps.state.radarEditMode ? L.radarEditOnBtn : L.radarEditOffBtn);
+      if (_c.deps.btnClearSafeSpots) _c.deps.setLabelWithIcon(_c.deps.btnClearSafeSpots, L.clearSafeSpotsBtn);
       setRich('lblOsmGroup', L.osmTitle);
       setTxt('lblOsmMode', L.osmModeLabel);
       setTxt('optOsmParksPaths', L.osmParksPaths);
@@ -462,24 +417,24 @@
       setTxt('lblAvoidStairs', L.avoidStairsOpt);
       setTxt('lblOsmPreset', L.osmPresetLabel);
       setTxt('optOsmPresetGps', L.osmPresetGps);
-      if (osmPresetSelect && osmPresetSelect.options) {
-        for (const opt of Array.from(osmPresetSelect.options)) {
-          if (opt.value === 'klambratun') setTextIfChanged(opt, L.presetKlambratun);
-          else if (opt.value === 'laugardalur') setTextIfChanged(opt, L.presetLaugardalur);
-          else if (opt.value === 'tjornin') setTextIfChanged(opt, L.presetTjornin);
-          else if (opt.value === 'vedurstofuhaed') setTextIfChanged(opt, L.presetVedurstofuhaed);
-          else if (opt.value === 'raudavatn') setTextIfChanged(opt, L.presetRaudavatn);
-          else if (opt.value === 'oskjuhlid') setTextIfChanged(opt, L.presetOskjuhlid);
+      if (_c.deps.osmPresetSelect && _c.deps.osmPresetSelect.options) {
+        for (const opt of Array.from(_c.deps.osmPresetSelect.options)) {
+          if (opt.value === 'klambratun') _c.deps.setTextIfChanged(opt, L.presetKlambratun);
+          else if (opt.value === 'laugardalur') _c.deps.setTextIfChanged(opt, L.presetLaugardalur);
+          else if (opt.value === 'tjornin') _c.deps.setTextIfChanged(opt, L.presetTjornin);
+          else if (opt.value === 'vedurstofuhaed') _c.deps.setTextIfChanged(opt, L.presetVedurstofuhaed);
+          else if (opt.value === 'raudavatn') _c.deps.setTextIfChanged(opt, L.presetRaudavatn);
+          else if (opt.value === 'oskjuhlid') _c.deps.setTextIfChanged(opt, L.presetOskjuhlid);
         }
       }
-      if (btnFetchOsm) setLabelWithIcon(btnFetchOsm, L.fetchOsmBtn);
+      if (_c.deps.btnFetchOsm) _c.deps.setLabelWithIcon(_c.deps.btnFetchOsm, L.fetchOsmBtn);
       if (opts && opts.langChanged) {
-        renderSafeSpots();
-        renderRoutes();
+        _c.deps.renderSafeSpots();
+        _c.deps.renderRoutes();
       }
-      updateOsmStatusUI();
-      setLabelWithIcon(btnRespawn, L.respawn);
-      setLabelWithIcon(btnDropHere, L.dropHere);
+      _c.deps.updateOsmStatusUI();
+      _c.deps.setLabelWithIcon(_c.deps.btnRespawn, L.respawn);
+      _c.deps.setLabelWithIcon(_c.deps.btnDropHere, L.dropHere);
       setTxt('lblSrMode', L.srModeOpt);
       setTxt('lblHeadShadow', L.headShadowOpt);
       setTxt('lblAutoAnnounce', L.autoAnnounceOpt);
@@ -489,8 +444,8 @@
       setTxt('uiLogTitle', L.logTitle);
       setTxt('lblFacing', L.facing);
       setTxt('lblNearest', L.nearest);
-      setTxt('lblFound', state.tutorialStep > 0 ? L.found : L.caughtLabel);
-      setLabelWithIcon(btnAnnounce, L.announceBtn);
+      setTxt('lblFound', _c.deps.state.tutorialStep > 0 ? L.found : L.caughtLabel);
+      _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, L.announceBtn);
       setRich('btnTurnLeft', L.turnLeft);
       setRich('btnWalkFwd', L.walkFwd);
       setRich('btnTurnRight', L.turnRight);
@@ -499,119 +454,126 @@
       setRich('btnPhoneWalkFwd', L.walkFwd);
       setRich('btnPhoneTurnRight', L.turnRight);
       setRich('btnPhoneWalkBack', L.walkBack);
-      setLabelWithIcon(btnRepeatRiddle, L.repeatRiddle);
-      if (btnRepeatMovement) setLabelWithIcon(btnRepeatMovement, L.repeatMovement);
-      const encPauseLbl = state.running ? L.pause : L.resume;
-      if (btnRiddlePause) setLabelWithIcon(btnRiddlePause, encPauseLbl);
-      if (btnMovementPause) setLabelWithIcon(btnMovementPause, encPauseLbl);
-      if (btnMovementSkip) btnMovementSkip.textContent = L.movementSkipBtn;
-      if (btnMovementStep && !state.activeMovement) setLabelWithIcon(btnMovementStep, L.movementStepBtn('steps'));
-      if (movementTitle && !state.activeMovement) setLabelWithIcon(movementTitle, L.movementCardTitle);
-      setTxt('riddleHint', state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
-      if (state.levelBannerOpen) {
+      _c.deps.setLabelWithIcon(_c.deps.btnRepeatRiddle, L.repeatRiddle);
+      if (_c.deps.btnRepeatMovement) _c.deps.setLabelWithIcon(_c.deps.btnRepeatMovement, L.repeatMovement);
+      const encPauseLbl = _c.deps.state.running ? L.pause : L.resume;
+      if (_c.deps.btnRiddlePause) _c.deps.setLabelWithIcon(_c.deps.btnRiddlePause, encPauseLbl);
+      if (_c.deps.btnMovementPause) _c.deps.setLabelWithIcon(_c.deps.btnMovementPause, encPauseLbl);
+      if (_c.deps.btnMovementSkip) _c.deps.btnMovementSkip.textContent = L.movementSkipBtn;
+      if (_c.deps.btnMovementStep && !_c.deps.state.activeMovement) _c.deps.setLabelWithIcon(_c.deps.btnMovementStep, L.movementStepBtn('steps'));
+      if (_c.deps.movementTitle && !_c.deps.state.activeMovement) _c.deps.setLabelWithIcon(_c.deps.movementTitle, L.movementCardTitle);
+      setTxt('riddleHint', _c.deps.state.displayMode === 'simple' && !_c.deps.chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
+      if (_c.deps.state.levelBannerOpen) {
         const lvlNames = L.levelNames;
-        const lvlName = lvlNames[Math.min(state.level - 1, lvlNames.length - 1)];
-        setLabelWithIcon(victoryTitle, L.levelUpTitle(state.level, lvlName));
-        victoryRule.textContent = L.levelRuleSummary(getActiveLevelRules());
-        setLabelWithIcon(btnPlayAgain, L.continueLevelBtn(state.level));
+        const lvlName = lvlNames[Math.min(_c.deps.state.level - 1, lvlNames.length - 1)];
+        _c.deps.setLabelWithIcon(_c.deps.victoryTitle, L.levelUpTitle(_c.deps.state.level, lvlName));
+        _c.deps.victoryRule.textContent = L.levelRuleSummary(_c.deps.getActiveLevelRules());
+        _c.deps.setLabelWithIcon(_c.deps.btnPlayAgain, L.continueLevelBtn(_c.deps.state.level));
       } else {
-        setLabelWithIcon(victoryTitle, L.victoryTitle);
-        victoryRule.textContent = '';
-        setLabelWithIcon(btnPlayAgain, L.playAgainBtn);
+        _c.deps.setLabelWithIcon(_c.deps.victoryTitle, L.victoryTitle);
+        _c.deps.victoryRule.textContent = '';
+        _c.deps.setLabelWithIcon(_c.deps.btnPlayAgain, L.playAgainBtn);
       }
-      setLabelWithIcon(btnVictoryCollection, L.viewCollectionBtn);
+      _c.deps.setLabelWithIcon(_c.deps.btnVictoryCollection, L.viewCollectionBtn);
 
     }
 
-    function applyLanguage(opts = {}) {
+  function _applyLanguage(_c, opts = {}) {
       if (opts && opts.langChanged) {
-        clearTtsBuffers();
-        pruneInactiveWebAudioLangs(state.lang);
+        _c.deps.clearTtsBuffers();
+        _c.deps.pruneInactiveWebAudioLangs(_c.deps.state.lang);
       }
-      const L = t();
-      const help = HELP_CONTENT[state.lang];
-      const isExp = state.toneStyle === 'explorer';
-      const w = makeWriters();
+      const L = _c.deps.t();
+      const help = _c.deps.HELP_CONTENT[_c.deps.state.lang];
+      const isExp = _c.deps.state.toneStyle === 'explorer';
+      const w = _makeWriters(_c);
 
-      applyLangShellAndQuick(L, isExp, w);
-      applyLangRecoveryAndManual(L, help, w);
-      applyLangSettingsGroups(L, w);
-      applyLangUpdatesAndCollection(L, isExp, w);
-      applyLangOutdoorAndModes(L, isExp, w);
-      applyLangControlsAndOsm(L, isExp, opts, w);
+      _applyLangShellAndQuick(_c, L, isExp, w);
+      _applyLangRecoveryAndManual(_c, L, help, w);
+      _applyLangSettingsGroups(_c, L, w);
+      _applyLangUpdatesAndCollection(_c, L, isExp, w);
+      _applyLangOutdoorAndModes(_c, L, isExp, w);
+      _applyLangControlsAndOsm(_c, L, isExp, opts, w);
 
-      syncSliderAria();
-      applyDisplayVisibility();
-      renderLevelRules();
-      updateSummaryBox();
-      if (opts && opts.langChanged && state.activeRiddle) refreshActiveRiddleLocale();
-      if (state.activeMovement) {
-        renderMovementCard();
-        if (opts && opts.langChanged && state.running) playActiveMovementAudio(true);
+      _syncSliderAria(_c);
+      _c.deps.applyDisplayVisibility();
+      _c.deps.renderLevelRules();
+      _c.deps.updateSummaryBox();
+      if (opts && opts.langChanged && _c.deps.state.activeRiddle) _c.deps.refreshActiveRiddleLocale();
+      if (_c.deps.state.activeMovement) {
+        _c.deps.renderMovementCard();
+        if (opts && opts.langChanged && _c.deps.state.running) _c.deps.playActiveMovementAudio(true);
       }
-      if ((opts && opts.langChanged) || state.activeTab === 'collection') renderCollection();
-      if ($('btnWelcomeHearStory') && L.storyUi && L.storyUi.btnHearIntro) {
-        setTextIfChanged($('btnWelcomeHearStory'), L.storyUi.btnHearIntro);
+      if ((opts && opts.langChanged) || _c.deps.state.activeTab === 'collection') _c.deps.renderCollection();
+      if (_c.deps.$('btnWelcomeHearStory') && L.storyUi && L.storyUi.btnHearIntro) {
+        _c.deps.setTextIfChanged(_c.deps.$('btnWelcomeHearStory'), L.storyUi.btnHearIntro);
       }
-      if (typeof syncStoryPlayerLocale === 'function') syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
-      renderUI(undefined, true);
-      if (!isBrowsingMenus()) updateIndoorSensorStatus(true);
-      if (state.running) updateMediaMetadata(true);
+      if (typeof _c.deps.syncStoryPlayerLocale === 'function') _c.deps.syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
+      _c.deps.renderUI(undefined, true);
+      if (!_c.deps.isBrowsingMenus()) _c.deps.updateIndoorSensorStatus(true);
+      if (_c.deps.state.running) _c.deps.updateMediaMetadata(true);
     }
 
-  function syncSliderAria() {
-    if (volSlider) {
-      const v = Number.isFinite(parseFloat(volSlider.value)) ? parseFloat(volSlider.value) : 0.85;
-      setAttrIfChanged(volSlider, 'aria-valuetext', `${Math.round(v * 100)}%`);
+  function _syncSliderAria(_c) {
+    if (_c.deps.volSlider) {
+      const v = Number.isFinite(parseFloat(_c.deps.volSlider.value)) ? parseFloat(_c.deps.volSlider.value) : 0.85;
+      _c.deps.setAttrIfChanged(_c.deps.volSlider, 'aria-valuetext', `${Math.round(v * 100)}%`);
     }
-    if (indoorRadiusSlider) {
-      setAttrIfChanged(indoorRadiusSlider, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
+    if (_c.deps.indoorRadiusSlider) {
+      _c.deps.setAttrIfChanged(_c.deps.indoorRadiusSlider, 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
     }
-    if (indoorCatchSlider) {
-      setAttrIfChanged(indoorCatchSlider, 'aria-valuetext', `${state.indoorCatchRadiusM.toFixed(1)} m`);
+    if (_c.deps.indoorCatchSlider) {
+      _c.deps.setAttrIfChanged(_c.deps.indoorCatchSlider, 'aria-valuetext', `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`);
     }
-    if (jumpLureSlider) {
-      setAttrIfChanged(jumpLureSlider, 'aria-valuetext', formatLureDist(state.jumpLureM));
+    if (_c.deps.jumpLureSlider) {
+      _c.deps.setAttrIfChanged(_c.deps.jumpLureSlider, 'aria-valuetext', _c.deps.formatLureDist(_c.deps.state.jumpLureM));
     }
-    if (strideSlider) {
-      setAttrIfChanged(strideSlider, 'aria-valuetext', `${state.strideM.toFixed(2)} m`);
+    if (_c.deps.strideSlider) {
+      _c.deps.setAttrIfChanged(_c.deps.strideSlider, 'aria-valuetext', `${_c.deps.state.strideM.toFixed(2)} m`);
     }
-    if (safeSpotRadiusSlider) {
-      const sr = Number.isFinite(parseFloat(safeSpotRadiusSlider.value)) ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
-      setAttrIfChanged(safeSpotRadiusSlider, 'aria-valuetext', `${sr.toFixed(1)} m`);
+    if (_c.deps.safeSpotRadiusSlider) {
+      const sr = Number.isFinite(parseFloat(_c.deps.safeSpotRadiusSlider.value)) ? parseFloat(_c.deps.safeSpotRadiusSlider.value) : 2.5;
+      _c.deps.setAttrIfChanged(_c.deps.safeSpotRadiusSlider, 'aria-valuetext', `${sr.toFixed(1)} m`);
     }
-    if (radiusSlider) {
-      setAttrIfChanged(radiusSlider, 'aria-valuetext', `${state.playRadiusM} m`);
+    if (_c.deps.radiusSlider) {
+      _c.deps.setAttrIfChanged(_c.deps.radiusSlider, 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
     }
-    if (spawnMinInput) {
-      setAttrIfChanged(spawnMinInput, 'aria-valuetext', `${state.outdoorSpawnMinM} m`);
+    if (_c.deps.spawnMinInput) {
+      _c.deps.setAttrIfChanged(_c.deps.spawnMinInput, 'aria-valuetext', `${_c.deps.state.outdoorSpawnMinM} m`);
     }
-    if (spawnMaxInput) {
-      const maxTxt = state.outdoorSpawnMaxM > 0 ? `${state.outdoorSpawnMaxM} m` : `${t().spawnExactShort || 'Exact'} (${state.outdoorSpawnMinM} m)`;
-      setAttrIfChanged(spawnMaxInput, 'aria-valuetext', maxTxt);
+    if (_c.deps.spawnMaxInput) {
+      const maxTxt = _c.deps.state.outdoorSpawnMaxM > 0 ? `${_c.deps.state.outdoorSpawnMaxM} m` : `${_c.deps.t().spawnExactShort || 'Exact'} (${_c.deps.state.outdoorSpawnMinM} m)`;
+      _c.deps.setAttrIfChanged(_c.deps.spawnMaxInput, 'aria-valuetext', maxTxt);
     }
-    if (startPromptIndoorRadius) {
-      setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${state.indoorRadiusM.toFixed(1)} m`);
+    if (_c.deps.startPromptIndoorRadius) {
+      _c.deps.setAttrIfChanged(_c.deps.startPromptIndoorRadius, 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
     }
-    if (startPromptOutdoorRadius) {
-      setAttrIfChanged(startPromptOutdoorRadius, 'aria-valuetext', `${state.playRadiusM} m`);
+    if (_c.deps.startPromptOutdoorRadius) {
+      _c.deps.setAttrIfChanged(_c.deps.startPromptOutdoorRadius, 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
     }
   }
 
-    function reset() {
-      lastSafetyHtml = '';
-      _langElCache.clear();
+  function _reset(_c) {
+      _c.lastSafetyHtml = '';
+      _c._langElCache.clear();
     }
 
-    function dispose() {
-      reset();
+  function _dispose(_c) {
+      _reset(_c);
     }
 
+  function createUiLanguageController(deps) {
+    if (!deps || typeof deps !== 'object') {
+      throw new Error('createUiLanguageController: deps object is required');
+    }
+    const _c = { deps };
+    _c.lastSafetyHtml = '';
+    _c._langElCache = new Map();
     return {
-      applyLanguage,
-      syncSliderAria,
-      reset,
-      dispose
+      applyLanguage(opts = {}) { return _applyLanguage(_c, opts); },
+      syncSliderAria() { return _syncSliderAria(_c); },
+      reset() { return _reset(_c); },
+      dispose() { return _dispose(_c); }
     };
   }
 
