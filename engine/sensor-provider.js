@@ -44,6 +44,42 @@
       return null;
     }
 
+    needsPermissionPrompt() {
+      const dm = this.getMotionEventCtor();
+      const dor = this.getOrientationEventCtor();
+      return Boolean(
+        (dm && typeof dm.requestPermission === 'function') ||
+        (dor && typeof dor.requestPermission === 'function')
+      );
+    }
+
+    async requestMotionPermission() {
+      const dm = this.getMotionEventCtor();
+      if (!dm) return { status: 'unsupported', error: null };
+      if (typeof dm.requestPermission !== 'function') return { status: 'granted', error: null };
+      try {
+        const res = await dm.requestPermission();
+        return { status: res || 'denied', error: null };
+      } catch (err) {
+        return { status: 'denied', error: String((err && err.message) || err || 'permission_error') };
+      }
+    }
+
+    async requestOrientationPermission(motionStatus = 'unknown') {
+      const dor = this.getOrientationEventCtor();
+      if (!dor) return { status: 'unsupported', error: null };
+      if (typeof dor.requestPermission !== 'function') return { status: 'granted', error: null };
+      if (motionStatus === 'denied') return { status: 'denied', error: null };
+      try {
+        const res = await dor.requestPermission();
+        return { status: res || 'denied', error: null };
+      } catch (err) {
+        // If DeviceMotionEvent already succeeded, iOS has already granted the shared Motion & Orientation permission.
+        const fallbackStatus = motionStatus === 'granted' ? 'granted' : 'denied';
+        return { status: fallbackStatus, error: String((err && err.message) || err || 'permission_error') };
+      }
+    }
+
     async requestPermissions(override = null) {
       if (override && typeof override === 'object') {
         this.permissionState = {
@@ -52,30 +88,12 @@
         };
         return { ...this.permissionState };
       }
-      const dm = this.getMotionEventCtor();
-      const dor = this.getOrientationEventCtor();
-      const out = { motion: 'granted', orientation: 'granted' };
-      if (!dm) {
-        out.motion = 'unsupported';
-      } else if (typeof dm.requestPermission === 'function') {
-        try {
-          out.motion = await dm.requestPermission();
-        } catch (err) {
-          out.motion = 'denied';
-          out.motionError = String((err && err.message) || err || 'permission_error');
-        }
-      }
+      const motionRes = await this.requestMotionPermission();
       // Sequential await avoids iOS Safari silently dropping the second prompt.
-      if (!dor) {
-        out.orientation = 'unsupported';
-      } else if (typeof dor.requestPermission === 'function') {
-        try {
-          out.orientation = await dor.requestPermission();
-        } catch (err) {
-          out.orientation = 'denied';
-          out.orientationError = String((err && err.message) || err || 'permission_error');
-        }
-      }
+      const orientRes = await this.requestOrientationPermission(motionRes.status);
+      const out = { motion: motionRes.status, orientation: orientRes.status };
+      if (motionRes.error) out.motionError = motionRes.error;
+      if (orientRes.error) out.orientationError = orientRes.error;
       this.permissionState = { motion: out.motion, orientation: out.orientation };
       return out;
     }

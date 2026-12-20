@@ -107,146 +107,125 @@
     _c.outdoorImportReturnEl = null;
   }
 
-  function _importOutdoorShareString(_c, raw, opts = {}) {
-    const L = _c.deps.t();
-    const data = _c.deps.decodeOutdoorSharePayload(raw);
-    if (!data || (data.v !== 1 && data.v !== 2) || (data.t !== 'z' && data.t !== 'r')) {
-      if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
+  function _notifyImportInvalid(_c, L, opts) {
+    if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
+    return false;
+  }
+
+  function _geomSig(_c, pts) {
+    if (!Array.isArray(pts) || !pts.length) return '';
+    const p0 = pts[0];
+    return pts.map((c) => {
+      const m = _c.deps.gpsToMeters(c.lat, c.lon, p0);
+      return `${Math.round(m.x * 2)},${Math.round(m.y * 2)}`;
+    }).join(';');
+  }
+
+  function _parseShareCoords(_c, rawPts, isV2, maxRelAbs, localAnchor) {
+    const out = [];
+    for (const pair of rawPts) {
+      if (!Array.isArray(pair) || pair.length < 2) return null;
+      const a = Number(pair[0]), b = Number(pair[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+      if (isV2) {
+        if (Math.abs(a) > maxRelAbs || Math.abs(b) > maxRelAbs) return null;
+        out.push(_c.deps.metersOffsetToLatLon(a, b, localAnchor));
+      } else {
+        if (Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+        out.push({ lat: a, lon: b });
+      }
+    }
+    return out;
+  }
+
+  function _resolveImportedZoneHome(_c, data, corners, localDraft, metrics) {
+    const impCtr = metrics.safeCenter || metrics.centroid;
+    const fallbackHome = _c.deps.metersOffsetToLatLon(impCtr.x, impCtr.y, corners[0]);
+    if (data.v === 2 && Array.isArray(data.ho) && data.ho.length >= 2) {
+      const hx = Number(data.ho[0]), hy = Number(data.ho[1]);
+      if (Number.isFinite(hx) && Number.isFinite(hy) && _c.deps.Geo.pointInPolygon(hx, hy, localDraft)) {
+        return _c.deps.metersOffsetToLatLon(hx, hy, corners[0]);
+      }
+      return fallbackHome;
+    }
+    if (data.v === 1 && Array.isArray(data.h) && data.h.length >= 2) {
+      const hLat = Number(data.h[0]), hLon = Number(data.h[1]);
+      if (Number.isFinite(hLat) && Number.isFinite(hLon) && Math.abs(hLat) <= 90 && Math.abs(hLon) <= 180) {
+        const hLocal = _c.deps.gpsToMeters(hLat, hLon, corners[0]);
+        if (_c.deps.Geo.pointInPolygon(hLocal.x, hLocal.y, localDraft)) {
+          return { lat: hLat, lon: hLon };
+        }
+      }
+    }
+    return fallbackHome;
+  }
+
+  function _importSharedZone(_c, data, safeName, localAnchor, L, opts) {
+    const rawPts = data.v === 2 ? data.m : data.c;
+    if (!Array.isArray(rawPts) || rawPts.length < 3 || rawPts.length > 8) {
+      return _notifyImportInvalid(_c, L, opts);
+    }
+    const corners = _parseShareCoords(_c, rawPts, data.v === 2, 2000, localAnchor);
+    if (!corners) return _notifyImportInvalid(_c, L, opts);
+    const localDraft = corners.map((c) => _c.deps.gpsToMeters(c.lat, c.lon, corners[0]));
+    if (_c.deps.isPolygonSelfIntersecting(localDraft)) {
+      return _notifyImportInvalid(_c, L, opts);
+    }
+    const metrics = _c.deps.computePolygonMetrics(localDraft);
+    if (!metrics || metrics.areaM2 < 25) {
+      return _notifyImportInvalid(_c, L, opts);
+    }
+    const home = _resolveImportedZoneHome(_c, data, corners, localDraft, metrics);
+    const existingZones = _c.deps.loadSavedCustomZones();
+    const targetSig = _geomSig(_c, corners);
+    const dupZone = existingZones.find((z) => z && _geomSig(_c, z.corners) === targetSig);
+    const zone = {
+      id: dupZone ? dupZone.id : `cz-imp-${_c.deps.nowEpoch().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: safeName || L.customZoneDefaultName(existingZones.length + 1),
+      corners,
+      home,
+      homeMode: data.hm === 'h' ? 'here' : 'center',
+      widthM: metrics.widthM,
+      heightM: metrics.heightM,
+      areaM2: metrics.areaM2,
+      createdAt: _c.deps.nowEpoch()
+    };
+    if (!_c.deps.saveCustomZoneRecord(zone)) {
+      if (!opts.silent) _c.deps.speakSystem(L.msgSaveFailed, true);
       return false;
     }
-    const safeName = String(data.n || '').trim().slice(0, 32);
-    const localAnchor = _c.deps.state.gpsOrigin || _c.deps.OSM_PRESETS.klambratun;
-
-    if (data.t === 'z') {
-      const rawPts = data.v === 2 ? data.m : data.c;
-      if (!Array.isArray(rawPts) || rawPts.length < 3 || rawPts.length > 8) {
-        if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-        return false;
-      }
-      const corners = [];
-      for (const pair of rawPts) {
-        if (!Array.isArray(pair) || pair.length < 2) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-        const a = Number(pair[0]), b = Number(pair[1]);
-        if (!Number.isFinite(a) || !Number.isFinite(b)) {
-          if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-          return false;
-        }
-        if (data.v === 2) {
-          if (Math.abs(a) > 2000 || Math.abs(b) > 2000) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-          corners.push(_c.deps.metersOffsetToLatLon(a, b, localAnchor));
-        } else {
-          if (Math.abs(a) > 90 || Math.abs(b) > 180) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-          corners.push({ lat: a, lon: b });
-        }
-      }
-      const localDraft = corners.map((c) => _c.deps.gpsToMeters(c.lat, c.lon, corners[0]));
-      if (_c.deps.isPolygonSelfIntersecting(localDraft)) {
-        if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-        return false;
-      }
-      const metrics = _c.deps.computePolygonMetrics(localDraft);
-      if (!metrics || metrics.areaM2 < 25) {
-        if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-        return false;
-      }
-      const impCtr = metrics.safeCenter || metrics.centroid;
-      let home = _c.deps.metersOffsetToLatLon(impCtr.x, impCtr.y, corners[0]);
-      if (data.v === 2 && Array.isArray(data.ho) && data.ho.length >= 2) {
-        const hx = Number(data.ho[0]), hy = Number(data.ho[1]);
-        if (Number.isFinite(hx) && Number.isFinite(hy) && _c.deps.Geo.pointInPolygon(hx, hy, localDraft)) {
-          home = _c.deps.metersOffsetToLatLon(hx, hy, corners[0]);
-        }
-      } else if (data.v === 1 && Array.isArray(data.h) && data.h.length >= 2) {
-        const hLat = Number(data.h[0]), hLon = Number(data.h[1]);
-        if (Number.isFinite(hLat) && Number.isFinite(hLon) && Math.abs(hLat) <= 90 && Math.abs(hLon) <= 180) {
-          const hLocal = _c.deps.gpsToMeters(hLat, hLon, corners[0]);
-          if (_c.deps.Geo.pointInPolygon(hLocal.x, hLocal.y, localDraft)) {
-            home = { lat: hLat, lon: hLon };
-          }
-        }
-      }
-      const zoneGeomSig = (pts) => {
-        if (!Array.isArray(pts) || !pts.length) return '';
-        const p0 = pts[0];
-        return pts.map((c) => {
-          const m = _c.deps.gpsToMeters(c.lat, c.lon, p0);
-          return `${Math.round(m.x * 2)},${Math.round(m.y * 2)}`;
-        }).join(';');
-      };
-      const existingZones = _c.deps.loadSavedCustomZones();
-      const targetSig = zoneGeomSig(corners);
-      const dupZone = existingZones.find((z) => z && zoneGeomSig(z.corners) === targetSig);
-      const zone = {
-        id: dupZone ? dupZone.id : `cz-imp-${_c.deps.nowEpoch().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        name: safeName || L.customZoneDefaultName(existingZones.length + 1),
-        corners,
-        home,
-        homeMode: data.hm === 'h' ? 'here' : 'center',
-        widthM: metrics.widthM,
-        heightM: metrics.heightM,
-        areaM2: metrics.areaM2,
-        createdAt: _c.deps.nowEpoch()
-      };
-      if (!_c.deps.saveCustomZoneRecord(zone)) {
-        if (!opts.silent) _c.deps.speakSystem(L.msgSaveFailed, true);
-        return false;
-      }
-      _c.deps.setLastCustomZonesSig('');
-      _c.deps.loadCustomZoneById(zone.id, { silent: true });
-      _c.deps.state.outdoorAreaMode = 'custom';
-      _c.deps.syncOutdoorModeUI();
-      _c.deps.savePrefs();
-      if (_c.deps.state.mode !== 'indoor' && _c.deps.state.tutorialStep === 0) {
-        _c.deps.spawnParkTargets(false, { keepParkCenter: true });
-      }
-      _closeOutdoorImport(_c, false);
-      _c.deps.renderCustomZoneUI();
-      _c.deps.renderUI(undefined, true);
-      const okMsg = L.msgImportZoneOk(zone.name, zone.widthM, zone.heightM);
-      if (opts.showBanner) _showShareImportBanner(_c, okMsg);
-      if (!opts.silent) _c.deps.speakSystem(okMsg, true);
-      if (!opts.silent && !opts.showBanner && _c.deps.getBtnZoneStart()) _c.deps.focusSafely(_c.deps.getBtnZoneStart());
-      return true;
+    _c.deps.setLastCustomZonesSig('');
+    _c.deps.loadCustomZoneById(zone.id, { silent: true });
+    _c.deps.state.outdoorAreaMode = 'custom';
+    _c.deps.syncOutdoorModeUI();
+    _c.deps.savePrefs();
+    if (_c.deps.state.mode !== 'indoor' && _c.deps.state.tutorialStep === 0) {
+      _c.deps.spawnParkTargets(false, { keepParkCenter: true });
     }
+    _closeOutdoorImport(_c, false);
+    _c.deps.renderCustomZoneUI();
+    _c.deps.renderUI(undefined, true);
+    const okMsg = L.msgImportZoneOk(zone.name, zone.widthM, zone.heightM);
+    if (opts.showBanner) _showShareImportBanner(_c, okMsg);
+    if (!opts.silent) _c.deps.speakSystem(okMsg, true);
+    if (!opts.silent && !opts.showBanner && _c.deps.getBtnZoneStart()) _c.deps.focusSafely(_c.deps.getBtnZoneStart());
+    return true;
+  }
 
-    // Linear Route import ('r')
+  function _importSharedRoute(_c, data, safeName, localAnchor, L, opts) {
     const rawRoutePts = data.v === 2 ? data.m : data.p;
     if (!Array.isArray(rawRoutePts) || rawRoutePts.length < 2 || rawRoutePts.length > 200) {
-      if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-      return false;
+      return _notifyImportInvalid(_c, L, opts);
     }
-    const points = [];
-    for (const pair of rawRoutePts) {
-      if (!Array.isArray(pair) || pair.length < 2) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-      const a = Number(pair[0]), b = Number(pair[1]);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) {
-        if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-        return false;
-      }
-      if (data.v === 2) {
-        if (Math.abs(a) > 5000 || Math.abs(b) > 5000) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-        points.push(_c.deps.metersOffsetToLatLon(a, b, localAnchor));
-      } else {
-        if (Math.abs(a) > 90 || Math.abs(b) > 180) { if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true); return false; }
-        points.push({ lat: a, lon: b });
-      }
-    }
+    const points = _parseShareCoords(_c, rawRoutePts, data.v === 2, 5000, localAnchor);
+    if (!points) return _notifyImportInvalid(_c, L, opts);
     const lenM = _c.deps.computeLatLonPathMeters(points);
     if (lenM < 10) {
-      if (!opts.silent) _c.deps.speakSystem(L.msgImportInvalid, true);
-      return false;
+      return _notifyImportInvalid(_c, L, opts);
     }
-    const routeGeomSig = (pts) => {
-      if (!Array.isArray(pts) || !pts.length) return '';
-      const p0 = pts[0];
-      return pts.map((c) => {
-        const m = _c.deps.gpsToMeters(c.lat, c.lon, p0);
-        return `${Math.round(m.x * 2)},${Math.round(m.y * 2)}`;
-      }).join(';');
-    };
     const existingRoutes = _c.deps.loadSavedLinearRoutes();
-    const routeTargetSig = routeGeomSig(points);
-    const dupRoute = existingRoutes.find((r) => r && routeGeomSig(r.points) === routeTargetSig);
+    const routeTargetSig = _geomSig(_c, points);
+    const dupRoute = existingRoutes.find((r) => r && _geomSig(_c, r.points) === routeTargetSig);
     const route = {
       id: dupRoute ? dupRoute.id : `lr-imp-${_c.deps.nowEpoch().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: safeName || L.linearRouteDefaultName(existingRoutes.length + 1),
@@ -275,6 +254,20 @@
     if (!opts.silent) _c.deps.speakSystem(okMsg, true);
     if (!opts.silent && !opts.showBanner && _c.deps.getBtnLinearStart()) _c.deps.focusSafely(_c.deps.getBtnLinearStart());
     return true;
+  }
+
+  function _importOutdoorShareString(_c, raw, opts = {}) {
+    const L = _c.deps.t();
+    const data = _c.deps.decodeOutdoorSharePayload(raw);
+    if (!data || (data.v !== 1 && data.v !== 2) || (data.t !== 'z' && data.t !== 'r')) {
+      return _notifyImportInvalid(_c, L, opts);
+    }
+    const safeName = String(data.n || '').trim().slice(0, 32);
+    const localAnchor = _c.deps.state.gpsOrigin || _c.deps.OSM_PRESETS.klambratun;
+    if (data.t === 'z') {
+      return _importSharedZone(_c, data, safeName, localAnchor, L, opts);
+    }
+    return _importSharedRoute(_c, data, safeName, localAnchor, L, opts);
   }
 
   function _showShareImportBanner(_c, msg) {

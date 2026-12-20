@@ -33,31 +33,226 @@
 
   var PREFS_SCHEMA_VERSION = 3;
 
-  function createStorage(storageObj, opts) {
-    var cfg = (opts && typeof opts === 'object') ? opts : {};
-    var store = null;
-    var blocked = false;
-    var usingRealStore = false;
-    if (storageObj) {
-      store = storageObj;
-      usingRealStore = true;
-    } else {
-      try {
-        if (typeof localStorage !== 'undefined' && localStorage) {
-          store = localStorage;
-          usingRealStore = true;
-        }
-      } catch (_) {
-        blocked = true;
-        store = null;
+  var KNOWN_CHAPTER_RE = /^ch[1-9]\d*$/;
+
+  var STORY_MILESTONES_BY_AGE = {
+    under6: [
+      { id: 'ch1', need: 1 },
+      { id: 'ch2', need: 3 },
+      { id: 'ch3', need: 5 },
+      { id: 'ch4', need: 8 },
+      { id: 'ch5', need: 12 }
+    ],
+    age6to12: [
+      { id: 'ch1', need: 1 },
+      { id: 'ch2', need: 8 },
+      { id: 'ch3', need: 18 },
+      { id: 'ch4', need: 30 },
+      { id: 'ch5', need: 45 }
+    ],
+    adult: [
+      { id: 'ch1', need: 1 },
+      { id: 'ch2', need: 12 },
+      { id: 'ch3', need: 25 },
+      { id: 'ch4', need: 45 },
+      { id: 'ch5', need: 70 }
+    ]
+  };
+
+  function isSafeMapKey(k) {
+    return typeof k === 'string' && k.length > 0 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+  }
+
+  function toNonNegInt(v) {
+    var n = Number(v);
+    return (Number.isFinite(n) && n >= 0) ? Math.floor(n) : 0;
+  }
+
+  function isNonNegFiniteNumber(v) {
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  }
+
+  function isKnownChapterId(id, allowedChapters) {
+    if (typeof id !== 'string' || !KNOWN_CHAPTER_RE.test(id)) return false;
+    if (!allowedChapters) return true;
+    if (allowedChapters instanceof Set) return allowedChapters.has(id);
+    if (Array.isArray(allowedChapters)) return allowedChapters.indexOf(id) !== -1;
+    return true;
+  }
+
+  function isValidIntroStatus(status) {
+    return status === 'in_progress' || status === 'skipped' || status === 'completed' || status === 'unseen';
+  }
+
+  function normalizeHomecomingsMap(rawMap) {
+    var clean = {};
+    if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return clean;
+    Object.keys(rawMap).forEach(function (k) {
+      if (!isSafeMapKey(k)) return;
+      var n = toNonNegInt(rawMap[k]);
+      if (n > 0) clean[String(k).slice(0, 24)] = n;
+    });
+    return clean;
+  }
+
+  function normalizeChapterIdList(rawList, allowedChapters) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList.filter(function (x) {
+      return isKnownChapterId(x, allowedChapters);
+    }).slice(0, 12);
+  }
+
+  function normalizeCheckpointEntry(item) {
+    if (!item || typeof item !== 'object' || typeof item.sceneId !== 'string') return null;
+    return {
+      sceneId: String(item.sceneId).slice(0, 32),
+      eventIdx: toNonNegInt(item.eventIdx),
+      branchId: typeof item.branchId === 'string' ? item.branchId.slice(0, 32) : null,
+      eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null,
+      updatedAt: toNonNegInt(item.updatedAt)
+    };
+  }
+
+  function normalizeCheckpointsMap(rawMap) {
+    var clean = {};
+    if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return clean;
+    Object.keys(rawMap).forEach(function (sid) {
+      if (!isSafeMapKey(sid)) return;
+      var entry = normalizeCheckpointEntry(rawMap[sid]);
+      if (entry) clean[String(sid).slice(0, 32)] = entry;
+    });
+    return clean;
+  }
+
+  function normalizeCollectionRecord(parsed, validIds) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { counts: {}, total: 0, portalDelivered: 0 };
+    }
+    var allowSet = Array.isArray(validIds) ? new Set(validIds) : null;
+    var rawCounts = (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) ? parsed.counts : {};
+    var counts = {};
+    var entries = Object.entries(rawCounts);
+    var countSum = 0;
+    var filteredOutAny = false;
+    for (var i = 0; i < entries.length; i++) {
+      var k = entries[i][0];
+      var v = entries[i][1];
+      if (!isSafeMapKey(k) || (allowSet && !allowSet.has(k))) {
+        filteredOutAny = true;
+        continue;
+      }
+      if (isNonNegFiniteNumber(v)) {
+        counts[k] = Math.floor(v);
+        countSum += counts[k];
       }
     }
+    var total = (!filteredOutAny && isNonNegFiniteNumber(parsed.total))
+      ? Math.floor(parsed.total)
+      : countSum;
+    var portalDelivered = isNonNegFiniteNumber(parsed.portalDelivered)
+      ? Math.floor(parsed.portalDelivered)
+      : 0;
+    return { counts: counts, total: total, portalDelivered: portalDelivered };
+  }
+
+  function unlockChaptersForMilestones(prog, milestones) {
+    if (!Array.isArray(milestones)) return;
+    milestones.forEach(function (m) {
+      if (prog.totalHomecomings >= m.need && prog.unlockedChapters.indexOf(m.id) === -1) {
+        prog.unlockedChapters.push(m.id);
+      }
+    });
+  }
+
+  function defaultStoryProgress() {
+    return {
+      schemaVersion: 1,
+      migrationVersion: 2,
+      introHeard: false,
+      introStatus: 'unseen',
+      totalHomecomings: 0,
+      homecomingsByCreature: {},
+      firstHomecomingCreature: null,
+      unlockedChapters: [],
+      completedChapters: [],
+      lastCompletedChapter: null,
+      checkpoint: null,
+      checkpoints: {},
+      lastBranch: null,
+      tutorialFirstRescueCounted: false
+    };
+  }
+
+  function resolveStoryMilestonesList(ageProfile, milestonesOrOpts) {
+    if (Array.isArray(milestonesOrOpts)) return milestonesOrOpts;
+    if (milestonesOrOpts && Array.isArray(milestonesOrOpts.milestones)) return milestonesOrOpts.milestones;
+    return STORY_MILESTONES_BY_AGE[ageProfile] || STORY_MILESTONES_BY_AGE.age6to12;
+  }
+
+  function resolveAllowedChapters(milestonesOrOpts) {
+    if (milestonesOrOpts && !Array.isArray(milestonesOrOpts) && milestonesOrOpts.knownChapters) {
+      return milestonesOrOpts.knownChapters;
+    }
+    return null;
+  }
+
+  function normalizeStoryProgress(raw, ageProfile, milestonesOrOpts) {
+    var def = defaultStoryProgress();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
+    var allowedChapters = resolveAllowedChapters(milestonesOrOpts);
+    var milestones = resolveStoryMilestonesList(ageProfile, milestonesOrOpts);
+    def.migrationVersion = Math.max(1, Math.floor(Number(raw.migrationVersion) || 1));
+    def.introHeard = Boolean(raw.introHeard);
+    def.introStatus = isValidIntroStatus(raw.introStatus) ? raw.introStatus : (def.introHeard ? 'completed' : 'unseen');
+    def.totalHomecomings = toNonNegInt(raw.totalHomecomings);
+    def.homecomingsByCreature = normalizeHomecomingsMap(raw.homecomingsByCreature);
+    if (typeof raw.firstHomecomingCreature === 'string' && raw.firstHomecomingCreature) {
+      def.firstHomecomingCreature = raw.firstHomecomingCreature.slice(0, 24);
+    }
+    def.unlockedChapters = normalizeChapterIdList(raw.unlockedChapters, allowedChapters);
+    def.completedChapters = normalizeChapterIdList(raw.completedChapters, allowedChapters);
+    if (isKnownChapterId(raw.lastCompletedChapter, allowedChapters)) {
+      def.lastCompletedChapter = raw.lastCompletedChapter;
+    }
+    def.checkpoint = normalizeCheckpointEntry(raw.checkpoint);
+    def.checkpoints = normalizeCheckpointsMap(raw.checkpoints);
+    // Migrate legacy single checkpoint into independent per-scene checkpoints map
+    if (def.checkpoint && !def.checkpoints[def.checkpoint.sceneId]) {
+      def.checkpoints[def.checkpoint.sceneId] = def.checkpoint;
+    }
+    if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
+    def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
+    unlockChaptersForMilestones(def, milestones);
+    return def;
+  }
+
+  function resolveInitialStore(storageObj) {
+    if (storageObj) {
+      return { store: storageObj, blocked: false, usingRealStore: true };
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        return { store: localStorage, blocked: false, usingRealStore: true };
+      }
+    } catch (_) {
+      return { store: null, blocked: true, usingRealStore: false };
+    }
+    return { store: null, blocked: false, usingRealStore: false };
+  }
+
+  function createStorage(storageObj, opts) {
+    var cfg = (opts && typeof opts === 'object') ? opts : {};
+    var init = resolveInitialStore(storageObj);
+    var store = init.store;
+    var blocked = init.blocked;
+    var usingRealStore = init.usingRealStore;
     var memCache = {};
     var dirtyKeys = {};
     var storageStatus = blocked ? 'unavailable' : (usingRealStore ? 'durable' : 'session_memory');
     var warnedSessionOnly = false;
     var onStatusChange = typeof cfg.onStatusChange === 'function' ? cfg.onStatusChange : null;
     var onCorruptRead = typeof cfg.onCorruptRead === 'function' ? cfg.onCorruptRead : null;
+    var knownChapters = cfg.knownChapters || null;
     var PROBE_KEY = '__soundseekers_storage_probe_v1__';
 
     /**
@@ -111,6 +306,18 @@
 
     function savePendingReports(list) {
       var arr = Array.isArray(list) ? list : [];
+      if (arr.length === 0) {
+        delete memCache[KEYS.PENDING_REPORT];
+        delete dirtyKeys[KEYS.PENDING_REPORT];
+        if (store && typeof store.removeItem === 'function') {
+          try {
+            store.removeItem(KEYS.PENDING_REPORT);
+          } catch (_) {
+            void _; /* best-effort removal */
+          }
+        }
+        return true;
+      }
       return safeSet(KEYS.PENDING_REPORT, arr);
     }
 
@@ -152,34 +359,36 @@
       }
     }
 
-    if (usingRealStore && store) {
-      if (typeof store.getItem === 'function') {
-        var existingProbe = null;
-        var readOk = false;
-        try {
-          existingProbe = store.getItem(PROBE_KEY);
-          readOk = true;
-        } catch (_) {
-          blocked = true;
-          usingRealStore = false;
-          store = null;
-          notifyStorageStatus('unavailable');
-        }
-        if (readOk && existingProbe === null && typeof store.setItem === 'function' && typeof store.removeItem === 'function') {
-          try {
-            store.setItem(PROBE_KEY, '1');
-            try { store.removeItem(PROBE_KEY); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-          } catch (probeErr) {
-            notifyStorageStatus(isQuotaError(probeErr) ? 'session_memory' : 'unavailable');
-          }
-        }
-      } else {
+    function probeStoreAccess() {
+      if (!usingRealStore || !store) return;
+      if (typeof store.getItem !== 'function') {
         blocked = true;
         usingRealStore = false;
         store = null;
         notifyStorageStatus('unavailable');
+        return;
+      }
+      var existingProbe = null;
+      try {
+        existingProbe = store.getItem(PROBE_KEY);
+      } catch (_) {
+        blocked = true;
+        usingRealStore = false;
+        store = null;
+        notifyStorageStatus('unavailable');
+        return;
+      }
+      if (existingProbe === null && typeof store.setItem === 'function' && typeof store.removeItem === 'function') {
+        try {
+          store.setItem(PROBE_KEY, '1');
+          try { store.removeItem(PROBE_KEY); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        } catch (probeErr) {
+          notifyStorageStatus(isQuotaError(probeErr) ? 'session_memory' : 'unavailable');
+        }
       }
     }
+
+    probeStoreAccess();
 
     function flushPendingWrites() {
       if (!usingRealStore || !store || typeof store.setItem !== 'function') return false;
@@ -275,10 +484,6 @@
       }
     }
 
-    function isSafeMapKey(k) {
-      return typeof k === 'string' && k.length > 0 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
-    }
-
     function loadUsedIdMap(key) {
       var rawStr = safeGet(key, 'null');
       try {
@@ -355,45 +560,11 @@
       return safeSet(KEYS.PREFS, payload);
     }
 
-    function toNonNegInt(v) {
-      var n = Number(v);
-      return (Number.isFinite(n) && n >= 0) ? Math.floor(n) : 0;
-    }
-
-    var KNOWN_CHAPTER_RE = /^ch[1-5]$/;
-
     function loadCollection(validIds) {
       var rawStr = safeGet(KEYS.COLLECTION, '{"counts":{},"total":0,"portalDelivered":0}');
       try {
         var parsed = JSON.parse(rawStr);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          return { counts: {}, total: 0, portalDelivered: 0 };
-        }
-        var allowSet = Array.isArray(validIds) ? new Set(validIds) : null;
-        var rawCounts = (parsed.counts && typeof parsed.counts === 'object' && !Array.isArray(parsed.counts)) ? parsed.counts : {};
-        var counts = {};
-        var entries = Object.entries(rawCounts);
-        var countSum = 0;
-        var filteredOutAny = false;
-        for (var i = 0; i < entries.length; i++) {
-          var k = entries[i][0];
-          var v = entries[i][1];
-          if (!isSafeMapKey(k) || (allowSet && !allowSet.has(k))) {
-            filteredOutAny = true;
-            continue;
-          }
-          if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-            counts[k] = Math.floor(v);
-            countSum += counts[k];
-          }
-        }
-        var total = (!filteredOutAny && typeof parsed.total === 'number' && Number.isFinite(parsed.total) && parsed.total >= 0)
-          ? Math.floor(parsed.total)
-          : countSum;
-        var portalDelivered = (typeof parsed.portalDelivered === 'number' && Number.isFinite(parsed.portalDelivered) && parsed.portalDelivered >= 0)
-          ? Math.floor(parsed.portalDelivered)
-          : 0;
-        return { counts: counts, total: total, portalDelivered: portalDelivered };
+        return normalizeCollectionRecord(parsed, validIds);
       } catch (err) {
         quarantineCorruptValue(KEYS.COLLECTION, rawStr, err);
         return { counts: {}, total: 0, portalDelivered: 0 };
@@ -640,30 +811,6 @@
       return safeSet(KEYS.PRACTICE_PROGRESS, {});
     }
 
-    var STORY_MILESTONES_BY_AGE = {
-      under6: [
-        { id: 'ch1', need: 1 },
-        { id: 'ch2', need: 3 },
-        { id: 'ch3', need: 5 },
-        { id: 'ch4', need: 8 },
-        { id: 'ch5', need: 12 }
-      ],
-      age6to12: [
-        { id: 'ch1', need: 1 },
-        { id: 'ch2', need: 8 },
-        { id: 'ch3', need: 18 },
-        { id: 'ch4', need: 30 },
-        { id: 'ch5', need: 45 }
-      ],
-      adult: [
-        { id: 'ch1', need: 1 },
-        { id: 'ch2', need: 12 },
-        { id: 'ch3', need: 25 },
-        { id: 'ch4', need: 45 },
-        { id: 'ch5', need: 70 }
-      ]
-    };
-
     function getStoryMilestones(ageProfile) {
       var key = ageProfile;
       if (!key) {
@@ -673,91 +820,11 @@
       return STORY_MILESTONES_BY_AGE[key] || STORY_MILESTONES_BY_AGE.age6to12;
     }
 
-    function defaultStoryProgress() {
-      return {
-        schemaVersion: 1,
-        migrationVersion: 2,
-        introHeard: false,
-        introStatus: 'unseen',
-        totalHomecomings: 0,
-        homecomingsByCreature: {},
-        firstHomecomingCreature: null,
-        unlockedChapters: [],
-        completedChapters: [],
-        lastCompletedChapter: null,
-        checkpoint: null,
-        checkpoints: {},
-        lastBranch: null,
-        tutorialFirstRescueCounted: false
-      };
-    }
-
-    function normalizeStoryProgress(raw, ageProfile) {
-      var def = defaultStoryProgress();
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
-      def.migrationVersion = Math.max(1, Math.floor(Number(raw.migrationVersion) || 1));
-      def.introHeard = Boolean(raw.introHeard);
-      if (raw.introStatus === 'in_progress' || raw.introStatus === 'skipped' || raw.introStatus === 'completed' || raw.introStatus === 'unseen') {
-        def.introStatus = raw.introStatus;
-      } else if (def.introHeard) {
-        def.introStatus = 'completed';
-      }
-      def.totalHomecomings = toNonNegInt(raw.totalHomecomings);
-      if (raw.homecomingsByCreature && typeof raw.homecomingsByCreature === 'object' && !Array.isArray(raw.homecomingsByCreature)) {
-        Object.keys(raw.homecomingsByCreature).forEach(function (k) {
-          if (!isSafeMapKey(k)) return;
-          var n = toNonNegInt(raw.homecomingsByCreature[k]);
-          if (n > 0) def.homecomingsByCreature[String(k).slice(0, 24)] = n;
-        });
-      }
-      if (typeof raw.firstHomecomingCreature === 'string' && raw.firstHomecomingCreature) {
-        def.firstHomecomingCreature = raw.firstHomecomingCreature.slice(0, 24);
-      }
-      if (Array.isArray(raw.unlockedChapters)) {
-        def.unlockedChapters = raw.unlockedChapters.filter(function (x) { return typeof x === 'string' && KNOWN_CHAPTER_RE.test(x); }).slice(0, 12);
-      }
-      if (Array.isArray(raw.completedChapters)) {
-        def.completedChapters = raw.completedChapters.filter(function (x) { return typeof x === 'string' && KNOWN_CHAPTER_RE.test(x); }).slice(0, 12);
-      }
-      if (typeof raw.lastCompletedChapter === 'string' && KNOWN_CHAPTER_RE.test(raw.lastCompletedChapter)) {
-        def.lastCompletedChapter = raw.lastCompletedChapter;
-      }
-      if (raw.checkpoint && typeof raw.checkpoint === 'object' && typeof raw.checkpoint.sceneId === 'string') {
-        def.checkpoint = {
-          sceneId: String(raw.checkpoint.sceneId).slice(0, 32),
-          eventIdx: toNonNegInt(raw.checkpoint.eventIdx),
-          branchId: typeof raw.checkpoint.branchId === 'string' ? raw.checkpoint.branchId.slice(0, 32) : null,
-          eventId: typeof raw.checkpoint.eventId === 'string' ? raw.checkpoint.eventId.slice(0, 48) : null,
-          updatedAt: toNonNegInt(raw.checkpoint.updatedAt)
-        };
-      }
-      if (raw.checkpoints && typeof raw.checkpoints === 'object' && !Array.isArray(raw.checkpoints)) {
-        Object.keys(raw.checkpoints).forEach(function (sid) {
-          if (!isSafeMapKey(sid)) return;
-          var item = raw.checkpoints[sid];
-          if (item && typeof item === 'object' && typeof item.sceneId === 'string') {
-            def.checkpoints[String(sid).slice(0, 32)] = {
-              sceneId: String(item.sceneId).slice(0, 32),
-              eventIdx: toNonNegInt(item.eventIdx),
-              branchId: typeof item.branchId === 'string' ? item.branchId.slice(0, 32) : null,
-              eventId: typeof item.eventId === 'string' ? item.eventId.slice(0, 48) : null,
-              updatedAt: toNonNegInt(item.updatedAt)
-            };
-          }
-        });
-      }
-      // Migrate legacy single checkpoint into independent per-scene checkpoints map
-      if (def.checkpoint && !def.checkpoints[def.checkpoint.sceneId]) {
-        def.checkpoints[def.checkpoint.sceneId] = def.checkpoint;
-      }
-      if (typeof raw.lastBranch === 'string') def.lastBranch = raw.lastBranch.slice(0, 32);
-      def.tutorialFirstRescueCounted = Boolean(raw.tutorialFirstRescueCounted);
-      getStoryMilestones(ageProfile).forEach(function (m) {
-        if (def.totalHomecomings >= m.need && def.unlockedChapters.indexOf(m.id) === -1) {
-          def.unlockedChapters.push(m.id);
-        }
+    function normalizeProgressWithStoreOptions(raw, ageProfile) {
+      return normalizeStoryProgress(raw, ageProfile, {
+        milestones: getStoryMilestones(ageProfile),
+        knownChapters: knownChapters
       });
-      return def;
     }
 
     function applyLegacyChapterMigration(prog) {
@@ -789,7 +856,7 @@
           if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
             throw new Error('non_object_story_progress');
           }
-          var parsed = normalizeStoryProgress(rawParsed, ageProfile);
+          var parsed = normalizeProgressWithStoreOptions(rawParsed, ageProfile);
           if (parsed.migrationVersion < 2) {
             applyLegacyChapterMigration(parsed);
             saveStoryProgress(parsed, ageProfile);
@@ -808,7 +875,7 @@
     }
 
     function saveStoryProgress(prog, ageProfile) {
-      var norm = normalizeStoryProgress(prog, ageProfile);
+      var norm = normalizeProgressWithStoreOptions(prog, ageProfile);
       norm.migrationVersion = 2;
       return safeSet(KEYS.STORY_PROGRESS, norm);
     }
@@ -856,7 +923,7 @@
 
     function pickMostRecentMainCheckpoint(checkpoints) {
       if (!checkpoints || typeof checkpoints !== 'object') return null;
-      var mainKeys = Object.keys(checkpoints).filter(function (k) { return /^ch\d+$/.test(k) && checkpoints[k]; });
+      var mainKeys = Object.keys(checkpoints).filter(function (k) { return isKnownChapterId(k, knownChapters) && checkpoints[k]; });
       if (!mainKeys.length) return null;
       mainKeys.sort(function (a, b) {
         var ta = Number(checkpoints[a] && checkpoints[a].updatedAt) || 0;
@@ -911,8 +978,8 @@
       };
       prog.checkpoints[sid] = entry;
       // Preserve unfinished main chapter bookmark when playing intro or teasers!
-      var isMainChapter = /^ch\d+$/.test(sid);
-      var curIsMain = Boolean(prog.checkpoint && /^ch\d+$/.test(prog.checkpoint.sceneId));
+      var isMainChapter = isKnownChapterId(sid, knownChapters);
+      var curIsMain = Boolean(prog.checkpoint && isKnownChapterId(prog.checkpoint.sceneId, knownChapters));
       if (isMainChapter) {
         prog.checkpoint = entry;
       } else if (!curIsMain) {
@@ -989,6 +1056,14 @@
   var api = {
     KEYS: KEYS,
     PREFS_SCHEMA_VERSION: PREFS_SCHEMA_VERSION,
+    KNOWN_CHAPTER_RE: KNOWN_CHAPTER_RE,
+    STORY_MILESTONES_BY_AGE: STORY_MILESTONES_BY_AGE,
+    isSafeMapKey: isSafeMapKey,
+    toNonNegInt: toNonNegInt,
+    isKnownChapterId: isKnownChapterId,
+    normalizeCollectionRecord: normalizeCollectionRecord,
+    defaultStoryProgress: defaultStoryProgress,
+    normalizeStoryProgress: normalizeStoryProgress,
     createStorage: createStorage
   };
 

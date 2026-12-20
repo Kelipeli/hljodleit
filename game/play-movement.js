@@ -263,6 +263,27 @@ function _recordMovementAction(d, actionType, fromAccessibleBtn = false, opts = 
     return false;
   }
 
+function _processTurnAccumulation(d, mv, now, wantLeft, leftThresh, rightThresh) {
+    const targetDir = wantLeft ? 'turn_left' : 'turn_right';
+    const wrongDir = wantLeft ? 'turn_right' : 'turn_left';
+    const targetThresh = wantLeft ? leftThresh : rightThresh;
+    const wrongThresh = wantLeft ? rightThresh : leftThresh;
+    const targetSign = wantLeft ? -1 : 1;
+
+    while (d.state.activeMovement === mv && (targetSign * mv.turnAccumDeg) >= targetThresh) {
+      mv.turnAccumDeg -= targetSign * targetThresh;
+      mv.lastTurnAt = now;
+      d.recordDiag('movement', `detect ${targetDir} expected=${mv.challenge.action}`);
+      _recordMovementAction(d, targetDir, false, { preserveTurnAccum: true });
+    }
+    if (d.state.activeMovement === mv && (-targetSign * mv.turnAccumDeg) >= wrongThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
+      mv.turnAccumDeg += targetSign * wrongThresh;
+      mv.lastWrongTurnAt = now;
+      d.recordDiag('movement', `detect ${wrongDir} expected=${mv.challenge.action}`);
+      _recordMovementAction(d, wrongDir, false, { preserveTurnAccum: true });
+    }
+  }
+
 function _feedMovementHeading(d, newHeadingDeg) {
     const mv = d.state.activeMovement;
     if (!mv || !d.state.running || d.isBrowsingMenus()) return;
@@ -291,34 +312,7 @@ function _feedMovementHeading(d, newHeadingDeg) {
     const baseTurnThresh = (mv.challenge.targetCount >= 2) ? 82 : 72;
     const leftThresh = (isAdult && wantRight) ? 78 : (wantLeft ? baseTurnThresh : 72);
     const rightThresh = (isAdult && wantLeft) ? 78 : (wantRight ? baseTurnThresh : 72);
-
-    if (wantLeft) {
-      while (d.state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh) {
-        mv.turnAccumDeg += leftThresh;
-        mv.lastTurnAt = now;
-        d.recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
-        _recordMovementAction(d, 'turn_left', false, { preserveTurnAccum: true });
-      }
-      if (d.state.activeMovement === mv && mv.turnAccumDeg >= rightThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
-        mv.turnAccumDeg -= rightThresh;
-        mv.lastWrongTurnAt = now;
-        d.recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
-        _recordMovementAction(d, 'turn_right', false, { preserveTurnAccum: true });
-      }
-    } else if (wantRight) {
-      while (d.state.activeMovement === mv && mv.turnAccumDeg >= rightThresh) {
-        mv.turnAccumDeg -= rightThresh;
-        mv.lastTurnAt = now;
-        d.recordDiag('movement', `detect turn_right expected=${mv.challenge.action}`);
-        _recordMovementAction(d, 'turn_right', false, { preserveTurnAccum: true });
-      }
-      if (d.state.activeMovement === mv && mv.turnAccumDeg <= -leftThresh && (now - (mv.lastWrongTurnAt || 0) >= 450)) {
-        mv.turnAccumDeg += leftThresh;
-        mv.lastWrongTurnAt = now;
-        d.recordDiag('movement', `detect turn_left expected=${mv.challenge.action}`);
-        _recordMovementAction(d, 'turn_left', false, { preserveTurnAccum: true });
-      }
-    }
+    _processTurnAccumulation(d, mv, now, wantLeft, leftThresh, rightThresh);
   }
 
   class PlayMovementController {

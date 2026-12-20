@@ -73,6 +73,14 @@ function _isPointInsideIndoorPlacementBounds(d, x, y) {
     return Math.hypot(x - center.x, y - center.y) <= maxSafeR + 1e-6;
   }
 
+function _disconnectAndPruneTargets(d, shouldRemove) {
+    d.state.targets = d.state.targets.filter((tg) => {
+      if (!shouldRemove(tg)) return true;
+      if (tg.panner) tg.panner.disconnect();
+      return false;
+    });
+  }
+
 function _enterIndoorNoValidPlacementRecovery(d, opts = {}) {
     d.state.running = false;
     d.state.pendingRespawns = [];
@@ -84,13 +92,7 @@ function _enterIndoorNoValidPlacementRecovery(d, opts = {}) {
     d.btnAnnounce.disabled = true;
     d.setLabelWithIcon(d.btnStart, d.state.toneStyle === 'explorer' ? d.t().explorerStartBtn : d.t().start);
     if (opts.clearUnfound) {
-      d.state.targets = d.state.targets.filter((tg) => {
-        if (!tg.found) {
-          if (tg.panner) tg.panner.disconnect();
-          return false;
-        }
-        return true;
-      });
+      _disconnectAndPruneTargets(d, (tg) => !tg.found);
     }
     d.syncSessionControlRow();
     const hasSafeSpots = Array.isArray(d.state.safeSpots) && d.state.safeSpots.length > 0;
@@ -108,6 +110,43 @@ function _enterIndoorNoValidPlacementRecovery(d, opts = {}) {
     }
   }
 
+function _isIndoorTargetPlacementValid(d, tg, px, py, capR, checkCaptureRadius) {
+    if (!_isPointInsideIndoorPlacementBounds(d, tg.x, tg.y) || !d.isPointSafe(tg.x, tg.y, true)) return false;
+    if (checkCaptureRadius && Math.hypot(tg.x - px, tg.y - py) <= capR) return false;
+    return true;
+  }
+
+function _reconcileStandardIndoorTargets(d, invalidTargets, validTargets, activeCount, px, py, capR, opts) {
+    const protocol = _getSpreadProtocol(d, d.activePlayRadiusM(), Math.max(2, activeCount));
+    const ctx = _buildWorldContext(d);
+    const occupied = validTargets.map((tg) => ({ x: tg.x, y: tg.y }));
+    const unplaceable = new Set();
+
+    for (const tg of invalidTargets) {
+      const nextPos = d.AudioWorld.pickScurryPosition(occupied, protocol, ctx);
+      const validNext = nextPos && _isPointInsideIndoorPlacementBounds(d, nextPos.x, nextPos.y) && d.isPointSafe(nextPos.x, nextPos.y, true);
+      if (!validNext) {
+        unplaceable.add(tg);
+        continue;
+      }
+      if (opts.checkCaptureRadius && Math.hypot(nextPos.x - px, nextPos.y - py) <= capR) {
+        // Only keep creature at current valid spot if no point exists beyond enlarged capture radius
+        if (_isPointInsideIndoorPlacementBounds(d, tg.x, tg.y) && d.isPointSafe(tg.x, tg.y, true)) continue;
+      }
+      if (d.state.activeRiddle && d.state.activeRiddle.target === tg) d.closeRiddle();
+      tg.x = nextPos.x;
+      tg.y = nextPos.y;
+      tg._lastSafeX = nextPos.x;
+      tg._lastSafeY = nextPos.y;
+      occupied.push({ x: nextPos.x, y: nextPos.y });
+    }
+
+    if (unplaceable.size > 0) {
+      if (d.state.activeRiddle && unplaceable.has(d.state.activeRiddle.target)) d.closeRiddle();
+      _disconnectAndPruneTargets(d, (tg) => unplaceable.has(tg));
+    }
+  }
+
 function _reconcileIndoorTargetsAfterConfigChange(d, opts = {}) {
     if (d.state.mode !== 'indoor' || d.state.tutorialStep > 0) return;
     const activeTargets = d.state.targets.filter((tg) => !tg.found);
@@ -115,11 +154,7 @@ function _reconcileIndoorTargetsAfterConfigChange(d, opts = {}) {
     const capR = d.captureRadius();
     const px = Number.isFinite(d.state.player.x) ? d.state.player.x : 0;
     const py = Number.isFinite(d.state.player.y) ? d.state.player.y : 0;
-    const isTargetValid = (tg) => {
-      if (!_isPointInsideIndoorPlacementBounds(d, tg.x, tg.y) || !d.isPointSafe(tg.x, tg.y, true)) return false;
-      if (opts.checkCaptureRadius && Math.hypot(tg.x - px, tg.y - py) <= capR) return false;
-      return true;
-    };
+    const isTargetValid = (tg) => _isIndoorTargetPlacementValid(d, tg, px, py, capR, opts.checkCaptureRadius);
     const invalidTargets = activeTargets.filter((tg) => !isTargetValid(tg));
     if (invalidTargets.length === 0) return;
 
@@ -137,134 +172,102 @@ function _reconcileIndoorTargetsAfterConfigChange(d, opts = {}) {
     }
 
     const validTargets = activeTargets.filter((tg) => isTargetValid(tg));
-    const protocol = _getSpreadProtocol(d, d.activePlayRadiusM(), Math.max(2, activeTargets.length));
-    const ctx = _buildWorldContext(d);
-    const occupied = validTargets.map((tg) => ({ x: tg.x, y: tg.y }));
-    const unplaceable = new Set();
-
-    for (const tg of invalidTargets) {
-      const nextPos = d.AudioWorld.pickScurryPosition(occupied, protocol, ctx);
-      if (nextPos && _isPointInsideIndoorPlacementBounds(d, nextPos.x, nextPos.y) && d.isPointSafe(nextPos.x, nextPos.y, true)) {
-        if (opts.checkCaptureRadius && Math.hypot(nextPos.x - px, nextPos.y - py) <= capR) {
-          // Only keep creature at current valid spot if no point exists beyond enlarged capture radius
-          if (_isPointInsideIndoorPlacementBounds(d, tg.x, tg.y) && d.isPointSafe(tg.x, tg.y, true)) continue;
-        }
-        if (d.state.activeRiddle && d.state.activeRiddle.target === tg) d.closeRiddle();
-        tg.x = nextPos.x;
-        tg.y = nextPos.y;
-        tg._lastSafeX = nextPos.x;
-        tg._lastSafeY = nextPos.y;
-        occupied.push({ x: nextPos.x, y: nextPos.y });
-      } else {
-        unplaceable.add(tg);
-      }
-    }
-
-    if (unplaceable.size > 0) {
-      if (d.state.activeRiddle && unplaceable.has(d.state.activeRiddle.target)) d.closeRiddle();
-      d.state.targets = d.state.targets.filter((tg) => {
-        if (unplaceable.has(tg)) {
-          if (tg.panner) tg.panner.disconnect();
-          return false;
-        }
-        return true;
-      });
-    }
+    _reconcileStandardIndoorTargets(d, invalidTargets, validTargets, activeTargets.length, px, py, capR, opts);
 
     if (d.state.targets.filter((tg) => !tg.found).length === 0) {
       _enterIndoorNoValidPlacementRecovery(d, { clearUnfound: true, announce: opts.announce !== false });
     }
   }
 
-function _computeIntroductoryIndoorPosition(d) {
-    const center = d.state.parkCenter || { x: 0, y: 0 };
-    const px = Number.isFinite(d.state.player.x) ? d.state.player.x : center.x;
-    const py = Number.isFinite(d.state.player.y) ? d.state.player.y : center.y;
-    const capR = d.captureRadius();
-    const baseHeading = Number.isFinite(d.state.player.heading) ? d.state.player.heading : 0;
-    const hasSafeSpots = d.state.mode === 'indoor' && Array.isArray(d.state.safeSpots) && d.state.safeSpots.length > 0;
-
-    const pickValidSafeSpotFallback = () => {
-      if (!hasSafeSpots) return null;
-      const samples = [];
-      for (const sp of d.state.safeSpots) {
-        if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
-        samples.push({ x: sp.x, y: sp.y });
-        for (const frac of [0.35, 0.7, 0.95]) {
-          for (let deg = 0; deg < 360; deg += 30) {
-            const rad = (deg * Math.PI) / 180;
-            samples.push({
-              x: sp.x + Math.sin(rad) * sp.radius * frac,
-              y: sp.y + Math.cos(rad) * sp.radius * frac
-            });
-          }
+function _sampleSafeSpotCandidates(safeSpots) {
+    const samples = [];
+    for (const sp of safeSpots) {
+      if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.radius) || sp.radius <= 0) continue;
+      samples.push({ x: sp.x, y: sp.y });
+      for (const frac of [0.35, 0.7, 0.95]) {
+        for (let deg = 0; deg < 360; deg += 30) {
+          const rad = (deg * Math.PI) / 180;
+          samples.push({
+            x: sp.x + Math.sin(rad) * sp.radius * frac,
+            y: sp.y + Math.cos(rad) * sp.radius * frac
+          });
         }
       }
-      let bestSpotPt = null;
-      let bestSpotDist = -1;
-      for (const pt of samples) {
-        if (!_isPointInsideIndoorPlacementBounds(d, pt.x, pt.y)) continue;
-        if (!d.isPointSafe(pt.x, pt.y, true)) continue;
-        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
-        if (dPlayer > bestSpotDist) {
-          bestSpotDist = dPlayer;
-          bestSpotPt = pt;
-        }
-      }
-      return bestSpotDist > capR ? bestSpotPt : null;
-    };
-
-    if (d.isIndoorRoomActive()) {
-      const safeHalfW = Math.max(0, d.state.indoorRoom.halfW * 0.90);
-      const safeHalfL = Math.max(0, d.state.indoorRoom.halfL * 0.90);
-      if (safeHalfW <= 0 || safeHalfL <= 0) return null;
-
-      const candidates = [];
-      const bearings = [
-        baseHeading + 35,
-        baseHeading - 35,
-        baseHeading + 120,
-        baseHeading - 120,
-        45, 135, 225, 315, 0, 90, 180, 270
-      ];
-      for (const b of bearings) {
-        const rad = (d.normalizeDeg(b) * Math.PI) / 180;
-        const dx = Math.sin(rad);
-        const dy = Math.cos(rad);
-        const tX = Math.abs(dx) > 1e-6 ? safeHalfW / Math.abs(dx) : Infinity;
-        const tY = Math.abs(dy) > 1e-6 ? safeHalfL / Math.abs(dy) : Infinity;
-        const tMax = Math.min(tX, tY);
-        if (!Number.isFinite(tMax) || tMax <= 0) continue;
-        const desiredD = Math.min(tMax, Math.max(capR + 0.35, tMax * 0.72));
-        for (const distCand of [desiredD, tMax]) {
-          const cx = center.x + Math.max(-safeHalfW, Math.min(safeHalfW, dx * distCand));
-          const cy = center.y + Math.max(-safeHalfL, Math.min(safeHalfL, dy * distCand));
-          candidates.push({ x: cx, y: cy });
-        }
-      }
-      for (const sx of [-1, 1]) {
-        for (const sy of [-1, 1]) {
-          candidates.push({ x: center.x + sx * safeHalfW, y: center.y + sy * safeHalfL });
-        }
-      }
-
-      let best = null;
-      let bestDistFromPlayer = -1;
-      for (const pt of candidates) {
-        if (!d.isPointSafe(pt.x, pt.y, true)) continue;
-        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
-        if (dPlayer > capR + 0.01) {
-          return pt;
-        }
-        if (dPlayer > bestDistFromPlayer) {
-          bestDistFromPlayer = dPlayer;
-          best = pt;
-        }
-      }
-      if (bestDistFromPlayer > capR) return best;
-      return pickValidSafeSpotFallback();
     }
+    return samples;
+  }
 
+function _pickValidSafeSpotFallback(d, px, py, capR) {
+    const hasSafeSpots = d.state.mode === 'indoor' && Array.isArray(d.state.safeSpots) && d.state.safeSpots.length > 0;
+    if (!hasSafeSpots) return null;
+    const samples = _sampleSafeSpotCandidates(d.state.safeSpots);
+    let bestSpotPt = null;
+    let bestSpotDist = -1;
+    for (const pt of samples) {
+      if (!_isPointInsideIndoorPlacementBounds(d, pt.x, pt.y)) continue;
+      if (!d.isPointSafe(pt.x, pt.y, true)) continue;
+      const dPlayer = Math.hypot(pt.x - px, pt.y - py);
+      if (dPlayer > bestSpotDist) {
+        bestSpotDist = dPlayer;
+        bestSpotPt = pt;
+      }
+    }
+    return bestSpotDist > capR ? bestSpotPt : null;
+  }
+
+function _pickBestIndoorCandidate(d, candidates, px, py, capR) {
+    let best = null;
+    let bestDistFromPlayer = -1;
+    for (const pt of candidates) {
+      if (!d.isPointSafe(pt.x, pt.y, true)) continue;
+      const dPlayer = Math.hypot(pt.x - px, pt.y - py);
+      if (dPlayer > capR + 0.01) return pt;
+      if (dPlayer > bestDistFromPlayer) {
+        bestDistFromPlayer = dPlayer;
+        best = pt;
+      }
+    }
+    if (bestDistFromPlayer > capR) return best;
+    return _pickValidSafeSpotFallback(d, px, py, capR);
+  }
+
+function _computeIndoorRoomIntroPosition(d, center, px, py, capR, baseHeading) {
+    const safeHalfW = Math.max(0, d.state.indoorRoom.halfW * 0.90);
+    const safeHalfL = Math.max(0, d.state.indoorRoom.halfL * 0.90);
+    if (safeHalfW <= 0 || safeHalfL <= 0) return null;
+
+    const candidates = [];
+    const bearings = [
+      baseHeading + 35,
+      baseHeading - 35,
+      baseHeading + 120,
+      baseHeading - 120,
+      45, 135, 225, 315, 0, 90, 180, 270
+    ];
+    for (const b of bearings) {
+      const rad = (d.normalizeDeg(b) * Math.PI) / 180;
+      const dx = Math.sin(rad);
+      const dy = Math.cos(rad);
+      const tX = Math.abs(dx) > 1e-6 ? safeHalfW / Math.abs(dx) : Infinity;
+      const tY = Math.abs(dy) > 1e-6 ? safeHalfL / Math.abs(dy) : Infinity;
+      const tMax = Math.min(tX, tY);
+      if (!Number.isFinite(tMax) || tMax <= 0) continue;
+      const desiredD = Math.min(tMax, Math.max(capR + 0.35, tMax * 0.72));
+      for (const distCand of [desiredD, tMax]) {
+        const cx = center.x + Math.max(-safeHalfW, Math.min(safeHalfW, dx * distCand));
+        const cy = center.y + Math.max(-safeHalfL, Math.min(safeHalfL, dy * distCand));
+        candidates.push({ x: cx, y: cy });
+      }
+    }
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        candidates.push({ x: center.x + sx * safeHalfW, y: center.y + sy * safeHalfL });
+      }
+    }
+    return _pickBestIndoorCandidate(d, candidates, px, py, capR);
+  }
+
+function _computeIndoorRadiusIntroPosition(d, center, px, py, capR, baseHeading) {
     const r = Number(d.state.indoorRadiusM);
     if (!Number.isFinite(r) || r < 2 || r > 20) return null;
     const maxSafeR = r * 0.90;
@@ -280,67 +283,90 @@ function _computeIntroductoryIndoorPosition(d) {
     const offX = px - center.x;
     const offY = py - center.y;
     if (Math.hypot(offX, offY) > 0.15) {
-      const oppDeg = (Math.atan2(-offX, -offY) * 180) / Math.PI;
-      bearings.unshift(oppDeg);
+      bearings.unshift((Math.atan2(-offX, -offY) * 180) / Math.PI);
     }
 
-    let best = null;
-    let bestDistFromPlayer = -1;
+    const candidates = [];
     for (const b of bearings) {
       const rad = (d.normalizeDeg(b) * Math.PI) / 180;
       for (const distCand of [desiredR, maxSafeR]) {
         const clampedD = Math.min(maxSafeR, distCand);
-        const pt = {
+        candidates.push({
           x: center.x + Math.sin(rad) * clampedD,
           y: center.y + Math.cos(rad) * clampedD
-        };
-        if (!d.isPointSafe(pt.x, pt.y, true)) continue;
-        const dPlayer = Math.hypot(pt.x - px, pt.y - py);
-        if (dPlayer > capR + 0.01) {
-          return pt;
-        }
-        if (dPlayer > bestDistFromPlayer) {
-          bestDistFromPlayer = dPlayer;
-          best = pt;
-        }
+        });
       }
     }
-    if (bestDistFromPlayer > capR) return best;
-    return pickValidSafeSpotFallback();
+    return _pickBestIndoorCandidate(d, candidates, px, py, capR);
+  }
+
+function _computeIntroductoryIndoorPosition(d) {
+    const center = d.state.parkCenter || { x: 0, y: 0 };
+    const px = Number.isFinite(d.state.player.x) ? d.state.player.x : center.x;
+    const py = Number.isFinite(d.state.player.y) ? d.state.player.y : center.y;
+    const capR = d.captureRadius();
+    const baseHeading = Number.isFinite(d.state.player.heading) ? d.state.player.heading : 0;
+
+    if (d.isIndoorRoomActive()) {
+      return _computeIndoorRoomIntroPosition(d, center, px, py, capR, baseHeading);
+    }
+    return _computeIndoorRadiusIntroPosition(d, center, px, py, capR, baseHeading);
+  }
+
+function _handleEmptySpawnRecovery(d) {
+    if (d.state.mode === 'indoor') {
+      _enterIndoorNoValidPlacementRecovery(d, { clearUnfound: true, fallbackMsg: d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn });
+      return;
+    }
+    d.state.running = false;
+    d.state.pendingRespawns = [];
+    d.state.deferredPortalRespawn = null;
+    d.state.emptyHuntElapsedSec = 0;
+    d.stopTickLoop();
+    d.btnStart.classList.remove('warn');
+    d.btnStart.classList.add('primary');
+    d.btnAnnounce.disabled = true;
+    d.setLabelWithIcon(d.btnStart, d.state.toneStyle === 'explorer' ? d.t().explorerStartBtn : d.t().start);
+    d.syncSessionControlRow();
+    if (!d.isBrowsingMenus()) {
+      d.speakSystem(d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn, true);
+    }
+  }
+
+function _trySpawnIntroHuntTarget(d, rules) {
+    if (!(d.state.introHunt && d.state.introHunt.active && d.state.mode === 'indoor' && d.state.tutorialStep === 0)) {
+      return null;
+    }
+    const pipArch = d.getCreatureById('cricket');
+    if (!pipArch) return null;
+    const pos = _computeIntroductoryIndoorPosition(d);
+    if (!pos) {
+      _enterIndoorNoValidPlacementRecovery(d, { clearUnfound: true });
+      return false;
+    }
+    d.state.targets.push(d.createTarget(pipArch, pos.x, pos.y, rules, {
+      uid: `intro-${pipArch.id}-${d.nowEpoch()}`,
+      lastPlayedAt: d.nowPerf() - pipArch.intervalMs + 250,
+      noTimeout: true
+    }));
+    if (!d.isBrowsingMenus()) d.renderUI();
+    d.resetRoundStats();
+    return true;
   }
 
 function _spawnParkTargets(d, announce = true, opts = {}) {
     d.clearTargets();
-    if (!opts.keepBanner) {
-      d.dismissLevelBanner();
-    }
+    if (!opts.keepBanner) d.dismissLevelBanner();
     if (d.state.mode === 'indoor') {
-      if (!opts.keepParkCenter) {
-        d.state.parkCenter = { x: 0, y: 0 };
-      }
+      if (!opts.keepParkCenter) d.state.parkCenter = { x: 0, y: 0 };
     } else if (!opts.keepParkCenter && !(d.state.outdoorAreaMode === 'custom' && d.hasActiveCustomZone())) {
       d.state.parkCenter = { x: d.state.player.x, y: d.state.player.y };
     }
 
     const rules = d.getActiveLevelRules();
-    if (d.state.introHunt && d.state.introHunt.active && d.state.mode === 'indoor' && d.state.tutorialStep === 0) {
-      const pipArch = d.getCreatureById('cricket');
-      if (pipArch) {
-        const pos = _computeIntroductoryIndoorPosition(d);
-        if (!pos) {
-          _enterIndoorNoValidPlacementRecovery(d, { clearUnfound: true });
-          return false;
-        }
-        d.state.targets.push(d.createTarget(pipArch, pos.x, pos.y, rules, {
-          uid: `intro-${pipArch.id}-${d.nowEpoch()}`,
-          lastPlayedAt: d.nowPerf() - pipArch.intervalMs + 250,
-          noTimeout: true
-        }));
-        if (!d.isBrowsingMenus()) d.renderUI();
-        d.resetRoundStats();
-        return true;
-      }
-    }
+    const introResult = _trySpawnIntroHuntTarget(d, rules);
+    if (introResult !== null) return introResult;
+
     const ROUND_SIZE = Math.min(rules.maxActive, d.CREATURES.length);
     const col = d.loadCollection();
     const undiscovered = d.CREATURES.filter((c) => !(col.counts[c.id] > 0)).sort(() => d.rand() - 0.5);
@@ -363,25 +389,10 @@ function _spawnParkTargets(d, announce = true, opts = {}) {
     if (!d.isBrowsingMenus()) d.renderUI();
     d.resetRoundStats();
     if (positions.length === 0) {
-      if (d.state.mode === 'indoor') {
-        _enterIndoorNoValidPlacementRecovery(d, { clearUnfound: true, fallbackMsg: d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn });
-      } else {
-        d.state.running = false;
-        d.state.pendingRespawns = [];
-        d.state.deferredPortalRespawn = null;
-        d.state.emptyHuntElapsedSec = 0;
-        d.stopTickLoop();
-        d.btnStart.classList.remove('warn');
-        d.btnStart.classList.add('primary');
-        d.btnAnnounce.disabled = true;
-        d.setLabelWithIcon(d.btnStart, d.state.toneStyle === 'explorer' ? d.t().explorerStartBtn : d.t().start);
-        d.syncSessionControlRow();
-        if (!d.isBrowsingMenus()) {
-          d.speakSystem(d.t().msgNoSafeSpawnRecover || d.t().msgNoSafeSpawn, true);
-        }
-      }
+      _handleEmptySpawnRecovery(d);
       return false;
-    } else if (announce && d.state.running && !d.isBrowsingMenus()) {
+    }
+    if (announce && d.state.running && !d.isBrowsingMenus()) {
       d.speakSystem(d.t().msgStartDyn(d.state.targets.length, d.isRiddlesActive()), true, ['start_round']);
     }
     return true;

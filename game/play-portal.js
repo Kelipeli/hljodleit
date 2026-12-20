@@ -279,12 +279,13 @@ function _recordAndAnnounceStoryHomecoming(d, creatureIds, opts = {}) {
     return { progress: afterProg, newlyUnlocked, unlockText };
   }
 
-function _deliverCarriedToPortal(d, opts = {}) {
+function _canDeliverToPortal(d, opts) {
     if (!d.state.carriedCreatures.length) return false;
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, waiting for intro choice, audio recovery, position confirmation, or while outdoor GPS is unreliable.
     if (!d.state.running || d.state.activeRiddle || d.state.activeMovement || d.isBrowsingMenus() || d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice || d.isPositionConfirmationRequired()) return false;
     if (d.isAudioContextUnavailable()) {
-      if (d.get_audioCtx().state === 'interrupted' || d.get_audioCtx().state === 'closed' || !d._audioDirector.getAudioResumePromise()) {
+      const ctxState = d.get_audioCtx().state;
+      if (ctxState === 'interrupted' || ctxState === 'closed' || !d._audioDirector.getAudioResumePromise()) {
         d.showAudioRecoveryBanner();
       }
       return false;
@@ -296,6 +297,109 @@ function _deliverCarriedToPortal(d, opts = {}) {
       if (opts && opts.manualCheckIn) d.speakSystem(d.t().msgGpsUnreliableStop, true);
       return false;
     }
+    return true;
+  }
+
+function _deliverTutorialPortal(d, carried, firstDeliveredId) {
+    const tutHomeRes = _recordAndAnnounceStoryHomecoming(d, carried.map((c) => c.id), { fromTutorial: true });
+    d.playFairytalePortalOpenFanfare();
+    d.haptic([40, 35, 60, 35, 90]);
+    const doneMsg = tutHomeRes.unlockText ? `${d.getTutorialDoneText()} ${tutHomeRes.unlockText}` : d.getTutorialDoneText();
+    const fireFinish = d.schedulePendingTutorialAction('finish', 2600, {
+      silentDone: true,
+      firstDeliveredId
+    });
+    _playPortalVoice(d, 'delivered_1', doneMsg, doneMsg, fireFinish, true);
+    d.renderCollection();
+    d.updateSummaryBox();
+    d.renderUI(undefined, true);
+  }
+
+function _deliverIntroHuntPortal(d, count, firstArch, firstName) {
+    d.state.introHunt.active = false;
+    d.state.introHunt.completed = true;
+    d.state.introHuntCompleted = true;
+    if (d.state.ageProfile === 'under6') {
+      d.state.starTokens = (d.state.starTokens || 0) + 1;
+    } else {
+      d.state.score += count * 50;
+    }
+    d.saveScoreRecord(d.state.score, d.state.level);
+    d.savePrefs();
+    d.playFairytalePortalOpenFanfare();
+    d.haptic([40, 35, 60, 35, 90]);
+    d.renderCollection();
+    d.showIntroNextActionCard(firstName || (firstArch && firstArch.id) || '');
+    d.renderUI(undefined, true);
+  }
+
+function _makePortalHomecomingHandler(d, firstDeliveredId) {
+    return firstDeliveredId ? () => {
+      d.playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
+    } : null;
+  }
+
+function _deliverUnder6Portal(d, count, firstDeliveredId, L) {
+    d.state.starTokens = (d.state.starTokens || 0) + 1;
+    const crowns = Math.floor(d.state.starTokens / 3);
+    const inCrown = d.state.starTokens % 3;
+    const gotCrown = inCrown === 0;
+    if (gotCrown && crowns + 1 > d.state.level) d.state.level = crowns + 1;
+    d.saveScoreRecord(d.state.score, d.state.level);
+    d.state.hudFlashText = L.under6CatchToast(gotCrown ? 3 : inCrown, gotCrown);
+    d.state.hudFlashType = 'flash';
+    d.state.hudFlashUntil = d.nowPerf() + 5000;
+    const starMsg = gotCrown ? L.msgUnder6PortalCrown(crowns) : L.msgUnder6PortalStar(count, inCrown);
+    if (gotCrown) d.playLevelUpFanfare();
+    else d.playFairytalePortalOpenFanfare();
+    d.haptic([40, 35, 60, 35, 90]);
+    _playPortalVoice(d, count > 1 ? 'delivered_many' : 'delivered_1', starMsg, starMsg, _makePortalHomecomingHandler(d, firstDeliveredId), true);
+  }
+
+function _deliverStandardPortal(d, count, firstName, firstDeliveredId, portalHomeRes, portalWalkGoalDone, L) {
+    const bonus = count * 50;
+    d.state.score += bonus;
+    d.saveScoreRecord(d.state.score, d.state.level);
+
+    d.state.hudFlashText = L.portalBonusToast(count, bonus);
+    d.state.hudFlashType = 'flash';
+    d.state.hudFlashUntil = d.nowPerf() + 5000;
+
+    const msgBase = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
+    const expBase = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
+    const goalSuffix = (portalWalkGoalDone && typeof L.msgWalkGoalDone === 'function') ? ` ${L.msgWalkGoalDone(portalWalkGoalDone)}` : '';
+    const unlockSuffix = portalHomeRes.unlockText ? ` ${portalHomeRes.unlockText}` : '';
+    const msg = `${msgBase}${unlockSuffix}${goalSuffix}`;
+    const expMsg = `${expBase}${unlockSuffix}${goalSuffix}`;
+    const clipKey = count > 1 ? 'delivered_many' : 'delivered_1';
+    const afterHome = _makePortalHomecomingHandler(d, firstDeliveredId);
+
+    const newLevel = d.getLevelForScore(d.state.score);
+    if (newLevel > d.state.level) {
+      const playLvlVoice = _triggerLevelUp(d, newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus), waitForExternalChain: true, afterLevelVoice: afterHome });
+      _playPortalVoice(d, clipKey, msg, expMsg, playLvlVoice, false);
+      return true;
+    }
+
+    d.playFairytalePortalOpenFanfare();
+    d.haptic([40, 35, 60, 35, 90]);
+    _playPortalVoice(d, clipKey, msg, expMsg, afterHome, true);
+    return false;
+  }
+
+function _triggerPostPortalRespawn(d, def) {
+    const activeLeft = d.state.targets.filter((tg) => !tg.found).length;
+    if (def && def.spawnFullWave) {
+      d.spawnParkTargets(false, { keepBanner: d.state.levelBannerOpen, keepParkCenter: _isHomePortalActive(d) });
+    } else if (def) {
+      d.scheduleRespawn(Math.min(1.8, def.delaySec || 1.8), 'catch', def.avoidArchId);
+    } else if (activeLeft === 0 && d.state.pendingRespawns.length === 0) {
+      d.spawnParkTargets(false, { keepParkCenter: _isHomePortalActive(d) });
+    }
+  }
+
+function _deliverCarriedToPortal(d, opts = {}) {
+    if (!_canDeliverToPortal(d, opts)) return false;
     const hadPortalFocus = d.isFocusInside(d.portalBanner);
     const L = d.t();
     const carried = d.state.carriedCreatures.slice();
@@ -321,18 +425,7 @@ function _deliverCarriedToPortal(d, opts = {}) {
     // Tutorial Step 5 completion: sending the tutorial Cricket through the Fairytale Portal finishes Tutorial!
     const firstDeliveredId = carried[0] ? carried[0].id : null;
     if (d.state.tutorialStep > 0) {
-      const tutHomeRes = _recordAndAnnounceStoryHomecoming(d, carried.map((c) => c.id), { fromTutorial: true });
-      d.playFairytalePortalOpenFanfare();
-      d.haptic([40, 35, 60, 35, 90]);
-      const doneMsg = tutHomeRes.unlockText ? `${d.getTutorialDoneText()} ${tutHomeRes.unlockText}` : d.getTutorialDoneText();
-      const fireFinish = d.schedulePendingTutorialAction('finish', 2600, {
-        silentDone: true,
-        firstDeliveredId
-      });
-      _playPortalVoice(d, 'delivered_1', doneMsg, doneMsg, fireFinish, true);
-      d.renderCollection();
-      d.updateSummaryBox();
-      d.renderUI(undefined, true);
+      _deliverTutorialPortal(d, carried, firstDeliveredId);
       return true;
     }
 
@@ -345,86 +438,18 @@ function _deliverCarriedToPortal(d, opts = {}) {
     d.state.deferredPortalRespawn = null;
 
     if (d.state.introHunt && d.state.introHunt.active) {
-      d.state.introHunt.active = false;
-      d.state.introHunt.completed = true;
-      d.state.introHuntCompleted = true;
-      if (d.state.ageProfile === 'under6') {
-        d.state.starTokens = (d.state.starTokens || 0) + 1;
-      } else {
-        d.state.score += count * 50;
-      }
-      d.saveScoreRecord(d.state.score, d.state.level);
-      d.savePrefs();
-      d.playFairytalePortalOpenFanfare();
-      d.haptic([40, 35, 60, 35, 90]);
-      d.renderCollection();
-      d.showIntroNextActionCard(firstName || (firstArch && firstArch.id) || '');
-      d.renderUI(undefined, true);
+      _deliverIntroHuntPortal(d, count, firstArch, firstName);
       return true;
     }
 
     // Under-6: reward Fairytale Portal delivery with a joyful Star Token / Star Crown (zero point numbers!)
     if (d.state.ageProfile === 'under6') {
-      d.state.starTokens = (d.state.starTokens || 0) + 1;
-      const crowns = Math.floor(d.state.starTokens / 3);
-      const inCrown = d.state.starTokens % 3;
-      const gotCrown = inCrown === 0;
-      if (gotCrown && crowns + 1 > d.state.level) d.state.level = crowns + 1;
-      d.saveScoreRecord(d.state.score, d.state.level);
-      d.state.hudFlashText = L.under6CatchToast(gotCrown ? 3 : inCrown, gotCrown);
-      d.state.hudFlashType = 'flash';
-      d.state.hudFlashUntil = d.nowPerf() + 5000;
-      const starMsg = gotCrown ? L.msgUnder6PortalCrown(crowns) : L.msgUnder6PortalStar(count, inCrown);
-      if (gotCrown) d.playLevelUpFanfare();
-      else d.playFairytalePortalOpenFanfare();
-      d.haptic([40, 35, 60, 35, 90]);
-      const afterUnder6Portal = firstDeliveredId ? () => {
-        d.playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
-      } : null;
-      _playPortalVoice(d, count > 1 ? 'delivered_many' : 'delivered_1', starMsg, starMsg, afterUnder6Portal, true);
-    } else {
-      const bonus = count * 50;
-      d.state.score += bonus;
-      d.saveScoreRecord(d.state.score, d.state.level);
-
-      d.state.hudFlashText = L.portalBonusToast(count, bonus);
-      d.state.hudFlashType = 'flash';
-      d.state.hudFlashUntil = d.nowPerf() + 5000;
-
-      const msgBase = count > 1 ? L.msgPortalDeliveredMany(count, bonus) : L.msgPortalDelivered1(firstName, bonus);
-      const expBase = count > 1 ? L.explorerMsgDeliveredMany(count, bonus) : L.explorerMsgDelivered1(firstName, bonus);
-      const goalSuffix = (portalWalkGoalDone && typeof L.msgWalkGoalDone === 'function') ? ` ${L.msgWalkGoalDone(portalWalkGoalDone)}` : '';
-      const unlockSuffix = portalHomeRes.unlockText ? ` ${portalHomeRes.unlockText}` : '';
-      const msg = `${msgBase}${unlockSuffix}${goalSuffix}`;
-      const expMsg = `${expBase}${unlockSuffix}${goalSuffix}`;
-
-      const newLevel = d.getLevelForScore(d.state.score);
-      if (newLevel > d.state.level) {
-        const afterLvlHome = firstDeliveredId ? () => {
-          d.playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
-        } : null;
-        const playLvlVoice = _triggerLevelUp(d, newLevel, { deferSpawn: false, leadToast: L.portalBonusToast(count, bonus), waitForExternalChain: true, afterLevelVoice: afterLvlHome });
-        _playPortalVoice(d, count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, playLvlVoice, false);
-        return true;
-      }
-
-      d.playFairytalePortalOpenFanfare();
-      d.haptic([40, 35, 60, 35, 90]);
-      const afterPortalVoice = firstDeliveredId ? () => {
-        d.playCharacterReaction(firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
-      } : null;
-      _playPortalVoice(d, count > 1 ? 'delivered_many' : 'delivered_1', msg, expMsg, afterPortalVoice, true);
+      _deliverUnder6Portal(d, count, firstDeliveredId, L);
+    } else if (_deliverStandardPortal(d, count, firstName, firstDeliveredId, portalHomeRes, portalWalkGoalDone, L)) {
+      return true;
     }
 
-    const activeLeft = d.state.targets.filter((tg) => !tg.found).length;
-    if (def && def.spawnFullWave) {
-      d.spawnParkTargets(false, { keepBanner: d.state.levelBannerOpen, keepParkCenter: _isHomePortalActive(d) });
-    } else if (def) {
-      d.scheduleRespawn(Math.min(1.8, def.delaySec || 1.8), 'catch', def.avoidArchId);
-    } else if (activeLeft === 0 && d.state.pendingRespawns.length === 0) {
-      d.spawnParkTargets(false, { keepParkCenter: _isHomePortalActive(d) });
-    }
-
+    _triggerPostPortalRespawn(d, def);
     d.renderCollection();
     d.updateSummaryBox();
     d.renderUI(undefined, true);

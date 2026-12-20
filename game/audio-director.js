@@ -39,6 +39,14 @@
       this.activeTestPanner = null;
       this.mediaAnchorRetryTimer = null;
       this.wakeLockRequestPromise = null;
+      this.activeWakeLock = null;
+      this.wakeLockReleaseHandler = null;
+    }
+
+    reportAudioDiag(event) {
+      if (this.deps && typeof this.deps.recordDiag === 'function') {
+        try { this.deps.recordDiag('audio', event); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      }
     }
 
     getAudioResumePromise() { return this.audioResumePromise; }
@@ -273,6 +281,29 @@
       }
     }
 
+    updateSrBusyEstimate(text, interrupt) {
+      const d = this.deps;
+      const srTxt = String(text || '').trim();
+      if (!srTxt) return;
+      const estSrMs = Math.min(6000, Math.max(1800, Math.round((srTxt.length / 14) * 1000)));
+      const nowSr = d.nowPerf();
+      d.state.srBusyUntilMs = interrupt ? (nowSr + estSrMs) : Math.max(d.state.srBusyUntilMs || 0, nowSr + estSrMs);
+    }
+
+    playOfflineSysKeys(sysKeys, interrupt, onEnded, queueOpts) {
+      const d = this.deps;
+      if (!interrupt && d.voice.isBusy()) {
+        if (typeof onEnded === 'function') onEnded();
+        return false;
+      }
+      if (interrupt) this.stopAllVoice();
+      else this.stopActiveVoiceNodesOnly({ cancelSynth: false });
+      d.voice.setVoiceSafetyUntil(d.nowPerf() + 3000);
+      this.updateContinuousSpeechDucking();
+      this.playSysClipQueue(sysKeys, onEnded, queueOpts);
+      return true;
+    }
+
     speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) {
       const d = this.deps;
       const state = d.state;
@@ -282,14 +313,7 @@
       const bothOff = (!d.chkSrMode || !d.chkSrMode.checked) && (!d.chkSpeech || !d.chkSpeech.checked);
       d.announceSR(text, bothOff);
       if (d.chkSrMode.checked || !d.chkSpeech.checked) {
-        if (d.chkSrMode.checked) {
-          const srTxt = String(text || '').trim();
-          if (srTxt) {
-            const estSrMs = Math.min(6000, Math.max(1800, Math.round((srTxt.length / 14) * 1000)));
-            const nowSr = d.nowPerf();
-            state.srBusyUntilMs = interrupt ? (nowSr + estSrMs) : Math.max(state.srBusyUntilMs || 0, nowSr + estSrMs);
-          }
-        }
+        if (d.chkSrMode.checked) this.updateSrBusyEstimate(text, interrupt);
         if (typeof onEnded === 'function') onEnded();
         return true;
       }
@@ -297,16 +321,7 @@
       const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && d.getVoiceBus()
         && sysKeys.every((k) => d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
       if (hasOfflineKeys) {
-        if (!interrupt && d.voice.isBusy()) {
-          if (typeof onEnded === 'function') onEnded();
-          return false;
-        }
-        if (interrupt) this.stopAllVoice();
-        else this.stopActiveVoiceNodesOnly({ cancelSynth: false });
-        d.voice.setVoiceSafetyUntil(d.nowPerf() + 3000);
-        this.updateContinuousSpeechDucking();
-        this.playSysClipQueue(sysKeys, onEnded, queueOpts);
-        return true;
+        return this.playOfflineSysKeys(sysKeys, interrupt, onEnded, queueOpts);
       }
       return this.speakViaSpeechSynthesis(text, interrupt, onEnded);
     }
@@ -377,6 +392,35 @@
       setSafe('stop', () => { if (d.state.running) d.setGameRunning(false, true); });
     }
 
+    tryPlayMediaAnchorEl(el) {
+      if (!el || typeof el.play !== 'function') return;
+      try {
+        const p = el.play();
+        if (p && typeof p.catch === 'function') p.catch((err) => { void err; });
+      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    }
+
+    scheduleMediaAnchorRetry() {
+      const d = this.deps;
+      if (this.mediaAnchorRetryTimer) clearTimeout(this.mediaAnchorRetryTimer);
+      if (!(d.state.running || d.isOutdoorRecordingActive()) || d.state.headsetMode !== 'handsfree') return;
+      this.mediaAnchorRetryTimer = setTimeout(() => {
+        this.mediaAnchorRetryTimer = null;
+        const ma = d.getMediaAnchor();
+        if ((d.state.running || d.isOutdoorRecordingActive()) && d.state.headsetMode === 'handsfree' && ma && ma.paused) {
+          this.tryPlayMediaAnchorEl(ma);
+        }
+      }, 120);
+    }
+
+    assertMediaSessionPlaying() {
+      if (!hasMediaSessionApi()) return;
+      try { navigator.mediaSession.playbackState = 'playing'; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      if (typeof navigator.mediaSession.setPositionState === 'function') {
+        try { navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      }
+    }
+
     reassertMediaAnchor() {
       const d = this.deps;
       const mediaAnchor = d.getMediaAnchor();
@@ -388,32 +432,10 @@
         mediaAnchor.loop = true;
         mediaAnchor.volume = 0.05;
         mediaAnchor.muted = false;
-        if (typeof mediaAnchor.play === 'function') {
-          try {
-            const p = mediaAnchor.play();
-            if (p && typeof p.catch === 'function') p.catch((err) => { void err; });
-          } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        }
-        if (this.mediaAnchorRetryTimer) clearTimeout(this.mediaAnchorRetryTimer);
-        if ((d.state.running || d.isOutdoorRecordingActive()) && d.state.headsetMode === 'handsfree') {
-          this.mediaAnchorRetryTimer = setTimeout(() => {
-            this.mediaAnchorRetryTimer = null;
-            const ma = d.getMediaAnchor();
-            if ((d.state.running || d.isOutdoorRecordingActive()) && d.state.headsetMode === 'handsfree' && ma && ma.paused && typeof ma.play === 'function') {
-              try {
-                const p2 = ma.play();
-                if (p2 && typeof p2.catch === 'function') p2.catch((err) => { void err; });
-              } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-            }
-          }, 120);
-        }
+        this.tryPlayMediaAnchorEl(mediaAnchor);
+        this.scheduleMediaAnchorRetry();
       }
-      if (hasMediaSessionApi()) {
-        try { navigator.mediaSession.playbackState = 'playing'; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        if (typeof navigator.mediaSession.setPositionState === 'function') {
-          try { navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        }
-      }
+      this.assertMediaSessionPlaying();
     }
 
     startMediaAnchor() {
@@ -477,7 +499,33 @@
           title = L.headsetMetaExploring(nearest.target.arch.icon || '', nearest.target.arch.names[state.lang], Math.max(1, Math.round(nearest.dist)), d.directionPhrase(d.relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading)));
         }
       }
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: L.title }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: L.title }); } catch (err) { this.reportAudioDiag(`media_metadata_failed: ${err && err.name ? err.name : 'error'}`); }
+    }
+
+    attachWakeLock(lock) {
+      this.detachWakeLockListener();
+      this.deps.state.wakeLock = lock;
+      if (typeof lock.addEventListener === 'function') {
+        const handler = () => {
+          if (this.deps.state.wakeLock === lock) {
+            this.detachWakeLockListener();
+            this.deps.state.wakeLock = null;
+          }
+        };
+        this.activeWakeLock = lock;
+        this.wakeLockReleaseHandler = handler;
+        lock.addEventListener('release', handler);
+      }
+    }
+
+    detachWakeLockListener() {
+      const lock = this.activeWakeLock || (this.deps.state && this.deps.state.wakeLock);
+      const handler = this.wakeLockReleaseHandler;
+      if (lock && handler && typeof lock.removeEventListener === 'function') {
+        try { lock.removeEventListener('release', handler); } catch (err) { this.reportAudioDiag(`wakelock_detach_failed: ${err && err.name ? err.name : 'error'}`); }
+      }
+      this.activeWakeLock = null;
+      this.wakeLockReleaseHandler = null;
     }
 
     async requestWakeLock() {
@@ -491,13 +539,12 @@
             try { await lock.release(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
             return;
           }
-          d.state.wakeLock = lock;
-          if (typeof lock.addEventListener === 'function') {
-            lock.addEventListener('release', () => {
-              if (d.state.wakeLock === lock) d.state.wakeLock = null;
-            });
+          this.attachWakeLock(lock);
+        } catch (err) {
+          if (!err || err.name !== 'NotAllowedError') {
+            this.reportAudioDiag(`wakelock_request_failed: ${err && err.name ? err.name : 'error'}`);
           }
-        } catch (_) { void _; /* expected optional API / best-effort teardown */ } finally {
+        } finally {
           this.wakeLockRequestPromise = null;
         }
       })();
@@ -505,16 +552,18 @@
     }
 
     async releaseWakeLock() {
+      this.detachWakeLockListener();
       const lock = this.deps.state.wakeLock;
       this.deps.state.wakeLock = null;
       if (lock) {
-        try { await lock.release(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        try { await lock.release(); } catch (err) { this.reportAudioDiag(`wakelock_release_failed: ${err && err.name ? err.name : 'error'}`); }
       }
     }
 
     reset() {
       this.clearTestAudioTimers();
       this.stopMediaAnchor(false);
+      this.detachWakeLockListener();
       this.audioResumePromise = null;
       this.lastDuckAudioCtx = null;
       this.lastDuckTargetGain = NaN;

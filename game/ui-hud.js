@@ -9,6 +9,47 @@
 (function (root) {
   'use strict';
 
+  function _createLocalRegistry() {
+    const entries = [];
+    function on(target, type, listener, options) {
+      if (!target || typeof target.addEventListener !== 'function' || typeof listener !== 'function') {
+        return function noopOff() {};
+      }
+      target.addEventListener(type, listener, options);
+      const rec = { target, type, listener, options, active: true };
+      entries.push(rec);
+      return function off() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener(type, listener, options);
+        }
+      };
+    }
+    function size() {
+      let n = 0;
+      for (let i = 0; i < entries.length; i++) if (entries[i].active) n += 1;
+      return n;
+    }
+    function dispose() {
+      while (entries.length > 0) {
+        const rec = entries.pop();
+        if (!rec.active) continue;
+        rec.active = false;
+        if (rec.target && typeof rec.target.removeEventListener === 'function') {
+          rec.target.removeEventListener(rec.type, rec.listener, rec.options);
+        }
+      }
+    }
+    return { on, size, dispose, reset: dispose };
+  }
+
+  function _resetDynReg(_c, key) {
+    if (!_c.dynRegs[key]) _c.dynRegs[key] = _createLocalRegistry();
+    _c.dynRegs[key].dispose();
+    return _c.dynRegs[key];
+  }
+
   function _clearLastIndoorRoomsSig(_c) { _c.lastIndoorRoomsSig = ''; }
 
   function _clearLastCollectionSig(_c) { _c.lastCollectionSig = ''; }
@@ -24,6 +65,7 @@
     const sig = `${_c.deps.state.lang}|${_c.deps.state.indoorPlayMode}|${_c.deps.state.indoorRoom.name || ''}|${JSON.stringify(rooms.map((r) => [r.id, r.name, r.widthM, r.lengthM]))}`;
     if (sig === _c.lastIndoorRoomsSig) return;
     _c.lastIndoorRoomsSig = sig;
+    const reg = _resetDynReg(_c, 'indoorRooms');
     _c.deps.indoorRoomList.innerHTML = '';
     rooms.forEach((rm) => {
       const row = document.createElement('div');
@@ -38,13 +80,13 @@
       btnLoad.className = 'small';
       btnLoad.textContent = L.loadRouteBtn;
       btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rm.name}`);
-      btnLoad.addEventListener('click', () => _c.deps.loadSavedIndoorRoomById(rm.id));
+      reg.on(btnLoad, 'click', () => _c.deps.loadSavedIndoorRoomById(rm.id));
       const btnDel = document.createElement('button');
       btnDel.type = 'button';
       btnDel.className = 'small warn';
       btnDel.textContent = L.deleteRouteBtn;
       btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rm.name}`);
-      btnDel.addEventListener('click', () => _c.deps.deleteSavedIndoorRoomById(rm.id));
+      reg.on(btnDel, 'click', () => _c.deps.deleteSavedIndoorRoomById(rm.id));
       acts.appendChild(btnLoad);
       acts.appendChild(btnDel);
       row.appendChild(span);
@@ -91,6 +133,7 @@
   function _renderStorybookCards(_c, L, sUi, ctx) {
       if (!_c.deps.storybookGrid) return;
       const { homecomingsTotal, unlockedSet, completedSet, needByChapter } = ctx;
+      const reg = _resetDynReg(_c, 'storybook');
       _c.deps.storybookGrid.innerHTML = '';
       _c.deps.STORYBOOK_CHAPTERS.forEach((ch) => {
         const interactiveScene = (_c.deps.StoryBank && _c.deps.StoryBank.scenes && _c.deps.StoryBank.scenes[ch.id]) ? _c.deps.StoryBank.scenes[ch.id] : null;
@@ -120,7 +163,7 @@
           const btnLbl = isInteractive ? sUi.btnPlay : L.readChapterBtn;
           _c.deps.setLabelWithIcon(btn, btnLbl);
           btn.setAttribute('aria-label', `${_c.deps.stripTrailingIcon(btnLbl)}: ${displayTitle}`);
-          btn.addEventListener('click', async () => {
+          reg.on(btn, 'click', async () => {
             _c.deps.stopFairytaleChorus();
             if (isInteractive) {
               _c.deps.openStoryScene(ch.id, { returnTab: 'collection' });
@@ -142,6 +185,7 @@
     }
 
   function _renderCreatureCollectionCards(_c, L, col) {
+      const reg = _resetDynReg(_c, 'collection');
       _c.deps.collectionGrid.innerHTML = '';
       _c.deps.CREATURES.forEach((c) => {
         const count = col.counts[c.id] || 0;
@@ -162,7 +206,7 @@
           btn.className = 'small';
           _c.deps.setLabelWithIcon(btn, L.playSoundBtn);
           btn.setAttribute('aria-label', `${_c.deps.stripTrailingIcon(L.playSoundBtn)}: ${c.names[_c.deps.state.lang]}`);
-          btn.addEventListener('click', async () => {
+          reg.on(btn, 'click', async () => {
             _c.deps.stopFairytaleChorus();
             _c.deps.initAudio();
             await _c.deps.loadEmbeddedSfx();
@@ -213,12 +257,124 @@
 
   function _loadSavedRoutes(_c) { return _c.deps.storage.loadSavedRoutes(); }
 
+  function _isRouteCompatible(_c, rt, isIndoor) {
+    if (isIndoor && rt.mode === 'gps') return false;
+    if (isIndoor && Number(rt.radius) > 20) return false;
+    if (!Array.isArray(rt.targets) || rt.targets.length === 0) return false;
+    const curRadius = _c.deps.activePlayRadiusM();
+    const roomActive = isIndoor && _c.deps.isIndoorRoomActive();
+    return !rt.targets.some((pt) => {
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return true;
+      if (roomActive) {
+        return Math.abs(pt.x) > _c.deps.state.indoorRoom.halfW * 0.90 + 1e-6 || Math.abs(pt.y) > _c.deps.state.indoorRoom.halfL * 0.90 + 1e-6;
+      }
+      if (isIndoor) {
+        return Math.hypot(pt.x, pt.y) > Math.max(0.25, (_c.deps.state.indoorRadiusM || curRadius) * 0.90) + 1e-6;
+      }
+      return false;
+    });
+  }
+
+  function _applyRouteSafeSpots(_c, rt, L) {
+    if (!Array.isArray(rt.safeSpots)) return;
+    _c.deps.state.safeSpots = rt.safeSpots
+      .filter((sp) => sp && typeof sp.x === 'number' && Number.isFinite(sp.x) && typeof sp.y === 'number' && Number.isFinite(sp.y))
+      .map((sp, spIdx) => ({
+        id: sp.id || `sp-${spIdx}`,
+        name: String(sp.name || L.safeSpotDefaultName(spIdx + 1)),
+        x: sp.x,
+        y: sp.y,
+        radius: Math.min(25, Math.max(0.5, Number(sp.radius) || 2.5))
+      }));
+    if (typeof _c.deps.renderSafeSpots === 'function') _c.deps.renderSafeSpots();
+    _c.deps.savePrefs();
+  }
+
+  function _applyRouteOsmData(_c, srcOsm) {
+    const osm = _c.deps.state.osm;
+    osm.active = Boolean(srcOsm.active);
+    if (srcOsm.mode && ['parks_paths', 'paths_only', 'off'].includes(srcOsm.mode)) osm.mode = srcOsm.mode;
+    if (Array.isArray(srcOsm.parks)) osm.parks = srcOsm.parks;
+    if (Array.isArray(srcOsm.paths)) {
+      osm.paths = srcOsm.paths;
+      osm.sampledPaths = _c.deps.Geo.sampleOsmPaths({ active: true, paths: osm.paths }, 4.0);
+    }
+    if (Array.isArray(srcOsm.hazards)) osm.hazards = srcOsm.hazards;
+    if (Array.isArray(srcOsm.streetLines)) osm.streetLines = srcOsm.streetLines;
+    if (Array.isArray(srcOsm.majorStreetLines)) osm.majorStreetLines = srcOsm.majorStreetLines;
+    if (Array.isArray(srcOsm.barrierLines)) osm.barrierLines = srcOsm.barrierLines;
+    if (Array.isArray(srcOsm.stairPaths)) osm.stairPaths = srcOsm.stairPaths;
+    if (srcOsm.counts && typeof srcOsm.counts === 'object') {
+      osm.counts = {
+        parks: Number(srcOsm.counts.parks) || 0,
+        paths: Number(srcOsm.counts.paths) || 0,
+        hazards: Number(srcOsm.counts.hazards) || 0,
+        stairs: Number(srcOsm.counts.stairs) || 0
+      };
+    }
+    if (srcOsm.origin && Number.isFinite(srcOsm.origin.lat) && Number.isFinite(srcOsm.origin.lon)) {
+      osm.origin = { lat: srcOsm.origin.lat, lon: srcOsm.origin.lon };
+    }
+    if (typeof srcOsm.statusKey === 'string') osm.statusKey = srcOsm.statusKey;
+    if (Array.isArray(srcOsm.statusArgs)) osm.statusArgs = srcOsm.statusArgs;
+    if (typeof srcOsm.preset === 'string') osm.preset = srcOsm.preset;
+    if (typeof srcOsm.isOfflinePack === 'boolean') osm.isOfflinePack = srcOsm.isOfflinePack;
+    if (typeof _c.deps.updateOsmStatusUI === 'function') _c.deps.updateOsmStatusUI();
+  }
+
+  function _loadSavedRoute(_c, rt, L) {
+    const isIndoor = _c.deps.state.mode === 'indoor';
+    if (!_isRouteCompatible(_c, rt, isIndoor)) {
+      _c.deps.speakSystem(L.msgRouteIncompatible, true);
+      return;
+    }
+    _c.deps.clearTargets();
+    _c.deps.dismissLevelBanner();
+    if (!isIndoor) {
+      _c.deps.state.playRadiusM = Math.min(250, Math.max(12, Math.round(rt.radius || _c.deps.state.playRadiusM)));
+      _c.deps.radiusSlider.value = String(_c.deps.state.playRadiusM);
+      _c.deps.syncSliderAria();
+      _c.deps.state.parkCenter = { x: _c.deps.state.player.x, y: _c.deps.state.player.y };
+      _applyRouteSafeSpots(_c, rt, L);
+    }
+    if (rt.osm && rt.osm.active) _applyRouteOsmData(_c, rt.osm);
+    rt.targets.forEach((pt, i) => {
+      const arch = _c.deps.CREATURES.find((c) => c.id === pt.id) || _c.deps.CREATURES[i % _c.deps.CREATURES.length];
+      _c.deps.state.targets.push(_c.deps.createTarget(arch, _c.deps.state.parkCenter.x + pt.x, _c.deps.state.parkCenter.y + pt.y, _c.deps.getActiveLevelRules(), {
+        uid: `route-${_c.deps.nowEpoch()}-${i}`
+      }));
+    });
+    _c.deps.resetRoundStats();
+    _renderUI(_c);
+    _c.deps.speakSystem(L.routeLoaded(rt.name));
+    _c.deps.closeSettings();
+  }
+
+  function _deleteSavedRoute(_c, btnDel, idx, L) {
+    const hadFocus = document.activeElement === btnDel;
+    const list = _loadSavedRoutes(_c);
+    const removed = list.splice(idx, 1)[0];
+    _c.deps.storage.saveRoutesList(list, 8);
+    _renderRoutes(_c);
+    if (hadFocus) {
+      const remainingDel = _c.deps.routeList ? _c.deps.routeList.querySelectorAll('button.small') : [];
+      if (remainingDel.length > 0) _c.deps.focusSafely(remainingDel[Math.min(idx * 2, remainingDel.length - 1)]);
+      else if (_c.deps.btnSaveRoute) _c.deps.focusSafely(_c.deps.btnSaveRoute);
+    }
+    if (removed) {
+      const delMsg = `${L.deleteRouteBtn}: ${removed.name}`;
+      _c.deps.addLog(delMsg);
+      _c.deps.speakSystem(delMsg, true);
+    }
+  }
+
   function _renderRoutes(_c) {
     const L = _c.deps.t();
     const routes = _loadSavedRoutes(_c);
     const sig = `${_c.deps.state.lang}|${JSON.stringify(routes.map((r) => [r.name, r.radius, r.targets.map((pt) => [pt.id, pt.x, pt.y])]))}`;
     if (sig === _c.lastRoutesSig) return;
     _c.lastRoutesSig = sig;
+    const reg = _resetDynReg(_c, 'routes');
     _c.deps.routeList.innerHTML = '';
     routes.forEach((rt, idx) => {
       const row = document.createElement('div');
@@ -233,112 +389,13 @@
       btnLoad.className = 'small';
       btnLoad.textContent = L.loadRouteBtn;
       btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
-      btnLoad.addEventListener('click', () => {
-        // Validate every target against the active play area BEFORE clearing the current game
-        const curRadius = _c.deps.activePlayRadiusM();
-        const isIndoor = _c.deps.state.mode === 'indoor';
-        const roomActive = isIndoor && _c.deps.isIndoorRoomActive();
-        const modeMismatch = Boolean(isIndoor && rt.mode === 'gps');
-        const emptyTargets = !Array.isArray(rt.targets) || rt.targets.length === 0;
-        const outOfRange = emptyTargets || rt.targets.some((pt) => {
-          if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return true;
-          if (roomActive) {
-            return Math.abs(pt.x) > _c.deps.state.indoorRoom.halfW * 0.90 + 1e-6 || Math.abs(pt.y) > _c.deps.state.indoorRoom.halfL * 0.90 + 1e-6;
-          }
-          if (isIndoor) {
-            return Math.hypot(pt.x, pt.y) > Math.max(0.25, (_c.deps.state.indoorRadiusM || curRadius) * 0.90) + 1e-6;
-          }
-          return false;
-        });
-        if (modeMismatch || outOfRange || (isIndoor && Number(rt.radius) > 20)) {
-          _c.deps.speakSystem(L.msgRouteIncompatible, true);
-          return;
-        }
-        _c.deps.clearTargets();
-        _c.deps.dismissLevelBanner();
-        if (!isIndoor) {
-          _c.deps.state.playRadiusM = Math.min(250, Math.max(12, Math.round(rt.radius || _c.deps.state.playRadiusM)));
-          _c.deps.radiusSlider.value = String(_c.deps.state.playRadiusM);
-          _c.deps.syncSliderAria();
-          _c.deps.state.parkCenter = { x: _c.deps.state.player.x, y: _c.deps.state.player.y };
-          if (Array.isArray(rt.safeSpots)) {
-            _c.deps.state.safeSpots = rt.safeSpots
-              .filter((sp) => sp && typeof sp.x === 'number' && Number.isFinite(sp.x) && typeof sp.y === 'number' && Number.isFinite(sp.y))
-              .map((sp, spIdx) => ({
-                id: sp.id || `sp-${spIdx}`,
-                name: String(sp.name || L.safeSpotDefaultName(spIdx + 1)),
-                x: sp.x,
-                y: sp.y,
-                radius: Math.min(25, Math.max(0.5, Number(sp.radius) || 2.5))
-              }));
-            if (typeof _c.deps.renderSafeSpots === 'function') _c.deps.renderSafeSpots();
-            _c.deps.savePrefs();
-          }
-        }
-        if (rt.osm && rt.osm.active) {
-          const srcOsm = rt.osm;
-          _c.deps.state.osm.active = Boolean(srcOsm.active);
-          if (srcOsm.mode && ['parks_paths', 'paths_only', 'off'].includes(srcOsm.mode)) _c.deps.state.osm.mode = srcOsm.mode;
-          if (Array.isArray(srcOsm.parks)) _c.deps.state.osm.parks = srcOsm.parks;
-          if (Array.isArray(srcOsm.paths)) {
-            _c.deps.state.osm.paths = srcOsm.paths;
-            _c.deps.state.osm.sampledPaths = _c.deps.Geo.sampleOsmPaths({ active: true, paths: _c.deps.state.osm.paths }, 4.0);
-          }
-          if (Array.isArray(srcOsm.hazards)) _c.deps.state.osm.hazards = srcOsm.hazards;
-          if (Array.isArray(srcOsm.streetLines)) _c.deps.state.osm.streetLines = srcOsm.streetLines;
-          if (Array.isArray(srcOsm.majorStreetLines)) _c.deps.state.osm.majorStreetLines = srcOsm.majorStreetLines;
-          if (Array.isArray(srcOsm.barrierLines)) _c.deps.state.osm.barrierLines = srcOsm.barrierLines;
-          if (Array.isArray(srcOsm.stairPaths)) _c.deps.state.osm.stairPaths = srcOsm.stairPaths;
-          if (srcOsm.counts && typeof srcOsm.counts === 'object') {
-            _c.deps.state.osm.counts = {
-              parks: Number(srcOsm.counts.parks) || 0,
-              paths: Number(srcOsm.counts.paths) || 0,
-              hazards: Number(srcOsm.counts.hazards) || 0,
-              stairs: Number(srcOsm.counts.stairs) || 0
-            };
-          }
-          if (srcOsm.origin && Number.isFinite(srcOsm.origin.lat) && Number.isFinite(srcOsm.origin.lon)) {
-            _c.deps.state.osm.origin = { lat: srcOsm.origin.lat, lon: srcOsm.origin.lon };
-          }
-          if (typeof srcOsm.statusKey === 'string') _c.deps.state.osm.statusKey = srcOsm.statusKey;
-          if (Array.isArray(srcOsm.statusArgs)) _c.deps.state.osm.statusArgs = srcOsm.statusArgs;
-          if (typeof srcOsm.preset === 'string') _c.deps.state.osm.preset = srcOsm.preset;
-          if (typeof srcOsm.isOfflinePack === 'boolean') _c.deps.state.osm.isOfflinePack = srcOsm.isOfflinePack;
-          if (typeof _c.deps.updateOsmStatusUI === 'function') _c.deps.updateOsmStatusUI();
-        }
-        rt.targets.forEach((pt, i) => {
-          const arch = _c.deps.CREATURES.find((c) => c.id === pt.id) || _c.deps.CREATURES[i % _c.deps.CREATURES.length];
-          _c.deps.state.targets.push(_c.deps.createTarget(arch, _c.deps.state.parkCenter.x + pt.x, _c.deps.state.parkCenter.y + pt.y, _c.deps.getActiveLevelRules(), {
-            uid: `route-${_c.deps.nowEpoch()}-${i}`
-          }));
-        });
-        _c.deps.resetRoundStats();
-        _renderUI(_c);
-        _c.deps.speakSystem(L.routeLoaded(rt.name));
-        _c.deps.closeSettings();
-      });
+      reg.on(btnLoad, 'click', () => _loadSavedRoute(_c, rt, L));
       const btnDel = document.createElement('button');
       btnDel.type = 'button';
       btnDel.className = 'small';
       btnDel.textContent = L.deleteRouteBtn;
       btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
-      btnDel.addEventListener('click', () => {
-        const hadFocus = document.activeElement === btnDel;
-        const list = _loadSavedRoutes(_c);
-        const removed = list.splice(idx, 1)[0];
-        _c.deps.storage.saveRoutesList(list, 8);
-        _renderRoutes(_c);
-        if (hadFocus) {
-          const remainingDel = _c.deps.routeList ? _c.deps.routeList.querySelectorAll('button.small') : [];
-          if (remainingDel.length > 0) _c.deps.focusSafely(remainingDel[Math.min(idx * 2, remainingDel.length - 1)]);
-          else if (_c.deps.btnSaveRoute) _c.deps.focusSafely(_c.deps.btnSaveRoute);
-        }
-        if (removed) {
-          const delMsg = `${L.deleteRouteBtn}: ${removed.name}`;
-          _c.deps.addLog(delMsg);
-          _c.deps.speakSystem(delMsg, true);
-        }
-      });
+      reg.on(btnDel, 'click', () => _deleteSavedRoute(_c, btnDel, idx, L));
       actions.appendChild(btnLoad);
       actions.appendChild(btnDel);
       row.appendChild(actions);
@@ -376,6 +433,45 @@
       return { portalActive, carriedCount, portalCap, portalEscortFull, homeDx, homeDy, homeDist, atPortal, showCviCard, showPortalBanner, showIndoorBoundaryBanner };
     }
 
+  function _setAriaDisabled(btn, ariaDis) {
+    if (!btn) return;
+    if (ariaDis === 'true') {
+      if (btn.getAttribute('aria-disabled') !== 'true') btn.setAttribute('aria-disabled', 'true');
+    } else if (btn.hasAttribute('aria-disabled')) {
+      btn.removeAttribute('aria-disabled');
+    }
+  }
+
+  function _syncInteractButtonState(_c, geom, nearest, capR) {
+    const blocked = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
+    const nativeDisabled = geom.portalEscortFull ? blocked : (!nearest || blocked);
+    const unavailable = geom.portalEscortFull ? blocked : (!nearest || nearest.dist > capR || blocked);
+    const ariaDisabled = (!nativeDisabled && unavailable) ? 'true' : 'false';
+    const btn = _c.deps.btnInteract;
+    const changed = Boolean(btn && (btn.disabled !== nativeDisabled || (btn.getAttribute('aria-disabled') || 'false') !== ariaDisabled));
+    if (btn && changed) {
+      btn.disabled = nativeDisabled;
+      _setAriaDisabled(btn, ariaDisabled);
+    }
+    return { nativeDisabled, ariaDisabled, changed };
+  }
+
+  function _syncCviCardVisibility(_c, showCviCard) {
+    const card = _c.deps.cviFocusCard;
+    const changed = Boolean(card && card.classList.contains('hidden') === showCviCard);
+    if (changed) {
+      const hadCviFocus = !showCviCard && _c.deps.isFocusInside(card);
+      const hadMainFocus = showCviCard && _c.deps.isFocusInside(_c.deps.mainPlayCard);
+      card.classList.toggle('hidden', !showCviCard);
+      if (_c.deps.mainPlayCard) _c.deps.mainPlayCard.classList.toggle('hidden', showCviCard);
+      if (typeof _c.deps.applyDisplayVisibility === 'function') _c.deps.applyDisplayVisibility();
+      if (hadCviFocus || hadMainFocus) _c.deps.restorePlayFocus();
+    } else if (_c.deps.mainPlayCard && _c.deps.mainPlayCard.classList.contains('hidden') !== showCviCard) {
+      _c.deps.mainPlayCard.classList.toggle('hidden', showCviCard);
+    }
+    return changed;
+  }
+
   function _syncHudVisibilityAndButtons(_c, geom, nearest, capR, activeR) {
       const { portalEscortFull, showCviCard, showPortalBanner, showIndoorBoundaryBanner } = geom;
       const portalBannerVisChanged = Boolean(_c.deps.portalBanner && _c.deps.portalBanner.classList.contains('hidden') === showPortalBanner);
@@ -388,31 +484,8 @@
         if (hadBoundaryFocus) _c.deps.restorePlayFocus();
       }
 
-      const nextInteractUnavailable = portalEscortFull
-        ? (!_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement)
-        : (!nearest || !_c.deps.state.running || nearest.dist > capR || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement);
-      const nextInteractNativeDisabled = portalEscortFull
-        ? (!_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement)
-        : (!nearest || !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement);
-      const nextInteractAriaDisabled = (!nextInteractNativeDisabled && nextInteractUnavailable) ? 'true' : 'false';
-      const interactStateChanged = Boolean(_c.deps.btnInteract && (_c.deps.btnInteract.disabled !== nextInteractNativeDisabled || _c.deps.btnInteract.getAttribute('aria-disabled') !== nextInteractAriaDisabled));
-      if (interactStateChanged) {
-        _c.deps.btnInteract.disabled = nextInteractNativeDisabled;
-        if (nextInteractAriaDisabled === 'true') _c.deps.btnInteract.setAttribute('aria-disabled', 'true');
-        else _c.deps.btnInteract.removeAttribute('aria-disabled');
-      }
-
-      const cviVisChanged = Boolean(_c.deps.cviFocusCard && _c.deps.cviFocusCard.classList.contains('hidden') === showCviCard);
-      if (cviVisChanged) {
-        const hadCviFocus = !showCviCard && _c.deps.isFocusInside(_c.deps.cviFocusCard);
-        const hadMainFocus = showCviCard && _c.deps.isFocusInside(_c.deps.mainPlayCard);
-        _c.deps.cviFocusCard.classList.toggle('hidden', !showCviCard);
-        if (_c.deps.mainPlayCard) _c.deps.mainPlayCard.classList.toggle('hidden', showCviCard);
-        if (typeof _c.deps.applyDisplayVisibility === 'function') _c.deps.applyDisplayVisibility();
-        if (hadCviFocus || hadMainFocus) _c.deps.restorePlayFocus();
-      } else if (_c.deps.mainPlayCard && _c.deps.mainPlayCard.classList.contains('hidden') !== showCviCard) {
-        _c.deps.mainPlayCard.classList.toggle('hidden', showCviCard);
-      }
+      const interact = _syncInteractButtonState(_c, geom, nearest, capR);
+      const cviVisChanged = _syncCviCardVisibility(_c, showCviCard);
 
       if (_c.deps.betaBannerWrap) {
         const hideBeta = Boolean(_c.deps.state.running);
@@ -424,16 +497,12 @@
       if (showCviCard) {
         if (_c.deps.btnCviHint && _c.deps.btnCviHint.disabled !== !_c.deps.state.running) _c.deps.btnCviHint.disabled = !_c.deps.state.running;
         if (_c.deps.btnCviAction) {
-          if (_c.deps.btnCviAction.disabled !== nextInteractNativeDisabled) _c.deps.btnCviAction.disabled = nextInteractNativeDisabled;
-          if (nextInteractAriaDisabled === 'true') {
-            if (_c.deps.btnCviAction.getAttribute('aria-disabled') !== 'true') _c.deps.btnCviAction.setAttribute('aria-disabled', 'true');
-          } else if (_c.deps.btnCviAction.hasAttribute('aria-disabled')) {
-            _c.deps.btnCviAction.removeAttribute('aria-disabled');
-          }
+          if (_c.deps.btnCviAction.disabled !== interact.nativeDisabled) _c.deps.btnCviAction.disabled = interact.nativeDisabled;
+          _setAriaDisabled(_c.deps.btnCviAction, interact.ariaDisabled);
         }
       }
       _syncBeckonButtonState(_c, nearest, capR, activeR, portalEscortFull);
-      return interactStateChanged || portalBannerVisChanged || boundaryBannerVisChanged || cviVisChanged;
+      return interact.changed || portalBannerVisChanged || boundaryBannerVisChanged || cviVisChanged;
     }
 
   function _syncBeckonButtonState(_c, nearest, capR, activeR, portalEscortFull) {
@@ -564,117 +633,145 @@
       }
     }
 
+  function _syncCallHomeButtons(_c, L) {
+    const active = Boolean(_c.deps.state.callHomeActive);
+    const label = active ? L.callHomeActiveBtn : L.callHomeBtn;
+    _c.deps.setLabelWithIcon(_c.deps.btnCallHome, label);
+    if (_c.deps.btnCallHome.classList.contains('active') !== active) _c.deps.btnCallHome.classList.toggle('active', active);
+    if (_c.deps.btnCviCallHome) {
+      _c.deps.setLabelWithIcon(_c.deps.btnCviCallHome, label);
+      if (_c.deps.btnCviCallHome.classList.contains('active') !== active) _c.deps.btnCviCallHome.classList.toggle('active', active);
+    }
+  }
+
+  function _renderPortalEscortControls(_c, L, geom) {
+    const isExp = _c.deps.state.toneStyle === 'explorer';
+    if (_c.deps.btnAnnounce) {
+      _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, (isExp && L.explorerPortalAnnounceBtn) ? L.explorerPortalAnnounceBtn : L.portalAnnounceBtn);
+    }
+    const btn = _c.deps.btnInteract;
+    if (!btn) return;
+    const dis = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
+    if (btn.disabled !== dis) btn.disabled = dis;
+    const deliverLbl = (isExp && L.explorerPortalDeliverBtn) ? L.explorerPortalDeliverBtn : L.portalDeliverBtn;
+    const distPhrase = _c.deps.distancePhrase(geom.homeDist);
+    const walkLbl = (isExp && typeof L.explorerPortalInteractWalkBtn === 'function')
+      ? L.explorerPortalInteractWalkBtn(distPhrase)
+      : L.portalInteractWalkBtn(distPhrase);
+    _c.deps.setLabelWithIcon(btn, geom.atPortal ? deliverLbl : walkLbl);
+  }
+
+  function _renderGpsWaitingControls(_c, L, force) {
+    const waitTxt = L.modeGpsWaiting || 'Waiting for GPS';
+    if (_c.deps.state.showStats || force) _c.deps.setTextIfChanged(_c.deps.statNearest, waitTxt);
+    if (!_c.deps.btnInteract.disabled) _c.deps.btnInteract.disabled = true;
+    _setAriaDisabled(_c.deps.btnInteract, 'false');
+    _c.deps.setTextIfChanged(_c.deps.btnInteract, waitTxt);
+  }
+
+  function _renderNearestTargetControls(_c, L, nearest, capR, force) {
+    const rel = _c.deps.relativeAngleDeg(nearest.dx, nearest.dy, _c.deps.state.player.heading);
+    const clock = _c.deps.clockFaceFromRelDeg(rel);
+    const name = nearest.target.arch.names[_c.deps.state.lang];
+    const isIndoor = _c.deps.state.mode === 'indoor';
+    const distStr = isIndoor ? nearest.dist.toFixed(1) : String(Math.round(nearest.dist));
+    if (_c.deps.state.showStats || force) {
+      _c.deps.setTextIfChanged(_c.deps.statNearest, _c.deps.state.dirStyle === 'simple'
+        ? `${distStr}m • ${_c.deps.directionPhrase(rel)}`
+        : `${distStr}m • ${L.oclock(clock)}`);
+    }
+    const nativeDisabled = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
+    const outOfReach = nearest.dist > capR;
+    if (_c.deps.btnInteract.disabled !== nativeDisabled) _c.deps.btnInteract.disabled = nativeDisabled;
+    _setAriaDisabled(_c.deps.btnInteract, (!nativeDisabled && outOfReach) ? 'true' : 'false');
+    const readyLabel = _c.deps.isRiddlesActive() ? L.interactReady(name) : L.interactGreetNoRiddle(name);
+    const farDist = isIndoor ? Number(nearest.dist.toFixed(1)) : Math.round(nearest.dist);
+    _c.deps.setTextIfChanged(_c.deps.btnInteract, outOfReach ? L.interactFar(farDist) : readyLabel);
+  }
+
+  function _renderIdleTargetControls(_c, L, force) {
+    const idleLabel = _c.deps.state.introAwaitingChoice
+      ? (L.introNextHuntReadyStatus || L.introNextHuntBtn)
+      : (_c.deps.state.pendingRespawns.length > 0 ? L.respawningBadge : null);
+    if (_c.deps.state.showStats || force) _c.deps.setTextIfChanged(_c.deps.statNearest, idleLabel || L.allFoundStat);
+    if (!_c.deps.btnInteract.disabled) _c.deps.btnInteract.disabled = true;
+    _c.deps.setTextIfChanged(_c.deps.btnInteract, idleLabel || L.allFoundBtn);
+  }
+
   function _renderInteractAndNearest(_c, L, geom, nearest, capR, force) {
-      const callHomeCls = Boolean(_c.deps.state.callHomeActive);
-      _c.deps.setLabelWithIcon(_c.deps.btnCallHome, callHomeCls ? L.callHomeActiveBtn : L.callHomeBtn);
-      if (_c.deps.btnCallHome.classList.contains('active') !== callHomeCls) _c.deps.btnCallHome.classList.toggle('active', callHomeCls);
-      if (_c.deps.btnCviCallHome) {
-        _c.deps.setLabelWithIcon(_c.deps.btnCviCallHome, callHomeCls ? L.callHomeActiveBtn : L.callHomeBtn);
-        if (_c.deps.btnCviCallHome.classList.contains('active') !== callHomeCls) _c.deps.btnCviCallHome.classList.toggle('active', callHomeCls);
-      }
-      if (geom.portalEscortFull) {
-        const isExp = _c.deps.state.toneStyle === 'explorer';
-        if (_c.deps.btnAnnounce) _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, (isExp && L.explorerPortalAnnounceBtn) ? L.explorerPortalAnnounceBtn : L.portalAnnounceBtn);
-        if (_c.deps.btnInteract) {
-          const dis = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
-          if (_c.deps.btnInteract.disabled !== dis) _c.deps.btnInteract.disabled = dis;
-          const deliverLbl = (isExp && L.explorerPortalDeliverBtn) ? L.explorerPortalDeliverBtn : L.portalDeliverBtn;
-          const walkLbl = (isExp && typeof L.explorerPortalInteractWalkBtn === 'function')
-            ? L.explorerPortalInteractWalkBtn(_c.deps.distancePhrase(geom.homeDist))
-            : L.portalInteractWalkBtn(_c.deps.distancePhrase(geom.homeDist));
-          _c.deps.setLabelWithIcon(_c.deps.btnInteract, geom.atPortal ? deliverLbl : walkLbl);
-        }
-        return;
-      }
-      if (_c.deps.btnAnnounce) _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, L.announceBtn);
-      if (_c.deps.state.mode === 'gps' && !_c.deps.isGpsReady()) {
-        const waitTxt = L.modeGpsWaiting || 'Waiting for GPS';
-        if (_c.deps.state.showStats || force) _c.deps.setTextIfChanged(_c.deps.statNearest, waitTxt);
-        if (!_c.deps.btnInteract.disabled) _c.deps.btnInteract.disabled = true;
-        if (_c.deps.btnInteract.hasAttribute('aria-disabled')) _c.deps.btnInteract.removeAttribute('aria-disabled');
-        _c.deps.setTextIfChanged(_c.deps.btnInteract, waitTxt);
-      } else if (nearest) {
-        const rel = _c.deps.relativeAngleDeg(nearest.dx, nearest.dy, _c.deps.state.player.heading);
-        const clock = _c.deps.clockFaceFromRelDeg(rel);
-        const name = nearest.target.arch.names[_c.deps.state.lang];
-        const distStr = _c.deps.state.mode === 'indoor' ? nearest.dist.toFixed(1) : String(Math.round(nearest.dist));
-        if (_c.deps.state.showStats || force) {
-          _c.deps.setTextIfChanged(_c.deps.statNearest, _c.deps.state.dirStyle === 'simple'
-            ? `${distStr}m • ${_c.deps.directionPhrase(rel)}`
-            : `${distStr}m • ${L.oclock(clock)}`);
-        }
-        const nextNativeDisabled = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
-        const outOfReach = nearest.dist > capR;
-        if (_c.deps.btnInteract.disabled !== nextNativeDisabled) _c.deps.btnInteract.disabled = nextNativeDisabled;
-        if (!nextNativeDisabled && outOfReach) {
-          if (_c.deps.btnInteract.getAttribute('aria-disabled') !== 'true') _c.deps.btnInteract.setAttribute('aria-disabled', 'true');
-        } else if (_c.deps.btnInteract.hasAttribute('aria-disabled')) {
-          _c.deps.btnInteract.removeAttribute('aria-disabled');
-        }
-        _c.deps.setTextIfChanged(_c.deps.btnInteract, nearest.dist <= capR
-          ? (_c.deps.isRiddlesActive() ? L.interactReady(name) : L.interactGreetNoRiddle(name))
-          : L.interactFar(_c.deps.state.mode === 'indoor' ? Number(nearest.dist.toFixed(1)) : Math.round(nearest.dist)));
+    _syncCallHomeButtons(_c, L);
+    if (geom.portalEscortFull) {
+      _renderPortalEscortControls(_c, L, geom);
+      return;
+    }
+    if (_c.deps.btnAnnounce) _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, L.announceBtn);
+    if (_c.deps.state.mode === 'gps' && !_c.deps.isGpsReady()) {
+      _renderGpsWaitingControls(_c, L, force);
+    } else if (nearest) {
+      _renderNearestTargetControls(_c, L, nearest, capR, force);
+    } else {
+      _renderIdleTargetControls(_c, L, force);
+    }
+  }
+
+  function _computeCreatureBadge(_c, L, rules, tg) {
+    const rawDist = Math.hypot(tg.x - _c.deps.state.player.x, tg.y - _c.deps.state.player.y);
+    const dist = _c.deps.state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
+    if (tg.found) return { badgeClass: 'found', badgeText: L.badgeFound, showTimerIcon: false };
+    let badgeClass = '';
+    let badgeText = `${dist}m`;
+    let showTimerIcon = false;
+    if (_c.deps.state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
+      const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
+      if (rem <= 0) {
+        badgeClass = 'urgent';
+        badgeText = `${dist}m • ${L.overtimeBadge}`;
       } else {
-        const idleTxt = _c.deps.state.introAwaitingChoice ? (L.introNextHuntReadyStatus || L.introNextHuntBtn) : (_c.deps.state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundStat);
-        if (_c.deps.state.showStats || force) _c.deps.setTextIfChanged(_c.deps.statNearest, idleTxt);
-        if (!_c.deps.btnInteract.disabled) _c.deps.btnInteract.disabled = true;
-        _c.deps.setTextIfChanged(_c.deps.btnInteract, _c.deps.state.introAwaitingChoice ? (L.introNextHuntReadyStatus || L.introNextHuntBtn) : (_c.deps.state.pendingRespawns.length > 0 ? L.respawningBadge : L.allFoundBtn));
+        badgeClass = rem <= 6 ? 'urgent' : (rem <= 12 ? 'warn' : '');
+        badgeText = `${dist}m • ${rem}s `;
+        showTimerIcon = true;
       }
     }
+    return { badgeClass, badgeText, showTimerIcon };
+  }
 
   function _renderCreatureListDom(_c, L, rules, nearest) {
-      const idsKey = _c.deps.state.targets.map((tg) => `${tg.id || tg.arch.id}:${_c.deps.state.lang}`).join('|');
-      const canReuse = _c.deps.creatureList && _c.deps.creatureList._lastIdsKey === idsKey && _c.deps.creatureList._rowNodes && _c.deps.creatureList._rowNodes.length === _c.deps.state.targets.length;
-      if (canReuse) {
-        for (let i = 0; i < _c.deps.state.targets.length; i++) {
-          const tg = _c.deps.state.targets[i];
-          const row = _c.deps.creatureList._rowNodes[i];
-          const rawDist = Math.hypot(tg.x - _c.deps.state.player.x, tg.y - _c.deps.state.player.y);
-          const dist = _c.deps.state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
-          const cls = 'creature-pill' + (tg.found ? ' found' : nearest && nearest.target === tg ? ' nearest' : '');
-          if (row.pill.className !== cls) row.pill.className = cls;
-          let badgeClass = tg.found ? 'found' : '';
-          let badgeText = tg.found ? L.badgeFound : `${dist}m`;
-          let showTimerIcon = false;
-          if (!tg.found && _c.deps.state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
-            const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
-            if (rem <= 0) { badgeClass = 'urgent'; badgeText = `${dist}m • ${L.overtimeBadge}`; }
-            else { if (rem <= 6) badgeClass = 'urgent'; else if (rem <= 12) badgeClass = 'warn'; badgeText = `${dist}m • ${rem}s `; showTimerIcon = true; }
-          }
-          const bCls = `badge ${badgeClass}`;
-          if (row.badge.className !== bCls) row.badge.className = bCls;
-          const bHtml = showTimerIcon ? `${badgeText}<span aria-hidden="true">⏱</span>` : badgeText;
-          if (row.lastBadgeHtml !== bHtml) { row.lastBadgeHtml = bHtml; row.badge.innerHTML = bHtml; _c.lastCreatureListHtml = ''; }
-        }
-        return;
+    const idsKey = _c.deps.state.targets.map((tg) => `${tg.id || tg.arch.id}:${_c.deps.state.lang}`).join('|');
+    const canReuse = _c.deps.creatureList && _c.deps.creatureList._lastIdsKey === idsKey && _c.deps.creatureList._rowNodes && _c.deps.creatureList._rowNodes.length === _c.deps.state.targets.length;
+    if (canReuse) {
+      for (let i = 0; i < _c.deps.state.targets.length; i++) {
+        const tg = _c.deps.state.targets[i];
+        const row = _c.deps.creatureList._rowNodes[i];
+        const cls = 'creature-pill' + (tg.found ? ' found' : (nearest && nearest.target === tg ? ' nearest' : ''));
+        if (row.pill.className !== cls) row.pill.className = cls;
+        const b = _computeCreatureBadge(_c, L, rules, tg);
+        const bCls = `badge ${b.badgeClass}`;
+        if (row.badge.className !== bCls) row.badge.className = bCls;
+        const bHtml = b.showTimerIcon ? `${b.badgeText}<span aria-hidden="true">⏱</span>` : b.badgeText;
+        if (row.lastBadgeHtml !== bHtml) { row.lastBadgeHtml = bHtml; row.badge.innerHTML = bHtml; _c.lastCreatureListHtml = ''; }
       }
-      const creatureHtml = _c.deps.state.targets.map((tg) => {
-        const rawDist = Math.hypot(tg.x - _c.deps.state.player.x, tg.y - _c.deps.state.player.y);
-        const dist = _c.deps.state.mode === 'indoor' ? rawDist.toFixed(1) : Math.round(rawDist);
-        const cls = 'creature-pill' + (tg.found ? ' found' : nearest && nearest.target === tg ? ' nearest' : '');
-        let badgeClass = tg.found ? 'found' : '';
-        let badgeText = tg.found ? L.badgeFound : `${dist}m`;
-        if (!tg.found && _c.deps.state.tutorialStep === 0 && !tg.noTimeout && !rules.calmMode && rules.level >= 2) {
-          const rem = Math.ceil((tg.timeLimitSec || 0) - (tg.elapsedSec || 0));
-          if (rem <= 0) { badgeClass = 'urgent'; badgeText = `${dist}m • ${L.overtimeBadge}`; }
-          else { if (rem <= 6) badgeClass = 'urgent'; else if (rem <= 12) badgeClass = 'warn'; badgeText = `${dist}m • ${rem}s <span aria-hidden="true">⏱</span>`; }
-        }
-        return `<div class="${cls}"><span>${tg.arch.names[_c.deps.state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${badgeClass}">${badgeText}</span></div>`;
-      }).join('');
-      if (creatureHtml !== _c.lastCreatureListHtml) {
-        _c.lastCreatureListHtml = creatureHtml;
-        _c.deps.creatureList.innerHTML = creatureHtml;
-        const pills = _c.deps.creatureList.children || [];
-        const rows = [];
-        for (let i = 0; i < pills.length; i++) {
-          const pill = pills[i];
-          const badge = pill && pill.children && pill.children[1];
-          if (pill && badge) rows.push({ pill, badge, lastBadgeHtml: badge.innerHTML || '' });
-        }
-        if (rows.length === _c.deps.state.targets.length) { _c.deps.creatureList._lastIdsKey = idsKey; _c.deps.creatureList._rowNodes = rows; }
-        else { _c.deps.creatureList._lastIdsKey = ''; _c.deps.creatureList._rowNodes = null; }
-      }
+      return;
     }
+    const creatureHtml = _c.deps.state.targets.map((tg) => {
+      const cls = 'creature-pill' + (tg.found ? ' found' : (nearest && nearest.target === tg ? ' nearest' : ''));
+      const b = _computeCreatureBadge(_c, L, rules, tg);
+      const bHtml = b.showTimerIcon ? `${b.badgeText}<span aria-hidden="true">⏱</span>` : b.badgeText;
+      return `<div class="${cls}"><span>${tg.arch.names[_c.deps.state.lang]} <span aria-hidden="true">${tg.arch.icon || '●'}</span></span><span class="badge ${b.badgeClass}">${bHtml}</span></div>`;
+    }).join('');
+    if (creatureHtml !== _c.lastCreatureListHtml) {
+      _c.lastCreatureListHtml = creatureHtml;
+      _c.deps.creatureList.innerHTML = creatureHtml;
+      const pills = _c.deps.creatureList.children || [];
+      const rows = [];
+      for (let i = 0; i < pills.length; i++) {
+        const pill = pills[i];
+        const badge = pill && pill.children && pill.children[1];
+        if (pill && badge) rows.push({ pill, badge, lastBadgeHtml: badge.innerHTML || '' });
+      }
+      if (rows.length === _c.deps.state.targets.length) { _c.deps.creatureList._lastIdsKey = idsKey; _c.deps.creatureList._rowNodes = rows; }
+      else { _c.deps.creatureList._lastIdsKey = ''; _c.deps.creatureList._rowNodes = null; }
+    }
+  }
 
   function _renderUI(_c, nearestOverride, force = true) {
       const L = _c.deps.t();
@@ -731,6 +828,7 @@
     }
 
   function _dispose(_c) {
+      Object.keys(_c.dynRegs).forEach((k) => { _c.dynRegs[k].dispose(); });
       _reset(_c);
     }
 
@@ -738,7 +836,7 @@
     if (!deps || typeof deps !== 'object') {
       throw new Error('createUiHudController: deps object is required');
     }
-    const _c = { deps };
+    const _c = { deps, dynRegs: {} };
     _c.lastIndoorRoomsSig = '';
     _c.lastCollectionSig = '';
     _c.lastRoutesSig = '';

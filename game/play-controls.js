@@ -128,137 +128,117 @@ function _speakSingleRiddleChoice(_d, riddle, selIdx) {
     _d.playSysClipQueue([`num_${selIdx + 1}`]);
   }
 
-function _handleHeadsetAction(_d, gesture, sourceAction = 'media') {
-    if (_d.state.headsetMode === 'off') return false;
-    if (_d.get_audioCtx() && (_d.get_audioCtx().state === 'interrupted' || _d.get_audioCtx().state === 'suspended')) {
-      if (_d.state.running) {
-        _d.ensureAudioRunning();
-        _reassertMediaAnchor(_d);
-      } else if (_d.get_audioCtx().state === 'interrupted') {
-        return false;
-      }
-    }
-
-    // Keep OS media session playing during hands-free single-click pauses (before any early lockout return)
-    if (_d.state.running && _d.state.headsetMode === 'handsfree' && sourceAction === 'pause') {
+function _ensureAudioReadyForHeadset(_d) {
+    const audioCtx = _d.get_audioCtx();
+    if (!audioCtx || (audioCtx.state !== 'interrupted' && audioCtx.state !== 'suspended')) return true;
+    if (_d.state.running) {
+      _d.ensureAudioRunning();
       _reassertMediaAnchor(_d);
-    }
-
-    // Narrowly scoped hands-free recording exception: allow designated single-click marking while
-    // Outdoor Quick Settings is open for an explicitly active boundary or linear route recording session,
-    // without allowing unrelated headset actions or accidental gameplay resume.
-    const outdoorRecordingEligible = Boolean(
-      gesture === 'single' &&
-      _d.state.activeTab === 'play' &&
-      !(typeof _d.get_storyState() !== 'undefined' && _d.get_storyState() && _d.get_storyState().open) &&
-      !(typeof _d.get_practiceState() !== 'undefined' && _d.get_practiceState() && _d.get_practiceState().open) &&
-      (!_d.state.quickDrawerOpen || _d.state.quickDrawerPane === 'outdoor') &&
-      (
-        (_d.state.customZone && (_d.state.customZone.phase === 'recording' || _d.state.customZone.phase === 'choose_home')) ||
-        (_d.state.linearRoute && _d.state.linearRoute.recording)
-      )
-    );
-    if (outdoorRecordingEligible) {
-      const nowRec = _d.nowPerf();
-      if (nowRec - _d.state.lastHeadsetActionAt < 450) return false;
-      _d.state.lastHeadsetActionAt = nowRec;
-      if (_d.state.customZone && _d.state.customZone.phase === 'recording') return _d.markCustomZoneCorner();
-      if (_d.state.customZone && _d.state.customZone.phase === 'choose_home') return _d.finalizeCustomZoneHome('here');
-      if (_d.state.linearRoute && _d.state.linearRoute.recording) return _d.markLinearRoutePoint(true);
-    }
-
-    if (_d.isBrowsingMenus()) return false;
-
-    const now = _d.nowPerf();
-    if (now - _d.state.lastHeadsetActionAt < 450) return false;
-    _d.state.lastHeadsetActionAt = now;
-
-    if (!_d.state.running) {
-      if (gesture === 'single' && (_d.state.headsetMode === 'pausesafe' || sourceAction === 'play' || sourceAction === 'key')) {
-        _d.setGameRunning(true, true);
-        return true;
-      }
-      return false;
-    }
-
-    if (_d.state.headsetMode === 'pausesafe' && gesture === 'single') {
-      _d.playHeadsetAck('beacon');
-      _d.setGameRunning(false, true);
       return true;
     }
+    return audioCtx.state !== 'interrupted';
+  }
 
-    const cmd = _d.state.headsetMode === 'handsfree'
-      ? (gesture === 'single' ? 'primary' : gesture === 'double' ? 'secondary' : 'tertiary')
-      : (gesture === 'double' ? 'primary' : gesture === 'triple' ? 'secondary' : null);
-    if (!cmd) return false;
+function _isOutdoorRecordingHeadsetEligible(_d, gesture) {
+    if (gesture !== 'single' || _d.state.activeTab !== 'play') return false;
+    const story = typeof _d.get_storyState === 'function' ? _d.get_storyState() : null;
+    if (story && story.open) return false;
+    const practice = typeof _d.get_practiceState === 'function' ? _d.get_practiceState() : null;
+    if (practice && practice.open) return false;
+    if (_d.state.quickDrawerOpen && _d.state.quickDrawerPane !== 'outdoor') return false;
+    const customRec = Boolean(_d.state.customZone && (_d.state.customZone.phase === 'recording' || _d.state.customZone.phase === 'choose_home'));
+    const linearRec = Boolean(_d.state.linearRoute && _d.state.linearRoute.recording);
+    return customRec || linearRec;
+  }
 
-    if (_d.state.levelBannerOpen) _dismissLevelBanner(_d);
+function _handleOutdoorRecordingHeadset(_d) {
+    const nowRec = _d.nowPerf();
+    if (nowRec - _d.state.lastHeadsetActionAt < 450) return false;
+    _d.state.lastHeadsetActionAt = nowRec;
+    if (_d.state.customZone && _d.state.customZone.phase === 'recording') return _d.markCustomZoneCorner();
+    if (_d.state.customZone && _d.state.customZone.phase === 'choose_home') return _d.finalizeCustomZoneHome('here');
+    if (_d.state.linearRoute && _d.state.linearRoute.recording) return _d.markLinearRoutePoint(true);
+    return false;
+  }
 
-    if (_d.state.callHomeActive) {
-      if (cmd === 'primary' || cmd === 'tertiary') {
-        _d.playHeadsetAck('beacon');
-        _toggleCallHome(_d);
-        return true;
-      }
-      if (cmd === 'secondary') {
-        _d.playHeadsetAck('step');
-        const hdx = _d.state.parkCenter.x - _d.state.player.x;
-        const hdy = _d.state.parkCenter.y - _d.state.player.y;
-        const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
-        const rel = _d.relativeAngleDeg(hdx, hdy, _d.state.player.heading);
-        _d.speakSystem(_d.t().msgCallHomeHint(_d.directionPhrase(rel), dist), true, ['home_beacon', _d.directionSysKey(rel)]);
-        return true;
-      }
+function _resolveHeadsetCommand(_d, gesture) {
+    if (_d.state.headsetMode === 'handsfree') {
+      if (gesture === 'single') return 'primary';
+      return gesture === 'double' ? 'secondary' : 'tertiary';
     }
+    if (gesture === 'double') return 'primary';
+    return gesture === 'triple' ? 'secondary' : null;
+  }
 
-    if (_d.state.activeMovement) {
-      if (cmd === 'primary') {
-        if (now - _d.state.movementOpenedAt < 1200) return false;
-        _d.playHeadsetAck('step');
+function _handleCallHomeHeadsetCmd(_d, cmd) {
+    if (cmd === 'primary' || cmd === 'tertiary') {
+      _d.playHeadsetAck('beacon');
+      _toggleCallHome(_d);
+      return true;
+    }
+    if (cmd === 'secondary') {
+      _d.playHeadsetAck('step');
+      const hdx = _d.state.parkCenter.x - _d.state.player.x;
+      const hdy = _d.state.parkCenter.y - _d.state.player.y;
+      const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
+      const rel = _d.relativeAngleDeg(hdx, hdy, _d.state.player.heading);
+      _d.speakSystem(_d.t().msgCallHomeHint(_d.directionPhrase(rel), dist), true, ['home_beacon', _d.directionSysKey(rel)]);
+      return true;
+    }
+    return null;
+  }
+
+function _handleMovementHeadsetCmd(_d, cmd, now) {
+    if (cmd === 'primary') {
+      if (now - _d.state.movementOpenedAt < 1200) return false;
+      _d.playHeadsetAck('step');
+      _d.playActiveMovementAudio(true);
+      return true;
+    }
+    if (cmd === 'secondary') {
+      const mv = _d.state.activeMovement;
+      _d.playHeadsetAck('step');
+      if (mv.hintsUsed < mv.maxHints) {
+        mv.hintsUsed++;
+        _d.renderMovementCard();
+        _d.playMovementHintClip(_d.getStallHintId(mv));
+      } else {
         _d.playActiveMovementAudio(true);
-        return true;
       }
-      if (cmd === 'secondary') {
-        const mv = _d.state.activeMovement;
-        _d.playHeadsetAck('step');
-        if (mv.hintsUsed < mv.maxHints) {
-          mv.hintsUsed++;
-          _d.renderMovementCard();
-          _d.playMovementHintClip(_d.getStallHintId(mv));
-        } else {
-          _d.playActiveMovementAudio(true);
-        }
-        return true;
-      }
-      if (cmd === 'tertiary') {
-        _d.playHeadsetAck('confirm');
-        _d.recordMovementAction(_d.state.activeMovement.challenge.action, true);
-        return true;
-      }
+      return true;
     }
-
-    if (_d.state.activeRiddle) {
-      if (cmd === 'primary') {
-        // 1200 ms lockout prevents a child's extra catch click from accidentally submitting choice #1
-        if (now - _d.state.riddleOpenedAt < 1200) return false;
-        _d.playHeadsetAck('confirm');
-        _d.submitRiddleAnswer(_d.state.activeRiddle.selectedIdx);
-        _updateMediaMetadata(_d, true);
-        return true;
-      }
-      if (cmd === 'secondary') {
-        _d.playHeadsetAck('step');
-        _d.highlightRiddleChoice(_d.state.activeRiddle.selectedIdx + 1, true);
-        _speakSingleRiddleChoice(_d, _d.state.activeRiddle.riddle, _d.state.activeRiddle.selectedIdx);
-        return true;
-      }
-      if (cmd === 'tertiary') {
-        _d.playHeadsetAck('step');
-        _d.playActiveRiddleAudio();
-        return true;
-      }
+    if (cmd === 'tertiary') {
+      _d.playHeadsetAck('confirm');
+      _d.recordMovementAction(_d.state.activeMovement.challenge.action, true);
+      return true;
     }
+    return null;
+  }
 
+function _handleRiddleHeadsetCmd(_d, cmd, now) {
+    if (cmd === 'primary') {
+      // 1200 ms lockout prevents a child's extra catch click from accidentally submitting choice #1
+      if (now - _d.state.riddleOpenedAt < 1200) return false;
+      _d.playHeadsetAck('confirm');
+      _d.submitRiddleAnswer(_d.state.activeRiddle.selectedIdx);
+      _updateMediaMetadata(_d, true);
+      return true;
+    }
+    if (cmd === 'secondary') {
+      _d.playHeadsetAck('step');
+      _d.highlightRiddleChoice(_d.state.activeRiddle.selectedIdx + 1, true);
+      _speakSingleRiddleChoice(_d, _d.state.activeRiddle.riddle, _d.state.activeRiddle.selectedIdx);
+      return true;
+    }
+    if (cmd === 'tertiary') {
+      _d.playHeadsetAck('step');
+      _d.playActiveRiddleAudio();
+      return true;
+    }
+    return null;
+  }
+
+function _handleDefaultHeadsetCmd(_d, cmd) {
     if (cmd === 'primary') {
       _d.playHeadsetAck('confirm');
       _d.interactWithNearest();
@@ -278,108 +258,199 @@ function _handleHeadsetAction(_d, gesture, sourceAction = 'media') {
     return false;
   }
 
+function _handleHeadsetAction(_d, gesture, sourceAction = 'media') {
+    if (_d.state.headsetMode === 'off') return false;
+    if (!_ensureAudioReadyForHeadset(_d)) return false;
+
+    // Keep OS media session playing during hands-free single-click pauses (before any early lockout return)
+    if (_d.state.running && _d.state.headsetMode === 'handsfree' && sourceAction === 'pause') {
+      _reassertMediaAnchor(_d);
+    }
+
+    // Narrowly scoped hands-free recording exception: allow designated single-click marking while
+    // Outdoor Quick Settings is open for an explicitly active boundary or linear route recording session.
+    if (_isOutdoorRecordingHeadsetEligible(_d, gesture)) {
+      return _handleOutdoorRecordingHeadset(_d);
+    }
+    if (_d.isBrowsingMenus()) return false;
+
+    const now = _d.nowPerf();
+    if (now - _d.state.lastHeadsetActionAt < 450) return false;
+    _d.state.lastHeadsetActionAt = now;
+
+    if (!_d.state.running) {
+      if (gesture === 'single' && (_d.state.headsetMode === 'pausesafe' || sourceAction === 'play' || sourceAction === 'key')) {
+        _d.setGameRunning(true, true);
+        return true;
+      }
+      return false;
+    }
+    if (_d.state.headsetMode === 'pausesafe' && gesture === 'single') {
+      _d.playHeadsetAck('beacon');
+      _d.setGameRunning(false, true);
+      return true;
+    }
+
+    const cmd = _resolveHeadsetCommand(_d, gesture);
+    if (!cmd) return false;
+    if (_d.state.levelBannerOpen) _dismissLevelBanner(_d);
+
+    if (_d.state.callHomeActive) {
+      const handled = _handleCallHomeHeadsetCmd(_d, cmd);
+      if (handled !== null) return handled;
+    }
+    if (_d.state.activeMovement) {
+      const handled = _handleMovementHeadsetCmd(_d, cmd, now);
+      if (handled !== null) return handled;
+    }
+    if (_d.state.activeRiddle) {
+      const handled = _handleRiddleHeadsetCmd(_d, cmd, now);
+      if (handled !== null) return handled;
+    }
+    return _handleDefaultHeadsetCmd(_d, cmd);
+  }
+
 async function _requestWakeLock(_d) { return _d._audioDirector.requestWakeLock(); }
 async function _releaseWakeLock(_d) { return _d._audioDirector.releaseWakeLock(); }
 
+function _pauseActiveSessionsForBackground(_d) {
+    if (_d.isIndoorRoomRecording() || (_d.state.indoorRoom && _d.state.indoorRoom.pending)) _d.cancelIndoorRoomMapping(false, false);
+    if (_d.state.strideCal && (_d.state.strideCal.active || _d.state.strideCal.pending)) _d.cancelStrideCalibration(false);
+    const story = typeof _d.get_storyState === 'function' ? _d.get_storyState() : null;
+    if (story && story.open && story.playing) _d.pauseStoryPlayer();
+    const practice = typeof _d.get_practiceState === 'function' ? _d.get_practiceState() : null;
+    if (practice && practice.active && !practice.paused) _d.pausePracticeSession({ fromHidden: true });
+  }
+
+function _handleBackgroundEntry(_d) {
+    _pauseActiveSessionsForBackground(_d);
+    // Protect ordinary adventures from hidden-page timeouts, escape penalties, and movement challenge hints.
+    if (_d.state.mode === 'indoor' && (_d.state.running || _d.state.sessionConfigured) && _d.get_indoorTracker()) {
+      _d.get_indoorTracker().onBackgroundEntry(_d.nowPerf(), _d.captureCurrentIndoorReference());
+      _d.syncIndoorTrackerToState();
+    }
+    if (_d.state.mode === 'gps' && _d.state.gpsFilterState) {
+      _d.GpsNav.resetGpsFilterState(_d.state.gpsFilterState);
+    }
+    if (_d.state.running) {
+      _d.state.wasHiddenWhileRunning = true;
+      _d.state.lastTickAt = _d.nowPerf();
+      _d.clearMovementHintTimer();
+    }
+    _d.stopAllTargetSfxSources();
+    _d.stopAllVoice();
+    if (typeof _d.clearTestAudioTimers === 'function') _d.clearTestAudioTimers();
+    if (typeof _d.stopFairytaleChorus === 'function') _d.stopFairytaleChorus();
+    const pdr = typeof _d.get_indoorPdr === 'function' ? _d.get_indoorPdr() : null;
+    if (pdr && typeof pdr.clearPendingMotion === 'function') pdr.clearPendingMotion();
+  }
+
+function _handlePracticeForegroundReturn(_d) {
+    const ps = typeof _d.get_practiceState === 'function' ? _d.get_practiceState() : null;
+    if (!ps || !ps.active) return false;
+    // Never clear boundary or safe-origin recovery automatically on foreground return
+    if (ps.boundarySuspended || ps.phase === 'boundary_recovery') {
+      _d.speakSystem(_d.Llearn().practiceBoundaryPausedSafety, true);
+      if (_d.$('btnExBoundarySafeRestart')) _d.focusSafely(_d.$('btnExBoundarySafeRestart'));
+      return true;
+    }
+    if (ps.phase === 'need_safe_origin') {
+      _d.speakSystem(_d.Llearn().practiceNeedSafeOrigin, true);
+      if (_d.$('btnExConfirmSafeOrigin')) _d.focusSafely(_d.$('btnExConfirmSafeOrigin'));
+      return true;
+    }
+    if (ps.pausedFromHidden && ps.paused) {
+      ps.pausedFromHidden = false;
+      _d.speakSystem(_d.Llearn().practiceResumedFromHidden, true);
+      if (_d.$('btnExPause')) _d.focusSafely(_d.$('btnExPause'));
+      return true;
+    }
+    return false;
+  }
+
+function _handleIndoorTrackerForegroundReturn(_d) {
+    const tracker = _d.get_indoorTracker();
+    if (_d.state.mode !== 'indoor' || !tracker || !tracker.getSnapshot().hidden) return null;
+    const indoorFgRes = tracker.onForegroundReturn(_d.nowPerf());
+    _d.syncIndoorTrackerToState();
+    _d.resumeIndoorMotion();
+    _d.rearmIndoorSensorWatchdog(_d.nowPerf());
+    if (indoorFgRes.enteredConfirmation && _d.state.running) {
+      _d.presentPositionConfirmationUI(indoorFgRes.state.reason || 'unobserved_background_motion', { returningFromHidden: true });
+    } else {
+      _d.syncPositionRecoveryUI();
+    }
+    return indoorFgRes;
+  }
+
+function _shouldShowForegroundAudioRecovery(_d) {
+    if (!_d.isAudioContextUnavailable()) return false;
+    const audioCtx = _d.get_audioCtx();
+    return Boolean(
+      audioCtx.state === 'interrupted' ||
+      audioCtx.state === 'closed' ||
+      (!_d._audioDirector.getAudioResumePromise() && _d._audioDirector.isResumeRejectedUntilGesture())
+    );
+  }
+
+function _canSpeakForegroundReminder(_d) {
+    const audioCtx = _d.get_audioCtx();
+    return Boolean(
+      !_d.state.audioRecoveryOpen &&
+      (!audioCtx || audioCtx.state === 'running') &&
+      !_d.isBrowsingMenus() &&
+      !_d.state.activeRiddle &&
+      !_d.state.activeMovement &&
+      !_d.isPositionConfirmationRequired() &&
+      (_d.state.mode !== 'gps' || _d.isGpsReady())
+    );
+  }
+
+function _handleRunningForegroundResume(_d, indoorFgRes, resumePromise) {
+    if (_d.state.mode === 'indoor' && !indoorFgRes) {
+      const pdr = typeof _d.get_indoorPdr === 'function' ? _d.get_indoorPdr() : null;
+      if (pdr) {
+        pdr.onResume();
+        pdr.clearPendingMotion();
+      }
+      _d.syncPositionRecoveryUI();
+    }
+    if (_d.state.audioRecoveryOpen) {
+      _d.attemptAudioRecovery({ fromForeground: true });
+    } else if (_shouldShowForegroundAudioRecovery(_d)) {
+      _d.showAudioRecoveryBanner();
+    }
+    if (_d.state.activeMovement) {
+      _d.scheduleMovementHintTimer(9000);
+    }
+    if (_canSpeakForegroundReminder(_d)) {
+      if (!_d.flushPendingTutorialActionIfReady()) {
+        const rem = _d.getCurrentAdventureObjectiveReminder();
+        const msg = typeof _d.t().msgForegroundResumeReminder === 'function' ? _d.t().msgForegroundResumeReminder(rem) : '';
+        if (msg) _d.speakSystem(msg, false);
+      }
+    } else if (_d.state.tutorialPendingAction && resumePromise && typeof resumePromise.then === 'function') {
+      resumePromise.then(() => { _d.flushPendingTutorialActionIfReady(); }).catch((err) => { void err; });
+    }
+  }
+
 function _recoverForegroundSession(_d, ev) {
     if (document.hidden || (ev && ev.type === 'pagehide')) {
-      if (_d.isIndoorRoomRecording() || (_d.state.indoorRoom && _d.state.indoorRoom.pending)) _d.cancelIndoorRoomMapping(false, false);
-      if (_d.state.strideCal && (_d.state.strideCal.active || _d.state.strideCal.pending)) _d.cancelStrideCalibration(false);
-      if (typeof _d.get_storyState() !== 'undefined' && _d.get_storyState() && _d.get_storyState().open && _d.get_storyState().playing) {
-        _d.pauseStoryPlayer();
-      }
-      if (typeof _d.get_practiceState() !== 'undefined' && _d.get_practiceState() && _d.get_practiceState().active && !_d.get_practiceState().paused) {
-        _d.pausePracticeSession({ fromHidden: true });
-      }
-      // Protect ordinary adventures from hidden-page timeouts, escape penalties, and movement challenge hints.
-      if (_d.state.mode === 'indoor' && (_d.state.running || _d.state.sessionConfigured)) {
-        if (_d.get_indoorTracker()) {
-          _d.get_indoorTracker().onBackgroundEntry(_d.nowPerf(), _d.captureCurrentIndoorReference());
-          _d.syncIndoorTrackerToState();
-        }
-      }
-      if (_d.state.mode === 'gps' && _d.state.gpsFilterState) {
-        _d.GpsNav.resetGpsFilterState(_d.state.gpsFilterState);
-      }
-      if (_d.state.running) {
-        _d.state.wasHiddenWhileRunning = true;
-        _d.state.lastTickAt = _d.nowPerf();
-        _d.clearMovementHintTimer();
-      }
-      _d.stopAllTargetSfxSources();
-      _d.stopAllVoice();
-      if (typeof _d.clearTestAudioTimers === 'function') _d.clearTestAudioTimers();
-      if (typeof _d.stopFairytaleChorus === 'function') _d.stopFairytaleChorus();
-      if (typeof _d.get_indoorPdr() !== 'undefined' && _d.get_indoorPdr() && typeof _d.get_indoorPdr().clearPendingMotion === 'function') {
-        _d.get_indoorPdr().clearPendingMotion();
-      }
+      _handleBackgroundEntry(_d);
       return;
     }
-    if (typeof _d.get_practiceState() !== 'undefined' && _d.get_practiceState() && _d.get_practiceState().active) {
-      // Never clear boundary or safe-origin recovery automatically on foreground return
-      if (_d.get_practiceState().boundarySuspended || _d.get_practiceState().phase === 'boundary_recovery') {
-        _d.speakSystem(_d.Llearn().practiceBoundaryPausedSafety, true);
-        if (_d.$('btnExBoundarySafeRestart')) _d.focusSafely(_d.$('btnExBoundarySafeRestart'));
-        return;
-      }
-      if (_d.get_practiceState().phase === 'need_safe_origin') {
-        _d.speakSystem(_d.Llearn().practiceNeedSafeOrigin, true);
-        if (_d.$('btnExConfirmSafeOrigin')) _d.focusSafely(_d.$('btnExConfirmSafeOrigin'));
-        return;
-      }
-      if (_d.get_practiceState().pausedFromHidden && _d.get_practiceState().paused) {
-        _d.get_practiceState().pausedFromHidden = false;
-        _d.speakSystem(_d.Llearn().practiceResumedFromHidden, true);
-        if (_d.$('btnExPause')) _d.focusSafely(_d.$('btnExPause'));
-        return;
-      }
-    }
+    if (_handlePracticeForegroundReturn(_d)) return;
     // Always process indoor foreground return for configured sessions (even if paused while hidden!)
-    let indoorFgRes = null;
-    if (_d.state.mode === 'indoor' && _d.get_indoorTracker() && _d.get_indoorTracker().getSnapshot().hidden) {
-      indoorFgRes = _d.get_indoorTracker().onForegroundReturn(_d.nowPerf());
-      _d.syncIndoorTrackerToState();
-      _d.resumeIndoorMotion();
-      _d.rearmIndoorSensorWatchdog(_d.nowPerf());
-      if (indoorFgRes.enteredConfirmation && _d.state.running) {
-        _d.presentPositionConfirmationUI(indoorFgRes.state.reason || 'unobserved_background_motion', { returningFromHidden: true });
-      } else {
-        _d.syncPositionRecoveryUI();
-      }
-    }
-    if (_d.state.running || _d.isOutdoorRecordingActive()) {
-      const returningFromHidden = Boolean(_d.state.wasHiddenWhileRunning);
-      _d.state.wasHiddenWhileRunning = false;
-      _d.state.lastTickAt = _d.nowPerf();
-      const resumePromise = _d.ensureAudioRunning();
-      _requestWakeLock(_d);
-      if (_d.state.headsetMode !== 'off') _startMediaAnchor(_d);
-      if (returningFromHidden && _d.state.running) {
-        if (_d.state.mode === 'indoor' && !indoorFgRes) {
-          if (typeof _d.get_indoorPdr() !== 'undefined' && _d.get_indoorPdr()) {
-            _d.get_indoorPdr().onResume();
-            _d.get_indoorPdr().clearPendingMotion();
-          }
-          _d.syncPositionRecoveryUI();
-        }
-        if (_d.state.audioRecoveryOpen) {
-          _d.attemptAudioRecovery({ fromForeground: true });
-        } else if (_d.isAudioContextUnavailable() && (_d.get_audioCtx().state === 'interrupted' || _d.get_audioCtx().state === 'closed' || (!_d._audioDirector.getAudioResumePromise() && _d._audioDirector.isResumeRejectedUntilGesture()))) {
-          _d.showAudioRecoveryBanner();
-        }
-        if (_d.state.activeMovement) {
-          _d.scheduleMovementHintTimer(9000);
-        }
-        if (!_d.state.audioRecoveryOpen && (!_d.get_audioCtx() || _d.get_audioCtx().state === 'running') && !_d.isBrowsingMenus() && !_d.state.activeRiddle && !_d.state.activeMovement && !_d.isPositionConfirmationRequired() && (_d.state.mode !== 'gps' || _d.isGpsReady())) {
-          if (!_d.flushPendingTutorialActionIfReady()) {
-            const rem = _d.getCurrentAdventureObjectiveReminder();
-            const msg = typeof _d.t().msgForegroundResumeReminder === 'function' ? _d.t().msgForegroundResumeReminder(rem) : '';
-            if (msg) _d.speakSystem(msg, false);
-          }
-        } else if (_d.state.tutorialPendingAction && resumePromise && typeof resumePromise.then === 'function') {
-          resumePromise.then(() => { _d.flushPendingTutorialActionIfReady(); }).catch((err) => { void err; });
-        }
-      }
+    const indoorFgRes = _handleIndoorTrackerForegroundReturn(_d);
+    if (!_d.state.running && !_d.isOutdoorRecordingActive()) return;
+    const returningFromHidden = Boolean(_d.state.wasHiddenWhileRunning);
+    _d.state.wasHiddenWhileRunning = false;
+    _d.state.lastTickAt = _d.nowPerf();
+    const resumePromise = _d.ensureAudioRunning();
+    _requestWakeLock(_d);
+    if (_d.state.headsetMode !== 'off') _startMediaAnchor(_d);
+    if (returningFromHidden && _d.state.running) {
+      _handleRunningForegroundResume(_d, indoorFgRes, resumePromise);
     }
   }
 

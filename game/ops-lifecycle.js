@@ -12,12 +12,7 @@
   let activeOfflinePrepLang = null;
   let activeOfflinePrepMissingChapters = 0;
 
-function _buildDiagnosticsReport(_d) {
-    const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
-    const verEl = _d.$('appVersionBadge');
-    const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
-    const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
+function _formatDiagTargetsSummary(_d) {
     const unfound = _d.state.targets.filter((tg) => !tg.found);
     const targetsList = unfound.map((tg) => {
       const dx = tg.x - _d.state.player.x;
@@ -26,8 +21,11 @@ function _buildDiagnosticsReport(_d) {
       const rel = Math.round(_d.relativeAngleDeg(dx, dy, _d.state.player.heading));
       return `${tg.arch.id}@${d}m(${rel}deg)`;
     });
-    const targetsSummary = `${unfound.length}/${_d.state.targets.length} active${targetsList.length ? ' [' + targetsList.join(', ') + ']' : ''}, pendingRespawns=${_d.state.pendingRespawns.length}`;
-    const toggles = [
+    return `${unfound.length}/${_d.state.targets.length} active${targetsList.length ? ' [' + targetsList.join(', ') + ']' : ''}, pendingRespawns=${_d.state.pendingRespawns.length}`;
+  }
+
+function _formatDiagToggles(_d) {
+    return [
       `riddles=${_d.isRiddlesActive() ? 'on' : 'off'}(chk=${!!(_d.chkRiddlesEnabled && _d.chkRiddlesEnabled.checked)},ov=${_d.state.riddlesUserOverride || 'auto'})`,
       `move=${_d.isMovementChallengesActive() ? 'on' : 'off'}`,
       `portal=${_d.isHomePortalActive() ? 'on' : 'off'}(carried=${_d.state.carriedCreatures.length})`,
@@ -40,8 +38,11 @@ function _buildDiagnosticsReport(_d) {
       `heading=${_d.state.headingMode}`,
       `headset=${_d.state.headsetMode}`
     ].join(', ');
+  }
+
+function _formatDiagMapState(_d) {
     const osmCounts = (_d.state.osm && _d.state.osm.counts) || {};
-    const mapState = [
+    return [
       `areaMode=${_d.state.outdoorAreaMode}`,
       `osm=${Boolean(_d.state.osm && _d.state.osm.active)}(${_d.state.osm ? _d.state.osm.mode : 'off'})`,
       `preset=${(_d.state.osm && _d.state.osm.preset) || 'auto'}`,
@@ -52,13 +53,28 @@ function _buildDiagnosticsReport(_d) {
       `customZone=${_d.hasActiveCustomZone()}`,
       `linearRoute=${_d.hasActiveLinearRoute()}`
     ].join(', ');
+  }
+
+function _formatDiagEncounterState(_d) {
     const mv = _d.state.activeMovement;
     const rid = _d.state.activeRiddle;
-    const encounterState = [
+    return [
       `riddle=${rid ? (rid.target.arch.id + ':' + (rid.riddle && rid.riddle.key ? rid.riddle.key : 'q')) : 'none'}`,
       `movement=${mv ? (mv.challenge.action + ' ' + mv.progress + '/' + mv.challenge.targetCount + ' hints=' + mv.hintsUsed + '/' + mv.maxHints) : 'none'}`,
       `hasOrient=${_d.state.hasOrientationHeading}`
     ].join(', ');
+  }
+
+function _buildDiagnosticsReport(_d) {
+    const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
+    const verEl = _d.$('appVersionBadge');
+    const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
+    const targetsSummary = _formatDiagTargetsSummary(_d);
+    const toggles = _formatDiagToggles(_d);
+    const mapState = _formatDiagMapState(_d);
+    const encounterState = _formatDiagEncounterState(_d);
 
     return _d.get_diag().formatReport({
       version: verStr,
@@ -103,6 +119,110 @@ function _buildDiagnosticsReport(_d) {
     });
   }
 
+async function _verifyOnlineForCleanUpdate(nav) {
+    if (nav && nav.onLine === false) return false;
+    if (typeof fetch !== 'function') return true;
+    let reachable = false;
+    let abortTimer = null;
+    try {
+      const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+      if (ctrl) abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, 4000);
+      const fetchOpts = { cache: 'no-store' };
+      if (ctrl) fetchOpts.signal = ctrl.signal;
+      const res = await fetch(`./manifest.json?online_check=${Date.now()}`, fetchOpts);
+      if (res && res.ok) {
+        const manifestObj = await res.json().catch(() => null);
+        const manifestValid = Boolean(manifestObj && typeof manifestObj === 'object' && manifestObj.name && manifestObj.start_url);
+        if (manifestValid) {
+          const shellRes = await fetch(`./index.html?online_check=${Date.now()}`, fetchOpts);
+          if (shellRes && shellRes.ok && !shellRes.redirected) {
+            const shellHtml = await shellRes.text().catch(() => '');
+            reachable = Boolean(shellHtml && shellHtml.includes('id="mainPlayCard"') && shellHtml.includes('id="srLive"'));
+          }
+        }
+      }
+    } catch (_) {
+      reachable = false;
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+    }
+    return reachable;
+  }
+
+function _removeLocalStorageKeySafe(_d, k, label) {
+    if (!k) return;
+    try {
+      localStorage.removeItem(k);
+    } catch (rmErr) {
+      _d.recordDiag('storage', `cleanUpdate ${label} ${k}: ${rmErr && rmErr.message ? rmErr.message : String(rmErr)}`);
+    }
+  }
+
+function _wipeOwnLocalStorageKeys(_d) {
+    try {
+      if (typeof localStorage === 'undefined' || typeof localStorage.removeItem !== 'function') return;
+      const ownKeys = new Set(Object.values(_d.storage.KEYS || {}));
+      ownKeys.add(_d.OSM_CACHE_KEY);
+      ownKeys.forEach((k) => _removeLocalStorageKeySafe(_d, k, 'remove'));
+      if (typeof localStorage.key !== 'function' || !Number.isFinite(localStorage.length)) return;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('soundseekers_') || k.startsWith('hljodleit_'))) {
+          _removeLocalStorageKeySafe(_d, k, 'sweep');
+        }
+      }
+    } catch (err) {
+      _d.recordDiag('storage', `cleanUpdate localStorage wipe failed: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+
+async function _deleteAppShellCaches() {
+    try {
+      const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
+      if (!cacheApi || typeof cacheApi.keys !== 'function') return;
+      const keys = await cacheApi.keys();
+      await Promise.all(
+        keys
+          .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
+          .map((k) => cacheApi.delete(k).catch(() => false))
+      );
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  }
+
+async function _unregisterScopedServiceWorker(loc, nav) {
+    try {
+      if (!nav || !('serviceWorker' in nav) || !nav.serviceWorker) return;
+      let appScope = null;
+      if (typeof URL === 'function' && loc && loc.href) {
+        try { appScope = new URL('./', loc.href).href; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      }
+      if (typeof nav.serviceWorker.getRegistration === 'function') {
+        const reg = await nav.serviceWorker.getRegistration('./');
+        if (reg && (!appScope || !reg.scope || reg.scope === appScope)) {
+          await reg.unregister().catch(() => false);
+        }
+      } else if (typeof nav.serviceWorker.getRegistrations === 'function') {
+        const regs = await nav.serviceWorker.getRegistrations();
+        await Promise.all(
+          regs
+            .filter((r) => !appScope || !r.scope || r.scope === appScope)
+            .map((r) => r.unregister().catch(() => false))
+        );
+      }
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  }
+
+function _performReloadAfterCleanUpdate(loc, isHttp, clearBusy) {
+    clearBusy();
+    try {
+      if (isHttp && typeof loc.replace === 'function') {
+        loc.replace(`${loc.pathname}?clean=${Date.now()}`);
+      } else if (loc && typeof loc.reload === 'function') {
+        loc.reload();
+      }
+    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  }
+
 async function _performCleanUpdateAndReset(_d) {
     if (cleanUpdateInProgress) return false;
     const L = _d.t();
@@ -120,41 +240,11 @@ async function _performCleanUpdateAndReset(_d) {
     // Never wipe offline caches or unregister the Service Worker while offline on http/https.
     // Query param ?online_check bypasses sw.js offline cache fallback so dead cellular zones cannot spoof 200 OK.
     if (isHttp) {
-      if (nav && nav.onLine === false) {
+      const reachable = await _verifyOnlineForCleanUpdate(nav);
+      if (!reachable) {
         clearBusy();
         _d.speakSystem(L.msgCleanUpdateOffline, true);
         return false;
-      }
-      if (typeof fetch === 'function') {
-        let reachable = false;
-        let abortTimer = null;
-        try {
-          const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
-          if (ctrl) abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) { void _; /* expected optional API / best-effort teardown */ } }, 4000);
-          const fetchOpts = { cache: 'no-store' };
-          if (ctrl) fetchOpts.signal = ctrl.signal;
-          const res = await fetch(`./manifest.json?online_check=${Date.now()}`, fetchOpts);
-          if (res && res.ok) {
-            const manifestObj = await res.json().catch(() => null);
-            const manifestValid = Boolean(manifestObj && typeof manifestObj === 'object' && manifestObj.name && manifestObj.start_url);
-            if (manifestValid) {
-              const shellRes = await fetch(`./index.html?online_check=${Date.now()}`, fetchOpts);
-              if (shellRes && shellRes.ok && !shellRes.redirected) {
-                const shellHtml = await shellRes.text().catch(() => '');
-                reachable = Boolean(shellHtml && shellHtml.includes('id="mainPlayCard"') && shellHtml.includes('id="srLive"'));
-              }
-            }
-          }
-        } catch (_) {
-          reachable = false;
-        } finally {
-          if (abortTimer) clearTimeout(abortTimer);
-        }
-        if (!reachable) {
-          clearBusy();
-          _d.speakSystem(L.msgCleanUpdateOffline, true);
-          return false;
-        }
       }
     }
 
@@ -163,84 +253,24 @@ async function _performCleanUpdateAndReset(_d) {
       _d.state.running = false;
       _d.stopTickLoop();
       _d.clearActiveGpsWatch();
-    _d.invalidatePendingOsmFetches();
+      _d.invalidatePendingOsmFetches();
     } catch (err) {
       _d.recordDiag('error', `cleanUpdate stop failed: ${err && err.message ? err.message : String(err)}`);
     }
 
     // Remove ONLY Hljóðleit-owned localStorage keys (safe for sibling apps on kelipeli.github.io).
-    try {
-      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
-        const ownKeys = new Set(Object.values(_d.storage.KEYS || {}));
-        ownKeys.add(_d.OSM_CACHE_KEY);
-        ownKeys.forEach((k) => {
-          if (k) {
-            try { localStorage.removeItem(k); } catch (rmErr) { _d.recordDiag('storage', `cleanUpdate remove ${k}: ${rmErr && rmErr.message ? rmErr.message : String(rmErr)}`); }
-          }
-        });
-        if (typeof localStorage.key === 'function' && Number.isFinite(localStorage.length)) {
-          for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (k && (k.startsWith('soundseekers_') || k.startsWith('hljodleit_'))) {
-              try { localStorage.removeItem(k); } catch (rmErr) { _d.recordDiag('storage', `cleanUpdate sweep ${k}: ${rmErr && rmErr.message ? rmErr.message : String(rmErr)}`); }
-            }
-          }
-        }
-      }
-    } catch (err) {
-      _d.recordDiag('storage', `cleanUpdate localStorage wipe failed: ${err && err.message ? err.message : String(err)}`);
-    }
+    _wipeOwnLocalStorageKeys(_d);
 
     // Delete ONLY Hljóðleit app-shell Cache Storage buckets (prefixed hljodleit-, preserving
     // content-hashed hljodleit-audio-* packs so Clean Update avoids a 16 MB voice re-download on mobile data).
     if (isHttp) {
-      try {
-        const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
-        if (cacheApi && typeof cacheApi.keys === 'function') {
-          const keys = await cacheApi.keys();
-          await Promise.all(
-            keys
-              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
-              .map((k) => cacheApi.delete(k).catch(() => false))
-          );
-        }
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-
+      await _deleteAppShellCaches();
       // Unregister ONLY the Service Worker scoped to this app's directory.
-      try {
-        if (nav && 'serviceWorker' in nav && nav.serviceWorker) {
-          let appScope = null;
-          if (typeof URL === 'function' && loc && loc.href) {
-            try { appScope = new URL('./', loc.href).href; } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-          }
-          if (typeof nav.serviceWorker.getRegistration === 'function') {
-            const reg = await nav.serviceWorker.getRegistration('./');
-            if (reg && (!appScope || !reg.scope || reg.scope === appScope)) {
-              await reg.unregister().catch(() => false);
-            }
-          } else if (typeof nav.serviceWorker.getRegistrations === 'function') {
-            const regs = await nav.serviceWorker.getRegistrations();
-            await Promise.all(
-              regs
-                .filter((r) => !appScope || !r.scope || r.scope === appScope)
-                .map((r) => r.unregister().catch(() => false))
-            );
-          }
-        }
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      await _unregisterScopedServiceWorker(loc, nav);
     }
 
     _d.speakSystem(L.msgCleanUpdateDone, true);
-    const doReload = () => {
-      clearBusy();
-      try {
-        if (isHttp && typeof loc.replace === 'function') {
-          loc.replace(`${loc.pathname}?clean=${Date.now()}`);
-        } else if (loc && typeof loc.reload === 'function') {
-          loc.reload();
-        }
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-    };
+    const doReload = () => _performReloadAfterCleanUpdate(loc, isHttp, clearBusy);
     if (_d.DEV_SIM_ENABLED) {
       doReload();
     } else {
@@ -249,15 +279,7 @@ async function _performCleanUpdateAndReset(_d) {
     return true;
   }
 
-
-async function _prepareOfflineAudioForLang(_d, targetLang) {
-    const lang = targetLang !== undefined ? targetLang : _d.state.lang;
-    targetLang = lang;
-    const LL = _d.Llearn();
-    const statusEl = _d.$('offlinePrepStatus');
-    const reqId = ++activeOfflinePrepReqId;
-    activeOfflinePrepLang = targetLang;
-    // Request persistent storage & advisory estimate where supported without hardcoding storage caps.
+async function _requestPersistentStorageAdvisory() {
     try {
       if (navigator.storage && typeof navigator.storage.persist === 'function') {
         await navigator.storage.persist().catch(() => false);
@@ -266,15 +288,9 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
         await navigator.storage.estimate().catch(() => null);
       }
     } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  }
 
-    if (reqId !== activeOfflinePrepReqId) return false;
-
-    const hasSw = ('serviceWorker' in navigator) && navigator.serviceWorker && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function';
-    if (!hasSw) {
-      if (statusEl && LL.offlineUnavailable) _d.setTextIfChanged(statusEl, LL.offlineUnavailable);
-      return false;
-    }
-
+async function _collectOfflineAudioUrls(_d, targetLang) {
     let urls = ['./audio_sfx.json', `./audio_${targetLang}.json`];
     let missingChapters = 0;
     try {
@@ -297,6 +313,28 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
     } catch (err) {
       _d.recordDiag('offline', `loadBinaryManifest failed: ${err && err.message ? err.message : String(err)}`);
     }
+    return { urls, missingChapters };
+  }
+
+async function _prepareOfflineAudioForLang(_d, targetLang) {
+    const lang = targetLang !== undefined ? targetLang : _d.state.lang;
+    targetLang = lang;
+    const LL = _d.Llearn();
+    const statusEl = _d.$('offlinePrepStatus');
+    const reqId = ++activeOfflinePrepReqId;
+    activeOfflinePrepLang = targetLang;
+    // Request persistent storage & advisory estimate where supported without hardcoding storage caps.
+    await _requestPersistentStorageAdvisory();
+
+    if (reqId !== activeOfflinePrepReqId) return false;
+
+    const hasSw = ('serviceWorker' in navigator) && navigator.serviceWorker && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function';
+    if (!hasSw) {
+      if (statusEl && LL.offlineUnavailable) _d.setTextIfChanged(statusEl, LL.offlineUnavailable);
+      return false;
+    }
+
+    const { urls, missingChapters } = await _collectOfflineAudioUrls(_d, targetLang);
 
     if (reqId !== activeOfflinePrepReqId) return false;
 

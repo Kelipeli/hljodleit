@@ -9,6 +9,15 @@
 (function (root) {
   'use strict';
 
+function _restoreIndoorRoomFields(d, prevRoom) {
+    d.state.indoorRoom.name = prevRoom.name;
+    d.state.indoorRoom.widthM = prevRoom.widthM;
+    d.state.indoorRoom.lengthM = prevRoom.lengthM;
+    d.state.indoorRoom.halfW = prevRoom.halfW;
+    d.state.indoorRoom.halfL = prevRoom.halfL;
+    d.state.indoorRoom.phase = prevRoom.phase;
+  }
+
 function _loadSavedIndoorRoomById(d, id) {
     const rooms = d.loadSavedIndoorRooms();
     const found = rooms.find((r) => r.id === id);
@@ -24,7 +33,7 @@ function _loadSavedIndoorRoomById(d, id) {
     d.state.indoorPlayMode = 'room';
     const calCheck = d.validateIndoorCalibration();
     if (!calCheck.valid) {
-      Object.assign(d.state.indoorRoom, prevRoom);
+      _restoreIndoorRoomFields(d, prevRoom);
       d.state.indoorPlayMode = prevPlayMode;
       d.speakSystem(d.t().msgRoomTooSmallForCatchRadius || d.t().msgInvalidIndoorCalibration, true);
       return false;
@@ -79,6 +88,24 @@ function _syncStrideCalUI(d) {
     }
   }
 
+function _isStrideCalSessionStale(d, calSessionId) {
+    return !d.state.strideCal || d.state.strideCal.sessionId !== calSessionId || !d.state.strideCal.pending;
+  }
+
+function _rejectStrideCalPermission(d, perm) {
+    if (perm && perm.motion !== 'unsupported' && perm.motion !== 'denied' && perm.orientation !== 'denied') {
+      return false;
+    }
+    d.state.strideCal.pending = false;
+    const L = d.t();
+    const msg = (!perm || perm.motion === 'unsupported')
+      ? (L.msgStrideCalMotionDenied || L.msgMotionUnsupported || L.msgMotionDenied)
+      : (L.msgStrideCalMotionDenied || L.msgMotionDenied);
+    if (d.strideCalStatus) d.setTextIfChanged(d.strideCalStatus, msg);
+    d.speakSystem(msg, true);
+    return true;
+  }
+
 async function _startStrideCalibration(d) {
     d.initAudio();
     if (d.state.tutorialStep > 0) d.endTutorial(false, { skipSpawn: true });
@@ -87,27 +114,14 @@ async function _startStrideCalibration(d) {
     d.state.strideCal = { active: false, pending: true, sessionId: calSessionId, steps: 0, targetDistM: 5.0 };
     if (d.strideCalStatus && d.t().msgWaitingMotionPermission) d.setTextIfChanged(d.strideCalStatus, d.t().msgWaitingMotionPermission);
     const perm = await d.requestMotionPermissions();
-    if (!d.state.strideCal || d.state.strideCal.sessionId !== calSessionId || !d.state.strideCal.pending) return false;
+    if (_isStrideCalSessionStale(d, calSessionId)) return false;
     if (typeof document !== 'undefined' && document.hidden) {
       d.state.strideCal.pending = false;
       return false;
     }
-    if (!perm || perm.motion === 'unsupported') {
-      d.state.strideCal.pending = false;
-      const msg = d.t().msgStrideCalMotionDenied || d.t().msgMotionUnsupported || d.t().msgMotionDenied;
-      if (d.strideCalStatus) d.setTextIfChanged(d.strideCalStatus, msg);
-      d.speakSystem(msg, true);
-      return false;
-    }
-    if (perm.motion === 'denied' || perm.orientation === 'denied') {
-      d.state.strideCal.pending = false;
-      const msg = d.t().msgStrideCalMotionDenied || d.t().msgMotionDenied;
-      if (d.strideCalStatus) d.setTextIfChanged(d.strideCalStatus, msg);
-      d.speakSystem(msg, true);
-      return false;
-    }
+    if (_rejectStrideCalPermission(d, perm)) return false;
     await d.ensureAudioRunning();
-    if (!d.state.strideCal || d.state.strideCal.sessionId !== calSessionId || !d.state.strideCal.pending || (typeof document !== 'undefined' && document.hidden)) {
+    if (_isStrideCalSessionStale(d, calSessionId) || (typeof document !== 'undefined' && document.hidden)) {
       if (d.state.strideCal && d.state.strideCal.sessionId === calSessionId) d.state.strideCal.pending = false;
       return false;
     }
@@ -173,6 +187,24 @@ function _cancelStrideCalibration(d, announce = true) {
     if (announce) d.speakSystem(d.t().msgStrideCalCancelled, true);
   }
 
+function _syncIndoorRoomRecordingStatus(d, L) {
+    const onWall1 = d.state.indoorRoom.phase === 'wall1';
+    if (d.roomCorner2Wrap) d.roomCorner2Wrap.classList.toggle('hidden', !onWall1);
+    if (d.roomFinishWrap) d.roomFinishWrap.classList.toggle('hidden', onWall1);
+    if (!d.indoorRoomStatus) return;
+    const legM = (d.state.indoorRoom.legDistM || 0).toFixed(1);
+    const legS = d.state.indoorRoom.legSteps || 0;
+    const capR = Math.max(0.8, Math.min(1.5, d.state.indoorCatchRadiusM || 1.0));
+    const minSideM = Math.max(1.5, Math.ceil(((capR / 0.90 / Math.SQRT2) * 2) * 10) / 10).toFixed(1);
+    const minHint = typeof L.msgRoomMinHint === 'function' ? ' ' + L.msgRoomMinHint(minSideM) : '';
+    const statusMsg = d.state.indoorRoom.pending && L.msgWaitingMotionPermission
+      ? L.msgWaitingMotionPermission
+      : (onWall1
+        ? L.roomStatusWall1(legM, legS) + minHint
+        : L.roomStatusWall2((d.state.indoorRoom.wall1M || 0).toFixed(1), legM, legS) + minHint);
+    d.setTextIfChanged(d.indoorRoomStatus, statusMsg);
+  }
+
 function _syncIndoorRoomUI(d, opts = {}) {
     const L = d.t();
     if (d.btnQuickMapRoom && L.startPromptMapRoomBtn) d.setTextIfChanged(d.btnQuickMapRoom, L.startPromptMapRoomBtn);
@@ -185,8 +217,7 @@ function _syncIndoorRoomUI(d, opts = {}) {
     if (opts && opts.refreshList) d.renderIndoorRoomList();
     if (!d.indoorRoomCard) return;
     const rec = d.isIndoorRoomRecording();
-    const visChanged = d.indoorRoomCard.classList.contains('hidden') === rec;
-    if (visChanged) {
+    if (d.indoorRoomCard.classList.contains('hidden') === rec) {
       d.indoorRoomCard.classList.toggle('hidden', !rec);
       d.syncModalIsolation();
     }
@@ -195,23 +226,48 @@ function _syncIndoorRoomUI(d, opts = {}) {
     if (d.btnRoomCorner2) d.setTextIfChanged(d.btnRoomCorner2, L.roomCorner2Btn);
     if (d.btnRoomFinish) d.setTextIfChanged(d.btnRoomFinish, L.roomFinishBtn);
     if (d.btnRoomCancel) d.setTextIfChanged(d.btnRoomCancel, L.startPromptCancelBtn);
-    if (!rec) return;
-    const onWall1 = d.state.indoorRoom.phase === 'wall1';
-    if (d.roomCorner2Wrap) d.roomCorner2Wrap.classList.toggle('hidden', !onWall1);
-    if (d.roomFinishWrap) d.roomFinishWrap.classList.toggle('hidden', onWall1);
-    const legM = (d.state.indoorRoom.legDistM || 0).toFixed(1);
-    const legS = d.state.indoorRoom.legSteps || 0;
-    const capR = Math.max(0.8, Math.min(1.5, d.state.indoorCatchRadiusM || 1.0));
-    const minSideM = Math.max(1.5, Math.ceil(((capR / 0.90 / Math.SQRT2) * 2) * 10) / 10).toFixed(1);
-    const minHint = typeof L.msgRoomMinHint === 'function' ? ' ' + L.msgRoomMinHint(minSideM) : '';
-    if (d.indoorRoomStatus) {
-      const statusMsg = d.state.indoorRoom.pending && L.msgWaitingMotionPermission
-        ? L.msgWaitingMotionPermission
-        : (onWall1
-          ? L.roomStatusWall1(legM, legS) + minHint
-          : L.roomStatusWall2((d.state.indoorRoom.wall1M || 0).toFixed(1), legM, legS) + minHint);
-      d.setTextIfChanged(d.indoorRoomStatus, statusMsg);
+    if (rec) _syncIndoorRoomRecordingStatus(d, L);
+  }
+
+function _handleIndoorRoomPermissionDenied(d, perm) {
+    const hadFocus = d.isFocusInside(d.indoorRoomCard);
+    const returnSurface = d.state.indoorRoom.returnSurface;
+    d.state.indoorRoom.pending = false;
+    d.state.indoorRoom.phase = 'idle';
+    d.state.indoorRoom.returnSurface = 'play';
+    _syncIndoorRoomUI(d);
+    if (returnSurface === 'start_prompt' && d.startPromptCard) {
+      d.openStartPrompt({ initialIndoorView: 'configure', silent: true });
+      if (d.btnStartPromptMapRoom) d.focusSafely(d.btnStartPromptMapRoom);
+    } else if (returnSurface === 'quick_drawer') {
+      d.setQuickDrawerOpen(true, 'play');
+      if (d.btnQuickMapRoom) d.focusSafely(d.btnQuickMapRoom);
+    } else if (hadFocus) {
+      d.restorePlayFocus();
     }
+    const msg = (!perm || perm.motion === 'unsupported')
+      ? (d.t().msgMotionUnsupported || d.t().msgMotionDenied)
+      : (d.t().msgRoomMotionDenied || d.t().msgMotionDenied);
+    d.speakSystem(msg, true);
+    return false;
+  }
+
+function _resetIndoorRoomMappingSession(d, mapSessionId) {
+    d.state.indoorRoom.sessionId = mapSessionId;
+    d.state.indoorRoom.pending = true;
+    d.state.indoorRoom.phase = 'wall1';
+    d.state.indoorRoom.wall1M = 0;
+    d.state.indoorRoom.wall2M = 0;
+    d.state.indoorRoom.legDistM = 0;
+    d.state.indoorRoom.legSteps = 0;
+    if (d.getIndoorPdr()) d.getIndoorPdr().reset();
+    if (d.getIndoorDriftLeash()) d.getIndoorDriftLeash().resetSession(d.nowPerf());
+  }
+
+function _isIndoorRoomSessionStale(d, mapSessionId, requireWall1) {
+    if (d.state.indoorRoom.sessionId !== mapSessionId || !d.state.indoorRoom.pending) return true;
+    if (requireWall1 && d.state.indoorRoom.phase !== 'wall1') return true;
+    return false;
   }
 
 async function _startIndoorRoomMapping(d) {
@@ -237,22 +293,12 @@ async function _startIndoorRoomMapping(d) {
       d.syncPositionRecoveryUI();
     }
     const mapSessionId = (d.state.indoorRoom.sessionId || 0) + 1;
-    d.state.indoorRoom.sessionId = mapSessionId;
-    d.state.indoorRoom.pending = true;
-    d.state.indoorRoom.phase = 'wall1';
-    d.state.indoorRoom.wall1M = 0;
-    d.state.indoorRoom.wall2M = 0;
-    d.state.indoorRoom.legDistM = 0;
-    d.state.indoorRoom.legSteps = 0;
-    if (d.getIndoorPdr()) d.getIndoorPdr().reset();
-    if (d.getIndoorDriftLeash()) d.getIndoorDriftLeash().resetSession(d.nowPerf());
+    _resetIndoorRoomMappingSession(d, mapSessionId);
     _syncIndoorRoomUI(d);
     if (d.indoorRoomTitle) d.focusSafely(d.indoorRoomTitle);
     const perm = await d.requestMotionPermissions();
     // SAF-005: Ignore delayed permission completion if cancelled, superseded, or hidden.
-    if (d.state.indoorRoom.sessionId !== mapSessionId || !d.state.indoorRoom.pending || d.state.indoorRoom.phase !== 'wall1') {
-      return false;
-    }
+    if (_isIndoorRoomSessionStale(d, mapSessionId, true)) return false;
     if (typeof document !== 'undefined' && document.hidden) {
       d.state.indoorRoom.pending = false;
       d.state.indoorRoom.phase = 'idle';
@@ -260,29 +306,10 @@ async function _startIndoorRoomMapping(d) {
       return false;
     }
     if (!perm || perm.motion === 'unsupported' || perm.motion === 'denied' || perm.orientation === 'denied') {
-      const hadFocus = d.isFocusInside(d.indoorRoomCard);
-      const returnSurface = d.state.indoorRoom.returnSurface;
-      d.state.indoorRoom.pending = false;
-      d.state.indoorRoom.phase = 'idle';
-      d.state.indoorRoom.returnSurface = 'play';
-      _syncIndoorRoomUI(d);
-      if (returnSurface === 'start_prompt' && d.startPromptCard) {
-        d.openStartPrompt({ initialIndoorView: 'configure', silent: true });
-        if (d.btnStartPromptMapRoom) d.focusSafely(d.btnStartPromptMapRoom);
-      } else if (returnSurface === 'quick_drawer') {
-        d.setQuickDrawerOpen(true, 'play');
-        if (d.btnQuickMapRoom) d.focusSafely(d.btnQuickMapRoom);
-      } else if (hadFocus) {
-        d.restorePlayFocus();
-      }
-      const msg = (!perm || perm.motion === 'unsupported')
-        ? (d.t().msgMotionUnsupported || d.t().msgMotionDenied)
-        : (d.t().msgRoomMotionDenied || d.t().msgMotionDenied);
-      d.speakSystem(msg, true);
-      return false;
+      return _handleIndoorRoomPermissionDenied(d, perm);
     }
     await d.ensureAudioRunning();
-    if (d.state.indoorRoom.sessionId !== mapSessionId || !d.state.indoorRoom.pending || (typeof document !== 'undefined' && document.hidden)) {
+    if (_isIndoorRoomSessionStale(d, mapSessionId, false) || (typeof document !== 'undefined' && document.hidden)) {
       if (d.state.indoorRoom.sessionId === mapSessionId) {
         d.state.indoorRoom.pending = false;
         d.state.indoorRoom.phase = 'idle';

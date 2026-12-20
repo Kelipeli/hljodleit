@@ -67,6 +67,35 @@
     return { x: state.parkCenter.x + dx * scale, y: state.parkCenter.y + dy * scale };
   }
 
+  const MAX_GAP_WINDOW_SIZE = 32;
+  const MIN_GAP_MS = 1000;
+
+  function buildWatchdogResetPatch(now = 0) {
+    return {
+      indoorSensorWatchdogAnchorAt: now,
+      lastMotionEventAt: 0,
+      lastOrientationPacketAt: 0,
+      lastGyroValidAt: 0,
+      lastLeashHeadingDeg: null,
+      indoorSensorGapWindow: []
+    };
+  }
+
+  function buildWatchdogRearmPatch(now = 0) {
+    return {
+      indoorSensorWatchdogAnchorAt: now,
+      indoorSensorGapWindow: []
+    };
+  }
+
+  function evaluateMotionGap(anchorAt, now, prevAt) {
+    const anchor = anchorAt || 0;
+    if (prevAt > anchor && now > prevAt && (now - prevAt) > MIN_GAP_MS) {
+      return { at: now, gapMs: now - prevAt };
+    }
+    return null;
+  }
+
   class IndoorSessionController {
     constructor(deps = {}) {
       this.deps = deps;
@@ -78,6 +107,9 @@
     getCurrentIndoorRoomGeometry(state) { return getCurrentIndoorRoomGeometry(state); }
     captureIndoorReference(state) { return captureIndoorReference(state); }
     clampIndoorStepPosition(state, nextX, nextY, activeRadiusM) { return clampIndoorStepPosition(state, nextX, nextY, activeRadiusM); }
+    buildWatchdogResetPatch(now = 0) { return buildWatchdogResetPatch(now); }
+    buildWatchdogRearmPatch(now = 0) { return buildWatchdogRearmPatch(now); }
+    evaluateMotionGap(anchorAt, now, prevAt) { return evaluateMotionGap(anchorAt, now, prevAt); }
 
     resetSuspendedMotionMonitor() {
       this.suspendedMotionMonitor.lastAtMs = 0;
@@ -87,29 +119,34 @@
 
     resetWatchdog(state, now = 0) {
       this.resetSuspendedMotionMonitor();
-      state.indoorSensorWatchdogAnchorAt = now;
-      state.lastMotionEventAt = 0;
-      state.lastOrientationPacketAt = 0;
-      state.lastGyroValidAt = 0;
-      state.lastLeashHeadingDeg = null;
+      const patch = buildWatchdogResetPatch(now);
+      state.indoorSensorWatchdogAnchorAt = patch.indoorSensorWatchdogAnchorAt;
+      state.lastMotionEventAt = patch.lastMotionEventAt;
+      state.lastOrientationPacketAt = patch.lastOrientationPacketAt;
+      state.lastGyroValidAt = patch.lastGyroValidAt;
+      state.lastLeashHeadingDeg = patch.lastLeashHeadingDeg;
       if (Array.isArray(state.indoorSensorGapWindow)) state.indoorSensorGapWindow.length = 0;
-      else state.indoorSensorGapWindow = [];
+      else state.indoorSensorGapWindow = patch.indoorSensorGapWindow;
+      return patch;
     }
 
     rearmWatchdog(state, now = 0) {
       this.resetSuspendedMotionMonitor();
-      state.indoorSensorWatchdogAnchorAt = now;
+      const patch = buildWatchdogRearmPatch(now);
+      state.indoorSensorWatchdogAnchorAt = patch.indoorSensorWatchdogAnchorAt;
       if (Array.isArray(state.indoorSensorGapWindow)) state.indoorSensorGapWindow.length = 0;
-      else state.indoorSensorGapWindow = [];
+      else state.indoorSensorGapWindow = patch.indoorSensorGapWindow;
+      return patch;
     }
 
     recordMotionGap(state, now, prevAt) {
-      const anchor = state.indoorSensorWatchdogAnchorAt || 0;
-      if (prevAt > anchor && now > prevAt && (now - prevAt) > 1000) {
+      const entry = evaluateMotionGap(state.indoorSensorWatchdogAnchorAt, now, prevAt);
+      if (entry) {
         if (!Array.isArray(state.indoorSensorGapWindow)) state.indoorSensorGapWindow = [];
-        state.indoorSensorGapWindow.push({ at: now, gapMs: now - prevAt });
-        if (state.indoorSensorGapWindow.length > 32) state.indoorSensorGapWindow.shift();
+        state.indoorSensorGapWindow.push(entry);
+        if (state.indoorSensorGapWindow.length > MAX_GAP_WINDOW_SIZE) state.indoorSensorGapWindow.shift();
       }
+      return entry;
     }
 
     reset() {
@@ -126,11 +163,15 @@
   }
 
   const api = {
+    MAX_GAP_WINDOW_SIZE,
     isIndoorRoomActive,
     isPlayerOutsideIndoorBounds,
     getCurrentIndoorRoomGeometry,
     captureIndoorReference,
     clampIndoorStepPosition,
+    buildWatchdogResetPatch,
+    buildWatchdogRearmPatch,
+    evaluateMotionGap,
     IndoorSessionController,
     createIndoorSessionController
   };

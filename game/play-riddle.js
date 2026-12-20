@@ -197,7 +197,42 @@ function _renderRiddleChoiceLabel(d, btn, idx, choiceText, iconStr) {
     else btn.textContent = base;
   }
 
-function _startRiddle(d, target) {
+function _createChoiceListenerTracker() {
+    const entries = [];
+    function on(target, type, listener, options) {
+      if (!target || typeof target.addEventListener !== 'function' || typeof listener !== 'function') {
+        return function noopOff() {};
+      }
+      target.addEventListener(type, listener, options);
+      const rec = { target, type, listener, options, active: true };
+      entries.push(rec);
+      return function off() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener(type, listener, options);
+        }
+      };
+    }
+    function size() {
+      let n = 0;
+      for (let i = 0; i < entries.length; i++) if (entries[i].active) n += 1;
+      return n;
+    }
+    function dispose() {
+      while (entries.length > 0) {
+        const rec = entries.pop();
+        if (!rec.active) continue;
+        rec.active = false;
+        if (rec.target && typeof rec.target.removeEventListener === 'function') {
+          rec.target.removeEventListener(rec.type, rec.listener, rec.options);
+        }
+      }
+    }
+    return { on, size, dispose, reset: dispose };
+  }
+
+function _startRiddle(d, target, choiceListeners) {
     if (d.state.levelVoiceTimerId) {
       d.clearSchedTimeout(d.state.levelVoiceTimerId);
       d.state.levelVoiceTimerId = null;
@@ -221,6 +256,7 @@ function _startRiddle(d, target) {
 
     d.setLabelWithIcon(d.riddleTitle, riddle.isSoundMatch ? d.t().soundMatchTitle : `${target.arch.names[d.state.lang]} ${target.arch.icon || ''}`.trim());
     d.riddleQuestion.textContent = riddle.q;
+    if (choiceListeners) choiceListeners.dispose();
     d.riddleChoices.innerHTML = '';
 
     riddle.choices.forEach((choiceText, idx) => {
@@ -228,10 +264,15 @@ function _startRiddle(d, target) {
       btn.type = 'button';
       const icon = Array.isArray(riddle.choiceIcons) ? riddle.choiceIcons[idx] : '';
       _renderRiddleChoiceLabel(d, btn, idx, choiceText, icon);
-      btn.addEventListener('click', (ev) => {
+      const onClick = (ev) => {
         ev.stopPropagation();
         d.submitRiddleAnswer(idx);
-      });
+      };
+      if (choiceListeners) {
+        choiceListeners.on(btn, 'click', onClick);
+      } else {
+        btn.addEventListener('click', onClick);
+      }
       d.riddleChoices.appendChild(btn);
     });
 
@@ -278,8 +319,9 @@ function _refreshActiveRiddleLocale(d) {
     if (d.state.running) _playActiveRiddleAudio(d);
   }
 
-function _closeRiddle(d) {
+function _closeRiddle(d, choiceListeners) {
     const hadFocus = d.isFocusInside(d.riddleCard);
+    if (choiceListeners) choiceListeners.dispose();
     if (d.state.riddleAudioTimerId) {
       d.clearSchedTimeout(d.state.riddleAudioTimerId);
       d.state.riddleAudioTimerId = null;
@@ -373,6 +415,7 @@ function _pickNextMovementChallenge(d, forcedId = null) {
         throw new Error('createPlayRiddleController: deps object is required');
       }
       this.deps = deps;
+      this._choiceListeners = _createChoiceListenerTracker();
     }
 
     getRiddlePool(arch) { return _getRiddlePool(this.deps, arch); }
@@ -382,16 +425,18 @@ function _pickNextMovementChallenge(d, forcedId = null) {
     playActiveRiddleAudio() { return _playActiveRiddleAudio(this.deps); }
     pickNextRiddle(target) { return _pickNextRiddle(this.deps, target); }
     renderRiddleChoiceLabel(btn, idx, choiceText, iconStr) { return _renderRiddleChoiceLabel(this.deps, btn, idx, choiceText, iconStr); }
-    startRiddle(target) { return _startRiddle(this.deps, target); }
+    startRiddle(target) { return _startRiddle(this.deps, target, this._choiceListeners); }
     refreshActiveRiddleLocale() { return _refreshActiveRiddleLocale(this.deps); }
-    closeRiddle() { return _closeRiddle(this.deps); }
+    closeRiddle() { return _closeRiddle(this.deps, this._choiceListeners); }
     getMovementTierForProfile() { return _getMovementTierForProfile(this.deps); }
     getMovementMaxHintsForProfile() { return _getMovementMaxHintsForProfile(this.deps); }
     isMovementChallengesActive() { return _isMovementChallengesActive(this.deps); }
     shouldTriggerMovementChallenge(target) { return _shouldTriggerMovementChallenge(this.deps, target); }
     pickNextMovementChallenge(forcedId = null) { return _pickNextMovementChallenge(this.deps, forcedId); }
 
-    reset() {}
+    reset() {
+      this._choiceListeners.dispose();
+    }
     dispose() { this.reset(); }
   }
 

@@ -162,6 +162,17 @@
       _d.savePrefs();
     });
   }
+  function _setDisplayToggleState(state, key, checked) {
+    const on = !!checked;
+    switch (key) {
+      case 'showRadar': state.showRadar = on; break;
+      case 'showHud': state.showHud = on; break;
+      case 'showStats': state.showStats = on; break;
+      case 'showCreatures': state.showCreatures = on; break;
+      default: return;
+    }
+  }
+
   [
     [_d.chkShowRadar, 'showRadar'],
     [_d.chkShowHud, 'showHud'],
@@ -170,7 +181,7 @@
   ].forEach(([chk, key]) => {
     if (!chk) return;
     _reg.on(chk, 'change', (e) => {
-      _d.state[key] = !!e.target.checked;
+      _setDisplayToggleState(_d.state, key, e.target.checked);
       _d.state.displayMode = (_d.state.showRadar || _d.state.showHud || _d.state.showStats || _d.state.showCreatures) ? 'visual' : 'simple';
       _d.applyDisplayVisibility();
       _d.renderUI(undefined, true);
@@ -311,125 +322,156 @@
   }
   }
 
-  function _bindUpdateAndOutdoor(_d, _reg) {
-  if (_d.btnCheckUpdate) {
-    _reg.on(_d.btnCheckUpdate, 'click', async () => {
-      if (checkUpdateInProgress) return;
-      checkUpdateInProgress = true;
-      const updateStatusEl = _d.$('updateStatusText');
-      const setUpdateStatus = (msg) => {
-        if (!msg) return;
-        _d.get_devSim().lastSpokenText = String(msg);
-        _d.addLog(msg);
-        if (updateStatusEl) {
-          updateStatusFlip = !updateStatusFlip;
-          // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-announce identical repeated checks
-          updateStatusEl.textContent = updateStatusFlip ? `${msg}\u00A0` : String(msg);
-        } else {
-          _d.announceSR(msg);
-        }
-      };
-      const verEl = _d.$('appVersionBadge');
-      const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('__APP_VERSION__') ? `${base} (${verStr})` : base);
-      const startedAt = Date.now();
-      const settleForVoiceOver = async (minMs = 450) => {
-        if (_d.DEV_SIM_ENABLED) return;
-        const remain = minMs - (Date.now() - startedAt);
-        if (remain > 0) await new Promise((r) => setTimeout(r, remain));
-      };
+  function _tryOptional(fn) {
+    try { fn(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  }
 
-      // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
-      try { _d.initAudio(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-      setUpdateStatus(_d.t().msgUpdateChecking);
-      const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
-      if (nav && nav.onLine === false) {
-        await settleForVoiceOver(350);
-        try { _d.playHeadsetAck('step'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        setUpdateStatus(_d.t().msgUpdateOffline || _d.t().msgCleanUpdateOffline);
+  function _getUpdateNavigator() {
+    if (typeof window !== 'undefined' && window.navigator) return window.navigator;
+    if (typeof navigator !== 'undefined') return navigator;
+    return null;
+  }
+
+  function _waitForPendingWorker(_reg, sw, pending) {
+    return new Promise((resolve) => {
+      let done = false;
+      let offCtrl = null;
+      let offState = null;
+      let timer = null;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (offCtrl) offCtrl();
+        if (offState) offState();
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), 15000);
+      if (sw && typeof sw.addEventListener === 'function') {
+        offCtrl = _reg.on(sw, 'controllerchange', () => finish(true), { once: true });
+      }
+      if (pending.state === 'installed' || pending.state === 'activated') {
+        _tryOptional(() => pending.postMessage({ type: 'SKIP_WAITING' }));
+        if (pending.state === 'activated') finish(true);
+      } else if (typeof pending.addEventListener === 'function') {
+        offState = _reg.on(pending, 'statechange', () => {
+          if (pending.state === 'installed') {
+            _tryOptional(() => pending.postMessage({ type: 'SKIP_WAITING' }));
+          } else if (pending.state === 'activated') {
+            finish(true);
+          } else if (pending.state === 'redundant') {
+            finish(false);
+          }
+        });
+      }
+    });
+  }
+
+  async function _checkSwRegistrationUpdate(_reg, sw) {
+    if (!sw || typeof sw.getRegistration !== 'function') return { checked: false, updated: false };
+    const reg = await sw.getRegistration();
+    if (!reg) return { checked: false, updated: false };
+    const prevActive = reg.active || null;
+    let controllerChanged = false;
+    const offEarlyCtrl = (typeof sw.addEventListener === 'function')
+      ? _reg.on(sw, 'controllerchange', () => { controllerChanged = true; }, { once: true })
+      : null;
+    try {
+      let updTimer = null;
+      await Promise.race([
+        Promise.resolve(reg.update()),
+        new Promise((_, reject) => { updTimer = setTimeout(() => reject(new Error('update timeout')), 8000); })
+      ]).finally(() => { if (updTimer) clearTimeout(updTimer); });
+      // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
+      // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
+      if (controllerChanged || (reg.active && reg.active !== prevActive)) {
+        return { checked: true, updated: true };
+      }
+      const pending = reg.waiting || reg.installing;
+      if (pending) {
+        const activated = await _waitForPendingWorker(_reg, sw, pending);
+        if (activated) return { checked: true, updated: true };
+      }
+      return { checked: true, updated: false };
+    } finally {
+      if (typeof offEarlyCtrl === 'function') offEarlyCtrl();
+    }
+  }
+
+  function _formatUpdateFinalMessage(L, verStr, failedOffline, checkedWithSw) {
+    const withVer = (base) => (verStr && !verStr.includes('__APP_VERSION__') ? `${base} (${verStr})` : base);
+    if (failedOffline) return L.msgUpdateOffline || L.msgCleanUpdateOffline;
+    if (checkedWithSw) return withVer(L.msgUpdateLatest);
+    return L.msgUpdateUnable || withVer(L.msgUpdateLatest);
+  }
+
+  function _makeUpdateStatusSetter(_d, updateStatusEl) {
+    return (msg) => {
+      if (!msg) return;
+      _d.get_devSim().lastSpokenText = String(msg);
+      _d.addLog(msg);
+      if (updateStatusEl) {
+        updateStatusFlip = !updateStatusFlip;
+        // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-announce identical repeated checks
+        updateStatusEl.textContent = updateStatusFlip ? `${msg}\u00A0` : String(msg);
+      } else {
+        _d.announceSR(msg);
+      }
+    };
+  }
+
+  async function _runCheckUpdate(_d, _reg) {
+    if (checkUpdateInProgress) return;
+    checkUpdateInProgress = true;
+    const setUpdateStatus = _makeUpdateStatusSetter(_d, _d.$('updateStatusText'));
+    const verEl = _d.$('appVersionBadge');
+    const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
+    const startedAt = Date.now();
+    const settleForVoiceOver = async (minMs = 450) => {
+      if (_d.DEV_SIM_ENABLED) return;
+      const remain = minMs - (Date.now() - startedAt);
+      if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+    };
+
+    // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
+    _tryOptional(() => _d.initAudio());
+    const L = _d.t();
+    setUpdateStatus(L.msgUpdateChecking);
+    const nav = _getUpdateNavigator();
+    if (nav && nav.onLine === false) {
+      await settleForVoiceOver(350);
+      _tryOptional(() => _d.playHeadsetAck('step'));
+      setUpdateStatus(L.msgUpdateOffline || L.msgCleanUpdateOffline);
+      checkUpdateInProgress = false;
+      return;
+    }
+
+    let checkFailedOffline = false;
+    let checkedWithSw = false;
+    const sw = (nav && 'serviceWorker' in nav) ? nav.serviceWorker : null;
+    try {
+      const res = await _checkSwRegistrationUpdate(_reg, sw);
+      checkedWithSw = res.checked;
+      if (res.updated) {
+        _tryOptional(() => _d.playHeadsetAck('confirm'));
+        setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
         checkUpdateInProgress = false;
+        location.reload();
         return;
       }
-      let checkFailedOffline = false;
-      let checkedWithSw = false;
-      const sw = (nav && 'serviceWorker' in nav) ? nav.serviceWorker : null;
-      let controllerChanged = false;
-      let onEarlyCtrl = null;
-      try {
-        if (sw && typeof sw.getRegistration === 'function') {
-          const reg = await sw.getRegistration();
-          if (reg) {
-            checkedWithSw = true;
-            const prevActive = reg.active || null;
-            if (typeof sw.addEventListener === 'function') {
-              onEarlyCtrl = () => { controllerChanged = true; };
-              _reg.on(sw, 'controllerchange', onEarlyCtrl, { once: true });
-            }
-            let updTimer = null;
-            await Promise.race([
-              Promise.resolve(reg.update()),
-              new Promise((_, reject) => { updTimer = setTimeout(() => reject(new Error('update timeout')), 8000); })
-            ]).finally(() => { if (updTimer) clearTimeout(updTimer); });
-            // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
-            // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
-            if (controllerChanged || (reg.active && reg.active !== prevActive)) {
-              try { _d.playHeadsetAck('confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-              setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
-              checkUpdateInProgress = false;
-              location.reload();
-              return;
-            }
-            const pending = reg.waiting || reg.installing;
-            if (pending) {
-              const activated = await new Promise((resolve) => {
-                let done = false;
-                const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
-                const timer = setTimeout(() => finish(false), 15000);
-                const onCtrl = () => finish(true);
-                if (typeof sw.addEventListener === 'function') {
-                  _reg.on(sw, 'controllerchange', onCtrl, { once: true });
-                }
-                if (pending.state === 'installed' || pending.state === 'activated') {
-                  try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-                  if (pending.state === 'activated') finish(true);
-                } else if (typeof pending.addEventListener === 'function') {
-                  _reg.on(pending, 'statechange', () => {
-                    if (pending.state === 'installed') {
-                      try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-                    } else if (pending.state === 'activated') {
-                      finish(true);
-                    } else if (pending.state === 'redundant') {
-                      finish(false);
-                    }
-                  });
-                }
-              });
-              if (activated) {
-                try { _d.playHeadsetAck('confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-                setUpdateStatus(_d.t().msgUpdateFound || _d.t().msgCleanUpdateDone);
-                checkUpdateInProgress = false;
-                location.reload();
-                return;
-              }
-            }
-          }
-        }
-      } catch (_) {
-        checkFailedOffline = true;
-      } finally {
-        if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
-          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-        }
-        checkUpdateInProgress = false;
-      }
-      await settleForVoiceOver(450);
-      try { _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
-      setUpdateStatus(
-        checkFailedOffline
-          ? (_d.t().msgUpdateOffline || _d.t().msgCleanUpdateOffline)
-          : (checkedWithSw ? withVer(_d.t().msgUpdateLatest) : (_d.t().msgUpdateUnable || withVer(_d.t().msgUpdateLatest)))
-      );
-    });
+    } catch (_) {
+      checkFailedOffline = true;
+    } finally {
+      checkUpdateInProgress = false;
+    }
+    await settleForVoiceOver(450);
+    _tryOptional(() => _d.playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'));
+    setUpdateStatus(_formatUpdateFinalMessage(_d.t(), verStr, checkFailedOffline, checkedWithSw));
+  }
+
+  function _bindUpdateAndOutdoor(_d, _reg) {
+  if (_d.btnCheckUpdate) {
+    _reg.on(_d.btnCheckUpdate, 'click', () => _runCheckUpdate(_d, _reg));
   }
 
   if (_d.btnCleanUpdate) {
@@ -1477,6 +1519,8 @@
     }
 
     reset() {
+      checkUpdateInProgress = false;
+      updateStatusFlip = false;
       if (this.registry && typeof this.registry.dispose === 'function') {
         this.registry.dispose();
       }
