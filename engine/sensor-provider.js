@@ -32,15 +32,21 @@
 
     getMotionEventCtor() {
       const w = this.windowRef;
-      if (w && typeof w.DeviceMotionEvent === 'function') return w.DeviceMotionEvent;
-      if (typeof DeviceMotionEvent === 'function') return DeviceMotionEvent;
+      if (w && w.DeviceMotionEvent && (typeof w.DeviceMotionEvent === 'function' || typeof w.DeviceMotionEvent === 'object')) {
+        return w.DeviceMotionEvent;
+      }
+      if (w && 'DeviceMotionEvent' in w) return null;
+      if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent) return DeviceMotionEvent;
       return null;
     }
 
     getOrientationEventCtor() {
       const w = this.windowRef;
-      if (w && typeof w.DeviceOrientationEvent === 'function') return w.DeviceOrientationEvent;
-      if (typeof DeviceOrientationEvent === 'function') return DeviceOrientationEvent;
+      if (w && w.DeviceOrientationEvent && (typeof w.DeviceOrientationEvent === 'function' || typeof w.DeviceOrientationEvent === 'object')) {
+        return w.DeviceOrientationEvent;
+      }
+      if (w && 'DeviceOrientationEvent' in w) return null;
+      if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent) return DeviceOrientationEvent;
       return null;
     }
 

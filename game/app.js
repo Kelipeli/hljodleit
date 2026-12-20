@@ -4205,6 +4205,7 @@
     const nearest = getNearestUnfound();
     const activeTargets = state.targets.filter((tg) => !tg.found);
     if (activeTargets.length === 0 && audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'running') {
+      hideAudioRecoveryBanner();
       if (!flushPendingTutorialActionIfReady() && !state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
         spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
       }
@@ -4212,6 +4213,7 @@
     }
     const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
     if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
+      hideAudioRecoveryBanner();
       flushPendingTutorialActionIfReady();
       return finishRecoveredAudio(fromForeground, 'sfx');
     }

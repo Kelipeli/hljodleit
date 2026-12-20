@@ -359,7 +359,11 @@
     _c.practiceState.audioFailed = false;
     _c.practiceState.audioFailureReason = null;
     const oldRetry = _c.deps.$('btnExRetryAudio');
-    if (oldRetry && oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+    if (oldRetry) {
+      if (typeof oldRetry.remove === 'function') oldRetry.remove();
+      else if (oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+      else if (oldRetry.parentNode) oldRetry.parentNode.removeChild(oldRetry);
+    }
     _resetDynReg(_c, 'audioRetry');
     _syncPracticeAnswerControls(_c);
   }
@@ -372,7 +376,11 @@
     _c.practiceState.audioReadyAttemptToken = -1;
     _c.deps.clearSfxLoadPromise();
     const oldRetry = _c.deps.$('btnExRetryAudio');
-    if (oldRetry && oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+    if (oldRetry) {
+      if (typeof oldRetry.remove === 'function') oldRetry.remove();
+      else if (oldRetry.parentElement) oldRetry.parentElement.removeChild(oldRetry);
+      else if (oldRetry.parentNode) oldRetry.parentNode.removeChild(oldRetry);
+    }
     _resetDynReg(_c, 'audioRetry');
     _syncPracticeAnswerControls(_c);
     const exId = _c.practiceState.exerciseId;
@@ -421,10 +429,12 @@
       retryBtn.id = 'btnExRetryAudio';
       retryBtn.className = 'small primary';
       retryBtn.textContent = LL.nearRetrySoundBtn || _c.deps.t().audioRecoveryRetryBtn;
-      _resetDynReg(_c, 'audioRetry').on(retryBtn, 'click', () => _retryPracticeAudio(_c));
       actionsEl.appendChild(retryBtn);
     }
-    if (retryBtn) _c.deps.focusSafely(retryBtn);
+    if (retryBtn) {
+      _resetDynReg(_c, 'audioRetry').on(retryBtn, 'click', () => _retryPracticeAudio(_c));
+      _c.deps.focusSafely(retryBtn);
+    }
     _c.deps.speakSystem(LL.nearAudioFailed || LL.audioMissingFallback, true);
   }
 
