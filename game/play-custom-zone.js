@@ -38,6 +38,159 @@
     return true;
   }
 
+  function _createLocalListenerRegistry() {
+    const entries = [];
+    function on(target, type, listener, options) {
+      if (!target || typeof target.addEventListener !== 'function' || typeof listener !== 'function') {
+        return function noopOff() {};
+      }
+      target.addEventListener(type, listener, options);
+      const rec = { target, type, listener, options, active: true };
+      entries.push(rec);
+      return function off() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener(type, listener, options);
+        }
+      };
+    }
+    function size() {
+      let n = 0;
+      for (let i = 0; i < entries.length; i++) if (entries[i].active) n += 1;
+      return n;
+    }
+    function dispose() {
+      while (entries.length > 0) {
+        const rec = entries.pop();
+        if (!rec.active) continue;
+        rec.active = false;
+        if (rec.target && typeof rec.target.removeEventListener === 'function') {
+          rec.target.removeEventListener(rec.type, rec.listener, rec.options);
+        }
+      }
+    }
+    return { on, size, dispose, reset: dispose };
+  }
+
+  function _syncCustomZoneHomeControls(_c, L, isHome) {
+    const d = _c.deps;
+    if (d.getBtnZoneCancelHome()) d.setTextIfChanged(d.getBtnZoneCancelHome(), L.btnZoneCancelRecord);
+    if (d.getBtnZoneMoveHome()) d.setLabelWithIcon(d.getBtnZoneMoveHome(), L.btnZoneMoveHome);
+    if (d.getCustomZoneHomeStep()) d.getCustomZoneHomeStep().classList.toggle('hidden', !isHome);
+    if (d.getCustomZoneHomePrompt() && isHome) {
+      d.setTextIfChanged(d.getCustomZoneHomePrompt(), d.isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase);
+    }
+    const nameInput = d.getCustomZoneNameInput();
+    if (nameInput) {
+      if (nameInput.placeholder !== L.customZoneNamePlaceholder) nameInput.placeholder = L.customZoneNamePlaceholder;
+      d.setAttrIfChanged(nameInput, 'aria-label', L.customZoneNameAria);
+    }
+    if (d.getBtnZoneHomeHere()) d.setLabelWithIcon(d.getBtnZoneHomeHere(), L.btnZoneHomeHere);
+    if (d.getBtnZoneHomeCenter()) d.setLabelWithIcon(d.getBtnZoneHomeCenter(), L.btnZoneHomeCenter);
+  }
+
+  function _syncCustomZoneButtons(_c, L, cz, isRec, isHome, hasActive) {
+    const d = _c.deps;
+    if (d.getCustomZoneIdleRow()) d.getCustomZoneIdleRow().classList.toggle('hidden', isRec || isHome);
+    if (d.getCustomZoneNameRow()) d.getCustomZoneNameRow().classList.toggle('hidden', !(isRec || isHome));
+    if (d.getCustomZoneRecordRow()) d.getCustomZoneRecordRow().classList.toggle('hidden', !isRec);
+    if (d.getCustomZoneMoveHomeWrap()) d.getCustomZoneMoveHomeWrap().classList.toggle('hidden', !hasActive);
+    if (d.getBtnZoneStart()) d.setLabelWithIcon(d.getBtnZoneStart(), L.btnZoneStart);
+    if (d.getBtnZoneImportToggle()) d.setTextIfChanged(d.getBtnZoneImportToggle(), L.importItemBtn);
+    if (d.getBtnZoneMarkCorner()) d.setLabelWithIcon(d.getBtnZoneMarkCorner(), L.btnZoneMarkCorner);
+    const btnUndo = d.getBtnZoneUndoCorner();
+    if (btnUndo) {
+      const disUndo = cz.draftCorners.length === 0;
+      if (btnUndo.disabled !== disUndo) btnUndo.disabled = disUndo;
+      d.setLabelWithIcon(btnUndo, L.btnZoneUndoCorner);
+    }
+    const btnFin = d.getBtnZoneFinishCorners();
+    if (btnFin) {
+      const disFin = cz.draftCorners.length < 3;
+      if (btnFin.disabled !== disFin) btnFin.disabled = disFin;
+      d.setLabelWithIcon(btnFin, L.btnZoneFinishCorners);
+    }
+    if (d.getBtnZoneCancelRecord()) d.setTextIfChanged(d.getBtnZoneCancelRecord(), L.btnZoneCancelRecord);
+    _syncCustomZoneHomeControls(_c, L, isHome);
+  }
+
+  function _updateCustomZoneStatusText(_c, L, cz, isRec, isHome, hasActive) {
+    const d = _c.deps;
+    const statusEl = d.getCustomZoneStatus();
+    if (!statusEl) return;
+    let txt;
+    if (isRec) {
+      let lastM = 0;
+      if (cz.draftCorners.length >= 2) {
+        const prev = cz.draftCorners[cz.draftCorners.length - 2];
+        const cur = cz.draftCorners[cz.draftCorners.length - 1];
+        const delta = d.gpsToMeters(cur.lat, cur.lon, prev);
+        lastM = Math.round(Math.hypot(delta.x, delta.y));
+      }
+      txt = L.customZoneRecordingStatus(cz.draftCorners.length, lastM);
+    } else if (isHome) {
+      txt = d.isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase;
+    } else if (hasActive) {
+      const z = cz.activeZone;
+      const m = cz.metrics || z;
+      const homeLbl = z.homeMode === 'here' ? L.customZoneHomeHereLbl : L.customZoneHomeCenterLbl;
+      txt = L.customZoneActiveStatus(z.name, z.corners.length, m.widthM, m.heightM, m.areaM2, homeLbl);
+    } else {
+      txt = L.customZoneEmpty;
+    }
+    d.setTextIfChanged(statusEl, txt);
+  }
+
+  function _buildCustomZoneRow(_c, L, cz, z) {
+    const row = document.createElement('div');
+    row.className = 'route-row';
+    const isCur = cz.activeZoneId === z.id;
+    if (isCur) row.setAttribute('aria-current', 'true');
+    const info = document.createElement('span');
+    const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+    info.textContent = `${z.name}${activeTag} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '6px';
+    const btnLoad = document.createElement('button');
+    btnLoad.type = 'button';
+    btnLoad.className = 'small';
+    btnLoad.textContent = L.loadRouteBtn;
+    btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${z.name}`);
+    _c.listenerReg.on(btnLoad, 'click', () => _loadCustomZoneById(_c, z.id));
+    const btnShare = document.createElement('button');
+    btnShare.type = 'button';
+    btnShare.className = 'small';
+    btnShare.textContent = L.shareItemBtn;
+    btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${z.name}`);
+    _c.listenerReg.on(btnShare, 'click', () => _c.deps.shareCustomZoneById(z.id));
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'small warn';
+    btnDel.textContent = L.deleteRouteBtn;
+    btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${z.name}`);
+    _c.listenerReg.on(btnDel, 'click', () => _deleteCustomZoneById(_c, z.id));
+    actions.appendChild(btnLoad);
+    actions.appendChild(btnShare);
+    actions.appendChild(btnDel);
+    row.appendChild(info);
+    row.appendChild(actions);
+    return row;
+  }
+
+  function _renderCustomZoneList(_c, L, cz) {
+    const listEl = _c.deps.getCustomZoneList();
+    if (!listEl) return;
+    const zones = _loadSavedCustomZones(_c);
+    const sig = `${_c.deps.state.lang}|${cz.activeZoneId || ''}|${zones.map((z) => `${z.id}:${z.name}:${z.widthM}x${z.heightM}:${z.homeMode}`).join('|')}`;
+    if (sig === _c.lastCustomZonesSig) return;
+    _c.lastCustomZonesSig = sig;
+    _c.listenerReg.dispose();
+    listEl.innerHTML = '';
+    zones.forEach((z) => { listEl.appendChild(_buildCustomZoneRow(_c, L, cz, z)); });
+  }
+
   function _renderCustomZoneUI(_c) {
     const L = _c.deps.t();
     const cz = _c.deps.state.customZone;
@@ -45,108 +198,9 @@
     const isRec = phase === 'recording';
     const isHome = phase === 'choose_home';
     const hasActive = _hasActiveCustomZone(_c);
-
-    if (_c.deps.getCustomZoneIdleRow()) _c.deps.getCustomZoneIdleRow().classList.toggle('hidden', isRec || isHome);
-    if (_c.deps.getCustomZoneNameRow()) _c.deps.getCustomZoneNameRow().classList.toggle('hidden', !(isRec || isHome));
-    if (_c.deps.getCustomZoneRecordRow()) _c.deps.getCustomZoneRecordRow().classList.toggle('hidden', !isRec);
-    if (_c.deps.getCustomZoneMoveHomeWrap()) _c.deps.getCustomZoneMoveHomeWrap().classList.toggle('hidden', !hasActive);
-    if (_c.deps.getBtnZoneStart()) _c.deps.setLabelWithIcon(_c.deps.getBtnZoneStart(), L.btnZoneStart);
-    if (_c.deps.getBtnZoneImportToggle()) _c.deps.setTextIfChanged(_c.deps.getBtnZoneImportToggle(), L.importItemBtn);
-    if (_c.deps.getBtnZoneMarkCorner()) _c.deps.setLabelWithIcon(_c.deps.getBtnZoneMarkCorner(), L.btnZoneMarkCorner);
-    if (_c.deps.getBtnZoneUndoCorner()) {
-      const disUndo = cz.draftCorners.length === 0;
-      if (_c.deps.getBtnZoneUndoCorner().disabled !== disUndo) _c.deps.getBtnZoneUndoCorner().disabled = disUndo;
-      _c.deps.setLabelWithIcon(_c.deps.getBtnZoneUndoCorner(), L.btnZoneUndoCorner);
-    }
-    if (_c.deps.getBtnZoneFinishCorners()) {
-      const disFin = cz.draftCorners.length < 3;
-      if (_c.deps.getBtnZoneFinishCorners().disabled !== disFin) _c.deps.getBtnZoneFinishCorners().disabled = disFin;
-      _c.deps.setLabelWithIcon(_c.deps.getBtnZoneFinishCorners(), L.btnZoneFinishCorners);
-    }
-    if (_c.deps.getBtnZoneCancelRecord()) _c.deps.setTextIfChanged(_c.deps.getBtnZoneCancelRecord(), L.btnZoneCancelRecord);
-    if (_c.deps.getBtnZoneCancelHome()) _c.deps.setTextIfChanged(_c.deps.getBtnZoneCancelHome(), L.btnZoneCancelRecord);
-    if (_c.deps.getBtnZoneMoveHome()) _c.deps.setLabelWithIcon(_c.deps.getBtnZoneMoveHome(), L.btnZoneMoveHome);
-    if (_c.deps.getCustomZoneHomeStep()) {
-      _c.deps.getCustomZoneHomeStep().classList.toggle('hidden', !isHome);
-    }
-    if (_c.deps.getCustomZoneHomePrompt() && isHome) {
-      _c.deps.setTextIfChanged(_c.deps.getCustomZoneHomePrompt(), _c.deps.isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase);
-    }
-    if (_c.deps.getCustomZoneNameInput()) {
-      if (_c.deps.getCustomZoneNameInput().placeholder !== L.customZoneNamePlaceholder) _c.deps.getCustomZoneNameInput().placeholder = L.customZoneNamePlaceholder;
-      _c.deps.setAttrIfChanged(_c.deps.getCustomZoneNameInput(), 'aria-label', L.customZoneNameAria);
-    }
-    if (_c.deps.getBtnZoneHomeHere()) _c.deps.setLabelWithIcon(_c.deps.getBtnZoneHomeHere(), L.btnZoneHomeHere);
-    if (_c.deps.getBtnZoneHomeCenter()) _c.deps.setLabelWithIcon(_c.deps.getBtnZoneHomeCenter(), L.btnZoneHomeCenter);
-
-    if (_c.deps.getCustomZoneStatus()) {
-      let txt;
-      if (isRec) {
-        let lastM = 0;
-        if (cz.draftCorners.length >= 2) {
-          const prev = cz.draftCorners[cz.draftCorners.length - 2];
-          const cur = cz.draftCorners[cz.draftCorners.length - 1];
-          const d = _c.deps.gpsToMeters(cur.lat, cur.lon, prev);
-          lastM = Math.round(Math.hypot(d.x, d.y));
-        }
-        txt = L.customZoneRecordingStatus(cz.draftCorners.length, lastM);
-      } else if (isHome) {
-        txt = _c.deps.isHomePortalActive() ? L.customZoneHomePromptPortal : L.customZoneHomePromptBase;
-      } else if (hasActive) {
-        const z = cz.activeZone;
-        const m = cz.metrics || z;
-        const homeLbl = z.homeMode === 'here' ? L.customZoneHomeHereLbl : L.customZoneHomeCenterLbl;
-        txt = L.customZoneActiveStatus(z.name, z.corners.length, m.widthM, m.heightM, m.areaM2, homeLbl);
-      } else {
-        txt = L.customZoneEmpty;
-      }
-      _c.deps.setTextIfChanged(_c.deps.getCustomZoneStatus(), txt);
-    }
-
-    if (_c.deps.getCustomZoneList()) {
-      const zones = _loadSavedCustomZones(_c);
-      const sig = `${_c.deps.state.lang}|${cz.activeZoneId || ''}|${zones.map((z) => `${z.id}:${z.name}:${z.widthM}x${z.heightM}:${z.homeMode}`).join('|')}`;
-      if (sig !== _c.lastCustomZonesSig) {
-        _c.lastCustomZonesSig = sig;
-        _c.deps.getCustomZoneList().innerHTML = '';
-        zones.forEach((z) => {
-          const row = document.createElement('div');
-          row.className = 'route-row';
-          const isCur = cz.activeZoneId === z.id;
-          if (isCur) row.setAttribute('aria-current', 'true');
-          const info = document.createElement('span');
-          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
-          info.textContent = `${z.name}${activeTag} (${z.corners.length} • ${z.widthM}×${z.heightM} m)`;
-          const actions = document.createElement('div');
-          actions.style.display = 'flex';
-          actions.style.gap = '6px';
-          const btnLoad = document.createElement('button');
-          btnLoad.type = 'button';
-          btnLoad.className = 'small';
-          btnLoad.textContent = L.loadRouteBtn;
-          btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${z.name}`);
-          btnLoad.addEventListener('click', () => _loadCustomZoneById(_c, z.id));
-          const btnShare = document.createElement('button');
-          btnShare.type = 'button';
-          btnShare.className = 'small';
-          btnShare.textContent = L.shareItemBtn;
-          btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${z.name}`);
-          btnShare.addEventListener('click', () => _c.deps.shareCustomZoneById(z.id));
-          const btnDel = document.createElement('button');
-          btnDel.type = 'button';
-          btnDel.className = 'small warn';
-          btnDel.textContent = L.deleteRouteBtn;
-          btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${z.name}`);
-          btnDel.addEventListener('click', () => _deleteCustomZoneById(_c, z.id));
-          actions.appendChild(btnLoad);
-          actions.appendChild(btnShare);
-          actions.appendChild(btnDel);
-          row.appendChild(info);
-          row.appendChild(actions);
-          _c.deps.getCustomZoneList().appendChild(row);
-        });
-      }
-    }
+    _syncCustomZoneButtons(_c, L, cz, isRec, isHome, hasActive);
+    _updateCustomZoneStatusText(_c, L, cz, isRec, isHome, hasActive);
+    _renderCustomZoneList(_c, L, cz);
   }
 
   function _isOutdoorRecordingActive(_c) {
@@ -423,6 +477,7 @@
   function _clearLastCustomZonesSig(_c) { _c.lastCustomZonesSig = ""; }
 
   function _reset(_c) {
+      _c.listenerReg.dispose();
       _clearLastCustomZonesSig(_c);
       _resetCustomZoneDraft(_c);
     }
@@ -437,6 +492,7 @@
     }
     const _c = { deps };
     _c.lastCustomZonesSig = '';
+    _c.listenerReg = _createLocalListenerRegistry();
     return {
       hasActiveCustomZone() { return _hasActiveCustomZone(_c); },
       loadSavedCustomZones() { return _loadSavedCustomZones(_c); },

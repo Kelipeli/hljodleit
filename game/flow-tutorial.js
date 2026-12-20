@@ -12,28 +12,38 @@
     return d.isHomePortalActive() ? 5 : 4;
   }
 
+  function isTutorialAtHome(d) {
+    const state = d.state;
+    return state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
+      state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= d.portalRadiusM() * 0.85);
+  }
+
+  function getOutdoorTutorialText(L, step, noRiddle) {
+    if (step === 1) return L.tutStep1Outdoor || L.tutStep1;
+    if (step === 2) return L.tutStep2Outdoor || L.tutStep2;
+    if (step === 3) return L.tutStep3Outdoor || L.tutStep3;
+    if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4Outdoor) : (L.tutStep4 || L.tutStep4Outdoor);
+    return '';
+  }
+
+  function getIndoorOrPhoneTutorialText(L, step, isIndoor, noRiddle) {
+    if (step === 1) return isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1);
+    if (step === 2) return L.tutStep2;
+    if (step === 3) return isIndoor ? (L.tutStep3Indoor || L.tutStep3) : (L.tutStep3Phone || L.tutStep3);
+    if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4) : L.tutStep4;
+    return '';
+  }
+
   function computeTutorialStepText(d, step) {
     const L = d.t();
     const state = d.state;
     const noRiddle = !d.isRiddlesActive();
     if (step === 5) {
-      const atHomeAlready = state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
-        state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= d.portalRadiusM() * 0.85);
-      return atHomeAlready ? (L.tutStep5PortalAtHome || L.tutStep5Portal) : L.tutStep5Portal;
+      return isTutorialAtHome(d) ? (L.tutStep5PortalAtHome || L.tutStep5Portal) : L.tutStep5Portal;
     }
-    if (state.mode === 'gps') {
-      return step === 1 ? (L.tutStep1Outdoor || L.tutStep1)
-        : step === 2 ? (L.tutStep2Outdoor || L.tutStep2)
-        : step === 3 ? (L.tutStep3Outdoor || L.tutStep3)
-        : step === 4 ? (noRiddle ? (L.tutStep4NoRiddle || L.tutStep4Outdoor) : (L.tutStep4 || L.tutStep4Outdoor))
-        : '';
-    }
+    if (state.mode === 'gps') return getOutdoorTutorialText(L, step, noRiddle);
     const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
-    return step === 1 ? (isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1))
-      : step === 2 ? L.tutStep2
-      : step === 3 ? (isIndoor ? (L.tutStep3Indoor || L.tutStep3) : (L.tutStep3Phone || L.tutStep3))
-      : step === 4 ? (noRiddle ? (L.tutStep4NoRiddle || L.tutStep4) : L.tutStep4)
-      : '';
+    return getIndoorOrPhoneTutorialText(L, step, isIndoor, noRiddle);
   }
 
   function computeTutorialDoneText(d) {
@@ -42,18 +52,28 @@
     return d.state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
   }
 
+  function getOutdoorTutorialClipKey(step, noRiddle) {
+    if (step === 1) return 'tut_s1_outdoor';
+    if (step === 2) return 'tut_s2_outdoor';
+    if (step === 3) return 'tut_s3_outdoor';
+    if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4_outdoor';
+    return null;
+  }
+
+  function getIndoorOrPhoneTutorialClipKey(step, isIndoor, noRiddle) {
+    if (step === 1) return isIndoor ? 'tut_s1_indoor' : 'tut_s1_phone';
+    if (step === 2) return 'tut_s2';
+    if (step === 3) return isIndoor ? 'tut_s3_indoor' : 'tut_s3_phone';
+    if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4';
+    return null;
+  }
+
   function computeTutorialStepClipKey(d, step) {
     const noRiddle = !d.isRiddlesActive();
-    if (step === 5) {
-      const atHomeAlready = d.state.mode === 'indoor' && d.state.carriedCreatures.length > 0 &&
-        d.state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= d.portalRadiusM() * 0.85);
-      return atHomeAlready ? 'tut_s5_portal_athome' : 'tut_s5_portal';
-    }
-    if (d.state.mode === 'gps') {
-      return step === 1 ? 'tut_s1_outdoor' : step === 2 ? 'tut_s2_outdoor' : step === 3 ? 'tut_s3_outdoor' : step === 4 ? (noRiddle ? 'tut_s4_noriddle' : 'tut_s4_outdoor') : null;
-    }
+    if (step === 5) return isTutorialAtHome(d) ? 'tut_s5_portal_athome' : 'tut_s5_portal';
+    if (d.state.mode === 'gps') return getOutdoorTutorialClipKey(step, noRiddle);
     const isIndoor = d.state.mode === 'indoor' && !d.state.indoorFallbackControls;
-    return step === 1 ? (isIndoor ? 'tut_s1_indoor' : 'tut_s1_phone') : step === 2 ? 'tut_s2' : step === 3 ? (isIndoor ? 'tut_s3_indoor' : 'tut_s3_phone') : step === 4 ? (noRiddle ? 'tut_s4_noriddle' : 'tut_s4') : null;
+    return getIndoorOrPhoneTutorialClipKey(step, isIndoor, noRiddle);
   }
 
   function computeTutorialDoneClipKey(d) {
@@ -208,39 +228,9 @@
       state.hintsSinceLastCatch = 0;
       state.deferredPortalRespawn = null;
       if (d.portalBanner) d.portalBanner.classList.add('hidden');
-      if (state.mode === 'indoor') {
-        const hasValidIndoorPose = Number.isFinite(state.player.x) && Number.isFinite(state.player.y) && Number.isFinite(state.player.heading);
-        const indoorTracker = d.getIndoorTracker();
-        const indoorPdr = d.getIndoorPdr();
-        if (!hasValidIndoorPose) {
-          state.player.x = 0; state.player.y = 0; state.player.heading = 0;
-          if (indoorTracker) indoorTracker.invalidateReference('invalid_pose');
-          d.presentPositionConfirmationUI('invalid_pose');
-        } else if (indoorPdr) {
-          indoorPdr.clearPendingMotion();
-          indoorPdr.headingDeg = state.player.heading;
-        }
-        d.rearmIndoorSensorWatchdog(d.nowPerf());
-      } else {
-        state.player.x = 0; state.player.y = 0; state.player.heading = 0;
-        if (state.mode === 'gps') {
-          state.gpsOrigin = null;
-          state.gpsOriginAccuracy = Infinity;
-          if (state.gpsFilterState) d.GpsNav.resetGpsFilterState(state.gpsFilterState);
-        }
-        const indoorPdr = d.getIndoorPdr();
-        if (indoorPdr) indoorPdr.reset();
-      }
+      resetTutorialPoseAndSensors(d);
       if (!(opts && opts.skipSpawn)) {
-        state.sessionConfigured = true;
-        if (state.running) state.hasStartedOnce = true;
-        if (completed) {
-          const doneKey = this.getTutorialDoneClipKey();
-          if (!(opts && opts.silentDone)) d.speakSystem(this.getTutorialDoneText(), true, doneKey ? [doneKey] : null, true);
-          d.spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
-        } else {
-          d.spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
-        }
+        finalizeTutorialSpawn(this, completed, opts);
       }
       if (d.getTutorialStartedFromPausedSession() && state.running) d.setGameRunning(false);
       d.setTutorialStartedFromPausedSession(false);
@@ -256,6 +246,44 @@
     dispose() {
       this.reset();
     }
+  }
+
+  function resetTutorialPoseAndSensors(d) {
+    const state = d.state;
+    const indoorPdr = d.getIndoorPdr();
+    if (state.mode === 'indoor') {
+      const hasValidIndoorPose = Number.isFinite(state.player.x) && Number.isFinite(state.player.y) && Number.isFinite(state.player.heading);
+      const indoorTracker = d.getIndoorTracker();
+      if (!hasValidIndoorPose) {
+        state.player.x = 0; state.player.y = 0; state.player.heading = 0;
+        if (indoorTracker) indoorTracker.invalidateReference('invalid_pose');
+        d.presentPositionConfirmationUI('invalid_pose');
+      } else if (indoorPdr) {
+        indoorPdr.clearPendingMotion();
+        indoorPdr.headingDeg = state.player.heading;
+      }
+      d.rearmIndoorSensorWatchdog(d.nowPerf());
+      return;
+    }
+    state.player.x = 0; state.player.y = 0; state.player.heading = 0;
+    if (state.mode === 'gps') {
+      state.gpsOrigin = null;
+      state.gpsOriginAccuracy = Infinity;
+      if (state.gpsFilterState) d.GpsNav.resetGpsFilterState(state.gpsFilterState);
+    }
+    if (indoorPdr) indoorPdr.reset();
+  }
+
+  function finalizeTutorialSpawn(ctrl, completed, opts) {
+    const d = ctrl.deps;
+    const state = d.state;
+    state.sessionConfigured = true;
+    if (state.running) state.hasStartedOnce = true;
+    if (completed) {
+      const doneKey = ctrl.getTutorialDoneClipKey();
+      if (!(opts && opts.silentDone)) d.speakSystem(ctrl.getTutorialDoneText(), true, doneKey ? [doneKey] : null, true);
+    }
+    d.spawnParkTargets(!completed, { keepParkCenter: state.mode === 'indoor' });
   }
 
   function createFlowTutorialController(deps) {

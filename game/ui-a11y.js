@@ -125,31 +125,42 @@
     return true;
   }
 
+  function isCardVisible(el) {
+    return Boolean(el && !el.classList.contains('hidden'));
+  }
+
+  function isButtonEnabled(el) {
+    return Boolean(el && !el.disabled);
+  }
+
+  function resolveCviFocusTarget() {
+    if (isButtonEnabled(btnCviHint)) return btnCviHint;
+    if (isButtonEnabled(btnCviAction)) return btnCviAction;
+    return btnCviPause || null;
+  }
+
+  function resolvePlayFocusTarget() {
+    if (isCardVisible(riddleCard)) {
+      if (!state.running && isButtonEnabled(btnRiddlePause)) return btnRiddlePause;
+      return riddleTitle || null;
+    }
+    if (isCardVisible(movementCard)) {
+      if (!state.running && isButtonEnabled(btnMovementPause)) return btnMovementPause;
+      if (isButtonEnabled(btnMovementStep)) return btnMovementStep;
+      return movementTitle || null;
+    }
+    if (isCardVisible(tutorialCard)) return tutorialTitle || null;
+    if (isCardVisible(portalBanner) && isPortalDeliveryPending() && isButtonEnabled(btnDeliverPortal)) {
+      return btnDeliverPortal;
+    }
+    if (isCardVisible(cviFocusCard)) return resolveCviFocusTarget();
+    return isButtonEnabled(btnAnnounce) ? btnAnnounce : (btnStart || null);
+  }
+
   function restorePlayFocus() {
     if (state.activeTab !== 'play') return;
-    if (riddleCard && !riddleCard.classList.contains('hidden')) {
-      if (!state.running && btnRiddlePause && !btnRiddlePause.disabled) { focusSafely(btnRiddlePause); return; }
-      if (riddleTitle) { focusSafely(riddleTitle); return; }
-    }
-    if (movementCard && !movementCard.classList.contains('hidden')) {
-      if (!state.running && btnMovementPause && !btnMovementPause.disabled) { focusSafely(btnMovementPause); return; }
-      if (btnMovementStep && !btnMovementStep.disabled) { focusSafely(btnMovementStep); return; }
-      if (movementTitle) { focusSafely(movementTitle); return; }
-    }
-    if (tutorialCard && !tutorialCard.classList.contains('hidden')) {
-      if (tutorialTitle) { focusSafely(tutorialTitle); return; }
-    }
-    if (portalBanner && !portalBanner.classList.contains('hidden') && isPortalDeliveryPending()) {
-      if (btnDeliverPortal && !btnDeliverPortal.disabled) { focusSafely(btnDeliverPortal); return; }
-    }
-    if (cviFocusCard && !cviFocusCard.classList.contains('hidden')) {
-      if (btnCviHint && !btnCviHint.disabled) focusSafely(btnCviHint);
-      else if (btnCviAction && !btnCviAction.disabled) focusSafely(btnCviAction);
-      else if (btnCviPause) focusSafely(btnCviPause);
-      return;
-    }
-    if (btnAnnounce && !btnAnnounce.disabled) focusSafely(btnAnnounce);
-    else if (btnStart) focusSafely(btnStart);
+    const target = resolvePlayFocusTarget();
+    if (target) focusSafely(target);
   }
 
   function isBrowsingMenus() {
@@ -161,14 +172,7 @@
     );
   }
 
-  function syncQuickDrawerMode(drawerJustOpened = false) {
-    const L = t();
-    const isIndoor = state.quickDrawerPane ? (state.quickDrawerPane === 'indoor') : (state.mode === 'indoor');
-    if (quickIndoorPane) quickIndoorPane.classList.toggle('hidden', !isIndoor);
-    if (quickOutdoorPane) quickOutdoorPane.classList.toggle('hidden', isIndoor);
-    if ($('quickDrawerTitle')) {
-      setLabelWithIcon($('quickDrawerTitle'), isIndoor ? L.quickDrawerTitleIndoor : L.quickDrawerTitleOutdoor);
-    }
+  function syncQuickDrawerButtons(L, isIndoor) {
     if (btnQuickSettings) {
       setAttrIfChanged(btnQuickSettings, 'aria-label', state.mode === 'indoor' ? L.quickSettingsAriaIndoor : L.quickSettingsAriaOutdoor);
       setAttrIfChanged(btnQuickSettings, 'aria-expanded', state.quickDrawerOpen ? 'true' : 'false');
@@ -183,13 +187,20 @@
     if (btnMode) {
       setLabelWithIcon(btnMode, state.mode === 'gps' ? L.restartGps : L.switchToGps);
     }
-    if (drawerJustOpened && state.quickDrawerOpen) {
-      if (isIndoor && typeof updateIndoorSensorStatus === 'function') {
-        updateIndoorSensorStatus(true);
-      } else if (!isIndoor && typeof updateGpsStatusUI === 'function') {
-        updateGpsStatusUI();
-      }
+  }
+
+  function syncQuickDrawerMode(drawerJustOpened = false) {
+    const L = t();
+    const isIndoor = state.quickDrawerPane ? (state.quickDrawerPane === 'indoor') : (state.mode === 'indoor');
+    if (quickIndoorPane) quickIndoorPane.classList.toggle('hidden', !isIndoor);
+    if (quickOutdoorPane) quickOutdoorPane.classList.toggle('hidden', isIndoor);
+    if ($('quickDrawerTitle')) {
+      setLabelWithIcon($('quickDrawerTitle'), isIndoor ? L.quickDrawerTitleIndoor : L.quickDrawerTitleOutdoor);
     }
+    syncQuickDrawerButtons(L, isIndoor);
+    if (!drawerJustOpened || !state.quickDrawerOpen) return;
+    if (isIndoor && typeof updateIndoorSensorStatus === 'function') updateIndoorSensorStatus(true);
+    else if (!isIndoor && typeof updateGpsStatusUI === 'function') updateGpsStatusUI();
   }
 
   function setBackgroundInert(el, isolated) {
@@ -242,91 +253,119 @@
       return { activeIdx: -1, activeEl: null, activeMode: '', isolateSrLive: false };
     }
 
+    function addNonNullToSet(set, list, exclude) {
+      for (let i = 0; i < list.length; i++) {
+        const el = list[i];
+        if (el && el !== exclude) set.add(el);
+      }
+    }
+
+    function collectIsolatedElements(cache, modal) {
+      const shouldIsolate = new Set();
+      if (modal.activeIdx < 0) return shouldIsolate;
+      if (modal.activeMode === 'drawer') {
+        addNonNullToSet(shouldIsolate, cache.shellBg, null);
+      } else if (modal.activeMode === 'story') {
+        addNonNullToSet(shouldIsolate, cache.outerBg, null);
+        addNonNullToSet(shouldIsolate, cache.tabPanels, null);
+      } else {
+        addNonNullToSet(shouldIsolate, cache.outerBg, null);
+        addNonNullToSet(shouldIsolate, cache.playCardSiblings, modal.activeEl);
+      }
+      if (modal.isolateSrLive && srLive) shouldIsolate.add(srLive);
+      return shouldIsolate;
+    }
+
+    function applyIsolationList(list, shouldIsolate) {
+      for (let i = 0; i < list.length; i++) setBackgroundInert(list[i], shouldIsolate.has(list[i]));
+    }
+
     function syncModalIsolation() {
-      const isVisible = (el) => Boolean(el && !el.classList.contains('hidden'));
       if (!modalIsoCache) modalIsoCache = buildModalIsoCache();
-      const { shellBg, outerBg, tabPanels, playCardSiblings } = modalIsoCache;
       const nonBlockingToast = Boolean(state.levelBannerOpen && state.running);
       if (victoryCard) {
         setAttrIfChanged(victoryCard, 'role', nonBlockingToast ? 'region' : 'dialog');
         setAttrIfChanged(victoryCard, 'aria-modal', nonBlockingToast ? 'false' : 'true');
       }
-      const { activeIdx, activeEl, activeMode, isolateSrLive } = resolveActiveModal(modalIsoCache, isVisible, nonBlockingToast);
-      const isoKey = `${activeIdx}|${activeMode}|${isolateSrLive ? 1 : 0}|${nonBlockingToast ? 1 : 0}`;
+      const modal = resolveActiveModal(modalIsoCache, isCardVisible, nonBlockingToast);
+      const isoKey = `${modal.activeIdx}|${modal.activeMode}|${modal.isolateSrLive ? 1 : 0}|${nonBlockingToast ? 1 : 0}`;
       if (isoKey === lastModalIsoKey) return;
       lastModalIsoKey = isoKey;
 
-      const shouldIsolate = new Set();
-      if (activeIdx >= 0) {
-        if (activeMode === 'drawer') {
-          for (let i = 0; i < shellBg.length; i++) if (shellBg[i]) shouldIsolate.add(shellBg[i]);
-        } else if (activeMode === 'story') {
-          for (let i = 0; i < outerBg.length; i++) if (outerBg[i]) shouldIsolate.add(outerBg[i]);
-          for (let i = 0; i < tabPanels.length; i++) if (tabPanels[i]) shouldIsolate.add(tabPanels[i]);
-        } else {
-          for (let i = 0; i < outerBg.length; i++) if (outerBg[i]) shouldIsolate.add(outerBg[i]);
-          for (let i = 0; i < playCardSiblings.length; i++) {
-            const el = playCardSiblings[i];
-            if (el && el !== activeEl) shouldIsolate.add(el);
-          }
-        }
-        if (isolateSrLive && srLive) shouldIsolate.add(srLive);
-      }
-
-      for (let i = 0; i < shellBg.length; i++) setBackgroundInert(shellBg[i], shouldIsolate.has(shellBg[i]));
-      for (let i = 0; i < tabPanels.length; i++) setBackgroundInert(tabPanels[i], shouldIsolate.has(tabPanels[i]));
-      for (let i = 0; i < playCardSiblings.length; i++) setBackgroundInert(playCardSiblings[i], shouldIsolate.has(playCardSiblings[i]));
+      const shouldIsolate = collectIsolatedElements(modalIsoCache, modal);
+      applyIsolationList(modalIsoCache.shellBg, shouldIsolate);
+      applyIsolationList(modalIsoCache.tabPanels, shouldIsolate);
+      applyIsolationList(modalIsoCache.playCardSiblings, shouldIsolate);
       if (srLive) setBackgroundInert(srLive, shouldIsolate.has(srLive));
     }
+
+  function captureQuickDrawerReturnFocus() {
+    if (typeof document === 'undefined' || !document.activeElement || document.activeElement === document.body) return null;
+    if (welcomeCard && isFocusInside(welcomeCard)) return null;
+    return document.activeElement;
+  }
+
+  function pausePlayingStoryForDrawer() {
+    const sState = typeof getStoryState === 'function' ? getStoryState() : null;
+    if (sState && sState.open && sState.playing && typeof pauseStoryPlayer === 'function') {
+      pauseStoryPlayer();
+    }
+  }
+
+  function restoreQuickDrawerFocus(restoreTarget, wasFocusedInside) {
+    const returnEl = quickDrawerReturnFocusEl;
+    quickDrawerReturnFocusEl = null;
+    const lostFocus = typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body);
+    if (!wasFocusedInside && !lostFocus) return;
+    if (restoreTarget === 'button' && isElementFocusableVisible(btnQuickSettings)) {
+      focusSafely(btnQuickSettings);
+    } else if (returnEl && isElementFocusableVisible(returnEl)) {
+      focusSafely(returnEl);
+    } else if (state.activeTab === 'play') {
+      restorePlayFocus();
+    } else if (isElementFocusableVisible(btnQuickSettings)) {
+      focusSafely(btnQuickSettings);
+    }
+  }
 
   function setQuickDrawerOpen(open, restoreTarget = 'auto') {
     const nextOpen = Boolean(open);
     const wasOpen = Boolean(state.quickDrawerOpen);
     const wasFocusedInside = !nextOpen && isFocusInside(quickSettingsDrawer);
-    if (nextOpen && !wasOpen) {
-      quickDrawerReturnFocusEl = (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body && !(welcomeCard && isFocusInside(welcomeCard)))
-        ? document.activeElement
-        : null;
-    }
+    if (nextOpen && !wasOpen) quickDrawerReturnFocusEl = captureQuickDrawerReturnFocus();
     state.quickDrawerOpen = nextOpen;
-    if (nextOpen && (typeof getStoryState === 'function' && getStoryState() && getStoryState().open) && getStoryState().playing && typeof pauseStoryPlayer === 'function') {
-      pauseStoryPlayer();
-    }
-    if (!nextOpen) {
-      state.quickDrawerPane = null;
-    }
     if (nextOpen) {
+      pausePlayingStoryForDrawer();
       if (cviFocusCard) cviFocusCard.classList.add('hidden');
       if (mainPlayCard) mainPlayCard.classList.remove('hidden');
+    } else {
+      state.quickDrawerPane = null;
     }
     syncQuickDrawerMode(nextOpen && !wasOpen);
     syncModalIsolation();
-    if (nextOpen && !wasOpen) {
-      const titleEl = $('quickDrawerTitle');
-      if (titleEl) focusSafely(titleEl);
-    }
+    if (nextOpen && !wasOpen && $('quickDrawerTitle')) focusSafely($('quickDrawerTitle'));
     if (!nextOpen && (wasOpen || wasFocusedInside) && restoreTarget !== 'none') {
-      const returnEl = quickDrawerReturnFocusEl;
-      quickDrawerReturnFocusEl = null;
-      if (wasFocusedInside || (typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body))) {
-        if (restoreTarget === 'button' && isElementFocusableVisible(btnQuickSettings)) {
-          focusSafely(btnQuickSettings);
-        } else if (returnEl && isElementFocusableVisible(returnEl)) {
-          focusSafely(returnEl);
-        } else if (state.activeTab === 'play') {
-          restorePlayFocus();
-        } else if (isElementFocusableVisible(btnQuickSettings)) {
-          focusSafely(btnQuickSettings);
-        }
-      }
+      restoreQuickDrawerFocus(restoreTarget, wasFocusedInside);
     }
     if (!nextOpen && wasOpen) {
       flushPendingTutorialActionIfReady();
-      if (state.activeTab === 'play' && typeof renderUI === 'function') {
-        renderUI(undefined, true);
-      }
+      if (state.activeTab === 'play' && typeof renderUI === 'function') renderUI(undefined, true);
     }
   }
+
+    function resolveSrLiveTarget() {
+      if (state.quickDrawerOpen && isCardVisible(quickSettingsDrawer) && $('quickDrawerSrLive')) {
+        return { primary: $('quickDrawerSrLive'), mirror: null };
+      }
+      const sState = typeof getStoryState === 'function' ? getStoryState() : null;
+      if (sState && sState.open && $('storySrLive')) return { primary: $('storySrLive'), mirror: null };
+      const pState = typeof getPracticeState === 'function' ? getPracticeState() : null;
+      // Preserve #srLive mirror for existing accessibility tests while modal isolation sets #srLive aria-hidden="true".
+      if (pState && pState.open && $('learningSrLive')) return { primary: $('learningSrLive'), mirror: srLive };
+      if (isCardVisible(startPromptCard) && $('startPromptSrLive')) return { primary: $('startPromptSrLive'), mirror: null };
+      if (isCardVisible(indoorRoomCard) && $('indoorRoomSrLive')) return { primary: $('indoorRoomSrLive'), mirror: null };
+      return { primary: srLive, mirror: null };
+    }
 
     function announceSR(text, forceLive = false) {
       if (!text) return;
@@ -338,31 +377,9 @@
       srAnnounceFlip = !srAnnounceFlip;
       const msg = srAnnounceFlip ? `${text}\u00A0` : String(text);
       // Route modal announcements exclusively to the active dialog's persistent live region (background #srLive is isolated).
-      if (state.quickDrawerOpen && quickSettingsDrawer && !quickSettingsDrawer.classList.contains('hidden') && $('quickDrawerSrLive')) {
-        $('quickDrawerSrLive').textContent = msg;
-        return;
-      }
-      const sState = typeof getStoryState === 'function' ? getStoryState() : null;
-      if (sState && sState.open && $('storySrLive')) {
-        $('storySrLive').textContent = msg;
-        return;
-      }
-      const pState = typeof getPracticeState === 'function' ? getPracticeState() : null;
-      if (pState && pState.open && $('learningSrLive')) {
-        $('learningSrLive').textContent = msg;
-        // Preserve #srLive mirror for existing accessibility tests while modal isolation sets #srLive aria-hidden="true".
-        srLive.textContent = msg;
-        return;
-      }
-      if (startPromptCard && !startPromptCard.classList.contains('hidden') && $('startPromptSrLive')) {
-        $('startPromptSrLive').textContent = msg;
-        return;
-      }
-      if (indoorRoomCard && !indoorRoomCard.classList.contains('hidden') && $('indoorRoomSrLive')) {
-        $('indoorRoomSrLive').textContent = msg;
-        return;
-      }
-      srLive.textContent = msg;
+      const target = resolveSrLiveTarget();
+      if (target.primary) target.primary.textContent = msg;
+      if (target.mirror) target.mirror.textContent = msg;
     }
 
     function getQuickDrawerReturnFocusEl() { return quickDrawerReturnFocusEl; }

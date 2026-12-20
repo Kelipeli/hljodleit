@@ -89,12 +89,21 @@ test('indoor-session checks bounds, clamps steps softly, and records motion gaps
   const clamped = ctrl.clampIndoorStepPosition(state, 10, -10, 5);
   assert.deepEqual(clamped, { x: 3, y: -3 });
 
-  ctrl.resetWatchdog(state, 100);
-  ctrl.recordMotionGap(state, 2500, 500);
-  assert.equal(state.indoorSensorGapWindow.length, 1);
-  assert.equal(state.indoorSensorGapWindow[0].gapMs, 2000);
-  ctrl.rearmWatchdog(state, 3000);
-  assert.equal(state.indoorSensorGapWindow.length, 0);
+  const resetPatch = IndoorMod.buildWatchdogResetPatch(100);
+  assert.equal(resetPatch.indoorSensorWatchdogAnchorAt, 100);
+  assert.equal(resetPatch.lastMotionEventAt, 0);
+  assert.equal(resetPatch.lastOrientationPacketAt, 0);
+  assert.equal(resetPatch.lastGyroValidAt, 0);
+  assert.equal(resetPatch.lastLeashHeadingDeg, null);
+  assert.deepEqual(resetPatch.indoorSensorGapWindow, []);
+
+  assert.equal(IndoorMod.evaluateMotionGap(resetPatch.indoorSensorWatchdogAnchorAt, 500, 300), null);
+  const gap = IndoorMod.evaluateMotionGap(resetPatch.indoorSensorWatchdogAnchorAt, 2500, 500);
+  assert.deepEqual(gap, { at: 2500, gapMs: 2000 });
+
+  const rearmPatch = IndoorMod.buildWatchdogRearmPatch(3000);
+  assert.equal(rearmPatch.indoorSensorWatchdogAnchorAt, 3000);
+  assert.deepEqual(rearmPatch.indoorSensorGapWindow, []);
   ctrl.dispose();
 });
 

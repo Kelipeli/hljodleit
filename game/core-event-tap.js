@@ -8,10 +8,64 @@
  * event bus. Zero-allocation fast path when no subscribers are registered.
  *
  * Exports:
+ *   - EVENT_TYPES
+ *   - freezeReadOnlyPayload(value) -> frozen value
  *   - createEventTap(opts?) -> { subscribe, emit, subscriberCount, reset, dispose }
  */
 (function (root) {
   'use strict';
+
+  const EVENT_TYPES = Object.freeze({
+    HUNT_STARTED: 'hunt_started',
+    CREATURE_CAUGHT: 'creature_caught',
+    CREATURE_ESCAPED: 'creature_escaped',
+    PORTAL_DELIVERED: 'portal_delivered',
+    MODE_CHANGED: 'mode_changed',
+    POSITION_RECOVERY: 'position_recovery',
+    AUDIO_RECOVERY: 'audio_recovery'
+  });
+
+  function isPlainObjectOrArray(val) {
+    if (Array.isArray(val)) return true;
+    if (typeof val !== 'object' || val === null) return false;
+    const proto = Object.getPrototypeOf(val);
+    return proto === Object.prototype || proto === null;
+  }
+
+  /**
+   * Recursively freeze plain objects and arrays so observers cannot mutate payload state.
+   * Cycle-safe via WeakSet; skips non-plain objects, DOM nodes, Buffers, TypedArrays, etc.
+   * @param {any} value
+   * @returns {any}
+   */
+  function freezeReadOnlyPayload(value) {
+    if (!isPlainObjectOrArray(value)) return value;
+    const seen = new WeakSet();
+
+    function walk(cur) {
+      if (!isPlainObjectOrArray(cur) || seen.has(cur)) return;
+      seen.add(cur);
+      if (Array.isArray(cur)) {
+        for (let i = 0; i < cur.length; i += 1) {
+          walk(cur[i]);
+        }
+      } else {
+        const keys = Object.keys(cur);
+        for (let i = 0; i < keys.length; i += 1) {
+          const desc = Object.getOwnPropertyDescriptor(cur, keys[i]);
+          if (desc && Object.prototype.hasOwnProperty.call(desc, 'value')) {
+            walk(desc.value);
+          }
+        }
+      }
+      if (!Object.isFrozen(cur)) {
+        Object.freeze(cur);
+      }
+    }
+
+    walk(value);
+    return value;
+  }
 
   /**
    * Create an isolated, zero-dependency read-only observation tap.
@@ -41,19 +95,21 @@
     }
 
     /**
-     * Emit a post-commit observation event. Observer failures are isolated so
-     * gameplay control flow is never interrupted by a listener.
+     * Emit a post-commit observation event. Zero-allocation fast path when no
+     * subscribers are registered. When subscribers are active, freezes both the
+     * event envelope and plain-object/array payload so observers cannot mutate it.
+     * Observer failures are isolated so gameplay control flow is never interrupted.
      * @param {string} type
      * @param {any} payload
      * @param {number} [tsMs]
      */
     function emit(type, payload, tsMs) {
       if (disposed || !subscribers || subscribers.size === 0) return;
-      const evt = {
+      const evt = Object.freeze({
         type: String(type || ''),
-        payload: payload === undefined ? null : payload,
+        payload: payload === undefined ? null : freezeReadOnlyPayload(payload),
         tsMs: Number.isFinite(tsMs) ? tsMs : Date.now()
-      };
+      });
       for (const fn of subscribers) {
         try {
           fn(evt);
@@ -90,7 +146,11 @@
     };
   }
 
-  const api = { createEventTap };
+  const api = {
+    EVENT_TYPES,
+    freezeReadOnlyPayload,
+    createEventTap
+  };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {

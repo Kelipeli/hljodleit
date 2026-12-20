@@ -52,17 +52,38 @@
   }
 
   // Provisional beta difficulty profiles — centralized for easy post-testing balancing.
+  var DIFFICULTY_ORDER = Object.freeze(['easy', 'medium', 'hard']);
   var DIFFICULTY_PROFILES = {
     easy:   { wanderSpeed: 0,    maxActiveCap: 2, allowEscape: false, timeScale: 1.0  },
     medium: { wanderFloor: 0.55, maxActiveCap: 5, allowEscape: true,  timeScale: 0.90 },
     hard:   { wanderFloor: 1.05, maxActiveCap: 5, allowEscape: true,  timeScale: 0.80, captureCap: 0.80, forceEscape: true }
   };
 
+  function isValidDifficultyId(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTY_PROFILES, id);
+  }
+
+  function getDifficultyIds() {
+    return DIFFICULTY_ORDER.slice();
+  }
+
+  function getDifficultyConfig(id) {
+    var key = isValidDifficultyId(id) ? id : 'easy';
+    return Object.assign({ id: key }, DIFFICULTY_PROFILES[key]);
+  }
+
+  function resolveRiddleDifficulty(state) {
+    var s = (state && typeof state === 'object') ? state : {};
+    if (isValidDifficultyId(s.riddleDifficulty)) return s.riddleDifficulty;
+    return isValidDifficultyId(s.difficulty) ? s.difficulty : 'easy';
+  }
+
   function computeActiveLevelRules(opts) {
     var o = opts || {};
     var cfg = getLevelConfig(o.level);
     var tierRank = { easy: 0, medium: 1, hard: 2 };
-    var diff = (o.difficulty === 'medium' || o.difficulty === 'hard') ? o.difficulty : 'easy';
+    var diff = isValidDifficultyId(o.difficulty) ? o.difficulty : 'easy';
+    var riddleDiff = resolveRiddleDifficulty(o);
     var profile = DIFFICULTY_PROFILES[diff];
     var riddleTier = cfg.riddleTier;
     var wanderSpeed = cfg.wanderSpeed;
@@ -77,14 +98,18 @@
       latePolicy = 'full';
       graceSec = 0;
     } else if (diff === 'medium') {
-      if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
       wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
     } else if (diff === 'hard') {
-      riddleTier = 'hard';
       wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
       captureScale = Math.min(captureScale, profile.captureCap);
       latePolicy = 'escape';
       graceSec = 0;
+    }
+
+    if (riddleDiff === 'medium') {
+      if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
+    } else if (riddleDiff === 'hard') {
+      riddleTier = 'hard';
     }
 
     if (o.ageProfile === 'adult' && diff !== 'hard') {
@@ -122,110 +147,115 @@
     return Math.max(10, Math.round(rules.baseTimeSec * rules.timeScale) + travelAllowance);
   }
 
-  function calculateCatchScore(params) {
-    var p = params || {};
-    var target = p.target || {};
-    var rules = p.rules || getLevelConfig(1);
-    var isFirstSpeciesDiscovery = Boolean(p.isFirstSpeciesDiscovery);
-    var effRatio = p.effRatio === undefined ? 1.0 : (p.effRatio === null ? 0.5 : p.effRatio);
-    var effPct = Math.round(Math.max(0.2, Math.min(1.0, effRatio)) * 100);
-    var noHint = (p.hintsSinceLastCatch || 0) === 0;
-    var firstTry = (target.wrongTries || 0) === 0;
-    var ageProfile = p.ageProfile || 'age6to12';
-    var curStreak = Number(p.streak) || 0;
+  function calculateUnder6Score(effPct, noHint) {
+    return {
+      ageMode: 'under6',
+      total: 0,
+      starsEarned: 1,
+      earnedBase: 0,
+      speedBonus: 0,
+      streakBonus: 0,
+      noHintBonus: 0,
+      newSpeciesBonus: 0,
+      onTime: true,
+      nextStreak: 0,
+      effPct: effPct,
+      noHint: noHint,
+      calmMode: true
+    };
+  }
 
-    if (ageProfile === 'under6') {
-      return {
-        ageMode: 'under6',
-        total: 0,
-        starsEarned: 1,
-        earnedBase: 0,
-        speedBonus: 0,
-        streakBonus: 0,
-        noHintBonus: 0,
-        newSpeciesBonus: 0,
-        onTime: true,
-        nextStreak: 0,
-        effPct: effPct,
-        noHint: noHint,
-        calmMode: true
-      };
+  function calculateAdultScore(target, rules, difficulty, ctx) {
+    var onTimeAdult = (difficulty === 'hard' && target.timeLimitSec > 0)
+      ? ((target.elapsedSec || 0) / target.timeLimitSec <= 1.0)
+      : true;
+    var nextStreakAdult = (onTimeAdult && ctx.firstTry) ? ctx.curStreak + 1 : 0;
+    var directPts = Math.round(rules.basePoints * (0.6 + 0.6 * (ctx.effPct / 100)));
+    var noHintBonusAdult = ctx.noHint ? 30 : 0;
+    var streakBonusAdult = nextStreakAdult >= 2 ? Math.min(100, (nextStreakAdult - 1) * 15) : 0;
+    var newSpeciesBonusAdult = ctx.isFirstSpeciesDiscovery ? 40 : 0;
+    return {
+      ageMode: 'adult',
+      total: directPts + noHintBonusAdult + streakBonusAdult + newSpeciesBonusAdult,
+      earnedBase: directPts,
+      speedBonus: 0,
+      streakBonus: streakBonusAdult,
+      noHintBonus: noHintBonusAdult,
+      newSpeciesBonus: newSpeciesBonusAdult,
+      onTime: onTimeAdult,
+      nextStreak: nextStreakAdult,
+      effPct: ctx.effPct,
+      noHint: ctx.noHint,
+      calmMode: Boolean(rules.calmMode)
+    };
+  }
+
+  function computeChildBaseAndSpeed(rules, onTime, ratio, effFrac) {
+    if (rules.calmMode) {
+      return { earnedBase: rules.basePoints, speedBonus: Math.round(rules.speedBonusMax * effFrac) };
     }
-
-    if (ageProfile === 'adult') {
-      var onTimeAdult = (p.difficulty === 'hard' && target.timeLimitSec > 0)
-        ? ((target.elapsedSec || 0) / target.timeLimitSec <= 1.0)
-        : true;
-      var nextStreakAdult = (onTimeAdult && firstTry) ? curStreak + 1 : 0;
-      var directPts = Math.round(rules.basePoints * (0.6 + 0.6 * (effPct / 100)));
-      var noHintBonusAdult = noHint ? 30 : 0;
-      var streakBonusAdult = nextStreakAdult >= 2 ? Math.min(100, (nextStreakAdult - 1) * 15) : 0;
-      var newSpeciesBonusAdult = isFirstSpeciesDiscovery ? 40 : 0;
-      var totalAdult = directPts + noHintBonusAdult + streakBonusAdult + newSpeciesBonusAdult;
-      return {
-        ageMode: 'adult',
-        total: totalAdult,
-        earnedBase: directPts,
-        speedBonus: 0,
-        streakBonus: streakBonusAdult,
-        noHintBonus: noHintBonusAdult,
-        newSpeciesBonus: newSpeciesBonusAdult,
-        onTime: onTimeAdult,
-        nextStreak: nextStreakAdult,
-        effPct: effPct,
-        noHint: noHint,
-        calmMode: Boolean(rules.calmMode)
-      };
+    if (onTime) {
+      var timeFrac = Math.max(0, Math.min(1, 1 - ratio));
+      return { earnedBase: rules.basePoints, speedBonus: Math.round(rules.speedBonusMax * Math.max(effFrac, timeFrac)) };
     }
+    if (rules.latePolicy === 'full') return { earnedBase: rules.basePoints, speedBonus: 0 };
+    if (rules.latePolicy === 'half') return { earnedBase: Math.round(rules.basePoints * 0.5), speedBonus: 0 };
+    if (rules.latePolicy === 'grace_then_escape') return { earnedBase: Math.round(rules.basePoints * 0.4), speedBonus: 0 };
+    return { earnedBase: 0, speedBonus: 0 };
+  }
 
+  function calculateChild6to12Score(target, rules, ctx) {
     var ratio = target.timeLimitSec > 0 ? (target.elapsedSec || 0) / target.timeLimitSec : 0;
     var onTime = rules.calmMode ? true : (ratio <= 1.0);
-    var effFrac = Math.max(0, Math.min(1, (effRatio - 0.5) / 0.45));
-
-    var earnedBase = 0;
-    var speedBonus = 0;
-    if (rules.calmMode) {
-      earnedBase = rules.basePoints;
-      speedBonus = Math.round(rules.speedBonusMax * effFrac);
-    } else if (onTime) {
-      earnedBase = rules.basePoints;
-      var timeFrac = Math.max(0, Math.min(1, 1 - ratio));
-      speedBonus = Math.round(rules.speedBonusMax * Math.max(effFrac, timeFrac));
-    } else if (rules.latePolicy === 'full') {
-      earnedBase = rules.basePoints;
-    } else if (rules.latePolicy === 'half') {
-      earnedBase = Math.round(rules.basePoints * 0.5);
-    } else if (rules.latePolicy === 'grace_then_escape') {
-      earnedBase = Math.round(rules.basePoints * 0.4);
-    }
+    var effFrac = Math.max(0, Math.min(1, (ctx.effRatio - 0.5) / 0.45));
+    var bs = computeChildBaseAndSpeed(rules, onTime, ratio, effFrac);
 
     var nextStreak = 0;
     var streakBonus = 0;
-    if (onTime && firstTry) {
-      nextStreak = curStreak + 1;
+    if (onTime && ctx.firstTry) {
+      nextStreak = ctx.curStreak + 1;
       streakBonus = nextStreak >= 2 ? Math.min(120, (nextStreak - 1) * 20) : 0;
     }
 
-    var firstTryRiddleBonus = (rules.riddlesActive && firstTry) ? 25 : 0;
-    var noHintBonus = (onTime && noHint) ? 25 : 0;
-    var newSpeciesBonus = isFirstSpeciesDiscovery ? 50 : 0;
-    var total = earnedBase + speedBonus + streakBonus + firstTryRiddleBonus + noHintBonus + newSpeciesBonus;
+    var firstTryRiddleBonus = (rules.riddlesActive && ctx.firstTry) ? 25 : 0;
+    var noHintBonus = (onTime && ctx.noHint) ? 25 : 0;
+    var newSpeciesBonus = ctx.isFirstSpeciesDiscovery ? 50 : 0;
+    var total = bs.earnedBase + bs.speedBonus + streakBonus + firstTryRiddleBonus + noHintBonus + newSpeciesBonus;
 
     return {
       ageMode: 'age6to12',
       total: total,
-      earnedBase: earnedBase,
-      speedBonus: speedBonus,
+      earnedBase: bs.earnedBase,
+      speedBonus: bs.speedBonus,
       streakBonus: streakBonus,
       noHintBonus: noHintBonus,
       firstTryRiddleBonus: firstTryRiddleBonus,
       newSpeciesBonus: newSpeciesBonus,
       onTime: onTime,
       nextStreak: nextStreak,
-      effPct: effPct,
-      noHint: noHint,
+      effPct: ctx.effPct,
+      noHint: ctx.noHint,
       calmMode: Boolean(rules.calmMode)
     };
+  }
+
+  function calculateCatchScore(params) {
+    var p = params || {};
+    var target = p.target || {};
+    var rules = p.rules || getLevelConfig(1);
+    var effRatio = p.effRatio === undefined ? 1.0 : (p.effRatio === null ? 0.5 : p.effRatio);
+    var ctx = {
+      isFirstSpeciesDiscovery: Boolean(p.isFirstSpeciesDiscovery),
+      effRatio: effRatio,
+      effPct: Math.round(Math.max(0.2, Math.min(1.0, effRatio)) * 100),
+      noHint: (p.hintsSinceLastCatch || 0) === 0,
+      firstTry: (target.wrongTries || 0) === 0,
+      curStreak: Number(p.streak) || 0
+    };
+    var ageProfile = p.ageProfile || 'age6to12';
+    if (ageProfile === 'under6') return calculateUnder6Score(ctx.effPct, ctx.noHint);
+    if (ageProfile === 'adult') return calculateAdultScore(target, rules, p.difficulty, ctx);
+    return calculateChild6to12Score(target, rules, ctx);
   }
 
   function getStallHintId(action, progress) {
@@ -368,7 +398,12 @@
 
   var api = {
     LEVEL_CONFIGS: LEVEL_CONFIGS,
+    DIFFICULTY_ORDER: DIFFICULTY_ORDER,
     DIFFICULTY_PROFILES: DIFFICULTY_PROFILES,
+    isValidDifficultyId: isValidDifficultyId,
+    getDifficultyIds: getDifficultyIds,
+    getDifficultyConfig: getDifficultyConfig,
+    resolveRiddleDifficulty: resolveRiddleDifficulty,
     getLevelConfig: getLevelConfig,
     getLevelForScore: getLevelForScore,
     computeActiveLevelRules: computeActiveLevelRules,

@@ -10,7 +10,11 @@
  * Exports:
  *   - SESSION_PHASE
  *   - ACTIVE_ENCOUNTER
+ *   - STATE_OWNERSHIP_DOMAINS
  *   - createInitialGameState(opts?) -> GameState (optionally Object.seal'd in dev/test)
+ *   - getSessionPhase(state) -> string
+ *   - assertStateInvariants(targetState, opts?) -> { ok: boolean, violations: string[] }
+ *   - resetDomain(targetState, domainName, opts?) -> object
  */
 (function (root) {
   'use strict';
@@ -30,6 +34,175 @@
     MOVEMENT: 'movement',
     PORTAL_ESCORT: 'portal_escort'
   });
+
+  /**
+   * Explicit 15-domain state ownership map covering 100% (184/184) of active state keys.
+   * ownerModule and allowedMutators reflect actual real writer modules verified by AST analysis.
+   */
+  const STATE_OWNERSHIP_DOMAINS = Object.freeze({
+    application: Object.freeze({
+      ownerModule: 'game/ui-settings.js',
+      allowedMutators: ['game/app.js', 'game/ops-share-links.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/play-movement.js', 'game/play-portal.js', 'game/play-riddle.js', 'game/play-spawn.js', 'game/session-indoor.js', 'game/ui-a11y.js', 'game/ui-gameplay-bindings.js', 'game/ui-hud.js', 'game/ui-settings-bindings.js'],
+      keys: ['activeTab', 'settingsOpen', 'collectionOpen', 'quickDrawerOpen', 'quickDrawerPane', 'radarEditMode', 'radarPeekActive', 'radarPeekTimerId', 'hudFlashText', 'hudFlashType', 'hudFlashUntil', 'levelBannerOpen', 'levelBannerAutoCloseAt', 'levelVoiceTimerId', 'lastUiRenderAt', 'lastRadarDrawAt', 'lastShareUrl', 'collectionPreviewPlaying', 'collectionPreviewTimerId'],
+      persisted: false,
+      resetPolicy: 'transient_ui_reset',
+      invariants: 'UI overlay flags are booleans; timers are null or timer handles; render timestamps are finite numbers.'
+    }),
+    session: Object.freeze({
+      ownerModule: 'game/play-modes.js',
+      allowedMutators: ['game/app.js', 'game/audio-creatures.js', 'game/flow-onboarding.js', 'game/flow-tutorial.js', 'game/ops-lifecycle.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/play-portal.js', 'game/play-spawn.js', 'game/play-tick.js', 'game/session-indoor.js', 'game/ui-gameplay-bindings.js', 'game/ui-settings-bindings.js'],
+      keys: ['running', 'hasStartedOnce', 'mode', 'sessionConfigured', 'indoorStarting', 'gpsStarting', 'wasHiddenWhileRunning', 'lastTickAt', 'roundStartedAt', 'lastDisplayedReady', 'hasPlayedIndoorBefore', 'hasPlayedOutdoorBefore', 'onboardingDone', 'introHunt', 'introHuntCompleted', 'introAwaitingChoice'],
+      persisted: true,
+      resetPolicy: 'reset_runtime_keep_history',
+      invariants: 'mode is indoor|sim|gps; indoorStarting and gpsStarting are never both true; timestamps are finite numbers.'
+    }),
+    gameplay: Object.freeze({
+      ownerModule: 'game/play-encounter.js',
+      allowedMutators: ['game/app.js', 'game/flow-tutorial.js', 'game/learn-hub-controller.js', 'game/ops-dev-api.js', 'game/play-controls.js', 'game/play-custom-zone.js', 'game/play-linear-route.js', 'game/play-modes.js', 'game/play-movement.js', 'game/play-portal.js', 'game/play-sensors.js', 'game/play-spawn.js', 'game/play-tick.js', 'game/ui-gameplay-bindings.js', 'game/ui-hud.js', 'game/ui-settings-bindings.js', 'game/ui-settings.js'],
+      keys: ['player', 'parkCenter', 'score', 'level', 'streak', 'starTokens', 'catchesTotal', 'roundAttempts', 'roundHints', 'roundEscapes', 'hintsSinceLastCatch', 'emptyHuntElapsedSec', 'walkGoalProgress', 'boundaryOutActive', 'boundaryNearWarned', 'boundaryPriorityUntil', 'lastBoundaryWarnAt', 'lastAlignChimeAt', 'lastHomePulseAt', 'callHomeActive', 'lastCallHomePulseAt', 'accomplishmentHoldUntil'],
+      persisted: true,
+      resetPolicy: 'session_reset_keep_progress',
+      invariants: 'score/streak/starTokens/counters are finite and >= 0; level >= 1; player.x/y/heading are finite numbers.'
+    }),
+    encounter: Object.freeze({
+      ownerModule: 'game/play-movement.js',
+      allowedMutators: ['game/app.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/play-riddle.js'],
+      keys: ['activeRiddle', 'riddleOpenedAt', 'riddleAudioTimerId', 'activeMovement', 'movementOpenedAt', 'movementHintTimerId', 'lastBeckonAt', 'lastHeadsetActionAt'],
+      persisted: false,
+      resetPolicy: 'clear_on_stop_or_mode_switch',
+      invariants: 'activeRiddle and activeMovement are never both active simultaneously; opened timestamps are finite.'
+    }),
+    creature: Object.freeze({
+      ownerModule: 'game/play-spawn.js',
+      allowedMutators: ['game/app.js', 'game/flow-tutorial.js', 'game/ops-dev-api.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/play-portal.js', 'game/play-tick.js', 'game/ui-hud.js', 'game/ui-settings-bindings.js'],
+      keys: ['targets', 'pendingRespawns', 'carriedCreatures', 'lastAnyCreatureCallAt', 'lastNoSafeSpawnAnnouncedAt'],
+      persisted: false,
+      resetPolicy: 'clear_on_round_reset',
+      invariants: 'targets, pendingRespawns, and carriedCreatures are bounded arrays.'
+    }),
+    portal: Object.freeze({
+      ownerModule: 'game/play-portal.js',
+      allowedMutators: ['game/app.js', 'game/flow-tutorial.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/play-spawn.js', 'game/play-tick.js', 'game/ui-gameplay-bindings.js', 'game/ui-settings-bindings.js', 'game/ui-settings.js'],
+      keys: ['portalDeliveredTotal', 'portalAnnouncedNear', 'portalBeaconHoldUntil', 'lastPortalBeaconAt', 'lastPortalBeaconDuck', 'deferredPortalRespawn', 'announcedChapterUnlocks'],
+      persisted: false,
+      resetPolicy: 'clear_on_round_reset',
+      invariants: 'portalDeliveredTotal is finite and >= 0; beacon duck factor is numeric.'
+    }),
+    tutorial: Object.freeze({
+      ownerModule: 'game/flow-tutorial.js',
+      allowedMutators: ['game/app.js', 'game/play-controls.js', 'game/play-encounter.js', 'game/ui-gameplay-bindings.js'],
+      keys: ['tutorialStep', 'tutorialTimerId', 'tutorialPendingAction', 'tutorialStartDist'],
+      persisted: false,
+      resetPolicy: 'clear_on_tutorial_exit',
+      invariants: 'tutorialStep is finite and >= 0; tutorialStartDist is finite.'
+    }),
+    adventure: Object.freeze({
+      ownerModule: 'game/session-outdoor.js',
+      allowedMutators: ['game/app.js', 'game/flow-onboarding.js', 'game/ops-share-links.js', 'game/play-custom-zone.js', 'game/play-linear-route.js', 'game/play-modes.js', 'game/play-sensors.js', 'game/play-tick.js', 'game/session-indoor.js', 'game/ui-hud.js', 'game/ui-settings-bindings.js', 'game/ui-settings.js'],
+      keys: ['osm', 'customZone', 'linearRoute', 'indoorRoom', 'safeSpots', 'outdoorAreaMode', 'indoorPlayMode', 'playRadiusM', 'indoorRadiusM', 'indoorCatchRadiusM', 'outdoorSpawnMinM', 'outdoorSpawnMaxM', 'jumpLureM', 'homePortalOverride'],
+      persisted: true,
+      resetPolicy: 'persist_area_definitions',
+      invariants: 'indoorPlayMode is radius|room; outdoorAreaMode is radius|area|custom|linear; safeSpots is a bounded array.'
+    }),
+    audio: Object.freeze({
+      ownerModule: 'game/audio-director.js',
+      allowedMutators: ['game/app.js', 'game/audio-creatures.js', 'game/audio-recovery.js', 'game/play-tick.js'],
+      keys: ['audioRecoveryOpen', 'collectionChorusPlaying', 'collectionChorusStarting', 'collectionChorusTimers', 'collectionChorusNodes', 'lastMediaMetaAt', 'voiceSeqId', 'srBusyUntilMs', 'lastAmbientBreezeAt', 'wakeLock'],
+      persisted: false,
+      resetPolicy: 'clear_on_audio_teardown',
+      invariants: 'collectionChorusTimers and collectionChorusNodes are bounded arrays; voiceSeqId is finite and >= 0.'
+    }),
+    sensor: Object.freeze({
+      ownerModule: 'game/play-sensors.js',
+      allowedMutators: ['engine/indoor-session.js', 'game/app.js', 'game/play-controls.js', 'game/play-modes.js', 'game/play-tick.js', 'game/session-indoor.js', 'game/ui-settings-bindings.js'],
+      keys: ['permissions', 'hasOrientationHeading', 'hasAbsoluteCompass', 'lastOrientationAt', 'lastOrientationPacketAt', 'lastAbsoluteOrientationAt', 'lastMotionEventAt', 'lastGyroValidAt', 'lastGyroRawCompassDeg', 'lastRawCompassDeg', 'lastHeadingTickAt', 'headingOffsetDeg', 'relativeFallbackOffsetDeg', 'lastLeashHeadingDeg', 'indoorOriginDeg', 'lastIndoorStepAt', 'lastOutdoorStepAt', 'outdoorMotionSeenAt', 'lastShakeAt', 'indoorSensorWatchdogAnchorAt', 'indoorSensorGapWindow', 'indoorFallbackControls', 'strideCal'],
+      persisted: false,
+      resetPolicy: 'clear_on_sensor_restart',
+      invariants: 'indoorSensorGapWindow is a bounded array; timestamps are finite numbers.'
+    }),
+    tracking: Object.freeze({
+      ownerModule: 'game/play-modes.js',
+      allowedMutators: ['game/app.js', 'game/flow-tutorial.js', 'game/ops-dev-api.js', 'game/play-custom-zone.js', 'game/play-linear-route.js', 'game/play-sensors.js', 'game/play-tick.js'],
+      keys: ['gpsOrigin', 'gpsOriginAccuracy', 'gpsAccuracy', 'gpsLatestLatLon', 'gpsReceiptLagMs', 'lastGpsMoveAt', 'lastGpsAnyObsAt', 'lastGpsTrustedObsAt', 'lastGpsObsEpochMs', 'gpsWatchId', 'gpsWatchIsSim', 'gpsSignalLost', 'gpsUnreliableAnnounced', 'gpsPendingConfirm', 'gpsContradiction', 'gpsInterferenceRecovery', 'gpsRejectedClusters', 'gpsRecoveryEligibility', 'gpsRecoveryAwaitingFollowup', 'gpsFilterState', 'gpsLastContradictionRecoveryAt', 'indoorTrackingConfidence'],
+      persisted: false,
+      resetPolicy: 'clear_on_tracking_restart',
+      invariants: 'indoorTrackingConfidence is reliable|interrupted|confirm_required; gpsRejectedClusters is a bounded array.'
+    }),
+    accessibility: Object.freeze({
+      ownerModule: 'game/ui-settings-bindings.js',
+      allowedMutators: ['game/app.js', 'game/ui-settings.js'],
+      keys: ['cviFocus', 'displayMode', 'dirStyle', 'distStyle', 'headsetMode', 'showRadar', 'showHud', 'showStats', 'showCreatures', 'showComputerControls', 'indoorStepTick', 'toneStyle'],
+      persisted: true,
+      resetPolicy: 'persist_user_prefs',
+      invariants: 'displayMode is simple|visual; visibility toggles are booleans.'
+    }),
+    preferences: Object.freeze({
+      ownerModule: 'game/ui-settings-bindings.js',
+      allowedMutators: ['game/app.js', 'game/session-indoor.js', 'game/ui-gameplay-bindings.js', 'game/ui-settings.js'],
+      keys: ['lang', 'difficulty', 'ageProfile', 'activeCountPref', 'simTurnStepDeg', 'indoorStepSens', 'indoorHeadingMode', 'headingMode', 'movementChallengesEnabled', 'riddlesUserOverride', 'riddlesExplicitUserSet', 'walkGoalCount', 'strideProfile', 'adaptiveStride', 'strideM', 'strideActiveSource'],
+      persisted: true,
+      resetPolicy: 'persist_user_prefs',
+      invariants: 'difficulty is easy|medium|hard; ageProfile is under6|age6to12|adult; indoorStepSens and heading modes use valid enums.'
+    }),
+    persistence: Object.freeze({
+      ownerModule: 'game/app.js',
+      allowedMutators: ['game/play-riddle.js', 'game/session-indoor.js', 'game/ui-settings-bindings.js'],
+      keys: ['personalStrideM', 'personalSwingRef', 'personalStrideSource', 'usedRiddleKeys', 'usedMovementIds'],
+      persisted: true,
+      resetPolicy: 'persist_durable_records',
+      invariants: 'usedRiddleKeys and usedMovementIds are non-null plain objects; personalStrideM is null or positive finite.'
+    }),
+    diagnostics: Object.freeze({
+      ownerModule: 'game/play-encounter.js',
+      allowedMutators: ['game/app.js', 'game/flow-tutorial.js', 'game/play-portal.js', 'game/ui-gameplay-bindings.js'],
+      keys: ['om'],
+      persisted: false,
+      resetPolicy: 'clear_on_session_reset',
+      invariants: 'om.efficiencies and om.events are bounded arrays; counters are non-negative.'
+    })
+  });
+
+  // Freeze nested metadata arrays at runtime while keeping plain ArrayExpression literals for AST tooling.
+  for (const domainName of Object.keys(STATE_OWNERSHIP_DOMAINS)) {
+    const def = STATE_OWNERSHIP_DOMAINS[domainName];
+    Object.freeze(def.allowedMutators);
+    Object.freeze(def.keys);
+  }
+
+  const OK_INVARIANT_RESULT = Object.freeze({ ok: true, violations: Object.freeze([]) });
+
+  const NON_NEGATIVE_COUNTERS = Object.freeze([
+    'score', 'streak', 'starTokens', 'catchesTotal',
+    'roundAttempts', 'roundHints', 'roundEscapes',
+    'hintsSinceLastCatch', 'emptyHuntElapsedSec',
+    'walkGoalProgress', 'portalDeliveredTotal',
+    'tutorialStep', 'voiceSeqId'
+  ]);
+
+  const VALID_ENUMS = Object.freeze({
+    mode: Object.freeze(['indoor', 'sim', 'gps']),
+    indoorTrackingConfidence: Object.freeze(['reliable', 'interrupted', 'confirm_required']),
+    difficulty: Object.freeze(['easy', 'medium', 'hard']),
+    activeTab: Object.freeze(['play', 'collection', 'settings']),
+    displayMode: Object.freeze(['simple', 'visual']),
+    indoorPlayMode: Object.freeze(['radius', 'room']),
+    outdoorAreaMode: Object.freeze(['radius', 'area', 'custom', 'linear']),
+    ageProfile: Object.freeze(['under6', 'age6to12', 'adult']),
+    indoorStepSens: Object.freeze(['very_light', 'light', 'medium', 'firm']),
+    indoorHeadingMode: Object.freeze(['gyro', 'compass']),
+    headingMode: Object.freeze(['compass', 'auto', 'course'])
+  });
+
+  const BOUNDED_ARRAYS = Object.freeze([
+    ['targets', 200],
+    ['pendingRespawns', 200],
+    ['carriedCreatures', 100],
+    ['safeSpots', 500],
+    ['indoorSensorGapWindow', 500],
+    ['gpsRejectedClusters', 500],
+    ['collectionChorusTimers', 500],
+    ['collectionChorusNodes', 500]
+  ]);
 
   /**
    * Create a fresh initial game state object with every active property explicitly declared.
@@ -319,11 +492,133 @@
     return SESSION_PHASE.PAUSED;
   }
 
+  /**
+   * Lightweight dev/test-only state invariant checker.
+   * Zero-allocation fast path when disabled (opts.enabled === false) or when valid.
+   * @param {object} targetState
+   * @param {{ enabled?: boolean, throwOnError?: boolean, throw?: boolean }} [opts]
+   * @returns {{ ok: boolean, violations: string[] }}
+   */
+  function assertStateInvariants(targetState, opts) {
+    const cfg = (opts && typeof opts === 'object') ? opts : null;
+    if (cfg && cfg.enabled === false) return OK_INVARIANT_RESULT;
+
+    const violations = [];
+    if (!targetState || typeof targetState !== 'object' || Array.isArray(targetState)) {
+      violations.push('state must be a non-null plain object');
+    } else {
+      for (let i = 0; i < NON_NEGATIVE_COUNTERS.length; i += 1) {
+        const key = NON_NEGATIVE_COUNTERS[i];
+        const val = targetState[key];
+        if (typeof val !== 'number' || !Number.isFinite(val) || val < 0) {
+          violations.push(`${key} must be a finite number >= 0 (got ${String(val)})`);
+        }
+      }
+
+      if (typeof targetState.level !== 'number' || !Number.isFinite(targetState.level) || targetState.level < 1) {
+        violations.push(`level must be a finite number >= 1 (got ${String(targetState.level)})`);
+      }
+
+      const p = targetState.player;
+      if (!p || typeof p !== 'object') {
+        violations.push('player must be a non-null object');
+      } else {
+        if (!Number.isFinite(p.x)) violations.push(`player.x must be finite (got ${String(p.x)})`);
+        if (!Number.isFinite(p.y)) violations.push(`player.y must be finite (got ${String(p.y)})`);
+        if (!Number.isFinite(p.heading)) violations.push(`player.heading must be finite (got ${String(p.heading)})`);
+      }
+
+      const enumKeys = Object.keys(VALID_ENUMS);
+      for (let i = 0; i < enumKeys.length; i += 1) {
+        const key = enumKeys[i];
+        const allowed = VALID_ENUMS[key];
+        const val = targetState[key];
+        if (allowed.indexOf(val) === -1) {
+          violations.push(`${key} has invalid enum value (${String(val)})`);
+        }
+      }
+
+      for (let i = 0; i < BOUNDED_ARRAYS.length; i += 1) {
+        const entry = BOUNDED_ARRAYS[i];
+        const key = entry[0];
+        const maxLen = entry[1];
+        const arr = targetState[key];
+        if (!Array.isArray(arr)) {
+          violations.push(`${key} must be an array`);
+        } else if (arr.length > maxLen) {
+          violations.push(`${key} length ${arr.length} exceeds bound ${maxLen}`);
+        }
+      }
+
+      if (targetState.om && typeof targetState.om === 'object') {
+        if (!Array.isArray(targetState.om.efficiencies)) {
+          violations.push('om.efficiencies must be an array');
+        } else if (targetState.om.efficiencies.length > 10000) {
+          violations.push(`om.efficiencies length ${targetState.om.efficiencies.length} exceeds bound 10000`);
+        }
+        if (!Array.isArray(targetState.om.events)) {
+          violations.push('om.events must be an array');
+        } else if (targetState.om.events.length > 10000) {
+          violations.push(`om.events length ${targetState.om.events.length} exceeds bound 10000`);
+        }
+      }
+
+      if (targetState.activeRiddle && targetState.activeMovement) {
+        violations.push('contradictory active flags: activeRiddle and activeMovement are both active');
+      }
+      if (targetState.indoorStarting && targetState.gpsStarting) {
+        violations.push('contradictory active flags: indoorStarting and gpsStarting are both true');
+      }
+    }
+
+    if (violations.length === 0) return OK_INVARIANT_RESULT;
+
+    if (cfg && (cfg.throwOnError || cfg.throw)) {
+      const err = new Error(`State invariant violation: ${violations.join('; ')}`);
+      err.violations = violations;
+      throw err;
+    }
+
+    return { ok: false, violations };
+  }
+
+  /**
+   * Reset a single state ownership domain to fresh initial defaults without deep cloning.
+   * When targetState is provided and opts.apply !== false, applies defaults directly onto
+   * targetState and returns targetState; otherwise returns a fresh object with only that
+   * domain's default fields.
+   * @param {object | null | undefined} targetState
+   * @param {string} domainName
+   * @param {{ apply?: boolean, nowPerfMs?: number, nowEpochMs?: number }} [opts]
+   * @returns {object}
+   */
+  function resetDomain(targetState, domainName, opts) {
+    if (!Object.prototype.hasOwnProperty.call(STATE_OWNERSHIP_DOMAINS, domainName)) {
+      throw new RangeError(`Unknown state ownership domain: ${String(domainName)}`);
+    }
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const domain = STATE_OWNERSHIP_DOMAINS[domainName];
+    const fresh = createInitialGameState({
+      nowPerfMs: cfg.nowPerfMs,
+      nowEpochMs: cfg.nowEpochMs
+    });
+    const shouldApply = Boolean(targetState && typeof targetState === 'object' && cfg.apply !== false);
+    const dest = shouldApply ? targetState : {};
+    for (let i = 0; i < domain.keys.length; i += 1) {
+      const key = domain.keys[i];
+      dest[key] = fresh[key];
+    }
+    return dest;
+  }
+
   const api = {
     SESSION_PHASE,
     ACTIVE_ENCOUNTER,
+    STATE_OWNERSHIP_DOMAINS,
     createInitialGameState,
-    getSessionPhase
+    getSessionPhase,
+    assertStateInvariants,
+    resetDomain
   };
 
   if (typeof module !== 'undefined' && module.exports) {

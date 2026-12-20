@@ -163,68 +163,120 @@
     }, 2500);
   }
 
+  function _toggleHidden(el, shouldHide) {
+    if (el) el.classList.toggle('hidden', Boolean(shouldHide));
+  }
+
+  function _applyDisplayPanels(_c, hideRadarForCvi, showPhonePad, showCompCard) {
+    const d = _c.deps;
+    const st = d.state;
+    _toggleHidden(d.radarCard, hideRadarForCvi || !(st.showRadar || st.radarPeekActive));
+    _toggleHidden(d.$('btnRadarPeekWrap'), !!st.showRadar);
+    _toggleHidden(d.levelHud, !st.showHud);
+    _toggleHidden(d.statsGrid, !st.showStats);
+    _toggleHidden(d.creatureList, !st.showCreatures);
+    _toggleHidden(d.phoneSimPad, !showPhonePad);
+    _toggleHidden(d.simControls, !showCompCard);
+    const gameStartedOrRunning = Boolean(st.running || st.hasStartedOnce);
+    _toggleHidden(d.$('btnHomeCheckInPlayWrap'), st.mode !== 'indoor' || !gameStartedOrRunning);
+    _toggleHidden(d.$('btnCallHomeWrap'), !gameStartedOrRunning);
+    _toggleHidden(d.$('btnWhatDidIHearWrap'), st.running || d.soundHistory.length === 0);
+    _toggleHidden(d.$('btnBeckonWrap'), st.mode !== 'indoor' && !(d.chkCalmMode && d.chkCalmMode.checked));
+  }
+
+  function _syncDisplaySettingsInputs(_c) {
+    const d = _c.deps;
+    const st = d.state;
+    if (d.displayModeSelect) d.displayModeSelect.value = st.displayMode;
+    _toggleHidden(d.visualSubTogglesWrap, st.displayMode !== 'visual');
+    if (d.chkComputerControls) d.chkComputerControls.checked = !!st.showComputerControls;
+    if (d.chkShowRadar) d.chkShowRadar.checked = !!st.showRadar;
+    if (d.chkShowHud) d.chkShowHud.checked = !!st.showHud;
+    if (d.chkShowStats) d.chkShowStats.checked = !!st.showStats;
+    if (d.chkShowCreatures) d.chkShowCreatures.checked = !!st.showCreatures;
+    if (d.chkCviFocus) d.chkCviFocus.checked = !!st.cviFocus;
+  }
+
   function _applyDisplayVisibility(_c) {
-    if (_c.deps.state.showRadar) _cancelRadarPeek(_c);
-    const showCviSimControls = Boolean(_c.deps.state.cviFocus && _c.deps.state.running && (_c.deps.state.mode === 'sim' || (_c.deps.state.mode === 'indoor' && !!_c.deps.state.indoorFallbackControls)));
-    const showIndoorFallbackOnly = Boolean(_c.deps.state.mode === 'indoor' && _c.deps.state.indoorFallbackControls);
-    const showPhonePad = !showCviSimControls && (_c.deps.state.mode === 'sim' || (showIndoorFallbackOnly && !_c.deps.state.showComputerControls));
-    const showCompCard = Boolean(_c.deps.state.showComputerControls || showCviSimControls);
-    const hideRadarForCvi = Boolean(_c.deps.state.cviFocus && _c.deps.state.running);
-    if (_c.deps.radarCard) _c.deps.radarCard.classList.toggle('hidden', hideRadarForCvi || !(_c.deps.state.showRadar || _c.deps.state.radarPeekActive));
-    const radarPeekWrap = _c.deps.$('btnRadarPeekWrap');
-    if (radarPeekWrap) radarPeekWrap.classList.toggle('hidden', !!_c.deps.state.showRadar);
-    if (_c.deps.levelHud) _c.deps.levelHud.classList.toggle('hidden', !_c.deps.state.showHud);
-    if (_c.deps.statsGrid) _c.deps.statsGrid.classList.toggle('hidden', !_c.deps.state.showStats);
-    if (_c.deps.creatureList) _c.deps.creatureList.classList.toggle('hidden', !_c.deps.state.showCreatures);
-    if (_c.deps.phoneSimPad) _c.deps.phoneSimPad.classList.toggle('hidden', !showPhonePad);
-    if (_c.deps.simControls) _c.deps.simControls.classList.toggle('hidden', !showCompCard);
-    const homeCheckWrap = _c.deps.$('btnHomeCheckInPlayWrap');
-    const gameStartedOrRunning = Boolean(_c.deps.state.running || _c.deps.state.hasStartedOnce);
-    if (homeCheckWrap) homeCheckWrap.classList.toggle('hidden', _c.deps.state.mode !== 'indoor' || !gameStartedOrRunning);
-    const callHomeWrap = _c.deps.$('btnCallHomeWrap');
-    if (callHomeWrap) callHomeWrap.classList.toggle('hidden', !gameStartedOrRunning);
-    const whatHeardWrap = _c.deps.$('btnWhatDidIHearWrap');
-    if (whatHeardWrap) whatHeardWrap.classList.toggle('hidden', _c.deps.state.running || _c.deps.soundHistory.length === 0);
-    const beckonWrap = _c.deps.$('btnBeckonWrap');
-    if (beckonWrap) beckonWrap.classList.toggle('hidden', _c.deps.state.mode !== 'indoor' && !(_c.deps.chkCalmMode && _c.deps.chkCalmMode.checked));
-    if (_c.deps.displayModeSelect) _c.deps.displayModeSelect.value = _c.deps.state.displayMode;
-    if (_c.deps.visualSubTogglesWrap) _c.deps.visualSubTogglesWrap.classList.toggle('hidden', _c.deps.state.displayMode !== 'visual');
-    if (_c.deps.chkComputerControls) _c.deps.chkComputerControls.checked = !!_c.deps.state.showComputerControls;
-    if (_c.deps.chkShowRadar) _c.deps.chkShowRadar.checked = !!_c.deps.state.showRadar;
-    if (_c.deps.chkShowHud) _c.deps.chkShowHud.checked = !!_c.deps.state.showHud;
-    if (_c.deps.chkShowStats) _c.deps.chkShowStats.checked = !!_c.deps.state.showStats;
-    if (_c.deps.chkShowCreatures) _c.deps.chkShowCreatures.checked = !!_c.deps.state.showCreatures;
-    if (_c.deps.chkCviFocus) _c.deps.chkCviFocus.checked = !!_c.deps.state.cviFocus;
+    const st = _c.deps.state;
+    if (st.showRadar) _cancelRadarPeek(_c);
+    const showIndoorFallbackOnly = st.mode === 'indoor' && !!st.indoorFallbackControls;
+    const showCviSimControls = Boolean(st.cviFocus && st.running && (st.mode === 'sim' || showIndoorFallbackOnly));
+    const showPhonePad = !showCviSimControls && (st.mode === 'sim' || (showIndoorFallbackOnly && !st.showComputerControls));
+    const showCompCard = Boolean(st.showComputerControls || showCviSimControls);
+    const hideRadarForCvi = Boolean(st.cviFocus && st.running);
+    _applyDisplayPanels(_c, hideRadarForCvi, showPhonePad, showCompCard);
+    _syncDisplaySettingsInputs(_c);
     _syncModeCheckboxes(_c);
     if (typeof _applyThemeFlags === 'function') _applyThemeFlags(_c);
+  }
+
+  function _teardownLeavingTab(_c, target) {
+    const d = _c.deps;
+    const st = d.state;
+    if (target !== 'play' && st.quickDrawerOpen) d.setQuickDrawerOpen(false, 'none');
+    if (target !== 'play') {
+      _cancelRadarPeek(_c);
+      d.stopAllTargetSfxSources();
+      if (st.running || st.activeRiddle || st.activeMovement) d.stopAllVoice();
+    }
+    if (target !== 'settings') d.cancelStrideCalibration(false);
+    if (target === 'collection') return;
+    if (st.collectionPreviewTimerId) {
+      d.clearSchedTimeout(st.collectionPreviewTimerId);
+      st.collectionPreviewTimerId = null;
+    }
+    if (st.collectionPreviewPlaying) d.stopAllVoice();
+    if (typeof d.stopFairytaleChorus === 'function') d.stopFairytaleChorus();
+  }
+
+  function _updateSingleTabPair(_c, pair, target, moveFocus) {
+    const [name, tabEl, panelEl] = pair;
+    const active = name === target;
+    if (tabEl) {
+      _c.deps.setAttrIfChanged(tabEl, 'aria-selected', active ? 'true' : 'false');
+      const nextTabIdx = active ? 0 : -1;
+      if (tabEl.tabIndex !== nextTabIdx) tabEl.tabIndex = nextTabIdx;
+      if (active && moveFocus) _c.deps.focusSafely(tabEl);
+    }
+    if (panelEl && panelEl.hidden !== !active) panelEl.hidden = !active;
+    return active ? tabEl : null;
+  }
+
+  function _activateSettingsTabContent(_c) {
+    const d = _c.deps;
+    if (typeof d.flushPendingLogs === 'function') d.flushPendingLogs();
+    if (typeof d.updateSummaryBox === 'function') d.updateSummaryBox();
+    if (typeof d.renderLevelRules === 'function') d.renderLevelRules();
+    if (typeof d.renderRoutes === 'function') d.renderRoutes();
+    if (typeof d.renderSafeSpots === 'function') d.renderSafeSpots();
+    if (typeof d.updateOsmStatusUI === 'function') d.updateOsmStatusUI();
+    if (typeof d.updateGpsStatusUI === 'function') d.updateGpsStatusUI();
+    if (typeof d.updateIndoorSensorStatus === 'function') d.updateIndoorSensorStatus(true);
+  }
+
+  function _activateTabContent(_c, target) {
+    const d = _c.deps;
+    if (target === 'collection') {
+      if (typeof d.renderCollection === 'function') d.renderCollection();
+      return;
+    }
+    if (target === 'settings') {
+      _activateSettingsTabContent(_c);
+      return;
+    }
+    d.flushPendingTutorialActionIfReady();
+    if (typeof d.renderUI === 'function') d.renderUI(undefined, true);
   }
 
   function _switchTab(_c, tabName, moveFocus = false) {
     const valid = ['play', 'collection', 'settings'];
     const target = valid.includes(tabName) ? tabName : 'play';
     if (_c.deps.state.activeTab === target && !moveFocus && !(target !== 'play' && _c.deps.state.quickDrawerOpen)) return;
-    const leavingCollection = _c.deps.state.activeTab === 'collection' && target !== 'collection';
     _c.deps.state.activeTab = target;
     _c.deps.state.settingsOpen = (target === 'settings');
     _c.deps.state.collectionOpen = (target === 'collection');
-    if (target !== 'play' && _c.deps.state.quickDrawerOpen) _c.deps.setQuickDrawerOpen(false, 'none');
-    if (target !== 'play') {
-      _cancelRadarPeek(_c);
-      _c.deps.stopAllTargetSfxSources();
-      if (_c.deps.state.running || _c.deps.state.activeRiddle || _c.deps.state.activeMovement) _c.deps.stopAllVoice();
-    }
-    if (target !== 'settings') _c.deps.cancelStrideCalibration(false);
-
-    if (leavingCollection || target !== 'collection') {
-      if (_c.deps.state.collectionPreviewTimerId) {
-        _c.deps.clearSchedTimeout(_c.deps.state.collectionPreviewTimerId);
-        _c.deps.state.collectionPreviewTimerId = null;
-      }
-      if (_c.deps.state.collectionPreviewPlaying) {
-        _c.deps.stopAllVoice();
-      }
-      if (typeof _c.deps.stopFairytaleChorus === 'function') _c.deps.stopFairytaleChorus();
-    }
+    _teardownLeavingTab(_c, target);
 
     const pairs = [
       ['play', _c.deps.tabPlay, _c.deps.panelPlay],
@@ -233,34 +285,11 @@
     ];
     const focusWasInHiddenPanel = pairs.some(([name, , panelEl]) => name !== target && _c.deps.isFocusInside(panelEl));
     let activeTabEl = null;
-    pairs.forEach(([name, tabEl, panelEl]) => {
-      const active = name === target;
-      if (tabEl) {
-        _c.deps.setAttrIfChanged(tabEl, 'aria-selected', active ? 'true' : 'false');
-        const nextTabIdx = active ? 0 : -1;
-        if (tabEl.tabIndex !== nextTabIdx) tabEl.tabIndex = nextTabIdx;
-        if (active) activeTabEl = tabEl;
-        if (active && moveFocus) _c.deps.focusSafely(tabEl);
-      }
-      if (panelEl && panelEl.hidden !== !active) panelEl.hidden = !active;
-    });
-
-    if (target === 'collection') {
-      if (typeof _c.deps.renderCollection === 'function') _c.deps.renderCollection();
-    } else if (target === 'settings') {
-      if (typeof _c.deps.flushPendingLogs === 'function') _c.deps.flushPendingLogs();
-      if (typeof _c.deps.updateSummaryBox === 'function') _c.deps.updateSummaryBox();
-      if (typeof _c.deps.renderLevelRules === 'function') _c.deps.renderLevelRules();
-      if (typeof _c.deps.renderRoutes === 'function') _c.deps.renderRoutes();
-      if (typeof _c.deps.renderSafeSpots === 'function') _c.deps.renderSafeSpots();
-      if (typeof _c.deps.updateOsmStatusUI === 'function') _c.deps.updateOsmStatusUI();
-      if (typeof _c.deps.updateGpsStatusUI === 'function') _c.deps.updateGpsStatusUI();
-      if (typeof _c.deps.updateIndoorSensorStatus === 'function') _c.deps.updateIndoorSensorStatus(true);
-    } else {
-      _c.deps.flushPendingTutorialActionIfReady();
-      if (typeof _c.deps.renderUI === 'function') _c.deps.renderUI(undefined, true);
+    for (let i = 0; i < pairs.length; i++) {
+      const matched = _updateSingleTabPair(_c, pairs[i], target, moveFocus);
+      if (matched) activeTabEl = matched;
     }
-
+    _activateTabContent(_c, target);
     if (!moveFocus && focusWasInHiddenPanel) {
       if (target === 'play') _c.deps.restorePlayFocus();
       else if (activeTabEl) _c.deps.focusSafely(activeTabEl);

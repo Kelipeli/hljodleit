@@ -235,8 +235,8 @@
       if (_c.deps.btnCalibrateHeadingIndoor) _c.deps.setLabelWithIcon(_c.deps.btnCalibrateHeadingIndoor, L.calibrateBtn);
     }
 
-  function _applyLangUpdatesAndCollection(_c, L, isExp, w) {
-      const { setTxt, setRich, setAria } = w;
+  function _applyLangUpdatesAndReports(_c, L, w) {
+      const { setTxt } = w;
       if (_c.deps.btnCheckUpdate) _c.deps.setLabelWithIcon(_c.deps.btnCheckUpdate, L.checkUpdateBtn);
       if (_c.deps.$('btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
         _c.deps.setTextIfChanged(_c.deps.$('btnOfflinePrepare'), L.learning.offlinePrepareBtn);
@@ -257,6 +257,10 @@
       setTxt('lblBetaReportNote', L.reportNoteLabel);
       if (_c.deps.betaReportNoteInput && L.reportNotePlaceholder) _c.deps.betaReportNoteInput.placeholder = L.reportNotePlaceholder;
       if (_c.deps.btnBetaSendReport) _c.deps.setTextIfChanged(_c.deps.btnBetaSendReport, L.sendReportBtn);
+    }
+
+  function _applyLangCollectionAndTutorial(_c, L, isExp, w) {
+      const { setTxt, setRich } = w;
       setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
       setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
       setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
@@ -282,8 +286,13 @@
       }
     }
 
-  function _applyLangOutdoorAndModes(_c, L, isExp, w) {
-      const { setTxt, setRich, setAria } = w;
+  function _applyLangUpdatesAndCollection(_c, L, isExp, w) {
+      _applyLangUpdatesAndReports(_c, L, w);
+      _applyLangCollectionAndTutorial(_c, L, isExp, w);
+    }
+
+  function _applyLangOutdoorOptions(_c, L, w) {
+      const { setTxt } = w;
       setTxt('lblDiffGroup', L.diffGroup);
       setTxt('optDiffEasy', L.diffEasy);
       setTxt('optDiffMed', L.diffMed);
@@ -333,6 +342,10 @@
       _c.deps.syncOutdoorModeUI();
       _c.deps.renderCustomZoneUI();
       _c.deps.renderLinearRouteUI();
+    }
+
+  function _applyLangModesAndCvi(_c, L, isExp, w) {
+      const { setTxt, setRich, setAria } = w;
       setTxt('lblHeadsetMode', L.headsetModeLabel);
       setTxt('optHeadsetHandsFree', L.headsetHandsFree);
       setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
@@ -373,8 +386,22 @@
       setRich('settingsHeading', L.settingsTitle);
     }
 
-  function _applyLangControlsAndOsm(_c, L, isExp, opts, w) {
-      const { setTxt, setRich, setAria } = w;
+  function _applyLangOutdoorAndModes(_c, L, isExp, w) {
+      _applyLangOutdoorOptions(_c, L, w);
+      _applyLangModesAndCvi(_c, L, isExp, w);
+    }
+
+  const OSM_PRESET_LABEL_KEYS = {
+    klambratun: 'presetKlambratun',
+    laugardalur: 'presetLaugardalur',
+    tjornin: 'presetTjornin',
+    vedurstofuhaed: 'presetVedurstofuhaed',
+    raudavatn: 'presetRaudavatn',
+    oskjuhlid: 'presetOskjuhlid'
+  };
+
+  function _applyLangStartAndControls(_c, L, isExp, w) {
+      const { setTxt } = w;
       setTxt('lblLangGroup', L.langGroup);
       setTxt('lblHomeLang', L.langGroup);
       if (_c.deps.langSelect) _c.deps.setValIfChanged(_c.deps.langSelect, _c.deps.state.lang);
@@ -402,6 +429,10 @@
       if (_c.deps.btnRecenterHome) _c.deps.setLabelWithIcon(_c.deps.btnRecenterHome, L.recenterHomeBtn);
       setTxt('lblStride', L.strideLabel);
       if (_c.deps.strideVal) _c.deps.strideVal.textContent = `${_c.deps.state.strideM.toFixed(2)} m`;
+    }
+
+  function _applyLangSafeSpotsAndOsm(_c, L, opts, w) {
+      const { setTxt, setRich } = w;
       setRich('lblSafeSpots', L.safeSpotsTitle);
       if (_c.deps.safeSpotNameInput) _c.deps.safeSpotNameInput.placeholder = L.safeSpotPlaceholder;
       if (_c.deps.btnAddSafeSpot) _c.deps.setLabelWithIcon(_c.deps.btnAddSafeSpot, L.addSafeSpotBtn);
@@ -418,14 +449,10 @@
       setTxt('lblOsmPreset', L.osmPresetLabel);
       setTxt('optOsmPresetGps', L.osmPresetGps);
       if (_c.deps.osmPresetSelect && _c.deps.osmPresetSelect.options) {
-        for (const opt of Array.from(_c.deps.osmPresetSelect.options)) {
-          if (opt.value === 'klambratun') _c.deps.setTextIfChanged(opt, L.presetKlambratun);
-          else if (opt.value === 'laugardalur') _c.deps.setTextIfChanged(opt, L.presetLaugardalur);
-          else if (opt.value === 'tjornin') _c.deps.setTextIfChanged(opt, L.presetTjornin);
-          else if (opt.value === 'vedurstofuhaed') _c.deps.setTextIfChanged(opt, L.presetVedurstofuhaed);
-          else if (opt.value === 'raudavatn') _c.deps.setTextIfChanged(opt, L.presetRaudavatn);
-          else if (opt.value === 'oskjuhlid') _c.deps.setTextIfChanged(opt, L.presetOskjuhlid);
-        }
+        Array.from(_c.deps.osmPresetSelect.options).forEach((opt) => {
+          const labelKey = OSM_PRESET_LABEL_KEYS[opt.value];
+          if (labelKey) _c.deps.setTextIfChanged(opt, L[labelKey]);
+        });
       }
       if (_c.deps.btnFetchOsm) _c.deps.setLabelWithIcon(_c.deps.btnFetchOsm, L.fetchOsmBtn);
       if (opts && opts.langChanged) {
@@ -433,6 +460,10 @@
         _c.deps.renderRoutes();
       }
       _c.deps.updateOsmStatusUI();
+    }
+
+  function _applyLangPlayControlsAndHud(_c, L, w) {
+      const { setTxt, setRich } = w;
       _c.deps.setLabelWithIcon(_c.deps.btnRespawn, L.respawn);
       _c.deps.setLabelWithIcon(_c.deps.btnDropHere, L.dropHere);
       setTxt('lblSrMode', L.srModeOpt);
@@ -454,6 +485,10 @@
       setRich('btnPhoneWalkFwd', L.walkFwd);
       setRich('btnPhoneTurnRight', L.turnRight);
       setRich('btnPhoneWalkBack', L.walkBack);
+    }
+
+  function _applyLangEncountersAndVictory(_c, L, w) {
+      const { setTxt } = w;
       _c.deps.setLabelWithIcon(_c.deps.btnRepeatRiddle, L.repeatRiddle);
       if (_c.deps.btnRepeatMovement) _c.deps.setLabelWithIcon(_c.deps.btnRepeatMovement, L.repeatMovement);
       const encPauseLbl = _c.deps.state.running ? L.pause : L.resume;
@@ -475,7 +510,13 @@
         _c.deps.setLabelWithIcon(_c.deps.btnPlayAgain, L.playAgainBtn);
       }
       _c.deps.setLabelWithIcon(_c.deps.btnVictoryCollection, L.viewCollectionBtn);
+    }
 
+  function _applyLangControlsAndOsm(_c, L, isExp, opts, w) {
+      _applyLangStartAndControls(_c, L, isExp, w);
+      _applyLangSafeSpotsAndOsm(_c, L, opts, w);
+      _applyLangPlayControlsAndHud(_c, L, w);
+      _applyLangEncountersAndVictory(_c, L, w);
     }
 
   function _applyLanguage(_c, opts = {}) {

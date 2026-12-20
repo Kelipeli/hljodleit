@@ -36,100 +36,150 @@
     return true;
   }
 
+  function _createLocalListenerRegistry() {
+    const entries = [];
+    function on(target, type, listener, options) {
+      if (!target || typeof target.addEventListener !== 'function' || typeof listener !== 'function') {
+        return function noopOff() {};
+      }
+      target.addEventListener(type, listener, options);
+      const rec = { target, type, listener, options, active: true };
+      entries.push(rec);
+      return function off() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener(type, listener, options);
+        }
+      };
+    }
+    function size() {
+      let n = 0;
+      for (let i = 0; i < entries.length; i++) if (entries[i].active) n += 1;
+      return n;
+    }
+    function dispose() {
+      while (entries.length > 0) {
+        const rec = entries.pop();
+        if (!rec.active) continue;
+        rec.active = false;
+        if (rec.target && typeof rec.target.removeEventListener === 'function') {
+          rec.target.removeEventListener(rec.type, rec.listener, rec.options);
+        }
+      }
+    }
+    return { on, size, dispose, reset: dispose };
+  }
+
+  function _syncLinearRouteButtons(_c, L, lr, isRec, hasActive) {
+    const d = _c.deps;
+    if (d.getLinearTurnAngleSelect()) d.setValIfChanged(d.getLinearTurnAngleSelect(), String(lr.turnAngleDeg));
+    if (d.getLinearRouteIdleRow()) d.getLinearRouteIdleRow().classList.toggle('hidden', isRec);
+    if (d.getLinearClearActiveWrap()) d.getLinearClearActiveWrap().classList.toggle('hidden', !hasActive);
+    if (d.getLinearRouteNameRow()) d.getLinearRouteNameRow().classList.toggle('hidden', !isRec);
+    if (d.getLinearRouteRecordRow()) d.getLinearRouteRecordRow().classList.toggle('hidden', !isRec);
+    if (d.getBtnLinearStart()) d.setLabelWithIcon(d.getBtnLinearStart(), L.btnLinearStart);
+    if (d.getBtnLinearUseOsm()) d.setLabelWithIcon(d.getBtnLinearUseOsm(), L.btnLinearUseOsm);
+    if (d.getBtnLinearImportToggle()) d.setTextIfChanged(d.getBtnLinearImportToggle(), L.importItemBtn);
+    if (d.getBtnLinearMarkPt()) d.setLabelWithIcon(d.getBtnLinearMarkPt(), L.btnLinearMarkPt);
+    const btnUndo = d.getBtnLinearUndoPt();
+    if (btnUndo) {
+      const disUndo = lr.draftPoints.length <= 1;
+      if (btnUndo.disabled !== disUndo) btnUndo.disabled = disUndo;
+      d.setLabelWithIcon(btnUndo, L.btnLinearUndoPt);
+    }
+    const btnFin = d.getBtnLinearFinish();
+    if (btnFin) {
+      const curPt = d.getCurrentEarthLatLon({ requireLiveFix: true });
+      const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
+      const disFinish = d.computeLatLonPathMeters(previewPts) < 10;
+      if (btnFin.disabled !== disFinish) btnFin.disabled = disFinish;
+      d.setLabelWithIcon(btnFin, L.btnLinearFinish);
+    }
+    if (d.getBtnLinearCancel()) d.setTextIfChanged(d.getBtnLinearCancel(), L.btnLinearCancel);
+    const nameInput = d.getLinearRouteNameInput();
+    if (nameInput) {
+      if (nameInput.placeholder !== L.linearRouteNamePlaceholder) nameInput.placeholder = L.linearRouteNamePlaceholder;
+      d.setAttrIfChanged(nameInput, 'aria-label', L.linearRouteNameAria);
+    }
+  }
+
+  function _updateLinearRouteStatusText(_c, L, lr, isRec, hasActive) {
+    const d = _c.deps;
+    const statusEl = d.getLinearRouteStatus();
+    if (!statusEl) return;
+    let txt;
+    if (isRec) {
+      const curPt = d.getCurrentEarthLatLon({ requireLiveFix: true });
+      const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
+      const lenM = Math.round(d.computeLatLonPathMeters(previewPts));
+      txt = L.linearRouteRecordingStatus(lr.draftPoints.length, lenM, lr.turnAngleDeg);
+    } else if (hasActive) {
+      const rt = lr.activeRoute;
+      txt = L.linearRouteActiveStatus(rt.name, rt.points.length, rt.lengthM, rt.turnAngleDeg);
+    } else {
+      txt = L.linearRouteEmpty;
+    }
+    d.setTextIfChanged(statusEl, txt);
+  }
+
+  function _buildLinearRouteRow(_c, L, lr, rt) {
+    const row = document.createElement('div');
+    row.className = 'route-row';
+    const isCur = lr.activeRouteId === rt.id;
+    if (isCur) row.setAttribute('aria-current', 'true');
+    const info = document.createElement('span');
+    const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
+    info.textContent = `${rt.name}${activeTag} (${rt.points.length} • ${rt.lengthM} m)`;
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '6px';
+    const btnLoad = document.createElement('button');
+    btnLoad.type = 'button';
+    btnLoad.className = 'small';
+    btnLoad.textContent = L.loadRouteBtn;
+    btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
+    _c.listenerReg.on(btnLoad, 'click', () => _loadLinearRouteById(_c, rt.id));
+    const btnShare = document.createElement('button');
+    btnShare.type = 'button';
+    btnShare.className = 'small';
+    btnShare.textContent = L.shareItemBtn;
+    btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${rt.name}`);
+    _c.listenerReg.on(btnShare, 'click', () => _c.deps.shareLinearRouteById(rt.id));
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'small warn';
+    btnDel.textContent = L.deleteRouteBtn;
+    btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
+    _c.listenerReg.on(btnDel, 'click', () => _deleteLinearRouteById(_c, rt.id));
+    actions.appendChild(btnLoad);
+    actions.appendChild(btnShare);
+    actions.appendChild(btnDel);
+    row.appendChild(info);
+    row.appendChild(actions);
+    return row;
+  }
+
+  function _renderLinearRouteList(_c, L, lr) {
+    const listEl = _c.deps.getLinearRouteList();
+    if (!listEl) return;
+    const routes = _loadSavedLinearRoutes(_c);
+    const sig = `${_c.deps.state.lang}|${lr.activeRouteId || ''}|${routes.map((r) => `${r.id}:${r.name}:${r.lengthM}:${r.points.length}`).join('|')}`;
+    if (sig === _c.lastLinearRoutesSig) return;
+    _c.lastLinearRoutesSig = sig;
+    _c.listenerReg.dispose();
+    listEl.innerHTML = '';
+    routes.forEach((rt) => { listEl.appendChild(_buildLinearRouteRow(_c, L, lr, rt)); });
+  }
+
   function _renderLinearRouteUI(_c) {
     const L = _c.deps.t();
     const lr = _c.deps.state.linearRoute;
     const isRec = !!lr.recording;
     const hasActive = _hasActiveLinearRoute(_c);
-
-    if (_c.deps.getLinearTurnAngleSelect()) _c.deps.setValIfChanged(_c.deps.getLinearTurnAngleSelect(), String(lr.turnAngleDeg));
-    if (_c.deps.getLinearRouteIdleRow()) _c.deps.getLinearRouteIdleRow().classList.toggle('hidden', isRec);
-    if (_c.deps.getLinearClearActiveWrap()) _c.deps.getLinearClearActiveWrap().classList.toggle('hidden', !hasActive);
-    if (_c.deps.getLinearRouteNameRow()) _c.deps.getLinearRouteNameRow().classList.toggle('hidden', !isRec);
-    if (_c.deps.getLinearRouteRecordRow()) _c.deps.getLinearRouteRecordRow().classList.toggle('hidden', !isRec);
-
-    if (_c.deps.getBtnLinearStart()) _c.deps.setLabelWithIcon(_c.deps.getBtnLinearStart(), L.btnLinearStart);
-    if (_c.deps.getBtnLinearUseOsm()) _c.deps.setLabelWithIcon(_c.deps.getBtnLinearUseOsm(), L.btnLinearUseOsm);
-    if (_c.deps.getBtnLinearImportToggle()) _c.deps.setTextIfChanged(_c.deps.getBtnLinearImportToggle(), L.importItemBtn);
-    if (_c.deps.getBtnLinearMarkPt()) _c.deps.setLabelWithIcon(_c.deps.getBtnLinearMarkPt(), L.btnLinearMarkPt);
-    if (_c.deps.getBtnLinearUndoPt()) {
-      const disUndo = lr.draftPoints.length <= 1;
-      if (_c.deps.getBtnLinearUndoPt().disabled !== disUndo) _c.deps.getBtnLinearUndoPt().disabled = disUndo;
-      _c.deps.setLabelWithIcon(_c.deps.getBtnLinearUndoPt(), L.btnLinearUndoPt);
-    }
-    if (_c.deps.getBtnLinearFinish()) {
-      const curPt = _c.deps.getCurrentEarthLatLon({ requireLiveFix: true });
-      const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
-      const disFinish = _c.deps.computeLatLonPathMeters(previewPts) < 10;
-      if (_c.deps.getBtnLinearFinish().disabled !== disFinish) _c.deps.getBtnLinearFinish().disabled = disFinish;
-      _c.deps.setLabelWithIcon(_c.deps.getBtnLinearFinish(), L.btnLinearFinish);
-    }
-    if (_c.deps.getBtnLinearCancel()) _c.deps.setTextIfChanged(_c.deps.getBtnLinearCancel(), L.btnLinearCancel);
-    if (_c.deps.getLinearRouteNameInput()) {
-      if (_c.deps.getLinearRouteNameInput().placeholder !== L.linearRouteNamePlaceholder) _c.deps.getLinearRouteNameInput().placeholder = L.linearRouteNamePlaceholder;
-      _c.deps.setAttrIfChanged(_c.deps.getLinearRouteNameInput(), 'aria-label', L.linearRouteNameAria);
-    }
-
-    if (_c.deps.getLinearRouteStatus()) {
-      let txt;
-      if (isRec) {
-        const curPt = _c.deps.getCurrentEarthLatLon({ requireLiveFix: true });
-        const previewPts = lr.draftPoints.length ? (curPt ? [...lr.draftPoints, curPt] : [...lr.draftPoints]) : [];
-        const lenM = Math.round(_c.deps.computeLatLonPathMeters(previewPts));
-        txt = L.linearRouteRecordingStatus(lr.draftPoints.length, lenM, lr.turnAngleDeg);
-      } else if (hasActive) {
-        const rt = lr.activeRoute;
-        txt = L.linearRouteActiveStatus(rt.name, rt.points.length, rt.lengthM, rt.turnAngleDeg);
-      } else {
-        txt = L.linearRouteEmpty;
-      }
-      _c.deps.setTextIfChanged(_c.deps.getLinearRouteStatus(), txt);
-    }
-
-    if (_c.deps.getLinearRouteList()) {
-      const routes = _loadSavedLinearRoutes(_c);
-      const sig = `${_c.deps.state.lang}|${lr.activeRouteId || ''}|${routes.map((r) => `${r.id}:${r.name}:${r.lengthM}:${r.points.length}`).join('|')}`;
-      if (sig !== _c.lastLinearRoutesSig) {
-        _c.lastLinearRoutesSig = sig;
-        _c.deps.getLinearRouteList().innerHTML = '';
-        routes.forEach((rt) => {
-          const row = document.createElement('div');
-          row.className = 'route-row';
-          const isCur = lr.activeRouteId === rt.id;
-          if (isCur) row.setAttribute('aria-current', 'true');
-          const info = document.createElement('span');
-          const activeTag = isCur ? ` (${L.activeBadge || 'Active'})` : '';
-          info.textContent = `${rt.name}${activeTag} (${rt.points.length} • ${rt.lengthM} m)`;
-          const actions = document.createElement('div');
-          actions.style.display = 'flex';
-          actions.style.gap = '6px';
-          const btnLoad = document.createElement('button');
-          btnLoad.type = 'button';
-          btnLoad.className = 'small';
-          btnLoad.textContent = L.loadRouteBtn;
-          btnLoad.setAttribute('aria-label', `${L.loadRouteBtn}: ${rt.name}`);
-          btnLoad.addEventListener('click', () => _loadLinearRouteById(_c, rt.id));
-          const btnShare = document.createElement('button');
-          btnShare.type = 'button';
-          btnShare.className = 'small';
-          btnShare.textContent = L.shareItemBtn;
-          btnShare.setAttribute('aria-label', `${L.shareItemBtn}: ${rt.name}`);
-          btnShare.addEventListener('click', () => _c.deps.shareLinearRouteById(rt.id));
-          const btnDel = document.createElement('button');
-          btnDel.type = 'button';
-          btnDel.className = 'small warn';
-          btnDel.textContent = L.deleteRouteBtn;
-          btnDel.setAttribute('aria-label', `${L.deleteRouteBtn}: ${rt.name}`);
-          btnDel.addEventListener('click', () => _deleteLinearRouteById(_c, rt.id));
-          actions.appendChild(btnLoad);
-          actions.appendChild(btnShare);
-          actions.appendChild(btnDel);
-          row.appendChild(info);
-          row.appendChild(actions);
-          _c.deps.getLinearRouteList().appendChild(row);
-        });
-      }
-    }
+    _syncLinearRouteButtons(_c, L, lr, isRec, hasActive);
+    _updateLinearRouteStatusText(_c, L, lr, isRec, hasActive);
+    _renderLinearRouteList(_c, L, lr);
   }
 
   function _resetLinearRouteDraft(_c) {
@@ -394,6 +444,7 @@
   function _clearLastLinearRoutesSig(_c) { _c.lastLinearRoutesSig = ""; }
 
   function _reset(_c) {
+      _c.listenerReg.dispose();
       _clearLastLinearRoutesSig(_c);
       _resetLinearRouteDraft(_c);
     }
@@ -408,6 +459,7 @@
     }
     const _c = { deps };
     _c.lastLinearRoutesSig = '';
+    _c.listenerReg = _createLocalListenerRegistry();
     return {
       hasActiveLinearRoute() { return _hasActiveLinearRoute(_c); },
       loadSavedLinearRoutes() { return _loadSavedLinearRoutes(_c); },

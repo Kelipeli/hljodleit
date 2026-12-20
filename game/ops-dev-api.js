@@ -46,6 +46,7 @@
       setSeed: _d.setSeededRng,
       clearSeed: _d.clearSeededRng,
       advanceTime: advanceClock,
+      subscribeEvents: (fn) => (typeof _d.subscribeEvents === 'function' ? _d.subscribeEvents(fn) : () => {}),
       getLevelConfig: (lvl) => _d.getLevelConfig(lvl),
       getLevelForScore: (s) => _d.getLevelForScore(s),
       getState: () => ({
