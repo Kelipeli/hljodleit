@@ -15,15 +15,18 @@ This guide gets a new contributor running SoundSeekers 2.0 tests and understandi
 - Validate the audio catalog: `python -X utf8=0 scripts/validate_audio_catalog.py`.
 - Validate the creature catalog: `python -X utf8=0 scripts/validate_creatures.py`.
 - Check syntax of a single module: `node --check game/<module>.js`.
+- Review the proposed (inactive) GitHub Actions workflow template at `quality/ci/github-actions-ci.proposed.yml` (kept under `quality/ci/` rather than `.github/workflows/`).
 
 ## Where to Look First
 
 - System overview and layering: read `ARCHITECTURE.md` and `MODULE_INDEX.md`.
-- State keys and persistence: read `STATE_OWNERSHIP.md`.
+- State keys, 15 ownership domains, and persistence: read `STATE_OWNERSHIP.md`.
+- Event tap, narrow ports, sensor provider, and lifecycle contracts: read `EVENT_AND_INTERFACE_CONTRACTS.md`.
 - Speech, VoiceOver/TalkBack focus, and Web Audio: read `AUDIO_LIFECYCLE.md`.
 - Indoor PDR, outdoor GPS, and tracking confidence: read `SENSOR_LIFECYCLE.md`.
 - Gameplay loop from launch to portal delivery: read `GAMEPLAY_FLOW.md`.
 - Adding content: read `ADDING_A_CREATURE.md` or `ADDING_AN_ADVENTURE.md`.
+- Known debt, frozen caps, licensing/provenance gaps, and rejected prototypes: read `TECHNICAL_DEBT.md`.
 
 ## Key Repository Rules
 

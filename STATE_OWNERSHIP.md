@@ -6,9 +6,29 @@ SoundSeekers 2.0 separates ephemeral runtime state, encapsulated persistent stor
 
 - `createInitialGameState(opts)` is the single source of truth declaring all 184 active top-level `state.*` properties.
 - Verified dead/write-only legacy keys were removed in Assignment 8D Wave 0 (`gpsHasFix`, `gpsLost`, `gpsLastFixAt`, `hiddenAtMs`, `unobservedMotionWhileSuspended`, `levelCatches`).
-- Automated regression test `tests/arch_8d_wave6a.test.js` asserts zero undeclared `state.<key> =` writes across every file in `game/*.js`.
 - Discrete enums exported alongside the factory: `SESSION_PHASE` (`idle`, `running`, `paused`, `audio_recovery`, `position_recovery`, `intro_choice`) and `ACTIVE_ENCOUNTER` (`none`, `riddle`, `movement`, `portal_escort`).
-- Known frozen-analyzer note: `architecture-lab-8d/arch-analyzer.mjs` line 156 only scans `game/app.js` for a literal `const state = {` block and does not follow `CoreStateSchemaMod.createInitialGameState(...)`. We deliberately kept `game/core-state-schema.js` as the single source of truth rather than duplicating 184 keys into `game/app.js`.
+- Runtime invariant and reset helpers: `assertStateInvariants(targetState, opts?)` validates finite counters, enums, and bounded arrays; `resetDomain(targetState, domainName, opts?)` resets one declared domain cleanly without disturbing others.
+- Automated tests `tests/arch_8d_wave6a.test.js` and `tests/arch_8d1_state_and_tap.test.js` enforce zero undeclared writes and exact 15-domain / 184-key coverage.
+
+## Fifteen Explicit State Ownership Domains (`STATE_OWNERSHIP_DOMAINS`)
+
+Every active state key belongs to exactly one domain verified by AST analysis (184 of 184 keys declared, 100% owner compliance, 0 cross-module unowned writes):
+
+- `application` (owner `game/ui-settings.js`, `persisted: false`, `transient_ui_reset`): 19 UI overlay, banner, radar, and share-link transient keys.
+- `session` (owner `game/play-modes.js`, `persisted: true`, `reset_runtime_keep_history`): 16 running, mode, onboarding, and intro-hunt keys.
+- `gameplay` (owner `game/play-encounter.js`, `persisted: true`, `session_reset_keep_progress`): 22 player, parkCenter, score, level, streak, boundary warning, and Call Home keys. Note: `lastBoundaryWarnAt` is declared in this domain with `ownerModule: game/play-encounter.js`, while its effective runtime writer and primary cooldown reader is `game/play-tick.js` (also read by `engine/gps-navigator.js` and reset by `game/app.js` and `game/play-modes.js`), and it is ephemeral at runtime despite the domain-level `persisted: true` tag.
+- `encounter` (owner `game/play-movement.js`, `persisted: false`, `clear_on_stop_or_mode_switch`): 8 active riddle, movement challenge, beckon, and headset timestamp keys.
+- `creature` (owner `game/play-spawn.js`, `persisted: false`, `clear_on_round_reset`): 5 targets, pending respawns, carried creatures, and call-throttle keys.
+- `portal` (owner `game/play-portal.js`, `persisted: false`, `clear_on_round_reset`): 7 portal delivery, beacon, deferred respawn, and chapter-unlock announcement keys.
+- `tutorial` (owner `game/flow-tutorial.js`, `persisted: false`, `clear_on_tutorial_exit`): 4 tutorial step, timer, pending action, and start distance keys.
+- `adventure` (owner `game/session-outdoor.js`, `persisted: true`, `persist_area_definitions`): 14 OSM, custom zone, linear route, indoor room, safe spots, radii, and portal override keys.
+- `audio` (owner `game/audio-director.js`, `persisted: false`, `clear_on_audio_teardown`): 10 audio recovery, chorus, media metadata, voice sequence, breeze, and WakeLock keys.
+- `sensor` (owner `game/play-sensors.js`, `persisted: false`, `clear_on_sensor_restart`): 23 permissions, orientation/compass/gyro timestamps, offsets, watchdog anchors, and stride calibration keys.
+- `tracking` (owner `game/play-modes.js`, `persisted: false`, `clear_on_tracking_restart`): 22 GPS origin/accuracy/observation/recovery/filter keys and `indoorTrackingConfidence`.
+- `accessibility` (owner `game/ui-settings-bindings.js`, `persisted: true`, `persist_user_prefs`): 12 CVI, display, direction/distance style, headset mode, visibility toggles, and tone style keys.
+- `preferences` (owner `game/ui-settings-bindings.js`, `persisted: true`, `persist_user_prefs`): 16 language, difficulty, age profile, active count, turn/step/heading, movement/riddle toggles, walk goal, and stride keys.
+- `persistence` (owner `game/app.js`, `persisted: true`, `persist_durable_records`): 5 personal stride measurement and used riddle/movement history keys.
+- `diagnostics` (owner `game/play-encounter.js`, `persisted: false`, `clear_on_session_reset`): 1 key (`om`) holding bounded O&M session efficiency and event arrays.
 
 ## Persistent Storage (`game/storage.js`)
 
@@ -26,15 +46,16 @@ All 14 persistent `localStorage` keys are owned exclusively by `game/storage.js`
 - `soundseekers_used_movement_v1`: recently used movement challenge IDs per bucket (max 120).
 - `soundseekers_practice_progress_v1`: Learn to Play exercise completion history.
 - `soundseekers_story_progress_v1`: story unlocks, chapters, checkpoints, and v2 migration metadata.
-- `soundseekers_pending_report_v1`: queued privacy-scrubbed `safe-v2` bug reports (max 5, non-evicting).
+- `soundseekers_pending_report_v1`: queued privacy-scrubbed `safe-v2` bug reports (max 5, non-evicting; empty queue removes key cleanly).
 - `soundseekers_local_notes_v1`: strictly local free-text tester notes (never transmitted, max 10).
 
-## Corrupt-Data Quarantine
+## Corrupt-Data Quarantine and Error Reporting
 
-- Every persistent JSON loader (`loadScoreRecord`, `loadPrefsRaw`, `loadCollection`, `loadSavedRoutes`, `loadSavedCustomZones`, `loadSavedLinearRoutes`, `loadSavedIndoorRooms`, `loadPracticeProgress`, `loadUsedIdMap`, `loadLocalNotes`, `loadPendingReports`) preserves corrupt raw payloads under `<key>__corrupt_backup` via `quarantineCorruptValue()` and invokes the optional `onCorruptRead` hook before returning safe defaults.
+- All 12 persistent JSON loaders (`loadCollection`, `loadLocalNotes`, `loadPendingReports`, `loadPracticeProgress`, `loadPrefsRaw`, `loadSavedCustomZones`, `loadSavedIndoorRooms`, `loadSavedLinearRoutes`, `loadSavedRoutes`, `loadScoreRecord`, `loadStoryProgress`, `loadUsedIdMap`) preserve corrupt raw payloads under `<key>__corrupt_backup` via `quarantineCorruptValue()` and invoke the optional `onCorruptRead` hook before returning safe defaults.
+- Optional `onError(op, key, err)` hook reports `clearOwnKeys`, `flushPendingWrites` retry, and `safeSet` retry failures into `recordDiag('storage', ...)`.
+- `game/ops-bug-reporter.js` routes pending report persistence through `storage.loadPendingReports()` / `savePendingReports()` rather than raw `safeStore`.
 - Calling `storage.reset()` or `storage.dispose()` clears only the in-memory `memCache` and `dirtyKeys` without deleting durable `localStorage` data.
-- `game/app.js` no longer contains any duplicate `'soundseekers_pending_report_v1'` string literal; it references `window.HljodleitStorage.KEYS.PENDING_REPORT`.
-- Remaining direct store access sites outside `storage.js`: `game/app.js` performs the initial `localStorage` probe before constructing `storage`; `game/ops-lifecycle.js` (`performCleanUpdateAndReset`) iterates and removes owned `localStorage` keys directly; `game/ops-bug-reporter.js` accesses `safeStore` (`storage.rawStore`) directly for the pending bug report queue; `engine/gps-navigator.js` reads/writes the OSM cache via `safeStore`.
+- Remaining direct store access sites outside `storage.js`: `game/app.js` performs the initial `localStorage` probe before constructing `storage`; `game/ops-lifecycle.js` (`performCleanUpdateAndReset`) iterates and removes owned `localStorage` keys directly; `engine/gps-navigator.js` reads/writes the OSM cache via `safeStore`.
 
 ## Stride Calibration State Distinction
 
