@@ -819,453 +819,148 @@
   function hasEmbeddedLangAudio(lang) { return voice.hasLangAudio(lang); }
   function loadExternalAudioBundle(targetLang) { return voice.loadExternalBundle(targetLang); }
 
-  function decodeSfxWithTimeout(ctx, rawBuf, timeoutMs = SFX_DECODE_TIMEOUT_MS) {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let timerId = null;
-      const finish = (isErr, val) => {
-        if (settled) return;
-        settled = true;
-        if (timerId !== null) {
-          clearTimeout(timerId);
-          timerId = null;
-        }
-        if (isErr) reject(val);
-        else resolve(val);
-      };
-      if (typeof setTimeout === 'function') {
-        timerId = setTimeout(() => finish(true, new Error('sfx_decode_timeout')), timeoutMs);
-      }
-      try {
-        Promise.resolve(ctx.decodeAudioData(rawBuf)).then(
-          (buf) => finish(false, buf),
-          (err) => finish(true, err)
-        );
-      } catch (syncErr) {
-        finish(true, syncErr);
-      }
-    });
+  const _mod_AudioRecovery = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./audio-recovery.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioRecovery);
+  if (!_mod_AudioRecovery || typeof _mod_AudioRecovery.createAudioRecoveryController !== 'function') {
+    throw new Error('SoundSeekers requires game/audio-recovery.js to be loaded before game/app.js');
+  }
+  const _mod_AudioCreatures = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./audio-creatures.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioCreatures);
+  if (!_mod_AudioCreatures || typeof _mod_AudioCreatures.createAudioCreaturesController !== 'function') {
+    throw new Error('SoundSeekers requires game/audio-creatures.js to be loaded before game/app.js');
+  }
+  const _mod_AudioDirector = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./audio-director.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioDirector);
+  if (!_mod_AudioDirector || typeof _mod_AudioDirector.createAudioDirectorController !== 'function') {
+    throw new Error('SoundSeekers requires game/audio-director.js to be loaded before game/app.js');
   }
 
-  async function loadEmbeddedSfx() {
-    if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
-    const needSfx = Object.keys(EMBEDDED_AUDIO.sfx).length === 0;
-    const needLang = !hasEmbeddedLangAudio(state.lang);
-    if (needSfx) {
-      // Trigger both fetches, but only await the tiny SFX pack so creature audio never waits behind a 14 MB TTS download
-      loadExternalAudioBundle(state.lang);
-      const sfxP = voice.getExternalSfxPromise();
-      if (sfxP) await sfxP;
-    } else if (needLang) {
-      loadExternalAudioBundle(state.lang);
-    }
-    if (sfxLoadPromise) return sfxLoadPromise;
-    sfxLoadInFlight = true;
-    const myGen = ++sfxLoadGen;
-    let hadDecodeFailure = false;
-    const myPromise = Promise.all(
-      Object.entries(EMBEDDED_AUDIO.sfx).map(async ([cid, b64]) => {
-        if (sfxBuffers[cid] || !b64) return;
-        try {
-          const rawSfx = (voice && typeof voice.getSfxArrayBuffer === 'function')
-            ? voice.getSfxArrayBuffer(cid)
-            : base64ToArrayBuffer(b64);
-          if (!rawSfx || !rawSfx.byteLength) return;
-          const decoded = await decodeSfxWithTimeout(audioCtx, rawSfx);
-          if (myGen !== sfxLoadGen) return;
-          sfxBuffers[cid] = decoded;
-          sfxNormGains[cid] = computeBufferNormGain(decoded);
-        } catch (err) {
-          if (myGen === sfxLoadGen) hadDecodeFailure = true;
-          console.warn('SFX decode failed:', cid, err);
-        }
-      })
-    ).finally(() => {
-      if (sfxLoadPromise === myPromise) {
-        sfxLoadInFlight = false;
-        if (hadDecodeFailure) sfxLoadPromise = null;
-      }
-      if (myGen === sfxLoadGen && state.running && !isBrowsingMenus() && state.introHunt && state.introHunt.active && audioCtx && audioCtx.state === 'running') {
-        const activeIntro = state.targets.find((tg) => tg && !tg.found);
-        if (activeIntro && !activeIntro._audioPlayedSuccessfully) {
-          if (getCreatureSfxBuffer(activeIntro.arch)) {
-            playCreatureSfx(activeIntro, 1.0);
-          } else if (hadDecodeFailure) {
-            showAudioRecoveryBanner();
-          }
-        }
-      } else if (myGen === sfxLoadGen && hadDecodeFailure && state.running && !isBrowsingMenus() && Array.isArray(state.targets)) {
-        const missingActive = state.targets.some((tg) => tg && !tg.found && !getCreatureSfxBuffer(tg.arch));
-        if (missingActive) showAudioRecoveryBanner();
-      }
-    });
-    sfxLoadPromise = myPromise;
-    return myPromise;
-  }
+  const _audioRecovery = _mod_AudioRecovery.createAudioRecoveryController({
+    state, t,
+    audioRecoveryBanner, audioRecoveryTitle, audioRecoveryDesc,
+    btnAudioRecoveryRetry, btnAudioRecoveryRestart, btnAudioRecoveryExit, chkSrMode,
+    setTextIfChanged,
+    getAudioCtx: () => audioCtx,
+    getAudioResumePromise: () => _audioDirector.getAudioResumePromise(),
+    getCreatureSfxBuffer: (...a) => getCreatureSfxBuffer(...a),
+    getDevSim: () => devSim,
+    getSfxLoadInFlight: () => sfxLoadInFlight,
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isFocusInside: (...a) => isFocusInside(...a),
+    focusSafely: (...a) => focusSafely(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a),
+    speakSystem: (...a) => speakSystem(...a),
+    syncModalIsolation: (...a) => syncModalIsolation(...a)
+  });
 
-  function playSilentUnlockBuffer() {
-    SpatialAudio.playSilentUnlockBuffer(audioCtx);
-  }
-
-  function initAudio(opts) {
-    const skipResume = Boolean(opts && opts.skipResume);
-    assertPlaybackAudioSession();
-    if (!audioCtx) {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      const graph = createAudioGraph(AudioContextClass, {
-        volume: parseFloat(volSlider.value),
-        wetGainValue: 0.55,
-        shouldResume: () => state.running,
-        isHidden: () => (typeof document !== 'undefined' && Boolean(document.hidden)),
-        onResumeFailed: () => {
-          if (state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
-        }
-      });
-      if (!graph) return;
-      audioCtx = graph.ctx;
-      compressor = graph.compressor;
-      masterGain = graph.masterGain;
-      sfxBus = graph.sfxBus;
-      reverbBus = graph.reverbBus;
-      voiceBus = graph.voiceBus;
-      reverbNode = graph.reverbNode;
+  const _audioDirector = _mod_AudioDirector.createAudioDirectorController({
+    state, t, voice, EMBEDDED_AUDIO, SpatialAudio, HeadShadowPanner,
+    volSlider, chkHeadShadow, chkSrMode, chkSpeech,
+    activeSynthUtterances,
+    assertPlaybackAudioSession: (...a) => assertPlaybackAudioSession(...a),
+    createAudioGraph: (...a) => createAudioGraph(...a),
+    getAudioCtx: () => audioCtx,
+    getSfxBus: () => sfxBus,
+    getReverbBus: () => reverbBus,
+    getVoiceBus: () => voiceBus,
+    setAudioGraph: (g) => {
+      audioCtx = g.ctx;
+      compressor = g.compressor;
+      masterGain = g.masterGain;
+      sfxBus = g.sfxBus;
+      reverbBus = g.reverbBus;
+      voiceBus = g.voiceBus;
+      reverbNode = g.reverbNode;
       homePanner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
-      loadEmbeddedSfx();
-    }
-    if (!skipResume && audioCtx && audioCtx.state !== 'running') {
-      safeResumeAudioContext(false);
-    }
-    playSilentUnlockBuffer();
-  }
+    },
+    getMediaAnchor: () => mediaAnchor,
+    getDevSim: () => devSim,
+    addLog: (...a) => addLog(...a),
+    announceSR: (...a) => announceSR(...a),
+    buildSilentWavDataUri: (...a) => buildSilentWavDataUri(...a),
+    clearSchedTimeout, schedTimeout, nowPerf,
+    directionPhrase: (...a) => directionPhrase(...a),
+    getLevelConfig: (...a) => getLevelConfig(...a),
+    getNearestUnfound: (...a) => getNearestUnfound(...a),
+    getPortalCarryCapacity: (...a) => getPortalCarryCapacity(...a),
+    handleHeadsetAction: (...a) => handleHeadsetAction(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isGpsReady: (...a) => isGpsReady(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
+    isPortalDeliveryPending: (...a) => isPortalDeliveryPending(...a),
+    loadEmbeddedSfx: (...a) => loadEmbeddedSfx(...a),
+    playTestSweepTone: (...a) => playTestSweepTone(...a),
+    recordDiag: (...a) => recordDiag(...a),
+    relativeAngleDeg,
+    setGameRunning: (...a) => setGameRunning(...a),
+    showAudioRecoveryBanner: (...a) => showAudioRecoveryBanner(...a),
+    trackSynthUtterance: (...a) => trackSynthUtterance(...a)
+  });
 
-  let audioResumePromise = null;
-  let audioResumeSeq = 0;
-  let lastAudioResumeAttemptAt = 0;
-  let audioResumeRejectedUntilGesture = false;
-  let audioResumeRejectCount = 0;
-  function safeResumeAudioContext(fromGesture = false) {
-    if (!audioCtx || audioCtx.state === 'running') return null;
-    if (fromGesture) {
-      audioResumeRejectedUntilGesture = false;
-    } else if (audioResumeRejectedUntilGesture) {
-      return null;
-    }
-    if (audioResumePromise) return audioResumePromise;
-    const mySeq = ++audioResumeSeq;
-    try {
-      const p = Promise.resolve(audioCtx.resume()).then(() => {
-        if (mySeq !== audioResumeSeq) return;
-        audioResumeRejectedUntilGesture = false;
-        audioResumeRejectCount = 0;
-        lastAudioResumeAttemptAt = 0;
-      }).catch(() => {
-        if (mySeq !== audioResumeSeq || !audioCtx || audioCtx.state === 'running') return;
-        audioResumeRejectCount++;
-        if (!fromGesture) audioResumeRejectedUntilGesture = true;
-        recordDiag('audio', 'resume_rejected');
-      }).finally(() => {
-        if (audioResumePromise === p) audioResumePromise = null;
-      });
-      if (audioCtx.state !== 'running') audioResumePromise = p;
-      return p;
-    } catch (_) {
-      if (mySeq === audioResumeSeq && audioCtx && audioCtx.state !== 'running') {
-        audioResumeRejectCount++;
-        if (!fromGesture) audioResumeRejectedUntilGesture = true;
-        recordDiag('audio', 'resume_rejected');
-      }
-      return null;
-    }
-  }
-  async function ensureAudioRunning(fromGesture = false) {
-    initAudio({ skipResume: true });
-    if (!audioCtx || audioCtx.state === 'running') return;
-    if (fromGesture) {
-      audioResumeRejectedUntilGesture = false;
-    } else if (audioResumeRejectedUntilGesture) {
-      return;
-    }
-    const now = nowPerf();
-    if (audioResumePromise) {
-      const inflight = audioResumePromise;
-      let waitTimer = null;
-      let timedOut = false;
-      try {
-        await Promise.race([
-          inflight,
-          new Promise((resolve) => { waitTimer = setTimeout(() => { timedOut = true; resolve(); }, 250); })
-        ]);
-      } catch (_) {
-      } finally {
-        if (waitTimer) clearTimeout(waitTimer);
-        if (timedOut && audioResumePromise === inflight) audioResumePromise = null;
-      }
-      return;
-    }
-    if (!fromGesture && now - lastAudioResumeAttemptAt < 250) return;
-    lastAudioResumeAttemptAt = now;
-    let timerId = null;
-    let timedOut = false;
-    const mySeq = ++audioResumeSeq;
-    const rawResume = Promise.resolve(audioCtx.resume()).then(() => {
-      if (mySeq !== audioResumeSeq) return;
-      audioResumeRejectedUntilGesture = false;
-      audioResumeRejectCount = 0;
-      lastAudioResumeAttemptAt = 0;
-    }).catch(() => {
-      if (mySeq !== audioResumeSeq || !audioCtx || audioCtx.state === 'running') return;
-      audioResumeRejectCount++;
-      if (!fromGesture) audioResumeRejectedUntilGesture = true;
-      recordDiag('audio', 'resume_rejected');
-    });
-    const tracked = rawResume.finally(() => {
-      if (audioResumePromise === tracked) audioResumePromise = null;
-    });
-    if (audioCtx.state === 'running') {
-      lastAudioResumeAttemptAt = 0;
-      return;
-    }
-    audioResumePromise = tracked;
-    try {
-      await Promise.race([
-        tracked,
-        new Promise((resolve) => { timerId = setTimeout(() => { timedOut = true; resolve(); }, 250); })
-      ]);
-    } catch (_) {
-    } finally {
-      if (timerId) clearTimeout(timerId);
-      if (timedOut && audioResumePromise === tracked) audioResumePromise = null;
-    }
-  }
+  const _audioCreatures = _mod_AudioCreatures.createAudioCreaturesController({
+    state, t, voice, storage, EMBEDDED_AUDIO, SFX_DECODE_TIMEOUT_MS, HeadShadowPanner,
+    sfxBuffers, sfxNormGains, btnFairytaleChorus, chkHeadShadow,
+    base64ToArrayBuffer, computeBufferNormGain,
+    getAudioCtx: () => audioCtx,
+    getSfxBus: () => sfxBus,
+    getReverbBus: () => reverbBus,
+    getAudioResumePromise: () => _audioDirector.getAudioResumePromise(),
+    getSfxLoadPromise: () => sfxLoadPromise,
+    setSfxLoadPromise: (v) => { sfxLoadPromise = v; },
+    getSfxLoadInFlight: () => sfxLoadInFlight,
+    setSfxLoadInFlight: (v) => { sfxLoadInFlight = Boolean(v); },
+    getSfxLoadGen: () => sfxLoadGen,
+    nextSfxLoadGen: () => ++sfxLoadGen,
+    getMeadowSessionId: () => meadowSessionId,
+    nextMeadowSessionId: () => ++meadowSessionId,
+    getCreatureSfxBuffer: (...a) => getCreatureSfxBuffer(...a),
+    getCreatureSfxNormGain: (...a) => getCreatureSfxNormGain(...a),
+    getMeadowCreatures: (...a) => getMeadowCreatures(...a),
+    loadCollection: (...a) => loadCollection(...a),
+    hasEmbeddedLangAudio: (...a) => hasEmbeddedLangAudio(...a),
+    loadExternalAudioBundle: (...a) => loadExternalAudioBundle(...a),
+    isAudioContextUnavailable: (...a) => isAudioContextUnavailable(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    showAudioRecoveryBanner: (...a) => showAudioRecoveryBanner(...a),
+    hideAudioRecoveryBanner: (...a) => hideAudioRecoveryBanner(...a),
+    flushPendingTutorialActionIfReady: (...a) => flushPendingTutorialActionIfReady(...a),
+    playFallbackCreatureNote: (...a) => playFallbackCreatureNote(...a),
+    playAmbientBreezePulse: (...a) => playAmbientBreezePulse(...a),
+    playFairytalePortalBeacon: (...a) => playFairytalePortalBeacon(...a),
+    playStoryKnockMotif: (...a) => playStoryKnockMotif(...a),
+    updateContinuousSpeechDucking: (...a) => updateContinuousSpeechDucking(...a),
+    initAudio: (...a) => initAudio(...a),
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    stopAllVoice: (...a) => stopAllVoice(...a),
+    stopStorySfx: (...a) => stopStorySfx(...a),
+    announceSR: (...a) => announceSR(...a),
+    setLabelWithIcon, setAttrIfChanged, clearSchedTimeout, schedTimeout, nowPerf, rand
+  });
 
-  function isVoiceSpeaking() { return voice.isSpeaking(); }
-
-  let lastDuckAudioCtx = null;
-  let lastDuckTargetGain = NaN;
-  let lastDuckGpsMuted = null;
-
-  function updateContinuousSpeechDucking() {
-    if (!audioCtx || !sfxBus) return;
-    const gpsMuted = Boolean(state.mode === 'gps' && state.running && !isGpsReady());
-    const targetGain = gpsMuted ? 0 : (isVoiceSpeaking() ? 0.28 : 1.0);
-    if (lastDuckAudioCtx === audioCtx && lastDuckTargetGain === targetGain && lastDuckGpsMuted === gpsMuted) {
-      return;
-    }
-    lastDuckAudioCtx = audioCtx;
-    lastDuckTargetGain = targetGain;
-    lastDuckGpsMuted = gpsMuted;
-    // Duck wet reverb bus consistently with direct sfxBus during speech so distant reflections do not overpower voice.
-    const reverbTarget = targetGain;
-    const nowT = Number.isFinite(audioCtx.currentTime) ? audioCtx.currentTime : 0;
-    const tau = gpsMuted ? 0.025 : 0.04;
-    try {
-      if (typeof sfxBus.gain.setTargetAtTime === 'function') {
-        sfxBus.gain.setTargetAtTime(targetGain, nowT, tau);
-      } else {
-        sfxBus.gain.value = targetGain;
-      }
-      if (gpsMuted) sfxBus.gain.value = 0;
-    } catch (_) {
-      try { sfxBus.gain.value = targetGain; } catch (__) {}
-    }
-    if (reverbBus && reverbBus.gain) {
-      try {
-        if (typeof reverbBus.gain.setTargetAtTime === 'function') {
-          reverbBus.gain.setTargetAtTime(reverbTarget, nowT, tau);
-        } else {
-          reverbBus.gain.value = reverbTarget;
-        }
-        if (gpsMuted) reverbBus.gain.value = 0;
-      } catch (_) {
-        try { reverbBus.gain.value = reverbTarget; } catch (__) {}
-      }
-    }
-  }
-
-  function stopAllTargetSfxSources() {
-    if (!Array.isArray(state.targets)) return;
-    for (const tg of state.targets) {
-      if (tg && tg._activeSfxSource) {
-        try { tg._activeSfxSource.stop(); } catch (_) {}
-        tg._activeSfxSource = null;
-      }
-    }
-  }
-
-  function silenceDirectionalAudioForGpsLoss() {
-    stopAllTargetSfxSources();
-    updateContinuousSpeechDucking();
-  }
-
-  function isAudioContextUnavailable() {
-    return Boolean(audioCtx && audioCtx.state !== 'running');
-  }
-
-  function isAudioRecoveryBlocking() {
-    return Boolean(state.audioRecoveryOpen);
-  }
-
-  function checkAudioReadinessForGameplayAction(target) {
-    if (isAudioRecoveryBlocking()) return false;
-    if (isAudioContextUnavailable()) {
-      if (state.running && !isBrowsingMenus() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise)) {
-        showAudioRecoveryBanner();
-      }
-      return false;
-    }
-    if (state.introHunt && state.introHunt.active) {
-      if (!audioCtx || audioCtx.state !== 'running') return false;
-      if (target) {
-        if (!getCreatureSfxBuffer(target.arch)) {
-          if (!sfxLoadInFlight && state.running && !isBrowsingMenus()) showAudioRecoveryBanner();
-          return false;
-        }
-        if (!target._audioPlayedSuccessfully) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  function playCreatureSfx(tg, duckGain = 1.0) {
-    if (!tg || !tg.panner) return false;
-    if (!audioCtx || audioCtx.state !== 'running') {
-      if (isAudioContextUnavailable() && state.running && !isBrowsingMenus() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise)) {
-        showAudioRecoveryBanner();
-      }
-      return false;
-    }
-    if (tg._activeSfxSource) {
-      try { tg._activeSfxSource.stop(); } catch (_) {}
-      tg._activeSfxSource = null;
-    }
-    updateContinuousSpeechDucking();
-    tg.lastRippleAt = nowPerf();
-    tg.lastDuckGain = duckGain;
-    const buf = getCreatureSfxBuffer(tg && tg.arch);
-    if (buf) {
-      try {
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        src.playbackRate.value = 0.96 + rand() * 0.08;
-        const g = audioCtx.createGain();
-        const normGain = getCreatureSfxNormGain(tg && tg.arch, 1.0);
-        g.gain.value = 0.92 * normGain * duckGain;
-        src.connect(g).connect(tg.panner.input);
-        tg._activeSfxSource = src;
-        src.onended = () => {
-          if (tg._activeSfxSource === src) tg._activeSfxSource = null;
-        };
-        src.start();
-        tg._audioPlayedSuccessfully = true;
-        if (state.introHunt && state.introHunt.active) {
-          state.introHunt.audioVerified = true;
-        }
-        if (state.audioRecoveryOpen) {
-          hideAudioRecoveryBanner();
-          flushPendingTutorialActionIfReady();
-        }
-        return true;
-      } catch (_) {
-        if (state.running && !isBrowsingMenus()) {
-          showAudioRecoveryBanner();
-        }
-        return false;
-      }
-    } else {
-      if (sfxLoadInFlight) return false;
-      if (state.running && !isBrowsingMenus()) {
-        showAudioRecoveryBanner();
-      } else {
-        playFallbackCreatureNote(tg.panner.input, duckGain);
-      }
-      return false;
-    }
-  }
-
-  let testAudioTimers = [];
-  let activeTestPanner = null;
-  function clearTestAudioTimers() {
-    while (testAudioTimers.length) {
-      clearSchedTimeout(testAudioTimers.pop());
-    }
-    if (activeTestPanner) {
-      try { activeTestPanner.disconnect(); } catch (_) {}
-      activeTestPanner = null;
-    }
-  }
-
-  function stopActiveVoiceNodesOnly(opts) { voice.stopActiveNodesOnly(opts); }
-  function stopAllVoice() { voice.stopAll(); }
-
-  function hasNativeSpeechVoice(locale) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis.getVoices) return false;
-    const prefix = (locale || '').split('-')[0].toLowerCase();
-    const voices = window.speechSynthesis.getVoices() || [];
-    return voices.some((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
-  }
-
-  function playSysClipQueue(sysKeys, onEnded = null, queueOpts = null) {
-    const opts = (queueOpts && typeof queueOpts === 'object')
-      ? Object.assign({ onEnded, category: 'sys' }, queueOpts)
-      : { onEnded, category: 'sys' };
-    return voice.playClipQueue(sysKeys, opts);
-  }
-
-  function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) {
-    if (fallbackText) addLog(fallbackText);
-    let fallbackOwnsEnd = false;
-    let endFired = false;
-    const fireEndOnce = () => {
-      if (endFired) return;
-      endFired = true;
-      if (typeof onEnded === 'function') onEnded();
-    };
-    return voice.playClip(creatureId, lineKey, {
-      onEnded: () => { if (!fallbackOwnsEnd) fireEndOnce(); },
-      interrupt,
-      onFallback: (shouldInt) => {
-        if (fallbackText) {
-          fallbackOwnsEnd = true;
-          speakSystem(fallbackText, shouldInt, null, true, fireEndOnce);
-        }
-      }
-    });
-  }
-
-  async function testAudio3D() {
-    clearTestAudioTimers();
-    await ensureAudioRunning();
-    announceSR(t().msgAudioTest);
-    addLog(t().msgAudioTest);
-    if (audioCtx && sfxBus && reverbBus) {
-      const testPanner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
-      activeTestPanner = testPanner;
-      const steps = [
-        { deg: -90, dist: 3.0, delay: 0 },
-        { deg: 0, dist: 3.0, delay: 340 },
-        { deg: 90, dist: 3.0, delay: 680 },
-        { deg: 180, dist: 3.0, delay: 1020 },
-        { deg: 0, dist: 1.4, delay: 1360 },
-        { deg: 0, dist: 9.0, delay: 1700 }
-      ];
-      steps.forEach(({ deg, dist, delay }) => {
-        testAudioTimers.push(schedTimeout(() => {
-          if (!audioCtx || activeTestPanner !== testPanner) return;
-          testPanner.update(dist, deg, 12, chkHeadShadow ? chkHeadShadow.checked : true, state.mode === 'indoor');
-          playTestSweepTone(testPanner.input, 620);
-        }, delay));
-      });
-      testAudioTimers.push(schedTimeout(() => {
-        if (activeTestPanner === testPanner) activeTestPanner = null;
-        testPanner.disconnect();
-        playPiperClip('cricket', 'win', null, null, true);
-      }, 2120));
-    } else {
-      playPiperClip('cricket', 'win', t().msgAudioTest, null, true);
-    }
-  }
+  function decodeSfxWithTimeout(ctx, rawBuf, timeoutMs = SFX_DECODE_TIMEOUT_MS) { return _mod_AudioCreatures.decodeSfxWithTimeout(ctx, rawBuf, timeoutMs); }
+  async function loadEmbeddedSfx() { return _audioCreatures.loadEmbeddedSfx(); }
+  function playSilentUnlockBuffer() { return _audioDirector.playSilentUnlockBuffer(); }
+  function initAudio(opts) { return _audioDirector.initAudio(opts); }
+  function safeResumeAudioContext(fromGesture = false) { return _audioDirector.safeResumeAudioContext(fromGesture); }
+  async function ensureAudioRunning(fromGesture = false) { return _audioDirector.ensureAudioRunning(fromGesture); }
+  function isVoiceSpeaking() { return _audioDirector.isVoiceSpeaking(); }
+  function updateContinuousSpeechDucking() { return _audioDirector.updateContinuousSpeechDucking(); }
+  function stopAllTargetSfxSources() { return _audioCreatures.stopAllTargetSfxSources(); }
+  function silenceDirectionalAudioForGpsLoss() { return _audioCreatures.silenceDirectionalAudioForGpsLoss(); }
+  function isAudioContextUnavailable() { return _audioRecovery.isAudioContextUnavailable(); }
+  function isAudioRecoveryBlocking() { return _audioRecovery.isAudioRecoveryBlocking(); }
+  function checkAudioReadinessForGameplayAction(target) { return _audioRecovery.checkAudioReadinessForGameplayAction(target); }
+  function playCreatureSfx(tg, duckGain = 1.0) { return _audioCreatures.playCreatureSfx(tg, duckGain); }
+  function clearTestAudioTimers() { return _audioDirector.clearTestAudioTimers(); }
+  function stopActiveVoiceNodesOnly(opts) { return _audioDirector.stopActiveVoiceNodesOnly(opts); }
+  function stopAllVoice() { return _audioDirector.stopAllVoice(); }
+  function hasNativeSpeechVoice(locale) { return _audioDirector.hasNativeSpeechVoice(locale); }
+  function playSysClipQueue(sysKeys, onEnded = null, queueOpts = null) { return _audioDirector.playSysClipQueue(sysKeys, onEnded, queueOpts); }
+  function playPiperClip(creatureId, lineKey, fallbackText, onEnded = null, interrupt = true) { return _audioDirector.playPiperClip(creatureId, lineKey, fallbackText, onEnded, interrupt); }
+  async function testAudio3D() { return _audioDirector.testAudio3D(); }
 
   // VoiceOver-safe focus helpers: never yank focus unexpectedly, ONLY relocate focus when a focused card/panel hides
 
@@ -1291,104 +986,58 @@
   });
   const { isFocusInside, focusSafely, isElementFocusableVisible, restorePlayFocus, isBrowsingMenus, syncQuickDrawerMode, syncModalIsolation, setQuickDrawerOpen, getQuickDrawerReturnFocusEl, setQuickDrawerReturnFocusEl } = _uiA11y;
 
-  function syncWelcomeCard() {
-    if (!welcomeCard) return;
-    const show = !state.onboardingDone && state.tutorialStep === 0 && !state.running;
-    if (document.body && document.body.classList) document.body.classList.toggle('first-run', show);
-    welcomeCard.classList.toggle('hidden', !show);
-    if (!show) return;
-    const L = t();
-    setTextIfChanged($('welcomeTitle'), L.welcomeTitle);
-    setTextIfChanged($('welcomeSub'), L.welcomeSub);
-    setTextIfChanged($('lblWelcomeLang'), L.lblWelcomeLang);
-    setTextIfChanged($('lblWelcomeAge'), L.lblWelcomeAge);
-    setTextIfChanged(btnWelcomeAgeUnder6, L.welcomeAgeUnder6);
-    setTextIfChanged(btnWelcomeAge6to12, L.welcomeAge6to12);
-    setTextIfChanged(btnWelcomeAgeAdult, L.welcomeAgeAdult);
-    setTextIfChanged(btnWelcomeDone, L.welcomeDoneBtn);
-    setTextIfChanged(btnWelcomeTutorial, L.welcomeTutorialBtn);
-    if (btnWelcomeLearn) setTextIfChanged(btnWelcomeLearn, L.welcomeLearnBtn);
-    setTextIfChanged(btnWelcomeTestAudio, L.welcomeTestAudioBtn);
-    if (welcomeAgeHint) {
-      const sumMap = {
-        under6: L.ageSummaryShortUnder6 || L.ageSummaryUnder6,
-        age6to12: L.ageSummaryShort6to12 || L.ageSummary6to12,
-        adult: L.ageSummaryShortAdult || L.ageSummaryAdult
-      };
-      setTextIfChanged(welcomeAgeHint, sumMap[state.ageProfile] || sumMap.age6to12);
-    }
-    if (btnWelcomeLangIs) setAttrIfChanged(btnWelcomeLangIs, 'aria-pressed', state.lang === 'is' ? 'true' : 'false');
-    if (btnWelcomeLangEn) setAttrIfChanged(btnWelcomeLangEn, 'aria-pressed', state.lang === 'en' ? 'true' : 'false');
-    if (btnWelcomeLangDa) setAttrIfChanged(btnWelcomeLangDa, 'aria-pressed', state.lang === 'da' ? 'true' : 'false');
-    if (btnWelcomeAgeUnder6) setAttrIfChanged(btnWelcomeAgeUnder6, 'aria-pressed', state.ageProfile === 'under6' ? 'true' : 'false');
-    if (btnWelcomeAge6to12) setAttrIfChanged(btnWelcomeAge6to12, 'aria-pressed', state.ageProfile === 'age6to12' ? 'true' : 'false');
-    if (btnWelcomeAgeAdult) setAttrIfChanged(btnWelcomeAgeAdult, 'aria-pressed', state.ageProfile === 'adult' ? 'true' : 'false');
-    const srOn = !!(chkSrMode && chkSrMode.checked);
-    if (btnWelcomeSr) {
-      setTextIfChanged(btnWelcomeSr, srOn ? L.welcomeSrOn : L.welcomeSrOff);
-      setAttrIfChanged(btnWelcomeSr, 'aria-pressed', srOn ? 'true' : 'false');
-    }
+  const _mod_FlowOnboarding = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./flow-onboarding.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.FlowOnboarding);
+  if (!_mod_FlowOnboarding || typeof _mod_FlowOnboarding.createFlowOnboardingController !== 'function') {
+    throw new Error('SoundSeekers requires game/flow-onboarding.js to be loaded before game/app.js');
   }
-
-  function dismissWelcomeCard(restoreFocus = false) {
-    if (!state.onboardingDone) {
-      state.onboardingDone = true;
-      if (typeof savePrefs === 'function') savePrefs();
-    }
-    if (welcomeCard) welcomeCard.classList.add('hidden');
-    if (document.body && document.body.classList) document.body.classList.remove('first-run');
-    syncModalIsolation();
-    if (restoreFocus) {
-      restorePlayFocus();
-    }
-  }
-
-  function reopenWelcomeCard() {
-    if (state.activeRiddle || state.activeMovement) {
-      speakSystem(t().msgFinishEncounterFirst, true);
-      return false;
-    }
-    if (state.running) setGameRunning(false, false);
-    state.onboardingDone = false;
-    savePrefs();
-    switchTab('play', false);
-    setQuickDrawerOpen(false, 'none');
-    syncWelcomeCard();
-    syncModalIsolation();
-    const titleEl = $('welcomeTitle');
-    if (titleEl) focusSafely(titleEl);
-    return true;
-  }
-
-  function getOutdoorLastTimeSummary(L) {
-    const activePackKey = state.osm.preset || state.osm.autoOfflinePack || '';
-    const packMap = getOfflinePresetMap(activePackKey);
-    const packTag = packMap && packMap.name ? ` (${packMap.name})` : '';
-    const sp = getOutdoorSpawnRange();
-    const distTag = sp.exact ? `${sp.minM} m` : `${sp.minM}–${sp.maxM} m`;
-    if (state.outdoorAreaMode === 'custom') {
-      const zName = state.customZone && state.customZone.activeZone ? state.customZone.activeZone.name : '';
-      return `${L.lastOutdoorCustom(zName)} • ${distTag}`;
-    }
-    if (state.outdoorAreaMode === 'linear') {
-      const rName = state.linearRoute && state.linearRoute.activeRoute ? state.linearRoute.activeRoute.name : '';
-      return `${L.lastOutdoorLinear(rName)}${packTag} • ${distTag}`;
-    }
-    if (state.outdoorAreaMode === 'area') return `${L.lastOutdoorArea}${packTag} • ${distTag}`;
-    return `${L.lastOutdoorRadius(state.playRadiusM || 35)}${packTag} • ${distTag}`;
-  }
-
-  function hasSnapshotIndoorRoom(src) {
-    return Boolean(src && src.indoorRoom && src.indoorRoom.widthM >= 1.5 && src.indoorRoom.lengthM >= 1.5);
-  }
-
-  function getIndoorLastTimeSummary(L, source) {
-    const src = source || (startPromptCard && !startPromptCard.classList.contains('hidden') && startPromptSnapshot ? startPromptSnapshot : state);
-    if (src.indoorPlayMode === 'room' && hasSnapshotIndoorRoom(src)) {
-      return L.lastIndoorRoom(src.indoorRoom.widthM.toFixed(1), src.indoorRoom.lengthM.toFixed(1));
-    }
-    return L.lastIndoorRadius((src.indoorRadiusM || 5.0).toFixed(1));
-  }
+  const _flowOnboarding = _mod_FlowOnboarding.createFlowOnboardingController({
+    $, state, t,
+    welcomeCard, welcomeAgeHint, btnWelcomeAgeUnder6, btnWelcomeAge6to12, btnWelcomeAgeAdult,
+    btnWelcomeDone, btnWelcomeTutorial, btnWelcomeLearn, btnWelcomeTestAudio,
+    btnWelcomeLangIs, btnWelcomeLangEn, btnWelcomeLangDa, btnWelcomeSr, chkSrMode,
+    startPromptCard, startPromptTitle, startPromptDesc, startPromptIndoorPane, startPromptOutdoorPane,
+    startPromptIndoorReturningView, startPromptIndoorSameWrap, startPromptIndoorConfigView,
+    startPromptIndoorBackWrap, startPromptIndoorRadius, startPromptIndoorRadiusVal,
+    startPromptOutdoorSummary, startPromptOutdoorRadius, startPromptOutdoorRadiusVal, startPromptSameWrap,
+    btnStartPromptCancel, btnStartPromptIndoorSame, btnStartPromptIndoorChange, btnStartPromptIndoorBack,
+    btnStartPromptIndoorGo, btnStartPromptMapRoom, btnStartPromptSame, btnStartPromptOsmArea,
+    btnStartPromptRadius, btnStartPromptArea, btnStartPromptLinear, btnStartPromptCustomize,
+    btnStart, radiusSlider, radiusVal, outdoorAreaModeSelect,
+    setTextIfChanged, setAttrIfChanged,
+    announceStartPromptHeading: (...a) => announceStartPromptHeading(...a),
+    captureStartPromptSnapshot: (...a) => captureStartPromptSnapshot(...a),
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    focusSafely: (...a) => focusSafely(...a),
+    getOfflinePresetMap: (...a) => getOfflinePresetMap(...a),
+    getOutdoorSpawnRange: (...a) => getOutdoorSpawnRange(...a),
+    getStartPromptDraftRadiusM: () => startPromptDraftRadiusM,
+    setStartPromptDraftRadiusM: (v) => { startPromptDraftRadiusM = v; },
+    getStartPromptIndoorView: () => startPromptIndoorView,
+    setStartPromptIndoorView: (v) => { startPromptIndoorView = v; },
+    getStartPromptSnapshot: () => startPromptSnapshot,
+    setStartPromptSnapshot: (v) => { startPromptSnapshot = v; },
+    hasSnapshotPreviousIndoorArea: (...a) => hasSnapshotPreviousIndoorArea(...a),
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    renderUI: (...a) => renderUI(...a),
+    restoreIndoorFromSnapshot: (...a) => restoreIndoorFromSnapshot(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a),
+    savePrefs: (...a) => savePrefs(...a),
+    setGameRunning: (...a) => setGameRunning(...a),
+    setQuickDrawerOpen: (...a) => setQuickDrawerOpen(...a),
+    speakSystem: (...a) => speakSystem(...a),
+    switchTab: (...a) => switchTab(...a),
+    syncIndoorPresetAria: (...a) => syncIndoorPresetAria(...a),
+    syncModalIsolation: (...a) => syncModalIsolation(...a),
+    syncSliderAria: (...a) => syncSliderAria(...a)
+  });
+  function syncWelcomeCard() { return _flowOnboarding.syncWelcomeCard(); }
+  function dismissWelcomeCard(restoreFocus = false) { return _flowOnboarding.dismissWelcomeCard(restoreFocus); }
+  function reopenWelcomeCard() { return _flowOnboarding.reopenWelcomeCard(); }
+  function getOutdoorLastTimeSummary(L) { return _flowOnboarding.getOutdoorLastTimeSummary(L); }
+  function hasSnapshotIndoorRoom(src) { return _flowOnboarding.hasSnapshotIndoorRoom(src); }
+  function getIndoorLastTimeSummary(L, source) { return _flowOnboarding.getIndoorLastTimeSummary(L, source); }
 
 
 
@@ -1881,136 +1530,9 @@
     }
   }
 
-  function syncStartPromptCard() {
-    if (!startPromptCard) return;
-    const L = t();
-    setAttrIfChanged(startPromptCard, 'aria-label', L.startPromptAria);
-    if (btnStartPromptCancel) setTextIfChanged(btnStartPromptCancel, L.startPromptCancelBtn);
-
-    const isIndoor = state.mode === 'indoor';
-    if (startPromptIndoorPane) startPromptIndoorPane.classList.toggle('hidden', !isIndoor);
-    if (startPromptOutdoorPane) startPromptOutdoorPane.classList.toggle('hidden', isIndoor);
-
-    if (isIndoor) {
-      const portalOn = isHomePortalActive();
-      const isExp = state.toneStyle === 'explorer';
-      const snap = startPromptSnapshot || state;
-      const hasPrev = hasSnapshotPreviousIndoorArea(snap);
-      if (!hasPrev && startPromptIndoorView === 'returning') {
-        startPromptIndoorView = 'configure';
-      }
-      const showingReturning = hasPrev && startPromptIndoorView === 'returning';
-      const indoorPortalTitle = isExp && L.explorerStartPromptIndoorTitlePortal ? L.explorerStartPromptIndoorTitlePortal : L.startPromptIndoorTitlePortal;
-      const indoorPortalDesc = isExp && L.explorerStartPromptIndoorDescPortal ? L.explorerStartPromptIndoorDescPortal : L.startPromptIndoorDescPortal;
-      const indoorPortalBtn = isExp && L.explorerStartPromptIndoorBtnPortal ? L.explorerStartPromptIndoorBtnPortal : L.startPromptIndoorBtnPortal;
-
-      if (showingReturning) {
-        const returningDesc = (snap.indoorPlayMode === 'room' && hasSnapshotIndoorRoom(snap))
-          ? L.startPromptIndoorReturningDescRoom(snap.indoorRoom.widthM.toFixed(1), snap.indoorRoom.lengthM.toFixed(1), portalOn, isExp)
-          : L.startPromptIndoorReturningDescRadius((snap.indoorRadiusM || 5.0).toFixed(1), portalOn, isExp);
-        setTextIfChanged(startPromptTitle, L.startPromptIndoorReturningTitle);
-        setTextIfChanged(startPromptDesc, returningDesc);
-      } else {
-        setTextIfChanged(startPromptTitle, portalOn ? indoorPortalTitle : L.startPromptIndoorTitleCenter);
-        setTextIfChanged(startPromptDesc, portalOn ? indoorPortalDesc : L.startPromptIndoorDescCenter);
-      }
-
-      if (startPromptIndoorReturningView) startPromptIndoorReturningView.classList.toggle('hidden', !showingReturning);
-      if (startPromptIndoorSameWrap) startPromptIndoorSameWrap.classList.toggle('hidden', !showingReturning);
-      if (startPromptIndoorConfigView) startPromptIndoorConfigView.classList.toggle('hidden', showingReturning);
-      if (startPromptIndoorBackWrap) startPromptIndoorBackWrap.classList.toggle('hidden', !hasPrev);
-
-      setTextIfChanged($('lblStartPromptIndoorRadius'), L.indoorRadiusLabel);
-      if (btnStartPromptIndoorSame) {
-        const usePrevLabel = typeof L.startPromptIndoorUsePreviousBtn === 'function'
-          ? L.startPromptIndoorUsePreviousBtn(getIndoorLastTimeSummary(L, snap))
-          : L.startPromptSameBtn(getIndoorLastTimeSummary(L, snap));
-        setTextIfChanged(btnStartPromptIndoorSame, usePrevLabel);
-      }
-      if (btnStartPromptIndoorChange) setTextIfChanged(btnStartPromptIndoorChange, L.startPromptIndoorChangeBtn);
-      if (btnStartPromptIndoorBack) setTextIfChanged(btnStartPromptIndoorBack, L.startPromptIndoorBackBtn);
-
-      const activeDraftR = startPromptSnapshot ? startPromptDraftRadiusM : state.indoorRadiusM;
-      if (startPromptIndoorRadius) {
-        startPromptIndoorRadius.value = activeDraftR.toFixed(1);
-        setAttrIfChanged(startPromptIndoorRadius, 'aria-valuetext', `${activeDraftR.toFixed(1)} m`);
-      }
-      if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${activeDraftR.toFixed(1)} m`);
-      syncIndoorPresetAria(activeDraftR);
-      if (btnStartPromptIndoorGo) setTextIfChanged(btnStartPromptIndoorGo, portalOn ? indoorPortalBtn : L.startPromptIndoorBtnCenter);
-      if (btnStartPromptMapRoom) setTextIfChanged(btnStartPromptMapRoom, L.startPromptMapRoomBtn);
-    } else {
-      setTextIfChanged(startPromptTitle, L.startPromptOutdoorTitle);
-      setTextIfChanged(startPromptDesc, L.startPromptOutdoorDesc);
-      setTextIfChanged($('lblStartPromptOutdoorRadius'), L.radiusGroup);
-      const outdoorSummary = getOutdoorLastTimeSummary(L);
-      const hasCustomOutdoorSetup = Boolean(state.hasPlayedOutdoorBefore || (!state.osm.autoOfflinePack && state.outdoorAreaMode !== 'radius') || state.osm.preset);
-      if (startPromptOutdoorSummary) setTextIfChanged(startPromptOutdoorSummary, L.startPromptOutdoorSummary(outdoorSummary));
-      const startPromptOutdoorRadiusRow = $('startPromptOutdoorRadiusRow');
-      if (startPromptOutdoorRadiusRow) startPromptOutdoorRadiusRow.classList.toggle('hidden', state.outdoorAreaMode !== 'radius');
-      if (startPromptOutdoorRadius) {
-        startPromptOutdoorRadius.value = String(state.playRadiusM || 35);
-        setAttrIfChanged(startPromptOutdoorRadius, 'aria-valuetext', `${state.playRadiusM || 35} m`);
-      }
-      if (startPromptOutdoorRadiusVal) setTextIfChanged(startPromptOutdoorRadiusVal, `${state.playRadiusM || 35} m`);
-      if (startPromptSameWrap) startPromptSameWrap.classList.toggle('hidden', !hasCustomOutdoorSetup);
-      if (btnStartPromptSame) {
-        const primaryLabel = (!state.hasPlayedOutdoorBefore && typeof L.startPromptCurrentBtn === 'function')
-          ? L.startPromptCurrentBtn(outdoorSummary)
-          : L.startPromptSameBtn(outdoorSummary);
-        setTextIfChanged(btnStartPromptSame, primaryLabel);
-      }
-      if (btnStartPromptOsmArea) setTextIfChanged(btnStartPromptOsmArea, L.startPromptOsmAreaBtn);
-      if (btnStartPromptRadius) setTextIfChanged(btnStartPromptRadius, L.startPromptRadiusBtn(state.playRadiusM || 35));
-      if (btnStartPromptArea) setTextIfChanged(btnStartPromptArea, L.startPromptAreaBtn);
-      if (btnStartPromptLinear) setTextIfChanged(btnStartPromptLinear, L.startPromptLinearBtn);
-      if (btnStartPromptCustomize) setTextIfChanged(btnStartPromptCustomize, L.startPromptCustomizeBtn);
-    }
-  }
-
-  function openStartPrompt(opts = {}) {
-    ensureAudioRunning();
-    dismissWelcomeCard(false);
-    setQuickDrawerOpen(false, 'none');
-    if (!startPromptCard) {
-      setGameRunning(true, false);
-      return;
-    }
-    startPromptSnapshot = captureStartPromptSnapshot();
-    startPromptDraftRadiusM = startPromptSnapshot.indoorRadiusM;
-    const hasPrev = hasSnapshotPreviousIndoorArea(startPromptSnapshot);
-    startPromptIndoorView = (opts && opts.initialIndoorView === 'configure')
-      ? 'configure'
-      : (hasPrev ? 'returning' : 'configure');
-    startPromptCard.classList.remove('hidden');
-    syncStartPromptCard();
-    syncModalIsolation();
-    const focusTarget = (opts && opts.focusEl) ? opts.focusEl : startPromptTitle;
-    if (focusTarget) focusSafely(focusTarget);
-    if (opts && opts.initialAnnouncement) {
-      speakSystem(opts.initialAnnouncement, true);
-    } else if (!(opts && opts.silent)) {
-      announceStartPromptHeading();
-    }
-  }
-
-  function closeStartPrompt(restoreFocus = false, opts = {}) {
-    if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-    if (opts && opts.cancelled && startPromptSnapshot) {
-      restoreIndoorFromSnapshot();
-      state.playRadiusM = startPromptSnapshot.playRadiusM;
-      state.outdoorAreaMode = startPromptSnapshot.outdoorAreaMode;
-      if (radiusSlider) radiusSlider.value = String(state.playRadiusM);
-      if (radiusVal) setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
-      if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = state.outdoorAreaMode;
-      syncSliderAria();
-      renderUI(undefined, true);
-    }
-    startPromptSnapshot = null;
-    startPromptCard.classList.add('hidden');
-    syncModalIsolation();
-    if (restoreFocus && btnStart) focusSafely(btnStart);
-  }
+  function syncStartPromptCard() { return _flowOnboarding.syncStartPromptCard(); }
+  function openStartPrompt(opts = {}) { return _flowOnboarding.openStartPrompt(opts); }
+  function closeStartPrompt(restoreFocus = false, opts = {}) { return _flowOnboarding.closeStartPrompt(restoreFocus, opts); }
 
   function updateAgeProfileSummary() {
     const L = t();
@@ -2399,143 +1921,8 @@
     return [];
   }
 
-  function stopFairytaleChorus() {
-    meadowSessionId++;
-    if (Array.isArray(state.collectionChorusTimers)) {
-      state.collectionChorusTimers.forEach((tid) => clearSchedTimeout(tid));
-      state.collectionChorusTimers = [];
-    }
-    if (Array.isArray(state.collectionChorusNodes)) {
-      state.collectionChorusNodes.forEach((n) => {
-        try { if (n.src) n.src.stop(); } catch (_) {}
-        try { if (n.panner) n.panner.disconnect(); } catch (_) {}
-      });
-      state.collectionChorusNodes = [];
-    }
-    if (state.collectionChorusPlaying || state.collectionChorusStarting) {
-      stopAllVoice();
-      if (typeof stopStorySfx === 'function') stopStorySfx();
-    }
-    state.collectionChorusStarting = false;
-    state.collectionChorusPlaying = false;
-    if (btnFairytaleChorus) {
-      setLabelWithIcon(btnFairytaleChorus, state.toneStyle === 'explorer' ? t().explorerChorusBtn : t().btnFairytaleChorus);
-      setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'false');
-    }
-  }
-
-  async function toggleFairytaleChorus() {
-    if (state.collectionChorusPlaying || state.collectionChorusStarting) {
-      stopFairytaleChorus();
-      return;
-    }
-    const col = loadCollection();
-    const storyProg = storage.loadStoryProgress(state.ageProfile);
-    const unlocked = getMeadowCreatures(col, storyProg);
-    if (!unlocked.length) return;
-    const myMeadowSid = ++meadowSessionId;
-    state.collectionChorusStarting = true;
-    try {
-      initAudio();
-      await ensureAudioRunning();
-      await loadEmbeddedSfx();
-      if (myMeadowSid !== meadowSessionId || !state.collectionChorusStarting || !state.collectionOpen || !audioCtx) return;
-      state.collectionChorusPlaying = true;
-    } finally {
-      state.collectionChorusStarting = false;
-    }
-    const L = t();
-    if (btnFairytaleChorus) {
-      setLabelWithIcon(btnFairytaleChorus, L.btnStopChorus);
-      setAttrIfChanged(btnFairytaleChorus, 'aria-pressed', 'true');
-    }
-    announceSR(L.chorusPlayingMsg);
-    if (typeof playAmbientBreezePulse === 'function' && sfxBus) {
-      playAmbientBreezePulse(1.0);
-    }
-    if (typeof playFairytalePortalBeacon === 'function' && sfxBus) {
-      playFairytalePortalBeacon(sfxBus);
-    }
-
-    const cast = unlocked.slice(0, 5);
-    const angles = cast.length === 1 ? [0] : (cast.length === 2 ? [-45, 45] : (cast.length === 3 ? [-60, 0, 60] : [-65, -25, 25, 65, 0]));
-    const scheduleCreatureCall = (c, angleDeg, delayMs, distM = 2.6) => {
-      const tid = schedTimeout(() => {
-        if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen || !audioCtx) return;
-        const buf = getCreatureSfxBuffer(c);
-        if (!buf) return;
-        const panner = new HeadShadowPanner(audioCtx, sfxBus, reverbBus);
-        panner.update(distM, angleDeg, 8, chkHeadShadow.checked, state.mode === 'indoor');
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        const g = audioCtx.createGain();
-        g.gain.value = getCreatureSfxNormGain(c, 0.7) * 0.72;
-        src.connect(g);
-        g.connect(panner.input);
-        src.start();
-        state.collectionChorusNodes.push({ src, panner });
-      }, delayMs);
-      state.collectionChorusTimers.push(tid);
-    };
-
-    // Wave 1: Gentle opening creature chorus
-    cast.forEach((c, idx) => scheduleCreatureCall(c, angles[idx % angles.length], 400 + idx * 900, 2.5));
-
-    // Sequential non-overlapping Meadow dialogue using actual onEnded completion callbacks
-    const meadowLines = [];
-    if (state.toneStyle !== 'explorer') {
-      meadowLines.push('meadow_granny_01');
-      if (storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.cricket > 0) {
-        meadowLines.push('meadow_pip_01');
-      }
-      if (storyProg.homecomingsByCreature && storyProg.homecomingsByCreature.frog > 0) {
-        meadowLines.push('meadow_bubbles_01');
-      }
-    }
-
-    const playMeadowQueue = (qIdx) => {
-      if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
-      if (qIdx >= meadowLines.length) {
-        // Closing breeze, quiet mysterious knock, and final call before clean stop
-        state.collectionChorusTimers.push(schedTimeout(() => {
-          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
-          if (typeof playStoryKnockMotif === 'function') playStoryKnockMotif(true);
-        }, 900));
-        state.collectionChorusTimers.push(schedTimeout(() => {
-          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
-          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(1.0);
-          if (cast[0]) scheduleCreatureCall(cast[0], 0, 300, 2.2);
-        }, 2100));
-        state.collectionChorusTimers.push(schedTimeout(() => {
-          if (myMeadowSid === meadowSessionId) stopFairytaleChorus();
-        }, 4200));
-        return;
-      }
-      const clipId = meadowLines[qIdx];
-      voice.playClip('story', clipId, {
-        ignoreSpeechToggle: true,
-        interrupt: false,
-        onEnded: () => {
-          if (myMeadowSid !== meadowSessionId || !state.collectionChorusPlaying || !state.collectionOpen) return;
-          // Ambient breeze + returning creature call between speakers
-          if (typeof playAmbientBreezePulse === 'function' && sfxBus) playAmbientBreezePulse(1.0);
-          const nextCreature = cast[qIdx % cast.length];
-          if (nextCreature) scheduleCreatureCall(nextCreature, -angles[qIdx % angles.length], 250, 2.8);
-          state.collectionChorusTimers.push(schedTimeout(() => {
-            playMeadowQueue(qIdx + 1);
-          }, 1400));
-        }
-      });
-    };
-
-    if (meadowLines.length > 0) {
-      state.collectionChorusTimers.push(schedTimeout(() => playMeadowQueue(0), 2200));
-    } else {
-      state.collectionChorusTimers.push(schedTimeout(() => {
-        if (myMeadowSid === meadowSessionId) stopFairytaleChorus();
-      }, 6500));
-    }
-  }
+  function stopFairytaleChorus() { return _audioCreatures.stopFairytaleChorus(); }
+  async function toggleFairytaleChorus() { return _audioCreatures.toggleFairytaleChorus(); }
 
   const _mod_UiHud = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./ui-hud.js')
@@ -2743,82 +2130,7 @@
   }
 
   function speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) {
-    devSim.lastSpokenText = String(text || '');
-    if (!skipLog) addLog(text);
-    const bothOff = (!chkSrMode || !chkSrMode.checked) && (!chkSpeech || !chkSpeech.checked);
-    announceSR(text, bothOff);
-    if (chkSrMode.checked || !chkSpeech.checked) {
-      if (chkSrMode.checked) {
-        const srTxt = String(text || '').trim();
-        if (srTxt) {
-          const estSrMs = Math.min(6000, Math.max(1800, Math.round((srTxt.length / 14) * 1000)));
-          const nowSr = nowPerf();
-          state.srBusyUntilMs = interrupt ? (nowSr + estSrMs) : Math.max(state.srBusyUntilMs || 0, nowSr + estSrMs);
-        }
-      }
-      if (typeof onEnded === 'function') onEnded();
-      return true;
-    }
-
-    // Prefer offline Web Audio Piper clips whenever available across all languages so iOS Safari
-    // speechSynthesis never hijacks AVAudioSession or glitches 3D spatial audio during gameplay.
-    const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && voiceBus
-      && sysKeys.every((k) => EMBEDDED_AUDIO.tts && EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
-    if (hasOfflineKeys) {
-      if (!interrupt && voice.isBusy()) {
-        if (typeof onEnded === 'function') onEnded();
-        return false;
-      }
-      if (interrupt) stopAllVoice();
-      else stopActiveVoiceNodesOnly({ cancelSynth: false });
-      voice.setVoiceSafetyUntil(nowPerf() + 3000);
-      updateContinuousSpeechDucking();
-      playSysClipQueue(sysKeys, onEnded, queueOpts);
-      return true;
-    }
-
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      if (typeof onEnded === 'function') onEnded();
-      return true;
-    }
-    let utt = null;
-    try {
-      if (interrupt) stopAllVoice();
-      else stopActiveVoiceNodesOnly({ cancelSynth: false });
-      const mySeq = typeof voice.getSeqId === 'function' ? voice.getSeqId() : state.voiceSeqId;
-      let doneFired = false;
-      utt = new SpeechSynthesisUtterance(text);
-      const finishUtt = () => {
-        activeSynthUtterances.delete(utt);
-        if (activeSynthUtterances.size === 0) voice.setSynthSpeakUntil(0);
-        updateContinuousSpeechDucking();
-        if (!doneFired) {
-          doneFired = true;
-          const curSeq = typeof voice.getSeqId === 'function' ? voice.getSeqId() : state.voiceSeqId;
-          if (mySeq === curSeq && typeof onEnded === 'function') onEnded();
-        }
-      };
-      utt.lang = t().locale;
-      utt.rate = 1.0;
-      utt.pitch = 1.04;
-      const nowMs = nowPerf();
-      const estMs = Math.min(9000, Math.max(1500, String(text || '').length * 80));
-      const baseUntil = (!interrupt && voice.getSynthSpeakUntil) ? Math.max(nowMs, voice.getSynthSpeakUntil()) : nowMs;
-      voice.setSynthSpeakUntil(Math.min(nowMs + 10000, baseUntil + estMs));
-      updateContinuousSpeechDucking();
-      trackSynthUtterance(utt);
-      utt.onend = finishUtt;
-      utt.onerror = finishUtt;
-      if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
-        try { window.speechSynthesis.resume(); } catch (_) {}
-      }
-      window.speechSynthesis.speak(utt);
-      return true;
-    } catch (_) {
-      if (utt) activeSynthUtterances.delete(utt);
-      if (typeof onEnded === 'function') onEnded();
-      return false;
-    }
+    return _audioDirector.speakSystem(text, interrupt, sysKeys, skipLog, onEnded, queueOpts);
   }
 
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
@@ -4320,174 +3632,52 @@
   // =========================================================================
   // 6b. Playable 4-Step Interactive Tutorial (Works in Indoor Mode & Phone Mode!)
   // =========================================================================
-  function tutorialTotalSteps() {
-    return isHomePortalActive() ? 5 : 4;
+  const _mod_FlowTutorial = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./flow-tutorial.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.FlowTutorial);
+  if (!_mod_FlowTutorial || typeof _mod_FlowTutorial.createFlowTutorialController !== 'function') {
+    throw new Error('SoundSeekers requires game/flow-tutorial.js to be loaded before game/app.js');
   }
-
-  function getTutorialStepText(step) {
-    const L = t();
-    const noRiddle = !isRiddlesActive();
-    if (step === 5) {
-      const atHomeAlready = state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
-        state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= portalRadiusM() * 0.85);
-      return atHomeAlready ? (L.tutStep5PortalAtHome || L.tutStep5Portal) : L.tutStep5Portal;
-    }
-    if (state.mode === 'gps') {
-      if (step === 1) return L.tutStep1Outdoor || L.tutStep1;
-      if (step === 2) return L.tutStep2Outdoor || L.tutStep2;
-      if (step === 3) return L.tutStep3Outdoor || L.tutStep3;
-      if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4Outdoor) : (L.tutStep4 || L.tutStep4Outdoor);
-      return '';
-    }
-    const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
-    if (step === 1) return isIndoor ? (L.tutStep1Indoor || L.tutStep1) : (L.tutStep1Phone || L.tutStep1);
-    if (step === 2) return L.tutStep2;
-    if (step === 3) return isIndoor ? (L.tutStep3Indoor || L.tutStep3) : (L.tutStep3Phone || L.tutStep3);
-    if (step === 4) return noRiddle ? (L.tutStep4NoRiddle || L.tutStep4) : L.tutStep4;
-    return '';
-  }
-
-  function getTutorialDoneText() {
-    const L = t();
-    if (state.mode === 'gps') return L.tutDoneOutdoor || L.tutDone;
-    return state.mode === 'indoor' ? (L.tutDoneIndoor || L.tutDone) : (L.tutDonePhone || L.tutDone);
-  }
-
-  function getTutorialStepClipKey(step) {
-    const noRiddle = !isRiddlesActive();
-    if (step === 5) {
-      const atHomeAlready = state.mode === 'indoor' && state.carriedCreatures.length > 0 &&
-        state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= portalRadiusM() * 0.85);
-      return atHomeAlready ? 'tut_s5_portal_home' : 'tut_s5_portal';
-    }
-    if (state.mode === 'gps') {
-      if (step === 1) return 'tut_s1_outdoor';
-      if (step === 2) return 'tut_s2_outdoor';
-      if (step === 3) return 'tut_s3_outdoor';
-      if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4';
-      return null;
-    }
-    const isIndoor = state.mode === 'indoor' && !state.indoorFallbackControls;
-    if (step === 1) return isIndoor ? 'tut_s1_indoor' : 'tut_s1_phone';
-    if (step === 2) return 'tut_s2';
-    if (step === 3) return isIndoor ? 'tut_s3_indoor' : 'tut_s3_phone';
-    if (step === 4) return noRiddle ? 'tut_s4_noriddle' : 'tut_s4';
-    return null;
-  }
-
-  function getTutorialDoneClipKey() {
-    if (state.mode === 'gps') return 'tut_done_outdoor';
-    return state.mode === 'indoor' ? 'tut_done_indoor' : 'tut_done_phone';
-  }
-
-  function setTutorialStep(step, opts = {}) {
-    state.tutorialStep = step;
-    if (step === 0) {
-      tutorialCard.classList.add('hidden');
-      return;
-    }
-    const L = t();
-    tutorialCard.classList.remove('hidden');
-    tutorialStepBadge.textContent = L.tutStepBadge(step, tutorialTotalSteps());
-    tutorialTitle.textContent = L.tutorialTitle;
-    const msg = getTutorialStepText(step);
-    tutorialText.textContent = msg;
-    const focusedTitle = Boolean(opts && opts.focusTitle && tutorialTitle);
-    if (focusedTitle) {
-      // Focus before speaking so iOS VoiceOver reads heading + aria-describedby text without cancelling srLive
-      focusSafely(tutorialTitle);
-    }
-    if (!(opts && opts.silent)) {
-      if (focusedTitle && document.activeElement === tutorialTitle && chkSrMode && chkSrMode.checked) {
-        devSim.lastSpokenText = String(msg);
-      } else {
-        const clipKey = getTutorialStepClipKey(step);
-        speakSystem(msg, true, clipKey ? [clipKey] : null);
-      }
-    }
-  }
-
-  function repeatTutorialInstruction() {
-    if (state.tutorialStep <= 0) return;
-    const msg = getTutorialStepText(state.tutorialStep);
-    const clipKey = getTutorialStepClipKey(state.tutorialStep);
-    if (msg) speakSystem(msg, true, clipKey ? [clipKey] : null);
-  }
-
   let tutorialStartedFromPausedSession = false;
-  let tutorialPendingMeta = null;
-  let tutorialPendingDue = false;
-
-  function clearTutorialTimer() {
-    if (state.tutorialTimerId) {
-      clearSchedTimeout(state.tutorialTimerId);
-      state.tutorialTimerId = null;
-    }
-  }
-
-  function clearPendingTutorialAction() {
-    clearTutorialTimer();
-    state.tutorialPendingAction = null;
-    tutorialPendingMeta = null;
-    tutorialPendingDue = false;
-  }
-
-  function canFlushPendingTutorialAction() {
-    return Boolean(
-      state.tutorialStep > 0 &&
-      state.tutorialPendingAction &&
-      state.running &&
-      !isBrowsingMenus() &&
-      !isAudioRecoveryBlocking() &&
-      !isAudioContextUnavailable() &&
-      !isPositionConfirmationRequired() &&
-      !(typeof document !== 'undefined' && document.hidden)
-    );
-  }
-
-  function flushPendingTutorialActionIfReady() {
-    if (!state.tutorialPendingAction) return false;
-    if (!tutorialPendingDue && state.tutorialTimerId) return false;
-    if (!canFlushPendingTutorialAction()) return false;
-    const action = state.tutorialPendingAction;
-    const meta = tutorialPendingMeta;
-    clearPendingTutorialAction();
-    if (action === 'finish') {
-      if (state.tutorialStep > 0) {
-        endTutorial(true, meta && meta.silentDone ? { silentDone: true } : {});
-        if (meta && meta.firstDeliveredId) {
-          playCharacterReaction(meta.firstDeliveredId, 'homecoming', { chainedAfterVoice: true });
-        }
-      }
-      return true;
-    }
-    if (action === 'step3') {
-      if (state.tutorialStep === 2) {
-        setTutorialStep(3);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function schedulePendingTutorialAction(action, delayMs, meta = null) {
-    clearTutorialTimer();
-    state.tutorialPendingAction = action;
-    tutorialPendingMeta = meta;
-    tutorialPendingDue = false;
-    const fire = () => {
-      clearTutorialTimer();
-      if (state.tutorialPendingAction !== action) return;
-      if (state.tutorialStep <= 0 || (action === 'step3' && state.tutorialStep !== 2)) {
-        clearPendingTutorialAction();
-        return;
-      }
-      tutorialPendingDue = true;
-      flushPendingTutorialActionIfReady();
-    };
-    state.tutorialTimerId = schedTimeout(fire, delayMs);
-    return fire;
-  }
+  const _flowTutorial = _mod_FlowTutorial.createFlowTutorialController({
+    state, t, GpsNav,
+    tutorialCard, tutorialStepBadge, tutorialText, tutorialTitle, portalBanner, chkSrMode,
+    clearSchedTimeout, schedTimeout, nowPerf,
+    focusSafely: (...a) => focusSafely(...a),
+    getDevSim: () => devSim,
+    getIndoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    getIndoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    getTutorialStartedFromPausedSession: () => tutorialStartedFromPausedSession,
+    setTutorialStartedFromPausedSession: (v) => { tutorialStartedFromPausedSession = Boolean(v); },
+    isAudioContextUnavailable: (...a) => isAudioContextUnavailable(...a),
+    isAudioRecoveryBlocking: (...a) => isAudioRecoveryBlocking(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isFocusInside: (...a) => isFocusInside(...a),
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    isPositionConfirmationRequired: (...a) => isPositionConfirmationRequired(...a),
+    isRiddlesActive: (...a) => isRiddlesActive(...a),
+    portalRadiusM: (...a) => portalRadiusM(...a),
+    playCharacterReaction: (...a) => playCharacterReaction(...a),
+    presentPositionConfirmationUI: (...a) => presentPositionConfirmationUI(...a),
+    rearmIndoorSensorWatchdog: (...a) => rearmIndoorSensorWatchdog(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a),
+    setGameRunning: (...a) => setGameRunning(...a),
+    spawnParkTargets: (...a) => spawnParkTargets(...a),
+    speakSystem: (...a) => speakSystem(...a),
+    syncModalIsolation: (...a) => syncModalIsolation(...a),
+    syncSessionControlRow: (...a) => syncSessionControlRow(...a)
+  });
+  function tutorialTotalSteps() { return _flowTutorial.tutorialTotalSteps(); }
+  function getTutorialStepText(step) { return _flowTutorial.getTutorialStepText(step); }
+  function getTutorialDoneText() { return _flowTutorial.getTutorialDoneText(); }
+  function getTutorialStepClipKey(step) { return _flowTutorial.getTutorialStepClipKey(step); }
+  function getTutorialDoneClipKey() { return _flowTutorial.getTutorialDoneClipKey(); }
+  function setTutorialStep(step, opts = {}) { return _flowTutorial.setTutorialStep(step, opts); }
+  function repeatTutorialInstruction() { return _flowTutorial.repeatTutorialInstruction(); }
+  function clearTutorialTimer() { return _flowTutorial.clearTutorialTimer(); }
+  function clearPendingTutorialAction() { return _flowTutorial.clearPendingTutorialAction(); }
+  function flushPendingTutorialActionIfReady() { return _flowTutorial.flushPendingTutorialActionIfReady(); }
+  function schedulePendingTutorialAction(fn, delayMs = 600, meta = null) { return _flowTutorial.schedulePendingTutorialAction(fn, delayMs, meta); }
 
   function startTutorial(opts = {}) {
     if (!(opts && opts.skipConfirm) && state.hasStartedOnce && state.tutorialStep === 0 && typeof window.confirm === 'function' && !window.confirm(HELP_CONTENT[state.lang].tutorialWarning)) return false;
@@ -4684,64 +3874,7 @@
     tick();
   }
 
-  function endTutorial(completed, opts = {}) {
-    const hadFocus = isFocusInside(tutorialCard);
-    clearPendingTutorialAction();
-    state.tutorialStep = 0;
-    tutorialCard.classList.add('hidden');
-    state.carriedCreatures = [];
-    state.portalAnnouncedNear = false;
-    // Separate escort return distance/hints from the next creature hunt's O&M efficiency
-    state.om.walkedSinceCatch = 0;
-    state.hintsSinceLastCatch = 0;
-    state.deferredPortalRespawn = null;
-    if (portalBanner) portalBanner.classList.add('hidden');
-    if (state.mode === 'indoor') {
-      const hasValidIndoorPose = (
-        Number.isFinite(state.player.x) &&
-        Number.isFinite(state.player.y) &&
-        Number.isFinite(state.player.heading)
-      );
-      if (!hasValidIndoorPose) {
-        state.player.x = 0;
-        state.player.y = 0;
-        state.player.heading = 0;
-        if (indoorTracker) indoorTracker.invalidateReference('invalid_pose');
-        presentPositionConfirmationUI('invalid_pose');
-      } else if (typeof indoorPdr !== 'undefined' && indoorPdr) {
-        indoorPdr.clearPendingMotion();
-        indoorPdr.headingDeg = state.player.heading;
-      }
-      rearmIndoorSensorWatchdog(nowPerf());
-    } else {
-      state.player.x = 0;
-      state.player.y = 0;
-      state.player.heading = 0;
-      if (state.mode === 'gps') {
-        state.gpsOrigin = null;
-        state.gpsOriginAccuracy = Infinity;
-        if (state.gpsFilterState) GpsNav.resetGpsFilterState(state.gpsFilterState);
-      }
-      if (typeof indoorPdr !== 'undefined' && indoorPdr) indoorPdr.reset();
-      if (state.mode === 'indoor' && indoorDriftLeash) indoorDriftLeash.resetSession(nowPerf());
-    }
-    if (!(opts && opts.skipSpawn)) {
-      state.sessionConfigured = true;
-      if (state.running) state.hasStartedOnce = true;
-      if (completed) {
-        const doneKey = getTutorialDoneClipKey();
-        if (!(opts && opts.silentDone)) speakSystem(getTutorialDoneText(), true, doneKey ? [doneKey] : null, true);
-        spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
-      } else {
-        spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
-      }
-    }
-    if (tutorialStartedFromPausedSession && state.running) setGameRunning(false);
-    tutorialStartedFromPausedSession = false;
-    syncSessionControlRow();
-    syncModalIsolation();
-    if (hadFocus && !(opts && opts.skipSpawn)) restorePlayFocus();
-  }
+  function endTutorial(completed, opts = {}) { return _flowTutorial.endTutorial(completed, opts); }
 
   // =========================================================================
   // 7. Riddle Encounter + Scurry & Reset (VoiceOver + Touch + Headset Friendly)
@@ -5700,7 +4833,7 @@
     // Prevent portal delivery bonuses while paused, inside an unrelated modal, waiting for intro choice, audio recovery, position confirmation, or while outdoor GPS is unreliable.
     if (!state.running || state.activeRiddle || state.activeMovement || isBrowsingMenus() || isAudioRecoveryBlocking() || state.introAwaitingChoice || isPositionConfirmationRequired()) return false;
     if (isAudioContextUnavailable()) {
-      if (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !audioResumePromise) {
+      if (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || !_audioDirector.getAudioResumePromise()) {
         showAudioRecoveryBanner();
       }
       return false;
@@ -6464,7 +5597,7 @@
       const fireStep3 = schedulePendingTutorialAction('step3', isSr ? srDelayMs : (DEV_SIM_ENABLED ? 2200 : 7500));
       if (!isSr) {
         onHintDone = () => {
-          if (state.tutorialPendingAction !== 'step3' || state.tutorialStep !== 2 || tutorialPendingDue) return;
+          if (state.tutorialPendingAction !== 'step3' || state.tutorialStep !== 2 || _flowTutorial.isTutorialPendingDue()) return;
           clearTutorialTimer();
           state.tutorialTimerId = schedTimeout(fireStep3, 450);
         };
@@ -6969,7 +6102,7 @@
 
       if (state.running && gpsReady && !state.activeRiddle && !state.activeMovement && !state.callHomeActive && audioCtx && now - tg.lastPlayedAt >= dynamicInterval && callStaggerReady) {
         if (audioCtx.state !== 'running') {
-          if ((audioCtx.state === 'interrupted' || audioCtx.state === 'closed') && (audioResumeRejectedUntilGesture || audioResumeRejectCount > 0) && !isBrowsingMenus()) {
+          if ((audioCtx.state === 'interrupted' || audioCtx.state === 'closed') && _audioDirector.isResumeRejected() && !isBrowsingMenus()) {
             showAudioRecoveryBanner();
           } else {
             safeResumeAudioContext(false);
@@ -7378,153 +6511,11 @@
   // =========================================================================
   // Headset Media Controls Protocol (MediaSession + Silent WAV Anchor from engine/spatial-audio.js)
   // =========================================================================
-  const MEDIA_ANCHOR_DURATION_SEC = 12;
-
-  function hasMediaSessionApi() {
-    return typeof navigator !== 'undefined' && navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function';
-  }
-
-  function syncMediaSessionHandlers(forceClear = false) {
-    if (!hasMediaSessionApi()) return;
-    const ms = navigator.mediaSession;
-    const setSafe = (action, fn) => {
-      try { ms.setActionHandler(action, fn); } catch (_) {}
-    };
-    if (forceClear || state.headsetMode === 'off') {
-      setSafe('play', null);
-      setSafe('pause', null);
-      setSafe('nexttrack', null);
-      setSafe('previoustrack', null);
-      setSafe('seekforward', null);
-      setSafe('seekbackward', null);
-      setSafe('stop', null);
-      return;
-    }
-    setSafe('pause', () => handleHeadsetAction('single', 'pause'));
-    setSafe('play', () => handleHeadsetAction('single', 'play'));
-    setSafe('nexttrack', () => handleHeadsetAction('double', 'nexttrack'));
-    setSafe('previoustrack', () => handleHeadsetAction('triple', 'previoustrack'));
-    // Fallback for Bluetooth headsets that emit seek events instead of track skip
-    setSafe('seekforward', () => handleHeadsetAction('double', 'seekforward'));
-    setSafe('seekbackward', () => handleHeadsetAction('triple', 'seekbackward'));
-    setSafe('stop', () => { if (state.running) setGameRunning(false, true); });
-  }
-
-  let mediaAnchorRetryTimer = null;
-  function reassertMediaAnchor() {
-    if (mediaAnchor) {
-      if (!mediaAnchor.src) {
-        const uri = buildSilentWavDataUri();
-        if (uri) mediaAnchor.src = uri;
-      }
-      mediaAnchor.loop = true;
-      mediaAnchor.volume = 0.05;
-      mediaAnchor.muted = false;
-      if (typeof mediaAnchor.play === 'function') {
-        try {
-          const p = mediaAnchor.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch (_) {}
-      }
-      // iOS Safari pauses <audio> right before firing the MediaSession pause callback; retry once 120ms later
-      if (mediaAnchorRetryTimer) clearTimeout(mediaAnchorRetryTimer);
-      if ((state.running || isOutdoorRecordingActive()) && state.headsetMode === 'handsfree') {
-        mediaAnchorRetryTimer = setTimeout(() => {
-          mediaAnchorRetryTimer = null;
-          if ((state.running || isOutdoorRecordingActive()) && state.headsetMode === 'handsfree' && mediaAnchor && mediaAnchor.paused && typeof mediaAnchor.play === 'function') {
-            try {
-              const p2 = mediaAnchor.play();
-              if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
-            } catch (_) {}
-          }
-        }, 120);
-      }
-    }
-    if (hasMediaSessionApi()) {
-      try { navigator.mediaSession.playbackState = 'playing'; } catch (_) {}
-      if (typeof navigator.mediaSession.setPositionState === 'function') {
-        try {
-          navigator.mediaSession.setPositionState({ duration: MEDIA_ANCHOR_DURATION_SEC, playbackRate: 1, position: 1 });
-        } catch (_) {}
-      }
-    }
-  }
-
-  function startMediaAnchor() {
-    if (state.headsetMode === 'off') {
-      stopMediaAnchor(false);
-      return;
-    }
-    reassertMediaAnchor();
-    syncMediaSessionHandlers(false);
-    updateMediaMetadata(true);
-  }
-
-  function stopMediaAnchor(keepHandlers = false) {
-    if (mediaAnchorRetryTimer) {
-      clearTimeout(mediaAnchorRetryTimer);
-      mediaAnchorRetryTimer = null;
-    }
-    if (mediaAnchor && typeof mediaAnchor.pause === 'function') {
-      try { mediaAnchor.pause(); } catch (_) {}
-    }
-    if (hasMediaSessionApi()) {
-      try {
-        navigator.mediaSession.playbackState = (keepHandlers && state.headsetMode !== 'off') ? 'paused' : 'none';
-      } catch (_) {}
-    }
-    if (!keepHandlers || state.headsetMode === 'off') {
-      syncMediaSessionHandlers(true);
-    }
-  }
-
-  function updateMediaMetadata(force = false) {
-    if (state.headsetMode === 'off' || !hasMediaSessionApi() || typeof MediaMetadata !== 'function') return;
-    const now = nowPerf();
-    if (!force && now - state.lastMediaMetaAt < 2000) return;
-    state.lastMediaMetaAt = now;
-
-    const L = t();
-    const cfg = getLevelConfig(state.level);
-    const artist = L.headsetMetaStatus(state.level, state.score, cfg.nextPoints);
-    let title = L.title;
-
-    if (state.callHomeActive) {
-      const hdx = state.parkCenter.x - state.player.x;
-      const hdy = state.parkCenter.y - state.player.y;
-      const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
-      const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
-      title = L.headsetMetaCallHome(dist, directionPhrase(rel));
-    } else if (state.activeMovement) {
-      const mv = state.activeMovement;
-      const promptText = (mv.challenge.langs && mv.challenge.langs[state.lang]) || mv.challenge.langs.en;
-      title = L.headsetMetaMovement(mv.progress, mv.challenge.targetCount, promptText);
-    } else if (state.activeRiddle) {
-      const sel = state.activeRiddle.selectedIdx || 0;
-      title = L.headsetMetaRiddle(sel + 1, state.activeRiddle.riddle.choices[sel] || '');
-    } else if (isPortalDeliveryPending()) {
-      const hdx = state.parkCenter.x - state.player.x;
-      const hdy = state.parkCenter.y - state.player.y;
-      const dist = Math.max(0, Math.round(Math.hypot(hdx, hdy)));
-      const rel = relativeAngleDeg(hdx, hdy, state.player.heading);
-      title = L.headsetMetaPortal(state.carriedCreatures.length, getPortalCarryCapacity(), dist, directionPhrase(rel));
-    } else {
-      const nearest = getNearestUnfound();
-      if (nearest) {
-        const rel = relativeAngleDeg(nearest.dx, nearest.dy, state.player.heading);
-        title = L.headsetMetaExploring(
-          nearest.target.arch.icon || '',
-          nearest.target.arch.names[state.lang],
-          Math.max(1, Math.round(nearest.dist)),
-          directionPhrase(rel)
-        );
-      }
-    }
-
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: L.title });
-    } catch (_) {}
-  }
+  function syncMediaSessionHandlers(forceClear = false) { return _audioDirector.syncMediaSessionHandlers(forceClear); }
+  function reassertMediaAnchor() { return _audioDirector.reassertMediaAnchor(); }
+  function startMediaAnchor() { return _audioDirector.startMediaAnchor(); }
+  function stopMediaAnchor(keepHandlers = false) { return _audioDirector.stopMediaAnchor(keepHandlers); }
+  function updateMediaMetadata(force = false) { return _audioDirector.updateMediaMetadata(force); }
 
   function speakSingleRiddleChoice(riddle, selIdx) {
     if (!riddle || chkSrMode.checked || !chkSpeech.checked) return;
@@ -7708,38 +6699,8 @@
     return false;
   }
 
-  let wakeLockRequestPromise = null;
-  async function requestWakeLock() {
-    if (!('wakeLock' in navigator) || state.wakeLock || wakeLockRequestPromise) return;
-    wakeLockRequestPromise = (async () => {
-      try {
-        const lock = await navigator.wakeLock.request('screen');
-        if (!lock) return;
-        if (state.wakeLock || (!state.running && !isOutdoorRecordingActive())) {
-          try { await lock.release(); } catch (_) {}
-          return;
-        }
-        state.wakeLock = lock;
-        if (typeof lock.addEventListener === 'function') {
-          lock.addEventListener('release', () => {
-            if (state.wakeLock === lock) state.wakeLock = null;
-          });
-        }
-      } catch (_) {
-      } finally {
-        wakeLockRequestPromise = null;
-      }
-    })();
-    return wakeLockRequestPromise;
-  }
-
-  async function releaseWakeLock() {
-    const lock = state.wakeLock;
-    state.wakeLock = null;
-    if (lock) {
-      try { await lock.release(); } catch (_) {}
-    }
-  }
+  async function requestWakeLock() { return _audioDirector.requestWakeLock(); }
+  async function releaseWakeLock() { return _audioDirector.releaseWakeLock(); }
 
   function recoverForegroundSession(ev) {
     if (document.hidden || (ev && ev.type === 'pagehide')) {
@@ -7824,7 +6785,7 @@
         }
         if (state.audioRecoveryOpen) {
           attemptAudioRecovery({ fromForeground: true });
-        } else if (isAudioContextUnavailable() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || (!audioResumePromise && audioResumeRejectedUntilGesture))) {
+        } else if (isAudioContextUnavailable() && (audioCtx.state === 'interrupted' || audioCtx.state === 'closed' || (!_audioDirector.getAudioResumePromise() && _audioDirector.isResumeRejectedUntilGesture()))) {
           showAudioRecoveryBanner();
         }
         if (state.activeMovement) {
@@ -8543,53 +7504,8 @@
     }
   }
 
-  function showAudioRecoveryBanner(opts = {}) {
-    const wasOpen = Boolean(state.audioRecoveryOpen);
-    state.audioRecoveryOpen = true;
-    const L = t();
-    if (audioRecoveryTitle) setTextIfChanged(audioRecoveryTitle, L.audioRecoveryTitle);
-    if (audioRecoveryDesc) setTextIfChanged(audioRecoveryDesc, L.audioRecoveryDesc);
-    if (btnAudioRecoveryRetry) setTextIfChanged(btnAudioRecoveryRetry, L.audioRecoveryRetryBtn);
-    if (btnAudioRecoveryRestart) setTextIfChanged(btnAudioRecoveryRestart, L.restartHuntBtn);
-    if (btnAudioRecoveryExit) setTextIfChanged(btnAudioRecoveryExit, L.exitHuntBtn);
-    if (audioRecoveryBanner) {
-      const visChanged = audioRecoveryBanner.classList.contains('hidden');
-      audioRecoveryBanner.classList.remove('hidden');
-      if (visChanged) syncModalIsolation();
-    }
-    if (Array.isArray(state.targets)) {
-      for (const tg of state.targets) {
-        if (tg && tg._activeSfxSource) {
-          try { tg._activeSfxSource.stop(); } catch (_) {}
-          tg._activeSfxSource = null;
-        }
-      }
-    }
-    if (!wasOpen && !(opts && opts.silent)) {
-      const tryFocus = Boolean(!(opts && opts.skipFocus) && audioRecoveryTitle);
-      if (tryFocus) focusSafely(audioRecoveryTitle);
-      const didFocus = Boolean(tryFocus && document.activeElement === audioRecoveryTitle);
-      const msg = `${L.audioRecoveryTitle}. ${L.audioRecoveryDesc}`;
-      if (didFocus && chkSrMode && chkSrMode.checked) {
-        devSim.lastSpokenText = msg;
-      } else {
-        speakSystem(msg, true);
-      }
-    }
-  }
-
-  function hideAudioRecoveryBanner() {
-    state.audioRecoveryOpen = false;
-    if (audioRecoveryBanner) {
-      const hadFocus = isFocusInside(audioRecoveryBanner);
-      const visChanged = !audioRecoveryBanner.classList.contains('hidden');
-      audioRecoveryBanner.classList.add('hidden');
-      if (visChanged) {
-        syncModalIsolation();
-        if (hadFocus) restorePlayFocus();
-      }
-    }
-  }
+  function showAudioRecoveryBanner(opts = {}) { return _audioRecovery.showAudioRecoveryBanner(opts); }
+  function hideAudioRecoveryBanner() { return _audioRecovery.hideAudioRecoveryBanner(); }
 
   function showIntroNextActionCard(creatureName) {
     state.introAwaitingChoice = true;
@@ -11402,7 +10318,7 @@
         state.levelVoiceTimerId = null;
       }
       clearTutorialTimer();
-      if (state.tutorialPendingAction) tutorialPendingDue = true;
+      if (state.tutorialPendingAction) _flowTutorial.markTutorialPendingDue();
       stopAllTargetSfxSources();
       stopAllVoice();
       if (!isOutdoorRecordingActive()) {
@@ -11417,8 +10333,8 @@
         addLog(t().msgHeadsetPaused);
       }
       if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
-      audioResumePromise = null;
-      lastAudioResumeAttemptAt = 0;
+      _audioDirector.clearAudioResumePromise();
+      _audioDirector.clearLastAudioResumeAttemptAt();
       const hasResumableWork = Boolean(
         state.targets.some((tg) => !tg.found) ||
         state.carriedCreatures.length > 0 ||
