@@ -176,7 +176,7 @@ function _wipeOwnLocalStorageKeys(_d) {
     }
   }
 
-async function _deleteAppShellCaches() {
+async function _deleteAppShellCaches(_d) {
     try {
       const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
       if (!cacheApi || typeof cacheApi.keys !== 'function') return;
@@ -186,10 +186,14 @@ async function _deleteAppShellCaches() {
           .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
           .map((k) => cacheApi.delete(k).catch(() => false))
       );
-    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    } catch (err) {
+      if (_d && typeof _d.recordDiag === 'function') {
+        _d.recordDiag('offline', `cleanUpdate cache delete failed: ${err && err.message ? err.message : String(err)}`);
+      }
+    }
   }
 
-async function _unregisterScopedServiceWorker(loc, nav) {
+async function _unregisterScopedServiceWorker(_d, loc, nav) {
     try {
       if (!nav || !('serviceWorker' in nav) || !nav.serviceWorker) return;
       let appScope = null;
@@ -209,10 +213,14 @@ async function _unregisterScopedServiceWorker(loc, nav) {
             .map((r) => r.unregister().catch(() => false))
         );
       }
-    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    } catch (err) {
+      if (_d && typeof _d.recordDiag === 'function') {
+        _d.recordDiag('offline', `cleanUpdate SW unregister failed: ${err && err.message ? err.message : String(err)}`);
+      }
+    }
   }
 
-function _performReloadAfterCleanUpdate(loc, isHttp, clearBusy) {
+function _performReloadAfterCleanUpdate(_d, loc, isHttp, clearBusy) {
     clearBusy();
     try {
       if (isHttp && typeof loc.replace === 'function') {
@@ -220,7 +228,11 @@ function _performReloadAfterCleanUpdate(loc, isHttp, clearBusy) {
       } else if (loc && typeof loc.reload === 'function') {
         loc.reload();
       }
-    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    } catch (err) {
+      if (_d && typeof _d.recordDiag === 'function') {
+        _d.recordDiag('error', `cleanUpdate reload failed: ${err && err.message ? err.message : String(err)}`);
+      }
+    }
   }
 
 async function _performCleanUpdateAndReset(_d) {
@@ -264,13 +276,13 @@ async function _performCleanUpdateAndReset(_d) {
     // Delete ONLY Hljóðleit app-shell Cache Storage buckets (prefixed hljodleit-, preserving
     // content-hashed hljodleit-audio-* packs so Clean Update avoids a 16 MB voice re-download on mobile data).
     if (isHttp) {
-      await _deleteAppShellCaches();
+      await _deleteAppShellCaches(_d);
       // Unregister ONLY the Service Worker scoped to this app's directory.
-      await _unregisterScopedServiceWorker(loc, nav);
+      await _unregisterScopedServiceWorker(_d, loc, nav);
     }
 
     _d.speakSystem(L.msgCleanUpdateDone, true);
-    const doReload = () => _performReloadAfterCleanUpdate(loc, isHttp, clearBusy);
+    const doReload = () => _performReloadAfterCleanUpdate(_d, loc, isHttp, clearBusy);
     if (_d.DEV_SIM_ENABLED) {
       doReload();
     } else {

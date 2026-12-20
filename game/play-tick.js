@@ -107,7 +107,13 @@
   function playBoundaryFeedback(d, hapticPattern) {
     const ctx = d.get_audioCtx();
     if (ctx && ctx.state === 'running') {
-      try { d.playBoundaryRustle(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      try {
+        d.playBoundaryRustle();
+      } catch (err) {
+        if (typeof d.recordDiag === 'function') {
+          d.recordDiag('audio', 'boundary_rustle_failed: ' + (err && err.message ? err.message : String(err)));
+        }
+      }
     }
     d.haptic(hapticPattern);
   }

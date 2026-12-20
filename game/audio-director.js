@@ -129,7 +129,9 @@
           promise,
           new Promise((resolve) => { timerId = setTimeout(() => { timedOut = true; resolve(); }, 250); })
         ]);
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ } finally {
+      } catch (err) {
+        this.reportAudioDiag('resume_wait_failed: ' + (err && err.name ? err.name : 'error'));
+      } finally {
         if (timerId) clearTimeout(timerId);
         if (timedOut && this.audioResumePromise === promise) this.audioResumePromise = null;
       }
@@ -182,7 +184,11 @@
         else bus.gain.value = targetGain;
         if (gpsMuted) bus.gain.value = 0;
       } catch (_) {
-        try { bus.gain.value = targetGain; } catch (__) { void __; /* expected optional API / best-effort teardown */ }
+        try {
+          bus.gain.value = targetGain;
+        } catch (err) {
+          this.reportAudioDiag('bus_gain_failed: ' + (err && err.name ? err.name : 'error'));
+        }
       }
     }
 
@@ -396,8 +402,18 @@
       if (!el || typeof el.play !== 'function') return;
       try {
         const p = el.play();
-        if (p && typeof p.catch === 'function') p.catch((err) => { void err; });
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        if (p && typeof p.catch === 'function') {
+          p.catch((err) => {
+            if (err && err.name !== 'NotAllowedError') {
+              this.reportAudioDiag('media_anchor_play_failed: ' + (err.name || 'error'));
+            }
+          });
+        }
+      } catch (err) {
+        if (!err || err.name !== 'NotAllowedError') {
+          this.reportAudioDiag('media_anchor_play_failed: ' + (err && err.name ? err.name : 'error'));
+        }
+      }
     }
 
     scheduleMediaAnchorRetry() {

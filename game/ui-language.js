@@ -9,19 +9,25 @@
   'use strict';
 
   function __getLangEl(_c, id) {
+      if (_c.deps.dom && typeof _c.deps.dom.get === 'function') return _c.deps.dom.get(id);
+      if (_c.deps[id] !== undefined) return _c.deps[id];
       let el = _c._langElCache.get(id);
-      if (!el) {
+      if (!el && typeof _c.deps.$ === 'function') {
         el = _c.deps.$(id);
         if (el) _c._langElCache.set(id, el);
       }
       return el;
     }
 
+  function __a11y(_c) {
+      return _c.deps.a11y || _c.deps;
+    }
+
   function _makeWriters(_c) {
       return {
-        setTxt: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setTextIfChanged(el, val); },
-        setRich: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setLabelWithIcon(el, val); },
-        setAria: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) _c.deps.setAttrIfChanged(el, 'aria-label', val); }
+        setTxt: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) __a11y(_c).setTextIfChanged(el, val); },
+        setRich: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) __a11y(_c).setLabelWithIcon(el, val); },
+        setAria: (id, val) => { const el = __getLangEl(_c, id); if (el && val !== undefined) __a11y(_c).setAttrIfChanged(el, 'aria-label', val); }
       };
     }
 
@@ -31,16 +37,16 @@
       if (document.title !== L.title) document.title = L.title;
       setTxt('uiTitle', L.title);
       setTxt('uiSubtitle', isExp ? L.explorerSubtitle : L.subtitle);
-      if (_c.deps.tabPlay) { _c.deps.setLabelWithIcon(_c.deps.tabPlay, L.tabPlay); _c.deps.setAttrIfChanged(_c.deps.tabPlay, 'aria-label', _c.deps.stripTrailingIcon(L.tabPlay)); }
-      if (_c.deps.tabCollection) { _c.deps.setLabelWithIcon(_c.deps.tabCollection, L.tabCollection); _c.deps.setAttrIfChanged(_c.deps.tabCollection, 'aria-label', _c.deps.stripTrailingIcon(L.tabCollection)); }
-      if (_c.deps.tabSettings) { _c.deps.setLabelWithIcon(_c.deps.tabSettings, L.tabSettings); _c.deps.setAttrIfChanged(_c.deps.tabSettings, 'aria-label', _c.deps.stripTrailingIcon(L.tabSettings)); }
+      if (__getLangEl(_c, 'tabPlay')) { __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'tabPlay'), L.tabPlay); __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'tabPlay'), 'aria-label', __a11y(_c).stripTrailingIcon(L.tabPlay)); }
+      if (__getLangEl(_c, 'tabCollection')) { __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'tabCollection'), L.tabCollection); __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'tabCollection'), 'aria-label', __a11y(_c).stripTrailingIcon(L.tabCollection)); }
+      if (__getLangEl(_c, 'tabSettings')) { __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'tabSettings'), L.tabSettings); __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'tabSettings'), 'aria-label', __a11y(_c).stripTrailingIcon(L.tabSettings)); }
       setAria('modeRadioGroup', L.modeBarAria);
       setTxt('lblModeChkIndoor', L.modeChkIndoor);
       setTxt('lblModeChkOutdoor', L.modeChkOutdoor);
       setTxt('lblQuickSettingsBtn', L.quickSettingsBtn);
       setAria('quickSettingsDrawer', L.quickDrawerAria);
-      _c.deps.setLabelWithIcon(_c.deps.btnCloseQuickSettings, L.quickCloseBtn);
-      if (_c.deps.btnCloseQuickSettingsBottom) _c.deps.setTextIfChanged(_c.deps.btnCloseQuickSettingsBottom, L.quickDoneBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCloseQuickSettings'), L.quickCloseBtn);
+      if (__getLangEl(_c, 'btnCloseQuickSettingsBottom')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCloseQuickSettingsBottom'), L.quickDoneBtn);
       _c.deps.syncWelcomeCard();
       _c.deps.syncModalIsolation();
       setTxt('playHeading', L.playHeading);
@@ -90,7 +96,7 @@
         freeze: L.reportCatFreeze
       };
       ['bugCategorySelect', 'betaBugCategorySelect'].forEach((selId) => {
-        const sel = _c.deps.$(selId);
+        const sel = __getLangEl(_c, selId);
         if (sel && sel.options) {
           for (let i = 0; i < sel.options.length; i++) {
             const opt = sel.options[i];
@@ -100,7 +106,7 @@
       });
       setTxt('btnLearnToPlay', L.openPracticeHubBtn || L.learnToPlayBtn);
       setTxt('btnNavLearn', L.learnToPlayBtn);
-      if (_c.deps.$('optStrideUnder6') && L.optStrideUnder6) _c.deps.setTextIfChanged(_c.deps.$('optStrideUnder6'), L.optStrideUnder6);
+      if (__getLangEl(_c, 'optStrideUnder6') && L.optStrideUnder6) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'optStrideUnder6'), L.optStrideUnder6);
       setTxt('btnWelcomePlayNow', L.welcomePlayNowBtn);
       setTxt('sumWelcomeOptions', L.welcomeMoreOptionsSummary);
       setTxt('btnRestartHunt', L.restartHuntBtn);
@@ -116,20 +122,20 @@
       setTxt('btnAudioRecoveryExit', L.exitHuntBtn);
       setTxt('posRecoveryTitle', L.posRecoveryTitle);
       setTxt('posRecoveryDesc', _c.deps.getPosRecoveryDesc(L));
-      const sb = _c.deps.$('storageStatusBanner');
+      const sb = __getLangEl(_c, 'storageStatusBanner');
       if (sb && !sb.classList.contains('hidden') && L.msgStorageSessionOnly) {
-        _c.deps.setTextIfChanged(sb, L.msgStorageSessionOnly);
+        __a11y(_c).setTextIfChanged(sb, L.msgStorageSessionOnly);
       }
       setTxt('btnPosRecoveryStationary', L.posRecoveryStationaryBtn);
       setTxt('btnPosRecoveryRecenter', L.posRecoveryRecenterBtn);
-      if (_c.deps.introNextActionCard && !_c.deps.introNextActionCard.classList.contains('hidden')) {
+      if (__getLangEl(_c, 'introNextActionCard') && !__getLangEl(_c, 'introNextActionCard').classList.contains('hidden')) {
         const introArch = _c.deps.getCreatureById((_c.deps.state.introHunt && _c.deps.state.introHunt.creatureId) || 'cricket');
         const introName = introArch && introArch.names ? (introArch.names[_c.deps.state.lang] || introArch.names.en) : '';
-        if (_c.deps.introNextTitle && typeof L.introNextTitle === 'function') _c.deps.setTextIfChanged(_c.deps.introNextTitle, L.introNextTitle(introName));
-        if (_c.deps.introNextDesc && typeof L.introNextDesc === 'function') _c.deps.setTextIfChanged(_c.deps.introNextDesc, L.introNextDesc(introName));
+        if (__getLangEl(_c, 'introNextTitle') && typeof L.introNextTitle === 'function') __a11y(_c).setTextIfChanged(__getLangEl(_c, 'introNextTitle'), L.introNextTitle(introName));
+        if (__getLangEl(_c, 'introNextDesc') && typeof L.introNextDesc === 'function') __a11y(_c).setTextIfChanged(__getLangEl(_c, 'introNextDesc'), L.introNextDesc(introName));
       }
       setTxt('btnIntroNextHunt', L.introNextHuntBtn);
-      setTxt('btnIntroOpenCollection', _c.deps.stripTrailingIcon(L.tabCollection));
+      setTxt('btnIntroOpenCollection', __a11y(_c).stripTrailingIcon(L.tabCollection));
       setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
       if (typeof _c.deps.syncLearningLabels === 'function') _c.deps.syncLearningLabels();
       _c.deps.updateAgeProfileSummary();
@@ -180,7 +186,7 @@
       setRich('sumUpdates', L.sumUpdates);
       setRich('sumAdvanced', L.secAdvanced);
       setTxt('grpIndoorSetup', L.grpIndoorSetup);
-      if (_c.deps.btnOpenIndoorQuick) _c.deps.setTextIfChanged(_c.deps.btnOpenIndoorQuick, L.btnOpenIndoorQuick);
+      if (__getLangEl(_c, 'btnOpenIndoorQuick')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnOpenIndoorQuick'), L.btnOpenIndoorQuick);
       setTxt('grpIndoorSpace', L.grpIndoorSpace);
       setTxt('grpOutdoorGps', L.grpOutdoorGps);
       setTxt('grpGeneralAudio', L.grpGeneralAudio);
@@ -200,23 +206,23 @@
       setTxt('lblShowHud', L.showHudOpt);
       setTxt('lblShowStats', L.showStatsOpt);
       setTxt('lblShowCreatures', L.showCreaturesOpt);
-      if (_c.deps.btnTestAudio) _c.deps.setLabelWithIcon(_c.deps.btnTestAudio, L.testAudioBtn);
-      if (_c.deps.btnSimMode) _c.deps.setLabelWithIcon(_c.deps.btnSimMode, L.switchToSimBtn);
+      if (__getLangEl(_c, 'btnTestAudio')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnTestAudio'), L.testAudioBtn);
+      if (__getLangEl(_c, 'btnSimMode')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnSimMode'), L.switchToSimBtn);
       setTxt('lblSimTurnStep', L.simTurnStepLabel);
       setTxt('lblComputerControls', L.computerControlsOpt);
       setRich('phoneSimTitle', L.phoneSimTitle);
       setTxt('phoneSimHint', L.phoneSimHint);
       setAria('phoneSwipeSurface', L.phoneSimAria);
       setTxt('lblIndoorGuide', L.indoorGuide);
-      if (_c.deps.btnIndoorStartCenter) _c.deps.setLabelWithIcon(_c.deps.btnIndoorStartCenter, L.indoorStartCenterBtn);
-      if (_c.deps.btnHomeCheckInPlay && L.homeCheckInBtn) _c.deps.setLabelWithIcon(_c.deps.btnHomeCheckInPlay, L.homeCheckInBtn);
-      if (_c.deps.btnBeckon && L.beckonBtn) _c.deps.setLabelWithIcon(_c.deps.btnBeckon, L.beckonBtn);
+      if (__getLangEl(_c, 'btnIndoorStartCenter')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnIndoorStartCenter'), L.indoorStartCenterBtn);
+      if (__getLangEl(_c, 'btnHomeCheckInPlay') && L.homeCheckInBtn) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnHomeCheckInPlay'), L.homeCheckInBtn);
+      if (__getLangEl(_c, 'btnBeckon') && L.beckonBtn) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnBeckon'), L.beckonBtn);
       setTxt('lblIndoorRadius', L.indoorRadiusLabel);
-      if (_c.deps.indoorRadiusVal) _c.deps.indoorRadiusVal.textContent = `${_c.deps.state.indoorRadiusM.toFixed(1)} m`;
+      if (__getLangEl(_c, 'indoorRadiusVal')) __getLangEl(_c, 'indoorRadiusVal').textContent = `${_c.deps.state.indoorRadiusM.toFixed(1)} m`;
       setTxt('lblIndoorCatch', L.indoorCatchLabel);
-      if (_c.deps.indoorCatchVal) _c.deps.indoorCatchVal.textContent = `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`;
+      if (__getLangEl(_c, 'indoorCatchVal')) __getLangEl(_c, 'indoorCatchVal').textContent = `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`;
       setTxt('lblJumpLure', L.jumpLureLabel);
-      if (_c.deps.jumpLureVal) _c.deps.jumpLureVal.textContent = _c.deps.formatLureDist(_c.deps.state.jumpLureM);
+      if (__getLangEl(_c, 'jumpLureVal')) __getLangEl(_c, 'jumpLureVal').textContent = _c.deps.formatLureDist(_c.deps.state.jumpLureM);
       setTxt('lblStrideProfile', L.strideProfileLabel);
       setTxt('optStrideYoung', L.strideYoung);
       setTxt('optStrideOlder', L.strideOlder);
@@ -232,31 +238,31 @@
       setTxt('lblIndoorHeading', L.indoorHeadingLabel);
       setTxt('optIndoorGyro', L.indoorHeadingGyro);
       setTxt('optIndoorCompass', L.indoorHeadingCompass);
-      if (_c.deps.btnCalibrateHeadingIndoor) _c.deps.setLabelWithIcon(_c.deps.btnCalibrateHeadingIndoor, L.calibrateBtn);
+      if (__getLangEl(_c, 'btnCalibrateHeadingIndoor')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCalibrateHeadingIndoor'), L.calibrateBtn);
     }
 
   function _applyLangUpdatesAndReports(_c, L, w) {
       const { setTxt } = w;
-      if (_c.deps.btnCheckUpdate) _c.deps.setLabelWithIcon(_c.deps.btnCheckUpdate, L.checkUpdateBtn);
-      if (_c.deps.$('btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
-        _c.deps.setTextIfChanged(_c.deps.$('btnOfflinePrepare'), L.learning.offlinePrepareBtn);
+      if (__getLangEl(_c, 'btnCheckUpdate')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCheckUpdate'), L.checkUpdateBtn);
+      if (__getLangEl(_c, 'btnOfflinePrepare') && L.learning && L.learning.offlinePrepareBtn) {
+        __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnOfflinePrepare'), L.learning.offlinePrepareBtn);
       }
       setTxt('grpAppUpdates', L.grpAppUpdates);
       setTxt('lblCleanUpdateHint', L.lblCleanUpdateHint);
-      if (_c.deps.btnCleanUpdate) _c.deps.setTextIfChanged(_c.deps.btnCleanUpdate, L.cleanUpdateBtn);
+      if (__getLangEl(_c, 'btnCleanUpdate')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCleanUpdate'), L.cleanUpdateBtn);
       setTxt('lblOutdoorSetupHint', L.lblOutdoorSetupHint);
-      if (_c.deps.btnOpenOutdoorQuick) _c.deps.setTextIfChanged(_c.deps.btnOpenOutdoorQuick, L.btnOpenOutdoorQuick);
+      if (__getLangEl(_c, 'btnOpenOutdoorQuick')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnOpenOutdoorQuick'), L.btnOpenOutdoorQuick);
       setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
-      if (_c.deps.btnCopyDiag) _c.deps.setTextIfChanged(_c.deps.btnCopyDiag, L.copyDiagBtn);
+      if (__getLangEl(_c, 'btnCopyDiag')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCopyDiag'), L.copyDiagBtn);
       setTxt('lblBugReportNote', L.reportNoteLabel);
-      if (_c.deps.bugReportNoteInput && L.reportNotePlaceholder) _c.deps.bugReportNoteInput.placeholder = L.reportNotePlaceholder;
-      if (_c.deps.btnSendReport) _c.deps.setTextIfChanged(_c.deps.btnSendReport, L.sendReportBtn);
+      if (__getLangEl(_c, 'bugReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'bugReportNoteInput').placeholder = L.reportNotePlaceholder;
+      if (__getLangEl(_c, 'btnSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnSendReport'), L.sendReportBtn);
       if (typeof _c.deps.updateBetaBannerLabel === 'function') _c.deps.updateBetaBannerLabel();
       else setTxt('betaBannerSummary', L.betaBannerSummary);
       setTxt('betaBannerHint', L.betaBannerHint);
       setTxt('lblBetaReportNote', L.reportNoteLabel);
-      if (_c.deps.betaReportNoteInput && L.reportNotePlaceholder) _c.deps.betaReportNoteInput.placeholder = L.reportNotePlaceholder;
-      if (_c.deps.btnBetaSendReport) _c.deps.setTextIfChanged(_c.deps.btnBetaSendReport, L.sendReportBtn);
+      if (__getLangEl(_c, 'betaReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'betaReportNoteInput').placeholder = L.reportNotePlaceholder;
+      if (__getLangEl(_c, 'btnBetaSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnBetaSendReport'), L.sendReportBtn);
     }
 
   function _applyLangCollectionAndTutorial(_c, L, isExp, w) {
@@ -264,25 +270,25 @@
       setRich('collectionHeading', isExp ? L.explorerCollectionTitle : L.collectionTitle);
       setTxt('storybookHeading', isExp ? L.explorerStorybookHeading : L.storybookHeading);
       setTxt('collectionCreaturesHeading', isExp ? L.explorerCreaturesHeading : L.collectionCreaturesHeading);
-      if (_c.deps.btnFairytaleChorus) {
+      if (__getLangEl(_c, 'btnFairytaleChorus')) {
         const chorusIdleLbl = isExp ? L.explorerChorusBtn : L.btnFairytaleChorus;
-        _c.deps.setLabelWithIcon(_c.deps.btnFairytaleChorus, _c.deps.state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
+        __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnFairytaleChorus'), _c.deps.state.collectionChorusPlaying ? L.btnStopChorus : chorusIdleLbl);
       }
-      _c.deps.setLabelWithIcon(_c.deps.btnSaveRoute, L.saveRouteBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnSaveRoute'), L.saveRouteBtn);
       setTxt('lblHomeAnchor', L.homeAnchorOpt);
       setTxt('lblAmbientBreeze', L.ambientBreezeOpt);
       setTxt('lblStepSounds', L.stepSoundsOpt);
       setTxt('lblShakeGreet', L.shakeGreetOpt);
       setTxt('lblSummaryGroup', L.summaryGroup);
-      if (_c.deps.btnRepeatTutorial) _c.deps.setLabelWithIcon(_c.deps.btnRepeatTutorial, L.repeatTutorialBtn);
-      _c.deps.btnSkipTutorial.textContent = L.skipTutorial;
-      _c.deps.tutorialTitle.textContent = L.tutorialTitle;
-      _c.deps.tutorialStepBadge.textContent = L.tutStepBadge(Math.max(1, _c.deps.state.tutorialStep), _c.deps.tutorialTotalSteps());
+      if (__getLangEl(_c, 'btnRepeatTutorial')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRepeatTutorial'), L.repeatTutorialBtn);
+      __getLangEl(_c, 'btnSkipTutorial').textContent = L.skipTutorial;
+      __getLangEl(_c, 'tutorialTitle').textContent = L.tutorialTitle;
+      __getLangEl(_c, 'tutorialStepBadge').textContent = L.tutStepBadge(Math.max(1, _c.deps.state.tutorialStep), _c.deps.tutorialTotalSteps());
       if (_c.deps.state.tutorialStep > 0) {
-        _c.deps.tutorialText.textContent = _c.deps.getTutorialStepText(_c.deps.state.tutorialStep);
+        __getLangEl(_c, 'tutorialText').textContent = _c.deps.getTutorialStepText(_c.deps.state.tutorialStep);
       }
-      if (!_c.deps.state.activeRiddle && _c.deps.riddleTitle) {
-        _c.deps.riddleTitle.textContent = `${L.riddleCardAria}!`;
+      if (!_c.deps.state.activeRiddle && __getLangEl(_c, 'riddleTitle')) {
+        __getLangEl(_c, 'riddleTitle').textContent = `${L.riddleCardAria}!`;
       }
     }
 
@@ -327,18 +333,18 @@
       setTxt('lblSpawnDistGroup', L.spawnDistGroup);
       setTxt('lblSpawnMin', L.spawnMinLabel);
       setTxt('lblSpawnMax', L.spawnMaxLabel);
-      if (_c.deps.btnOutdoorRecenter) _c.deps.setLabelWithIcon(_c.deps.btnOutdoorRecenter, L.outdoorRecenterBtn);
-      if (_c.deps.btnMode) _c.deps.btnMode.classList.toggle('primary', _c.deps.state.mode !== 'gps');
-      const indoorSwitchWrap = _c.deps.$('settingsIndoorSwitchWrap');
+      if (__getLangEl(_c, 'btnOutdoorRecenter')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnOutdoorRecenter'), L.outdoorRecenterBtn);
+      if (__getLangEl(_c, 'btnMode')) __getLangEl(_c, 'btnMode').classList.toggle('primary', _c.deps.state.mode !== 'gps');
+      const indoorSwitchWrap = __getLangEl(_c, 'settingsIndoorSwitchWrap');
       if (indoorSwitchWrap) indoorSwitchWrap.classList.toggle('hidden', _c.deps.state.mode === 'indoor');
-      if (_c.deps.outdoorImportInput) {
-        if (_c.deps.outdoorImportInput.placeholder !== L.importPlaceholder) _c.deps.outdoorImportInput.placeholder = L.importPlaceholder;
-        _c.deps.setAttrIfChanged(_c.deps.outdoorImportInput, 'aria-label', L.importInputAria);
+      if (__getLangEl(_c, 'outdoorImportInput')) {
+        if (__getLangEl(_c, 'outdoorImportInput').placeholder !== L.importPlaceholder) __getLangEl(_c, 'outdoorImportInput').placeholder = L.importPlaceholder;
+        __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'outdoorImportInput'), 'aria-label', L.importInputAria);
       }
-      if (_c.deps.btnOutdoorImportApply) _c.deps.setTextIfChanged(_c.deps.btnOutdoorImportApply, L.importApplyBtn);
-      if (_c.deps.btnOutdoorImportCancel) _c.deps.setTextIfChanged(_c.deps.btnOutdoorImportCancel, L.importCancelBtn);
-      if (_c.deps.btnShareBannerOutdoor) _c.deps.setTextIfChanged(_c.deps.btnShareBannerOutdoor, L.btnShareBannerOutdoor);
-      if (_c.deps.btnShareBannerClose) _c.deps.setTextIfChanged(_c.deps.btnShareBannerClose, L.importCancelBtn);
+      if (__getLangEl(_c, 'btnOutdoorImportApply')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnOutdoorImportApply'), L.importApplyBtn);
+      if (__getLangEl(_c, 'btnOutdoorImportCancel')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnOutdoorImportCancel'), L.importCancelBtn);
+      if (__getLangEl(_c, 'btnShareBannerOutdoor')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnShareBannerOutdoor'), L.btnShareBannerOutdoor);
+      if (__getLangEl(_c, 'btnShareBannerClose')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnShareBannerClose'), L.importCancelBtn);
       _c.deps.syncOutdoorModeUI();
       _c.deps.renderCustomZoneUI();
       _c.deps.renderLinearRouteUI();
@@ -351,8 +357,8 @@
       setTxt('optHeadsetPauseSafe', L.headsetPauseSafe);
       setTxt('optHeadsetOff', L.headsetOff);
       setTxt('lblHeadsetHint', L.headsetHint);
-      _c.deps.setLabelWithIcon(_c.deps.btnCalibrateHeading, L.calibrateBtn);
-      if (_c.deps.routeNameInput) _c.deps.routeNameInput.placeholder = L.routePlaceholder;
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCalibrateHeading'), L.calibrateBtn);
+      if (__getLangEl(_c, 'routeNameInput')) __getLangEl(_c, 'routeNameInput').placeholder = L.routePlaceholder;
       setTxt('lblToneStyle', L.lblToneStyle);
       setTxt('optToneFairytale', L.optToneFairytale);
       setTxt('optToneExplorer', L.optToneExplorer);
@@ -360,10 +366,10 @@
       setTxt('lblMovementChallenges', L.movementEnabledOpt);
       setTxt('lblHomePortal', isExp ? L.explorerPortalOpt : L.homePortalOpt);
       _c.deps.syncHomePortalCheckbox();
-      if (_c.deps.btnDeliverPortal) _c.deps.setLabelWithIcon(_c.deps.btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
-      if (_c.deps.indoorBoundaryBanner && L.indoorBoundaryBannerAria) _c.deps.setAttrIfChanged(_c.deps.indoorBoundaryBanner, 'aria-label', L.indoorBoundaryBannerAria);
-      if (_c.deps.indoorBoundaryTitle && L.indoorBoundaryTitle) _c.deps.setTextIfChanged(_c.deps.indoorBoundaryTitle, L.indoorBoundaryTitle);
-      if (_c.deps.btnResetCenterNow && L.resetCenterNowBtn) _c.deps.setTextIfChanged(_c.deps.btnResetCenterNow, L.resetCenterNowBtn);
+      if (__getLangEl(_c, 'btnDeliverPortal')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnDeliverPortal'), isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
+      if (__getLangEl(_c, 'indoorBoundaryBanner') && L.indoorBoundaryBannerAria) __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'indoorBoundaryBanner'), 'aria-label', L.indoorBoundaryBannerAria);
+      if (__getLangEl(_c, 'indoorBoundaryTitle') && L.indoorBoundaryTitle) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'indoorBoundaryTitle'), L.indoorBoundaryTitle);
+      if (__getLangEl(_c, 'btnResetCenterNow') && L.resetCenterNowBtn) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnResetCenterNow'), L.resetCenterNowBtn);
       if (typeof _c.deps.syncStartPromptCard === 'function') _c.deps.syncStartPromptCard();
       if (typeof _c.deps.syncIndoorRoomUI === 'function') _c.deps.syncIndoorRoomUI({ refreshList: true });
       if (typeof _c.deps.syncStrideCalUI === 'function') _c.deps.syncStrideCalUI();
@@ -372,17 +378,17 @@
       setTxt('lblHighContrast', L.highContrastOpt);
       setTxt('lblCviFocus', L.cviFocusOpt);
       setAria('cviFocusCard', L.cviFocusAria);
-      if (_c.deps.btnCviHint) _c.deps.setTextIfChanged(_c.deps.btnCviHint, _c.deps.stripTrailingIcon(L.announceBtn));
-      if (_c.deps.btnCviAction && !_c.deps.state.running) _c.deps.setTextIfChanged(_c.deps.btnCviAction, _c.deps.stripTrailingIcon(L.allFoundBtn));
-      if (_c.deps.btnCviPause) _c.deps.setTextIfChanged(_c.deps.btnCviPause, _c.deps.stripTrailingIcon(L.pause));
+      if (__getLangEl(_c, 'btnCviHint')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCviHint'), __a11y(_c).stripTrailingIcon(L.announceBtn));
+      if (__getLangEl(_c, 'btnCviAction') && !_c.deps.state.running) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCviAction'), __a11y(_c).stripTrailingIcon(L.allFoundBtn));
+      if (__getLangEl(_c, 'btnCviPause')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCviPause'), __a11y(_c).stripTrailingIcon(L.pause));
       setTxt('btnCviExit', L.cviExitBtn);
-      if (_c.deps.btnRadarPeek) _c.deps.setLabelWithIcon(_c.deps.btnRadarPeek, L.radarPeekBtn);
-      if (_c.deps.btnSpeakOm) _c.deps.setLabelWithIcon(_c.deps.btnSpeakOm, L.speakOmBtn);
-      _c.deps.setLabelWithIcon(_c.deps.btnCopyOm, L.copyOmBtn);
-      _c.deps.setLabelWithIcon(_c.deps.btnExportOm, L.exportOmBtn);
-      _c.deps.setLabelWithIcon(_c.deps.btnCallHome, _c.deps.state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
-      _c.deps.btnCallHome.removeAttribute('title');
-      _c.deps.btnCallHome.classList.toggle('active', !!_c.deps.state.callHomeActive);
+      if (__getLangEl(_c, 'btnRadarPeek')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRadarPeek'), L.radarPeekBtn);
+      if (__getLangEl(_c, 'btnSpeakOm')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnSpeakOm'), L.speakOmBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCopyOm'), L.copyOmBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnExportOm'), L.exportOmBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnCallHome'), _c.deps.state.callHomeActive ? L.callHomeActiveBtn : L.callHomeBtn);
+      __getLangEl(_c, 'btnCallHome').removeAttribute('title');
+      __getLangEl(_c, 'btnCallHome').classList.toggle('active', !!_c.deps.state.callHomeActive);
       setRich('settingsHeading', L.settingsTitle);
     }
 
@@ -404,13 +410,13 @@
       const { setTxt } = w;
       setTxt('lblLangGroup', L.langGroup);
       setTxt('lblHomeLang', L.langGroup);
-      if (_c.deps.langSelect) _c.deps.setValIfChanged(_c.deps.langSelect, _c.deps.state.lang);
-      if (_c.deps.homeLangSelect) _c.deps.setValIfChanged(_c.deps.homeLangSelect, _c.deps.state.lang);
+      if (__getLangEl(_c, 'langSelect')) __a11y(_c).setValIfChanged(__getLangEl(_c, 'langSelect'), _c.deps.state.lang);
+      if (__getLangEl(_c, 'homeLangSelect')) __a11y(_c).setValIfChanged(__getLangEl(_c, 'homeLangSelect'), _c.deps.state.lang);
       setTxt('lblRadiusGroup', L.radiusGroup);
       setTxt('lblRadiusHint', L.radiusHint);
       setTxt('lblRulesGroup', L.rulesGroup);
       setTxt('lblRulesIntro', L.rulesIntro);
-      _c.deps.setLabelWithIcon(_c.deps.btnResetScore, L.resetScoreBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnResetScore'), L.resetScoreBtn);
       const uiSafetyEl = __getLangEl(_c, 'uiSafety');
       if (uiSafetyEl && L.safety !== _c.lastSafetyHtml) {
         _c.lastSafetyHtml = L.safety;
@@ -423,23 +429,23 @@
         _c.deps.state.deferredPortalRespawn
       );
       const showResumeBtn = Boolean(_c.deps.state.hasStartedOnce && _c.deps.state.sessionConfigured && hasResumableWork);
-      _c.deps.setLabelWithIcon(_c.deps.btnStart, _c.deps.state.running ? L.pause : (showResumeBtn ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
-      _c.deps.setLabelWithIcon(_c.deps.btnMode, _c.deps.state.mode === 'gps' ? L.restartGps : L.switchToGps);
-      if (_c.deps.btnIndoorMode) _c.deps.setLabelWithIcon(_c.deps.btnIndoorMode, L.switchToIndoor);
-      if (_c.deps.btnRecenterHome) _c.deps.setLabelWithIcon(_c.deps.btnRecenterHome, L.recenterHomeBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnStart'), _c.deps.state.running ? L.pause : (showResumeBtn ? L.resume : (isExp ? L.explorerStartBtn : L.start)));
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnMode'), _c.deps.state.mode === 'gps' ? L.restartGps : L.switchToGps);
+      if (__getLangEl(_c, 'btnIndoorMode')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnIndoorMode'), L.switchToIndoor);
+      if (__getLangEl(_c, 'btnRecenterHome')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRecenterHome'), L.recenterHomeBtn);
       setTxt('lblStride', L.strideLabel);
-      if (_c.deps.strideVal) _c.deps.strideVal.textContent = `${_c.deps.state.strideM.toFixed(2)} m`;
+      if (__getLangEl(_c, 'strideVal')) __getLangEl(_c, 'strideVal').textContent = `${_c.deps.state.strideM.toFixed(2)} m`;
     }
 
   function _applyLangSafeSpotsAndOsm(_c, L, opts, w) {
       const { setTxt, setRich } = w;
       setRich('lblSafeSpots', L.safeSpotsTitle);
-      if (_c.deps.safeSpotNameInput) _c.deps.safeSpotNameInput.placeholder = L.safeSpotPlaceholder;
-      if (_c.deps.btnAddSafeSpot) _c.deps.setLabelWithIcon(_c.deps.btnAddSafeSpot, L.addSafeSpotBtn);
+      if (__getLangEl(_c, 'safeSpotNameInput')) __getLangEl(_c, 'safeSpotNameInput').placeholder = L.safeSpotPlaceholder;
+      if (__getLangEl(_c, 'btnAddSafeSpot')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnAddSafeSpot'), L.addSafeSpotBtn);
       setTxt('lblSafeSpotRadius', L.safeSpotRadiusLabel);
-      if (_c.deps.safeSpotRadiusVal && _c.deps.safeSpotRadiusSlider) _c.deps.safeSpotRadiusVal.textContent = `${parseFloat(_c.deps.safeSpotRadiusSlider.value).toFixed(1)} m`;
-      if (_c.deps.btnToggleRadarEdit) _c.deps.setLabelWithIcon(_c.deps.btnToggleRadarEdit, _c.deps.state.radarEditMode ? L.radarEditOnBtn : L.radarEditOffBtn);
-      if (_c.deps.btnClearSafeSpots) _c.deps.setLabelWithIcon(_c.deps.btnClearSafeSpots, L.clearSafeSpotsBtn);
+      if (__getLangEl(_c, 'safeSpotRadiusVal') && __getLangEl(_c, 'safeSpotRadiusSlider')) __getLangEl(_c, 'safeSpotRadiusVal').textContent = `${parseFloat(__getLangEl(_c, 'safeSpotRadiusSlider').value).toFixed(1)} m`;
+      if (__getLangEl(_c, 'btnToggleRadarEdit')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnToggleRadarEdit'), _c.deps.state.radarEditMode ? L.radarEditOnBtn : L.radarEditOffBtn);
+      if (__getLangEl(_c, 'btnClearSafeSpots')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnClearSafeSpots'), L.clearSafeSpotsBtn);
       setRich('lblOsmGroup', L.osmTitle);
       setTxt('lblOsmMode', L.osmModeLabel);
       setTxt('optOsmParksPaths', L.osmParksPaths);
@@ -448,13 +454,13 @@
       setTxt('lblAvoidStairs', L.avoidStairsOpt);
       setTxt('lblOsmPreset', L.osmPresetLabel);
       setTxt('optOsmPresetGps', L.osmPresetGps);
-      if (_c.deps.osmPresetSelect && _c.deps.osmPresetSelect.options) {
-        Array.from(_c.deps.osmPresetSelect.options).forEach((opt) => {
+      if (__getLangEl(_c, 'osmPresetSelect') && __getLangEl(_c, 'osmPresetSelect').options) {
+        Array.from(__getLangEl(_c, 'osmPresetSelect').options).forEach((opt) => {
           const labelKey = OSM_PRESET_LABEL_KEYS[opt.value];
-          if (labelKey) _c.deps.setTextIfChanged(opt, L[labelKey]);
+          if (labelKey) __a11y(_c).setTextIfChanged(opt, L[labelKey]);
         });
       }
-      if (_c.deps.btnFetchOsm) _c.deps.setLabelWithIcon(_c.deps.btnFetchOsm, L.fetchOsmBtn);
+      if (__getLangEl(_c, 'btnFetchOsm')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnFetchOsm'), L.fetchOsmBtn);
       if (opts && opts.langChanged) {
         _c.deps.renderSafeSpots();
         _c.deps.renderRoutes();
@@ -464,8 +470,8 @@
 
   function _applyLangPlayControlsAndHud(_c, L, w) {
       const { setTxt, setRich } = w;
-      _c.deps.setLabelWithIcon(_c.deps.btnRespawn, L.respawn);
-      _c.deps.setLabelWithIcon(_c.deps.btnDropHere, L.dropHere);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRespawn'), L.respawn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnDropHere'), L.dropHere);
       setTxt('lblSrMode', L.srModeOpt);
       setTxt('lblHeadShadow', L.headShadowOpt);
       setTxt('lblAutoAnnounce', L.autoAnnounceOpt);
@@ -476,7 +482,7 @@
       setTxt('lblFacing', L.facing);
       setTxt('lblNearest', L.nearest);
       setTxt('lblFound', _c.deps.state.tutorialStep > 0 ? L.found : L.caughtLabel);
-      _c.deps.setLabelWithIcon(_c.deps.btnAnnounce, L.announceBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnAnnounce'), L.announceBtn);
       setRich('btnTurnLeft', L.turnLeft);
       setRich('btnWalkFwd', L.walkFwd);
       setRich('btnTurnRight', L.turnRight);
@@ -489,27 +495,27 @@
 
   function _applyLangEncountersAndVictory(_c, L, w) {
       const { setTxt } = w;
-      _c.deps.setLabelWithIcon(_c.deps.btnRepeatRiddle, L.repeatRiddle);
-      if (_c.deps.btnRepeatMovement) _c.deps.setLabelWithIcon(_c.deps.btnRepeatMovement, L.repeatMovement);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRepeatRiddle'), L.repeatRiddle);
+      if (__getLangEl(_c, 'btnRepeatMovement')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRepeatMovement'), L.repeatMovement);
       const encPauseLbl = _c.deps.state.running ? L.pause : L.resume;
-      if (_c.deps.btnRiddlePause) _c.deps.setLabelWithIcon(_c.deps.btnRiddlePause, encPauseLbl);
-      if (_c.deps.btnMovementPause) _c.deps.setLabelWithIcon(_c.deps.btnMovementPause, encPauseLbl);
-      if (_c.deps.btnMovementSkip) _c.deps.btnMovementSkip.textContent = L.movementSkipBtn;
-      if (_c.deps.btnMovementStep && !_c.deps.state.activeMovement) _c.deps.setLabelWithIcon(_c.deps.btnMovementStep, L.movementStepBtn('steps'));
-      if (_c.deps.movementTitle && !_c.deps.state.activeMovement) _c.deps.setLabelWithIcon(_c.deps.movementTitle, L.movementCardTitle);
-      setTxt('riddleHint', _c.deps.state.displayMode === 'simple' && !_c.deps.chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
+      if (__getLangEl(_c, 'btnRiddlePause')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnRiddlePause'), encPauseLbl);
+      if (__getLangEl(_c, 'btnMovementPause')) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnMovementPause'), encPauseLbl);
+      if (__getLangEl(_c, 'btnMovementSkip')) __getLangEl(_c, 'btnMovementSkip').textContent = L.movementSkipBtn;
+      if (__getLangEl(_c, 'btnMovementStep') && !_c.deps.state.activeMovement) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnMovementStep'), L.movementStepBtn('steps'));
+      if (__getLangEl(_c, 'movementTitle') && !_c.deps.state.activeMovement) __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'movementTitle'), L.movementCardTitle);
+      setTxt('riddleHint', _c.deps.state.displayMode === 'simple' && !__getLangEl(_c, 'chkSrMode').checked ? L.riddleSwipeHint : L.riddleHint);
       if (_c.deps.state.levelBannerOpen) {
         const lvlNames = L.levelNames;
         const lvlName = lvlNames[Math.min(_c.deps.state.level - 1, lvlNames.length - 1)];
-        _c.deps.setLabelWithIcon(_c.deps.victoryTitle, L.levelUpTitle(_c.deps.state.level, lvlName));
-        _c.deps.victoryRule.textContent = L.levelRuleSummary(_c.deps.getActiveLevelRules());
-        _c.deps.setLabelWithIcon(_c.deps.btnPlayAgain, L.continueLevelBtn(_c.deps.state.level));
+        __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'victoryTitle'), L.levelUpTitle(_c.deps.state.level, lvlName));
+        __getLangEl(_c, 'victoryRule').textContent = L.levelRuleSummary(_c.deps.getActiveLevelRules());
+        __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnPlayAgain'), L.continueLevelBtn(_c.deps.state.level));
       } else {
-        _c.deps.setLabelWithIcon(_c.deps.victoryTitle, L.victoryTitle);
-        _c.deps.victoryRule.textContent = '';
-        _c.deps.setLabelWithIcon(_c.deps.btnPlayAgain, L.playAgainBtn);
+        __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'victoryTitle'), L.victoryTitle);
+        __getLangEl(_c, 'victoryRule').textContent = '';
+        __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnPlayAgain'), L.playAgainBtn);
       }
-      _c.deps.setLabelWithIcon(_c.deps.btnVictoryCollection, L.viewCollectionBtn);
+      __a11y(_c).setLabelWithIcon(__getLangEl(_c, 'btnVictoryCollection'), L.viewCollectionBtn);
     }
 
   function _applyLangControlsAndOsm(_c, L, isExp, opts, w) {
@@ -546,8 +552,8 @@
         if (opts && opts.langChanged && _c.deps.state.running) _c.deps.playActiveMovementAudio(true);
       }
       if ((opts && opts.langChanged) || _c.deps.state.activeTab === 'collection') _c.deps.renderCollection();
-      if (_c.deps.$('btnWelcomeHearStory') && L.storyUi && L.storyUi.btnHearIntro) {
-        _c.deps.setTextIfChanged(_c.deps.$('btnWelcomeHearStory'), L.storyUi.btnHearIntro);
+      if (__getLangEl(_c, 'btnWelcomeHearStory') && L.storyUi && L.storyUi.btnHearIntro) {
+        __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnWelcomeHearStory'), L.storyUi.btnHearIntro);
       }
       if (typeof _c.deps.syncStoryPlayerLocale === 'function') _c.deps.syncStoryPlayerLocale(Boolean(opts && opts.langChanged));
       _c.deps.renderUI(undefined, true);
@@ -556,41 +562,41 @@
     }
 
   function _syncSliderAria(_c) {
-    if (_c.deps.volSlider) {
-      const v = Number.isFinite(parseFloat(_c.deps.volSlider.value)) ? parseFloat(_c.deps.volSlider.value) : 0.85;
-      _c.deps.setAttrIfChanged(_c.deps.volSlider, 'aria-valuetext', `${Math.round(v * 100)}%`);
+    if (__getLangEl(_c, 'volSlider')) {
+      const v = Number.isFinite(parseFloat(__getLangEl(_c, 'volSlider').value)) ? parseFloat(__getLangEl(_c, 'volSlider').value) : 0.85;
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'volSlider'), 'aria-valuetext', `${Math.round(v * 100)}%`);
     }
-    if (_c.deps.indoorRadiusSlider) {
-      _c.deps.setAttrIfChanged(_c.deps.indoorRadiusSlider, 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
+    if (__getLangEl(_c, 'indoorRadiusSlider')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'indoorRadiusSlider'), 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
     }
-    if (_c.deps.indoorCatchSlider) {
-      _c.deps.setAttrIfChanged(_c.deps.indoorCatchSlider, 'aria-valuetext', `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`);
+    if (__getLangEl(_c, 'indoorCatchSlider')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'indoorCatchSlider'), 'aria-valuetext', `${_c.deps.state.indoorCatchRadiusM.toFixed(1)} m`);
     }
-    if (_c.deps.jumpLureSlider) {
-      _c.deps.setAttrIfChanged(_c.deps.jumpLureSlider, 'aria-valuetext', _c.deps.formatLureDist(_c.deps.state.jumpLureM));
+    if (__getLangEl(_c, 'jumpLureSlider')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'jumpLureSlider'), 'aria-valuetext', _c.deps.formatLureDist(_c.deps.state.jumpLureM));
     }
-    if (_c.deps.strideSlider) {
-      _c.deps.setAttrIfChanged(_c.deps.strideSlider, 'aria-valuetext', `${_c.deps.state.strideM.toFixed(2)} m`);
+    if (__getLangEl(_c, 'strideSlider')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'strideSlider'), 'aria-valuetext', `${_c.deps.state.strideM.toFixed(2)} m`);
     }
-    if (_c.deps.safeSpotRadiusSlider) {
-      const sr = Number.isFinite(parseFloat(_c.deps.safeSpotRadiusSlider.value)) ? parseFloat(_c.deps.safeSpotRadiusSlider.value) : 2.5;
-      _c.deps.setAttrIfChanged(_c.deps.safeSpotRadiusSlider, 'aria-valuetext', `${sr.toFixed(1)} m`);
+    if (__getLangEl(_c, 'safeSpotRadiusSlider')) {
+      const sr = Number.isFinite(parseFloat(__getLangEl(_c, 'safeSpotRadiusSlider').value)) ? parseFloat(__getLangEl(_c, 'safeSpotRadiusSlider').value) : 2.5;
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'safeSpotRadiusSlider'), 'aria-valuetext', `${sr.toFixed(1)} m`);
     }
-    if (_c.deps.radiusSlider) {
-      _c.deps.setAttrIfChanged(_c.deps.radiusSlider, 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
+    if (__getLangEl(_c, 'radiusSlider')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'radiusSlider'), 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
     }
-    if (_c.deps.spawnMinInput) {
-      _c.deps.setAttrIfChanged(_c.deps.spawnMinInput, 'aria-valuetext', `${_c.deps.state.outdoorSpawnMinM} m`);
+    if (__getLangEl(_c, 'spawnMinInput')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'spawnMinInput'), 'aria-valuetext', `${_c.deps.state.outdoorSpawnMinM} m`);
     }
-    if (_c.deps.spawnMaxInput) {
+    if (__getLangEl(_c, 'spawnMaxInput')) {
       const maxTxt = _c.deps.state.outdoorSpawnMaxM > 0 ? `${_c.deps.state.outdoorSpawnMaxM} m` : `${_c.deps.t().spawnExactShort || 'Exact'} (${_c.deps.state.outdoorSpawnMinM} m)`;
-      _c.deps.setAttrIfChanged(_c.deps.spawnMaxInput, 'aria-valuetext', maxTxt);
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'spawnMaxInput'), 'aria-valuetext', maxTxt);
     }
-    if (_c.deps.startPromptIndoorRadius) {
-      _c.deps.setAttrIfChanged(_c.deps.startPromptIndoorRadius, 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
+    if (__getLangEl(_c, 'startPromptIndoorRadius')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'startPromptIndoorRadius'), 'aria-valuetext', `${_c.deps.state.indoorRadiusM.toFixed(1)} m`);
     }
-    if (_c.deps.startPromptOutdoorRadius) {
-      _c.deps.setAttrIfChanged(_c.deps.startPromptOutdoorRadius, 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
+    if (__getLangEl(_c, 'startPromptOutdoorRadius')) {
+      __a11y(_c).setAttrIfChanged(__getLangEl(_c, 'startPromptOutdoorRadius'), 'aria-valuetext', `${_c.deps.state.playRadiusM} m`);
     }
   }
 

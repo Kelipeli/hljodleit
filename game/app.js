@@ -6,53 +6,46 @@
  */
 (() => {
   'use strict';
-  const PdrMotion = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.PdrMotion)
-    ? window.AudioGameEngine.PdrMotion
-    : null;
-  const Geo = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialGeometry)
-    ? window.AudioGameEngine.SpatialGeometry
-    : null;
-  const SpatialAudio = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.SpatialAudio)
-    ? window.AudioGameEngine.SpatialAudio
-    : null;
-  const VoicePlayer = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.VoicePlayer)
-    ? window.AudioGameEngine.VoicePlayer
-    : null;
-  const GpsNav = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.GpsNavigator)
-    ? window.AudioGameEngine.GpsNavigator
-    : null;
-  const AudioWorld = (typeof window !== 'undefined' && window.AudioGameEngine && window.AudioGameEngine.AudioWorld)
-    ? window.AudioGameEngine.AudioWorld
-    : null;
-  const HljodleitSounds = (typeof window !== 'undefined' && window.HljodleitSounds)
-    ? window.HljodleitSounds
-    : null;
-  const HljodleitI18N = (typeof window !== 'undefined' && window.HljodleitI18N)
-    ? window.HljodleitI18N
-    : null;
-  const HljodleitContent = (typeof window !== 'undefined' && window.HljodleitContent)
-    ? window.HljodleitContent
-    : null;
-  const HljodleitRules = (typeof window !== 'undefined' && window.HljodleitRules)
-    ? window.HljodleitRules
-    : null;
-  const HljodleitStorage = (typeof window !== 'undefined' && window.HljodleitStorage)
-    ? window.HljodleitStorage
-    : null;
-  if (!PdrMotion) throw new Error('AudioGameEngine.PdrMotion must be loaded before game/app.js');
-  if (!Geo) throw new Error('AudioGameEngine.SpatialGeometry must be loaded before game/app.js');
-  if (!SpatialAudio) throw new Error('AudioGameEngine.SpatialAudio must be loaded before game/app.js');
-  if (!VoicePlayer) throw new Error('AudioGameEngine.VoicePlayer must be loaded before game/app.js');
-  if (!GpsNav) throw new Error('AudioGameEngine.GpsNavigator must be loaded before game/app.js');
-  if (!AudioWorld) throw new Error('AudioGameEngine.AudioWorld must be loaded before game/app.js');
-  if (!HljodleitSounds) throw new Error('HljodleitSounds must be loaded before game/app.js');
-  if (!HljodleitI18N) throw new Error('HljodleitI18N must be loaded before game/app.js');
-  if (!HljodleitContent) throw new Error('HljodleitContent must be loaded before game/app.js');
-  if (!HljodleitRules) throw new Error('HljodleitRules must be loaded before game/app.js');
-  if (!HljodleitStorage) throw new Error('HljodleitStorage must be loaded before game/app.js');
+  function requireGlobal(ns, key, label) {
+    const val = (ns && ns[key]) ? ns[key] : null;
+    if (!val) throw new Error(`${label} must be loaded before game/app.js`);
+    return val;
+  }
+  function loadModule(globalKey, reqPath, exportCheck) {
+    const mod = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+      ? require(reqPath)
+      : (typeof window !== 'undefined' && window.SoundSeekersModules && window.SoundSeekersModules[globalKey]);
+    if (!mod || (exportCheck && typeof mod[exportCheck] !== 'function')) {
+      throw new Error(`SoundSeekers requires game/${reqPath.replace(/^\.\//, '')} to be loaded before game/app.js`);
+    }
+    return mod;
+  }
+  const _eng = (typeof window !== 'undefined' && window.AudioGameEngine) || null;
+  const _win = (typeof window !== 'undefined') ? window : null;
+  const PdrMotion = requireGlobal(_eng, 'PdrMotion', 'AudioGameEngine.PdrMotion');
+  const Geo = requireGlobal(_eng, 'SpatialGeometry', 'AudioGameEngine.SpatialGeometry');
+  const SpatialAudio = requireGlobal(_eng, 'SpatialAudio', 'AudioGameEngine.SpatialAudio');
+  const VoicePlayer = requireGlobal(_eng, 'VoicePlayer', 'AudioGameEngine.VoicePlayer');
+  const GpsNav = requireGlobal(_eng, 'GpsNavigator', 'AudioGameEngine.GpsNavigator');
+  const AudioWorld = requireGlobal(_eng, 'AudioWorld', 'AudioGameEngine.AudioWorld');
+  const HljodleitSounds = requireGlobal(_win, 'HljodleitSounds', 'HljodleitSounds');
+  const HljodleitI18N = requireGlobal(_win, 'HljodleitI18N', 'HljodleitI18N');
+  const HljodleitContent = requireGlobal(_win, 'HljodleitContent', 'HljodleitContent');
+  const HljodleitRules = requireGlobal(_win, 'HljodleitRules', 'HljodleitRules');
+  const HljodleitStorage = requireGlobal(_win, 'HljodleitStorage', 'HljodleitStorage');
+  const _diagSink = { logger: null };
+  function _recordBootDiag(tag, detail) {
+    if (_diagSink.logger && typeof _diagSink.logger.record === 'function') {
+      _diagSink.logger.record(tag, detail);
+    }
+  }
   let _rawLocalStorage = null;
   try { _rawLocalStorage = (typeof localStorage !== 'undefined') ? localStorage : null; } catch (_) { _rawLocalStorage = null; }
   const storage = HljodleitStorage.createStorage(_rawLocalStorage, {
+    onError: (op, key, err) => {
+      const detail = `${op}:${key || ''}:${err && err.name ? err.name : 'error'}`;
+      _recordBootDiag('storage', detail);
+    },
     onStatusChange: (status) => {
       try {
         if (typeof t !== 'function' || typeof speakSystem !== 'function') return;
@@ -71,7 +64,9 @@
           }
           if (L.msgStorageRecovered) speakSystem(L.msgStorageRecovered, false);
         }
-      } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+      } catch (err) {
+        _recordBootDiag('storage', `status_banner_failed: ${err && err.message ? err.message : String(err)}`);
+      }
     }
   });
   const safeStore = storage.rawStore;
@@ -148,13 +143,16 @@
     clearTimeout(id);
   }
 
-  const _mod_UiA11y = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-a11y.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiA11y);
-  if (!_mod_UiA11y || typeof _mod_UiA11y.createUiA11yController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-a11y.js to be loaded before game/app.js');
-  }
+  const _mod_UiA11y = loadModule('UiA11y', './ui-a11y.js', 'createUiA11yController');
   const { stripTrailingIcon, setTextIfChanged, setAttrIfChanged, setValIfChanged, setLabelWithIcon } = _mod_UiA11y;
+  if (typeof _mod_UiA11y.createListenerRegistry !== 'function') {
+    throw new Error('SoundSeekers requires game/ui-a11y.js createListenerRegistry');
+  }
+  const a11yPort = { stripTrailingIcon, setTextIfChanged, setAttrIfChanged, setValIfChanged, setLabelWithIcon };
+  function createControllerRegistry() { return _mod_UiA11y.createListenerRegistry(); }
+  const appListenerRegistry = createControllerRegistry();
+  const safeSpotListRegistry = createControllerRegistry();
+  function disposeApp() { safeSpotListRegistry.dispose(); appListenerRegistry.dispose(); }
 
   // =========================================================================
   // 1. Translations (Icelandic default, English, Danish)
@@ -235,18 +233,8 @@
   // =========================================================================
   // 5. Game State & Embedded Piper/SFX Audio Engine
   // =========================================================================
-  const CoreEventTapMod = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./core-event-tap.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.CoreEventTap);
-  const CoreStateSchemaMod = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./core-state-schema.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.CoreStateSchema);
-  if (!CoreEventTapMod || typeof CoreEventTapMod.createEventTap !== 'function') {
-    throw new Error('SoundSeekers requires game/core-event-tap.js to be loaded before game/app.js');
-  }
-  if (!CoreStateSchemaMod || typeof CoreStateSchemaMod.createInitialGameState !== 'function') {
-    throw new Error('SoundSeekers requires game/core-state-schema.js to be loaded before game/app.js');
-  }
+  const CoreEventTapMod = loadModule('CoreEventTap', './core-event-tap.js', 'createEventTap');
+  const CoreStateSchemaMod = loadModule('CoreStateSchema', './core-state-schema.js', 'createInitialGameState');
   const eventTap = CoreEventTapMod.createEventTap();
   function emitLifecycleEvent(type, buildPayload) {
     if (eventTap.subscriberCount() > 0) {
@@ -383,9 +371,18 @@
   const StoryBank = (typeof window !== 'undefined' && window.HljodleitStory) ? window.HljodleitStory : null;
 
   const $ = (id) => document.getElementById(id);
+  const dom = (() => {
+    const cache = new Map();
+    return {
+      get(id) {
+        let el = cache.get(id);
+        if (!el) { el = $(id); if (el) cache.set(id, el); }
+        return el;
+      }
+    };
+  })();
   const t = () => I18N[state.lang];
 
-  const gameStage = $('gameStage');
   const srLive = $('srLive');
   const levelHud = $('levelHud');
   const hudLevelBadge = $('hudLevelBadge');
@@ -400,9 +397,7 @@
   const btnPlayAgain = $('btnPlayAgain');
   const btnVictoryCollection = $('btnVictoryCollection');
   const btnCallHome = $('btnCallHome');
-  const btnRadarPeek = $('btnRadarPeek');
   const btnBeckon = $('btnBeckon');
-  const btnHomeCheckInPlay = $('btnHomeCheckInPlay');
   const chkCviFocus = $('chkCviFocus');
   const mainPlayCard = $('mainPlayCard');
   const cviFocusCard = $('cviFocusCard');
@@ -412,12 +407,10 @@
   const btnCviAction = $('btnCviAction');
   const btnCviCallHome = $('btnCviCallHome');
   const btnCviPause = $('btnCviPause');
-  const btnCviExit = $('btnCviExit');
   const chkModeIndoor = $('chkModeIndoor');
   const chkModeOutdoor = $('chkModeOutdoor');
   const pillModeIndoor = $('pillModeIndoor');
   const pillModeOutdoor = $('pillModeOutdoor');
-  const homeLangSelect = $('homeLangSelect');
   const welcomeCard = $('welcomeCard');
   const btnWelcomeLangIs = $('btnWelcomeLangIs');
   const btnWelcomeLangEn = $('btnWelcomeLangEn');
@@ -431,7 +424,6 @@
   const btnWelcomeLearn = $('btnWelcomeLearn');
   const btnWelcomeTestAudio = $('btnWelcomeTestAudio');
   const welcomeAgeHint = $('welcomeAgeHint');
-  const btnReopenWelcome = $('btnReopenWelcome');
   const chkComputerControls = $('chkComputerControls');
   const strideProfileSelect = $('strideProfileSelect');
   const chkAdaptiveStride = $('chkAdaptiveStride');
@@ -456,16 +448,12 @@
   const statsGrid = $('statsGrid');
   const phoneSimPad = $('phoneSimPad');
   const phoneSwipeSurface = $('phoneSwipeSurface');
-  const simButtonsWrap = $('simButtonsWrap');
   const displayModeSelect = $('displayModeSelect');
   const chkShowRadar = $('chkShowRadar');
   const chkShowHud = $('chkShowHud');
   const chkShowStats = $('chkShowStats');
   const chkShowCreatures = $('chkShowCreatures');
-  const btnTestAudio = $('btnTestAudio');
-  const btnSimMode = $('btnSimMode');
   const simTurnStepSelect = $('simTurnStepSelect');
-  const btnIndoorStartCenter = $('btnIndoorStartCenter');
   const btnCalibrateHeadingIndoor = $('btnCalibrateHeadingIndoor');
   const indoorRadiusSlider = $('indoorRadiusSlider');
   const indoorRadiusVal = $('indoorRadiusVal');
@@ -477,21 +465,15 @@
   const ageProfileSelect = $('ageProfileSelect');
   const ageProfileSummary = $('ageProfileSummary');
   const btnQuickSettings = $('btnQuickSettings');
-  const btnCloseQuickSettings = $('btnCloseQuickSettings');
-  const btnCloseQuickSettingsBottom = $('btnCloseQuickSettingsBottom');
   const quickSettingsDrawer = $('quickSettingsDrawer');
   const quickIndoorPane = $('quickIndoorPane');
   const quickOutdoorPane = $('quickOutdoorPane');
   const spawnPresetSelect = $('spawnPresetSelect');
-  const secSpawnCustom = $('secSpawnCustom');
   const chkSpawnExact = $('chkSpawnExact');
-  const btnOpenIndoorQuick = $('btnOpenIndoorQuick');
   const visualSubTogglesWrap = $('visualSubTogglesWrap');
   const indoorHeadingSelect = $('indoorHeadingSelect');
   const chkIndoorStepTick = $('chkIndoorStepTick');
-  const btnCheckUpdate = $('btnCheckUpdate');
   const btnCleanUpdate = $('btnCleanUpdate');
-  const btnOpenOutdoorQuick = $('btnOpenOutdoorQuick');
   const btnCopyDiag = $('btnCopyDiag');
   const btnSendReport = $('btnSendReport');
   const bugReportNoteInput = $('bugReportNoteInput');
@@ -516,7 +498,6 @@
   const radiusVal = $('radiusVal');
   const btnStart = $('btnStart');
   const btnMode = $('btnMode');
-  const btnOutdoorRecenter = $('btnOutdoorRecenter');
   const outdoorAreaModeSelect = $('outdoorAreaModeSelect');
   const spawnMinInput = $('spawnMinInput');
   const spawnMaxInput = $('spawnMaxInput');
@@ -528,25 +509,17 @@
   const btnSpawnMaxInc = $('btnSpawnMaxInc');
   const outdoorRadiusWrap = $('outdoorRadiusWrap');
   const gpsStatusText = $('gpsStatusText');
-  const btnIndoorMode = $('btnIndoorMode');
-  const btnRecenterHome = $('btnRecenterHome');
   const strideSlider = $('strideSlider');
   const strideVal = $('strideVal');
   const safeSpotNameInput = $('safeSpotNameInput');
   const btnAddSafeSpot = $('btnAddSafeSpot');
-  const safeSpotRadiusSlider = $('safeSpotRadiusSlider');
-  const safeSpotRadiusVal = $('safeSpotRadiusVal');
   const btnToggleRadarEdit = $('btnToggleRadarEdit');
-  const btnClearSafeSpots = $('btnClearSafeSpots');
   const safeSpotList = $('safeSpotList');
   const osmModeSelect = $('osmModeSelect');
   const chkAvoidStairs = $('chkAvoidStairs');
   const osmPresetSelect = $('osmPresetSelect');
-  const btnFetchOsm = $('btnFetchOsm');
   const osmStatusText = $('osmStatusText');
   const btnCalibrateHeading = $('btnCalibrateHeading');
-  const btnRespawn = $('btnRespawn');
-  const btnDropHere = $('btnDropHere');
   const routeNameInput = $('routeNameInput');
   const btnSaveRoute = $('btnSaveRoute');
   const btnResetScore = $('btnResetScore');
@@ -595,12 +568,8 @@
   const linearRouteList = $('linearRouteList');
   const outdoorImportRow = $('outdoorImportRow');
   const outdoorImportInput = $('outdoorImportInput');
-  const btnOutdoorImportApply = $('btnOutdoorImportApply');
-  const btnOutdoorImportCancel = $('btnOutdoorImportCancel');
   const shareImportBanner = $('shareImportBanner');
   const shareImportBannerText = $('shareImportBannerText');
-  const btnShareBannerOutdoor = $('btnShareBannerOutdoor');
-  const btnShareBannerClose = $('btnShareBannerClose');
   const btnAnnounce = $('btnAnnounce');
   const btnInteract = $('btnInteract');
   const modePill = $('modePill');
@@ -680,9 +649,6 @@
   const btnStartPromptLinear = $('btnStartPromptLinear');
   const btnStartPromptCustomize = $('btnStartPromptCustomize');
   const btnStartPromptCancel = $('btnStartPromptCancel');
-  const btnNavLearn = $('btnNavLearn');
-  const btnWelcomePlayNow = $('btnWelcomePlayNow');
-  const sumWelcomeOptions = $('sumWelcomeOptions');
   const audioRecoveryBanner = $('audioRecoveryBanner');
   const audioRecoveryTitle = $('audioRecoveryTitle');
   const audioRecoveryDesc = $('audioRecoveryDesc');
@@ -701,8 +667,6 @@
   const btnIntroNextHunt = $('btnIntroNextHunt');
   const btnIntroOpenCollection = $('btnIntroOpenCollection');
   const sessionControlRowWrap = $('sessionControlRowWrap');
-  const btnRestartHunt = $('btnRestartHunt');
-  const btnExitHunt = $('btnExitHunt');
   const indoorRoomCard = $('indoorRoomCard');
   const indoorRoomTitle = $('indoorRoomTitle');
   const indoorRoomStatus = $('indoorRoomStatus');
@@ -842,24 +806,9 @@
   function hasEmbeddedLangAudio(lang) { return voice.hasLangAudio(lang); }
   function loadExternalAudioBundle(targetLang) { return voice.loadExternalBundle(targetLang); }
 
-  const _mod_AudioRecovery = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./audio-recovery.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioRecovery);
-  if (!_mod_AudioRecovery || typeof _mod_AudioRecovery.createAudioRecoveryController !== 'function') {
-    throw new Error('SoundSeekers requires game/audio-recovery.js to be loaded before game/app.js');
-  }
-  const _mod_AudioCreatures = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./audio-creatures.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioCreatures);
-  if (!_mod_AudioCreatures || typeof _mod_AudioCreatures.createAudioCreaturesController !== 'function') {
-    throw new Error('SoundSeekers requires game/audio-creatures.js to be loaded before game/app.js');
-  }
-  const _mod_AudioDirector = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./audio-director.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.AudioDirector);
-  if (!_mod_AudioDirector || typeof _mod_AudioDirector.createAudioDirectorController !== 'function') {
-    throw new Error('SoundSeekers requires game/audio-director.js to be loaded before game/app.js');
-  }
+  const _mod_AudioRecovery = loadModule('AudioRecovery', './audio-recovery.js', 'createAudioRecoveryController');
+  const _mod_AudioCreatures = loadModule('AudioCreatures', './audio-creatures.js', 'createAudioCreaturesController');
+  const _mod_AudioDirector = loadModule('AudioDirector', './audio-director.js', 'createAudioDirectorController');
 
   const _audioRecovery = _mod_AudioRecovery.createAudioRecoveryController({
     state, t,
@@ -1009,12 +958,7 @@
   });
   const { isFocusInside, focusSafely, isElementFocusableVisible, restorePlayFocus, isBrowsingMenus, syncQuickDrawerMode, syncModalIsolation, setQuickDrawerOpen, getQuickDrawerReturnFocusEl, setQuickDrawerReturnFocusEl } = _uiA11y;
 
-  const _mod_FlowOnboarding = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./flow-onboarding.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.FlowOnboarding);
-  if (!_mod_FlowOnboarding || typeof _mod_FlowOnboarding.createFlowOnboardingController !== 'function') {
-    throw new Error('SoundSeekers requires game/flow-onboarding.js to be loaded before game/app.js');
-  }
+  const _mod_FlowOnboarding = loadModule('FlowOnboarding', './flow-onboarding.js', 'createFlowOnboardingController');
   const _flowOnboarding = _mod_FlowOnboarding.createFlowOnboardingController({
     $, state, t,
     welcomeCard, welcomeAgeHint, btnWelcomeAgeUnder6, btnWelcomeAge6to12, btnWelcomeAgeAdult,
@@ -1064,12 +1008,7 @@
 
 
 
-  const _mod_SessionIndoor = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./session-indoor.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.SessionIndoor);
-  if (!_mod_SessionIndoor || typeof _mod_SessionIndoor.createSessionIndoorController !== 'function') {
-    throw new Error('SoundSeekers requires game/session-indoor.js to be loaded before game/app.js');
-  }
+  const _mod_SessionIndoor = loadModule('SessionIndoor', './session-indoor.js', 'createSessionIndoorController');
   const _sessionIndoor = _mod_SessionIndoor.createSessionIndoorController({
     $, state, storage, t,
     btnClearIndoorRoom, btnClearRoomWrap, btnQuickMapRoom, btnRoomCancel,
@@ -1230,12 +1169,7 @@
     setTextIfChanged(ageProfileSummary, msg);
   }
 
-  const _mod_UiSettings = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-settings.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiSettings);
-  if (!_mod_UiSettings || typeof _mod_UiSettings.createUiSettingsController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-settings.js to be loaded before game/app.js');
-  }
+  const _mod_UiSettings = loadModule('UiSettings', './ui-settings.js', 'createUiSettingsController');
   const _uiSettings = _mod_UiSettings.createUiSettingsController({
     $, state, storage, t, HELP_CONTENT,
     ageProfileSelect, chkAmbientBreeze, chkAutoAnnounce, chkCalmMode,
@@ -1543,14 +1477,9 @@
   function stopFairytaleChorus() { return _audioCreatures.stopFairytaleChorus(); }
   async function toggleFairytaleChorus() { return _audioCreatures.toggleFairytaleChorus(); }
 
-  const _mod_UiHud = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-hud.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiHud);
-  if (!_mod_UiHud || typeof _mod_UiHud.createUiHudController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-hud.js to be loaded before game/app.js');
-  }
+  const _mod_UiHud = loadModule('UiHud', './ui-hud.js', 'createUiHudController');
   const _uiHud = _mod_UiHud.createUiHudController({
-    $, state, storage, t, CREATURES, Geo, STORYBOOK_CHAPTERS, StoryBank,
+    $, state, storage, t, CREATURES, STORYBOOK_CHAPTERS, StoryBank,
     betaBannerWrap, betaReportBanner, btnAnnounce, btnBeckon, btnCallHome,
     btnCviAction, btnCviCallHome, btnCviHint, btnDeliverPortal, btnFairytaleChorus,
     btnInteract, btnResetCenterNow, btnSaveRoute, collectionGrid, collectionStats,
@@ -1568,7 +1497,6 @@
     cardinalFromDeg: (...a) => cardinalFromDeg(...a),
     clearSchedTimeout,
     clearTargets: (...a) => clearTargets(...a),
-    clockFaceFromRelDeg: (...a) => clockFaceFromRelDeg(...a),
     closeSettings: (...a) => closeSettings(...a),
     createTarget: (...a) => createTarget(...a),
     deleteSavedIndoorRoomById: (...a) => deleteSavedIndoorRoomById(...a),
@@ -1603,11 +1531,10 @@
     loadCollection: (...a) => loadCollection(...a),
     loadEmbeddedSfx: (...a) => loadEmbeddedSfx(...a),
     loadSavedIndoorRoomById: (...a) => loadSavedIndoorRoomById(...a),
-    normalizeDeg, nowEpoch, nowPerf,
+    nowEpoch, nowPerf,
     openStoryScene: (...a) => openStoryScene(...a),
     playPiperClip: (...a) => playPiperClip(...a),
     portalRadiusM: (...a) => portalRadiusM(...a),
-    relativeAngleDeg,
     renderSafeSpots: (...a) => renderSafeSpots(...a),
     resetRoundStats: (...a) => resetRoundStats(...a),
     restorePlayFocus: (...a) => restorePlayFocus(...a),
@@ -1719,12 +1646,7 @@
     setTextIfChanged(omSummaryBox, `${base} • ${L.omMetrics(Math.round(state.om.walkedMetersTotal), effPct, leftAvg, rightAvg)}`);
   }
 
-  const _mod_OpsDevBridge = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ops-dev-bridge.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsDevBridge);
-  if (!_mod_OpsDevBridge || typeof _mod_OpsDevBridge.createOpsDevBridgeController !== 'function') {
-    throw new Error('SoundSeekers requires game/ops-dev-bridge.js to be loaded before game/app.js');
-  }
+  const _mod_OpsDevBridge = loadModule('OpsDevBridge', './ops-dev-bridge.js', 'createOpsDevBridgeController');
   const _OpsDevBridge = _mod_OpsDevBridge.createOpsDevBridgeController({
     get_ALLOWED_REPORT_CATEGORIES: () => (typeof ALLOWED_REPORT_CATEGORIES !== 'undefined' ? ALLOWED_REPORT_CATEGORIES : null),
     HljodleitRules,
@@ -1760,24 +1682,20 @@
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
     ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
+  _diagSink.logger = diag;
   function recordDiag(tag, detail) { diag.record(tag, detail); }
   if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('error', (ev) => {
+    appListenerRegistry.on(window, 'error', (ev) => {
       const msg = ev && ev.message ? String(ev.message).slice(0, 140) : 'window error';
       recordDiag('error', `${msg} (${ev && ev.lineno ? ev.lineno : 0})`);
     });
-    window.addEventListener('unhandledrejection', (ev) => {
+    appListenerRegistry.on(window, 'unhandledrejection', (ev) => {
       const reason = ev && ev.reason ? String(ev.reason.message || ev.reason).slice(0, 140) : 'unhandled rejection';
       recordDiag('error', `promise: ${reason}`);
     });
   }
 
-  const _mod_OpsLifecycle = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ops-lifecycle.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsLifecycle);
-  if (!_mod_OpsLifecycle || typeof _mod_OpsLifecycle.createOpsLifecycleController !== 'function') {
-    throw new Error('SoundSeekers requires game/ops-lifecycle.js to be loaded before game/app.js');
-  }
+  const _mod_OpsLifecycle = loadModule('OpsLifecycle', './ops-lifecycle.js', 'createOpsLifecycleController');
   const _OpsLifecycle = _mod_OpsLifecycle.createOpsLifecycleController({
     $,
     DEV_SIM_ENABLED,
@@ -1924,12 +1842,7 @@
     return { lat: ll.lat, lon: ll.lon, acc: state.gpsAccuracy };
   }
 
-  const _mod_PlayCustomZone = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-custom-zone.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayCustomZone);
-  if (!_mod_PlayCustomZone || typeof _mod_PlayCustomZone.createCustomZoneController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-custom-zone.js to be loaded before game/app.js');
-  }
+  const _mod_PlayCustomZone = loadModule('PlayCustomZone', './play-custom-zone.js', 'createCustomZoneController');
   const _customZone = _mod_PlayCustomZone.createCustomZoneController({
     $, state, storage, t, Geo, GpsNav, addLog: (...a) => addLog(...a),
     closeOutdoorImport: (...a) => closeOutdoorImport(...a), computePolygonMetrics,
@@ -1960,12 +1873,7 @@
   // =========================================================================
   // Linear / Trail Mode: Recorded GPS Routes with Auto Turn Detection (25/45/90 deg)
   // =========================================================================
-  const _mod_PlayLinearRoute = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-linear-route.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayLinearRoute);
-  if (!_mod_PlayLinearRoute || typeof _mod_PlayLinearRoute.createLinearRouteController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-linear-route.js to be loaded before game/app.js');
-  }
+  const _mod_PlayLinearRoute = loadModule('PlayLinearRoute', './play-linear-route.js', 'createLinearRouteController');
   const _linearRoute = _mod_PlayLinearRoute.createLinearRouteController({
     state, storage, t, GpsNav,
     closeOutdoorImport: (...a) => closeOutdoorImport(...a), computeLatLonPathMeters,
@@ -1993,12 +1901,7 @@
   // =========================================================================
   // Compact Offline-Safe Share Link & Import (codec loaded from engine/spatial-geometry.js)
   // =========================================================================
-  const _mod_OpsShareLinks = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ops-share-links.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsShareLinks);
-  if (!_mod_OpsShareLinks || typeof _mod_OpsShareLinks.createShareLinksController !== 'function') {
-    throw new Error('SoundSeekers requires game/ops-share-links.js to be loaded before game/app.js');
-  }
+  const _mod_OpsShareLinks = loadModule('OpsShareLinks', './ops-share-links.js', 'createShareLinksController');
   const _shareLinks = _mod_OpsShareLinks.createShareLinksController({
     state, t, speakSystem: (...a) => speakSystem(...a), focusSafely: (...a) => focusSafely(...a),
     isFocusInside: (...a) => isFocusInside(...a), setTextIfChanged, playHeadsetAck: (...a) => playHeadsetAck(...a),
@@ -2115,12 +2018,7 @@
     });
   }
 
-  const _mod_SessionOutdoor = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./session-outdoor.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.SessionOutdoor);
-  if (!_mod_SessionOutdoor || typeof _mod_SessionOutdoor.createSessionOutdoorController !== 'function') {
-    throw new Error('SoundSeekers requires game/session-outdoor.js to be loaded before game/app.js');
-  }
+  const _mod_SessionOutdoor = loadModule('SessionOutdoor', './session-outdoor.js', 'createSessionOutdoorController');
   const _sessionOutdoor = _mod_SessionOutdoor.createSessionOutdoorController({
     $, state, t, DEV_SIM_ENABLED, Geo, GpsNav, OSM_CACHE_KEY, OSM_PRESETS,
     btnSpawnMaxDec, btnSpawnMaxInc, btnSpawnMinDec, btnSpawnMinInc,
@@ -2167,6 +2065,7 @@
     const sig = `${state.lang}|${JSON.stringify(state.safeSpots.map((s) => [s.id, s.name, s.radius]))}`;
     if (sig === sessionRuntime.lastSafeSpotsSig) return;
     sessionRuntime.lastSafeSpotsSig = sig;
+    safeSpotListRegistry.dispose();
     safeSpotList.innerHTML = '';
     if (!state.safeSpots.length) {
       const empty = document.createElement('div');
@@ -2185,7 +2084,7 @@
       btnDel.className = 'small warn';
       btnDel.textContent = L.safeSpotRemoveBtn;
       btnDel.setAttribute('aria-label', `${L.safeSpotRemoveBtn}: ${sp.name}`);
-      btnDel.addEventListener('click', () => {
+      safeSpotListRegistry.on(btnDel, 'click', () => {
         const hadFocus = document.activeElement === btnDel;
         const removed = state.safeSpots.splice(idx, 1)[0];
         renderSafeSpots();
@@ -2259,12 +2158,7 @@
   }
 
   // Radius-Aware Spatial Spread Protocol & World Placement (delegated to engine/audio-world.js)
-  const _mod_PlaySpawn = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-spawn.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlaySpawn);
-  if (!_mod_PlaySpawn || typeof _mod_PlaySpawn.createPlaySpawnController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-spawn.js to be loaded before game/app.js');
-  }
+  const _mod_PlaySpawn = loadModule('PlaySpawn', './play-spawn.js', 'createPlaySpawnController');
   const _PlaySpawn = _mod_PlaySpawn.createPlaySpawnController({
     AudioWorld,
     CREATURES,
@@ -2337,12 +2231,7 @@
   // =========================================================================
   // 6b. Playable 4-Step Interactive Tutorial (Works in Indoor Mode & Phone Mode!)
   // =========================================================================
-  const _mod_FlowTutorial = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./flow-tutorial.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.FlowTutorial);
-  if (!_mod_FlowTutorial || typeof _mod_FlowTutorial.createFlowTutorialController !== 'function') {
-    throw new Error('SoundSeekers requires game/flow-tutorial.js to be loaded before game/app.js');
-  }
+  const _mod_FlowTutorial = loadModule('FlowTutorial', './flow-tutorial.js', 'createFlowTutorialController');
   const _flowTutorial = _mod_FlowTutorial.createFlowTutorialController({
     state, t, GpsNav,
     tutorialCard, tutorialStepBadge, tutorialText, tutorialTitle, portalBanner, chkSrMode,
@@ -2589,12 +2478,7 @@
   // =========================================================================
   // 7. Riddle Encounter + Scurry & Reset (VoiceOver + Touch + Headset Friendly)
   // =========================================================================
-  const _mod_PlayRiddle = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-riddle.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayRiddle);
-  if (!_mod_PlayRiddle || typeof _mod_PlayRiddle.createPlayRiddleController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-riddle.js to be loaded before game/app.js');
-  }
+  const _mod_PlayRiddle = loadModule('PlayRiddle', './play-riddle.js', 'createPlayRiddleController');
   const _PlayRiddle = _mod_PlayRiddle.createPlayRiddleController({
     CREATURES,
     EMBEDDED_AUDIO,
@@ -2660,12 +2544,7 @@
   function shouldTriggerMovementChallenge(target) { return _PlayRiddle.shouldTriggerMovementChallenge(target); }
   function pickNextMovementChallenge(forcedId = null) { return _PlayRiddle.pickNextMovementChallenge(forcedId); }
 
-  const _mod_PlayMovement = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-movement.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayMovement);
-  if (!_mod_PlayMovement || typeof _mod_PlayMovement.createPlayMovementController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-movement.js to be loaded before game/app.js');
-  }
+  const _mod_PlayMovement = loadModule('PlayMovement', './play-movement.js', 'createPlayMovementController');
   const _PlayMovement = _mod_PlayMovement.createPlayMovementController({
     EMBEDDED_AUDIO,
     HljodleitRules,
@@ -2736,12 +2615,7 @@
   // =========================================================================
   // 7c. Fairytale Portal Home Base (Escort Rescued Creatures Home + Drift Reset)
   // =========================================================================
-  const _mod_PlayPortal = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-portal.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayPortal);
-  if (!_mod_PlayPortal || typeof _mod_PlayPortal.createPlayPortalController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-portal.js to be loaded before game/app.js');
-  }
+  const _mod_PlayPortal = loadModule('PlayPortal', './play-portal.js', 'createPlayPortalController');
   const _PlayPortal = _mod_PlayPortal.createPlayPortalController({
     CREATURES,
     StoryBank,
@@ -2830,12 +2704,7 @@
     return delivered;
   }
 
-  const _mod_PlayEncounter = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-encounter.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayEncounter);
-  if (!_mod_PlayEncounter || typeof _mod_PlayEncounter.createPlayEncounterController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-encounter.js to be loaded before game/app.js');
-  }
+  const _mod_PlayEncounter = loadModule('PlayEncounter', './play-encounter.js', 'createPlayEncounterController');
   const _PlayEncounter = _mod_PlayEncounter.createPlayEncounterController({
     DEV_SIM_ENABLED,
     EMBEDDED_AUDIO,
@@ -2943,12 +2812,7 @@
   // =========================================================================
   // 8. Main Update Loop (with Moving Creatures on Medium/Hard + Tutorial)
   // =========================================================================
-  const _mod_PlayTick = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-tick.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayTick);
-  if (!_mod_PlayTick || typeof _mod_PlayTick.createPlayTickController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-tick.js to be loaded before game/app.js');
-  }
+  const _mod_PlayTick = loadModule('PlayTick', './play-tick.js', 'createPlayTickController');
   const _PlayTick = _mod_PlayTick.createPlayTickController({
     $,
     AudioWorld,
@@ -3072,37 +2936,9 @@
   // =========================================================================
   // HELP_CONTENT loaded from game/i18n.js
 
-  const _mod_UiLanguage = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-language.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiLanguage);
-  if (!_mod_UiLanguage || typeof _mod_UiLanguage.createUiLanguageController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-language.js to be loaded before game/app.js');
-  }
+  const _mod_UiLanguage = loadModule('UiLanguage', './ui-language.js', 'createUiLanguageController');
   const _uiLanguage = _mod_UiLanguage.createUiLanguageController({
-    $, state, t, HELP_CONTENT,
-    betaReportNoteInput, btnAddSafeSpot, btnAnnounce, btnBeckon, btnBetaSendReport,
-    btnCalibrateHeading, btnCalibrateHeadingIndoor, btnCallHome, btnCheckUpdate,
-    btnCleanUpdate, btnClearSafeSpots, btnCloseQuickSettings,
-    btnCloseQuickSettingsBottom, btnCopyDiag, btnCopyOm, btnCviAction, btnCviHint,
-    btnCviPause, btnDeliverPortal, btnDropHere, btnExportOm, btnFairytaleChorus,
-    btnFetchOsm, btnHomeCheckInPlay, btnIndoorMode, btnIndoorStartCenter, btnMode,
-    btnMovementPause, btnMovementSkip, btnMovementStep, btnOpenIndoorQuick,
-    btnOpenOutdoorQuick, btnOutdoorImportApply, btnOutdoorImportCancel,
-    btnOutdoorRecenter, btnPlayAgain, btnRadarPeek, btnRecenterHome,
-    btnRepeatMovement, btnRepeatRiddle, btnRepeatTutorial, btnResetCenterNow,
-    btnResetScore, btnRespawn, btnRiddlePause, btnSaveRoute, btnSendReport,
-    btnShareBannerClose, btnShareBannerOutdoor, btnSimMode, btnSkipTutorial,
-    btnSpeakOm, btnStart, btnTestAudio, btnToggleRadarEdit, btnVictoryCollection,
-    bugReportNoteInput, chkSrMode, homeLangSelect, indoorBoundaryBanner,
-    indoorBoundaryTitle, indoorCatchSlider, indoorCatchVal, indoorRadiusSlider,
-    indoorRadiusVal, introNextActionCard, introNextDesc, introNextTitle,
-    jumpLureSlider, jumpLureVal, langSelect, movementTitle, osmPresetSelect,
-    outdoorImportInput, radiusSlider, riddleTitle, routeNameInput,
-    safeSpotNameInput, safeSpotRadiusSlider, safeSpotRadiusVal, spawnMaxInput,
-    spawnMinInput, startPromptIndoorRadius, startPromptOutdoorRadius,
-    strideSlider, strideVal, tabCollection, tabPlay, tabSettings,
-    tutorialStepBadge, tutorialText, tutorialTitle, victoryRule, victoryTitle,
-    volSlider,
+    state, t, HELP_CONTENT, dom, a11y: a11yPort,
     applyDisplayVisibility: (...a) => applyDisplayVisibility(...a),
     clearTtsBuffers: (...a) => clearTtsBuffers(...a),
     formatLureDist: (...a) => formatLureDist(...a),
@@ -3122,8 +2958,6 @@
     renderRoutes: (...a) => renderRoutes(...a),
     renderSafeSpots: (...a) => renderSafeSpots(...a),
     renderUI: (...a) => renderUI(...a),
-    setAttrIfChanged, setLabelWithIcon, setTextIfChanged, setValIfChanged,
-    stripTrailingIcon,
     syncHomePortalCheckbox: (...a) => syncHomePortalCheckbox(...a),
     syncIndoorRoomUI: (...a) => syncIndoorRoomUI(...a),
     syncLearningLabels: (...a) => syncLearningLabels(...a),
@@ -3173,12 +3007,7 @@
   // =========================================================================
   // 10. Simulator, GPS & Settings Controls
   // =========================================================================
-  const _mod_PlayControls = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-controls.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayControls);
-  if (!_mod_PlayControls || typeof _mod_PlayControls.createPlayControlsController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-controls.js to be loaded before game/app.js');
-  }
+  const _mod_PlayControls = loadModule('PlayControls', './play-controls.js', 'createPlayControlsController');
   const _PlayControls = _mod_PlayControls.createPlayControlsController({
     $,
     GpsNav,
@@ -3310,17 +3139,12 @@
   function syncSessionControlRow() { return _PlayControls.syncSessionControlRow(); }
   function restartCurrentHunt(fromGesture = false) { return _PlayControls.restartCurrentHunt(fromGesture); }
   function exitCurrentHunt() { return _PlayControls.exitCurrentHunt(); }
-  document.addEventListener('visibilitychange', recoverForegroundSession);
-  window.addEventListener('focus', recoverForegroundSession);
-  window.addEventListener('pageshow', recoverForegroundSession);
-  window.addEventListener('pagehide', recoverForegroundSession);
+  appListenerRegistry.on(document, 'visibilitychange', recoverForegroundSession);
+  appListenerRegistry.on(window, 'focus', recoverForegroundSession);
+  appListenerRegistry.on(window, 'pageshow', recoverForegroundSession);
+  appListenerRegistry.on(window, 'pagehide', recoverForegroundSession);
 
-  const _mod_PlaySensors = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-sensors.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlaySensors);
-  if (!_mod_PlaySensors || typeof _mod_PlaySensors.createPlaySensorsController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-sensors.js to be loaded before game/app.js');
-  }
+  const _mod_PlaySensors = loadModule('PlaySensors', './play-sensors.js', 'createPlaySensorsController');
   const _PlaySensors = _mod_PlaySensors.createPlaySensorsController({
     DEV_SIM_ENABLED,
     PdrMotion,
@@ -3691,12 +3515,7 @@
   function hideAudioRecoveryBanner() { return _audioRecovery.hideAudioRecoveryBanner(); }
 
 
-  const _mod_PlayModes = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./play-modes.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.PlayModes);
-  if (!_mod_PlayModes || typeof _mod_PlayModes.createPlayModesController !== 'function') {
-    throw new Error('SoundSeekers requires game/play-modes.js to be loaded before game/app.js');
-  }
+  const _mod_PlayModes = loadModule('PlayModes', './play-modes.js', 'createPlayModesController');
   const _PlayModes = _mod_PlayModes.createPlayModesController({
     DEV_SIM_ENABLED,
     EMBEDDED_AUDIO,
@@ -3819,17 +3638,7 @@
   // =========================================================================
   // 11. Event Listeners
   // =========================================================================
-  function createControllerRegistry() {
-    return (typeof _mod_UiA11y !== 'undefined' && _mod_UiA11y && typeof _mod_UiA11y.createListenerRegistry === 'function')
-      ? _mod_UiA11y.createListenerRegistry()
-      : { on(el, type, fn, opts) { if (el && el.addEventListener) el.addEventListener(type, fn, opts); }, size() { return 0; }, dispose() {} };
-  }
-  const _mod_UiGameplayBindings = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-gameplay-bindings.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiGameplayBindings);
-  if (!_mod_UiGameplayBindings || typeof _mod_UiGameplayBindings.createUiGameplayBindingsController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-gameplay-bindings.js to be loaded before game/app.js');
-  }
+  const _mod_UiGameplayBindings = loadModule('UiGameplayBindings', './ui-gameplay-bindings.js', 'createUiGameplayBindingsController');
   const _UiGameplayBindings = _mod_UiGameplayBindings.createUiGameplayBindingsController({
     $,
     addLog: (...a) => addLog(...a),
@@ -3928,12 +3737,7 @@
 
   const MAX_PENDING_BUG_REPORTS = 5;
 
-  const _mod_OpsBugReporter = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ops-bug-reporter.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsBugReporter);
-  if (!_mod_OpsBugReporter || typeof _mod_OpsBugReporter.createBugReporterController !== 'function') {
-    throw new Error('SoundSeekers requires game/ops-bug-reporter.js to be loaded before game/app.js');
-  }
+  const _mod_OpsBugReporter = loadModule('OpsBugReporter', './ops-bug-reporter.js', 'createBugReporterController');
   const _bugReporter = _mod_OpsBugReporter.createBugReporterController({
     $, state, storage, safeStore, t, addLog: (...a) => addLog(...a), speakSystem: (...a) => speakSystem(...a),
     setTextIfChanged, BUG_REPORT_ENDPOINT, MAX_PENDING_BUG_REPORTS, PENDING_REPORT_KEY,
@@ -3951,7 +3755,7 @@
   });
   const { scrubReportCoords, sanitizeBugReportPayload, loadPendingBugReports, savePendingBugReports, enqueuePendingBugReport, removePendingBugReportById, hasPendingBugReport, updateBetaBannerLabel, isValidBugReportAck, setReportStatus, submitBugReport, flushPendingBugReport } = _bugReporter;
 
-  btnCopyOm.addEventListener('click', async () => {
+  appListenerRegistry.on(btnCopyOm, 'click', async () => {
     const text = buildOmReportText();
     let copied = false;
     try {
@@ -3966,7 +3770,7 @@
     speakSystem(copied ? t().omCopied : text.slice(0, 180), true);
   });
 
-  btnExportOm.addEventListener('click', () => {
+  appListenerRegistry.on(btnExportOm, 'click', () => {
     const csv = buildOmCsv();
     let exported = false;
     try {
@@ -4001,270 +3805,80 @@
   const outdoorPdr = new PdrMotion.IndoorPdrEngine({ outdoorLegacy: true });
 
   // Top Mode Checkboxes (Indoor ON by default, Outdoor)
-  const _mod_UiSettingsBindings = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ui-settings-bindings.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.UiSettingsBindings);
-  if (!_mod_UiSettingsBindings || typeof _mod_UiSettingsBindings.createUiSettingsBindingsController !== 'function') {
-    throw new Error('SoundSeekers requires game/ui-settings-bindings.js to be loaded before game/app.js');
-  }
+  const _mod_UiSettingsBindings = loadModule('UiSettingsBindings', './ui-settings-bindings.js', 'createUiSettingsBindingsController');
   const _UiSettingsBindings = _mod_UiSettingsBindings.createUiSettingsBindingsController({
-    $,
-    _OpsLifecycle,
-    DEV_SIM_ENABLED,
-    I18N,
-    OSM_PRESETS,
+    dom, a11y: a11yPort, _OpsLifecycle, DEV_SIM_ENABLED, I18N, OSM_PRESETS,
     get_STRIDE_PRESETS: () => (typeof STRIDE_PRESETS !== 'undefined' ? STRIDE_PRESETS : null),
-    activeCountSelect,
-    activePlayRadiusM: (...a) => activePlayRadiusM(...a),
-    addLog: (...a) => addLog(...a),
-    addSafeSpot: (...a) => addSafeSpot(...a),
-    ageProfileSelect,
-    announceNearest: (...a) => announceNearest(...a),
-    announceSR: (...a) => announceSR(...a),
-    announceStartPromptHeading: (...a) => announceStartPromptHeading(...a),
-    applyAgeProfile: (...a) => applyAgeProfile(...a),
-    applyDisplayVisibility: (...a) => applyDisplayVisibility(...a),
-    applyLanguage: (...a) => applyLanguage(...a),
-    applyOfflinePresetPaths: (...a) => applyOfflinePresetPaths(...a),
+    activePlayRadiusM: (...a) => activePlayRadiusM(...a), addLog: (...a) => addLog(...a),
+    addSafeSpot: (...a) => addSafeSpot(...a), announceNearest: (...a) => announceNearest(...a),
+    announceSR: (...a) => announceSR(...a), announceStartPromptHeading: (...a) => announceStartPromptHeading(...a),
+    applyAgeProfile: (...a) => applyAgeProfile(...a), applyDisplayVisibility: (...a) => applyDisplayVisibility(...a),
+    applyLanguage: (...a) => applyLanguage(...a), applyOfflinePresetPaths: (...a) => applyOfflinePresetPaths(...a),
     applyProvisionalIndoorRadius: (...a) => applyProvisionalIndoorRadius(...a),
-    applyThemeFlags: (...a) => applyThemeFlags(...a),
-    attemptAudioRecovery: (...a) => attemptAudioRecovery(...a),
-    get_audioCtx: () => audioRuntime.audioCtx,
-    beckonNearestCreature: (...a) => beckonNearestCreature(...a),
-    btnAddSafeSpot,
-    btnAnnounce,
-    btnAudioRecoveryExit,
-    btnAudioRecoveryRestart,
-    btnAudioRecoveryRetry,
-    btnBeckon,
-    btnCheckUpdate,
-    btnCleanUpdate,
-    btnClearIndoorRoom,
-    btnClearSafeSpots,
-    btnCloseQuickSettings,
-    btnCloseQuickSettingsBottom,
-    btnCviAction,
-    btnCviCallHome,
-    btnCviExit,
-    btnCviHint,
-    btnCviPause,
-    btnDeliverPortal,
-    btnDropHere,
-    btnExitHunt,
-    btnFairytaleChorus,
-    btnFetchOsm,
-    btnHomeCheckInPlay,
-    btnIndoorMode,
-    btnIndoorStartCenter,
-    btnIntroNextHunt,
-    btnIntroOpenCollection,
-    btnLinearCancel,
-    btnLinearFinish,
-    btnLinearImportToggle,
-    btnLinearMarkPt,
-    btnLinearStart,
-    btnLinearUndoPt,
-    btnLinearUseOsm,
-    btnMode,
-    btnNavLearn,
-    btnOpenIndoorQuick,
-    btnOpenOutdoorQuick,
-    btnOutdoorImportApply,
-    btnOutdoorImportCancel,
-    btnOutdoorRecenter,
-    btnPosRecoveryRecenter,
-    btnPosRecoveryStationary,
-    btnQuickMapRoom,
-    btnQuickSettings,
-    btnRadarPeek,
-    btnRecenterHome,
-    btnReopenWelcome,
-    btnResetCenterNow,
-    btnRespawn,
-    btnRestartHunt,
-    btnRoomCancel,
-    btnRoomCorner2,
-    btnRoomFinish,
-    btnShareBannerClose,
-    btnShareBannerOutdoor,
-    btnSimMode,
-    btnSpawnMaxDec,
-    btnSpawnMaxInc,
-    btnSpawnMinDec,
-    btnSpawnMinInc,
-    btnStart,
-    btnStartPromptArea,
-    btnStartPromptCancel,
-    btnStartPromptCustomize,
-    btnStartPromptIndoorBack,
-    btnStartPromptIndoorChange,
-    btnStartPromptIndoorGo,
-    btnStartPromptIndoorSame,
-    btnStartPromptLinear,
-    btnStartPromptMapRoom,
-    btnStartPromptOsmArea,
-    btnStartPromptRadius,
-    btnStartPromptSame,
-    btnStrideCalCancel,
-    btnStrideCalFinish,
-    btnStrideCalStart,
-    btnTestAudio,
-    btnToggleRadarEdit,
-    btnWelcomeAge6to12,
-    btnWelcomeAgeAdult,
-    btnWelcomeAgeUnder6,
-    btnWelcomeDone,
-    btnWelcomeLangDa,
-    btnWelcomeLangEn,
-    btnWelcomeLangIs,
-    btnWelcomeLearn,
-    btnWelcomePlayNow,
-    btnWelcomeSr,
-    btnWelcomeTestAudio,
-    btnWelcomeTutorial,
-    btnZoneCancelHome,
-    btnZoneCancelRecord,
-    btnZoneFinishCorners,
-    btnZoneHomeCenter,
-    btnZoneHomeHere,
-    btnZoneImportToggle,
-    btnZoneMarkCorner,
-    btnZoneMoveHome,
-    btnZoneStart,
-    btnZoneUndoCorner,
+    applyThemeFlags: (...a) => applyThemeFlags(...a), attemptAudioRecovery: (...a) => attemptAudioRecovery(...a),
+    get_audioCtx: () => audioRuntime.audioCtx, beckonNearestCreature: (...a) => beckonNearestCreature(...a),
     cancelCustomZoneRecording: (...a) => cancelCustomZoneRecording(...a),
     cancelIndoorRoomMapping: (...a) => cancelIndoorRoomMapping(...a),
     cancelLinearRouteRecording: (...a) => cancelLinearRouteRecording(...a),
-    cancelStrideCalibration: (...a) => cancelStrideCalibration(...a),
-    captureRadius: (...a) => captureRadius(...a),
-    chkAdaptiveStride,
-    chkAmbientBreeze,
-    chkAutoAnnounce,
-    chkAvoidStairs,
-    chkCalmMode,
-    chkComputerControls,
-    chkCviFocus,
-    chkFocusDuck,
-    chkFocusSparkle,
-    chkHeadShadow,
-    chkHighContrast,
-    chkHomeAnchor,
-    chkHomePortal,
-    chkIndoorStepTick,
-    chkModeIndoor,
-    chkModeOutdoor,
-    chkMovementChallenges,
-    chkRiddlesEnabled,
-    chkShakeGreet,
-    chkShowCreatures,
-    chkShowHud,
-    chkShowRadar,
-    chkShowStats,
-    chkSpawnExact,
-    chkSpeech,
-    chkSrMode,
-    chkStepSounds,
+    cancelStrideCalibration: (...a) => cancelStrideCalibration(...a), captureRadius: (...a) => captureRadius(...a),
     clearActiveLinearRoute: (...a) => clearActiveLinearRoute(...a),
-    clearIndoorRoomMode: (...a) => clearIndoorRoomMode(...a),
-    clearOsmMapData: (...a) => clearOsmMapData(...a),
+    clearIndoorRoomMode: (...a) => clearIndoorRoomMode(...a), clearOsmMapData: (...a) => clearOsmMapData(...a),
     clearSchedTimeout: (...a) => clearSchedTimeout(...a),
     closeMovementChallenge: (...a) => closeMovementChallenge(...a),
-    closeOutdoorImport: (...a) => closeOutdoorImport(...a),
-    closeRiddle: (...a) => closeRiddle(...a),
-    closeSettings: (...a) => closeSettings(...a),
-    closeStartPrompt: (...a) => closeStartPrompt(...a),
+    closeOutdoorImport: (...a) => closeOutdoorImport(...a), closeRiddle: (...a) => closeRiddle(...a),
+    closeSettings: (...a) => closeSettings(...a), closeStartPrompt: (...a) => closeStartPrompt(...a),
     completePendingEscortsWithoutReturn: (...a) => completePendingEscortsWithoutReturn(...a),
     computeTargetTimeLimit: (...a) => computeTargetTimeLimit(...a),
     deliverCarriedToPortal: (...a) => deliverCarriedToPortal(...a),
     get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
-    diffSelect,
-    dirStyleSelect,
-    dismissWelcomeCard: (...a) => dismissWelcomeCard(...a),
-    displayModeSelect,
-    distStyleSelect,
-    dropCustomTargetHere: (...a) => dropCustomTargetHere(...a),
-    enableGpsMode: (...a) => enableGpsMode(...a),
-    enableIndoorMode: (...a) => enableIndoorMode(...a),
-    enableSimMode: (...a) => enableSimMode(...a),
-    endTutorial: (...a) => endTutorial(...a),
+    dismissWelcomeCard: (...a) => dismissWelcomeCard(...a), dropCustomTargetHere: (...a) => dropCustomTargetHere(...a),
+    enableGpsMode: (...a) => enableGpsMode(...a), enableIndoorMode: (...a) => enableIndoorMode(...a),
+    enableSimMode: (...a) => enableSimMode(...a), endTutorial: (...a) => endTutorial(...a),
     enterIndoorNoValidPlacementRecovery: (...a) => enterIndoorNoValidPlacementRecovery(...a),
     evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
-    exitCurrentHunt: (...a) => exitCurrentHunt(...a),
-    fetchOsmMapForOrigin: (...a) => fetchOsmMapForOrigin(...a),
+    exitCurrentHunt: (...a) => exitCurrentHunt(...a), fetchOsmMapForOrigin: (...a) => fetchOsmMapForOrigin(...a),
     finalizeCustomZoneHome: (...a) => finalizeCustomZoneHome(...a),
     finishCustomZoneCorners: (...a) => finishCustomZoneCorners(...a),
     finishIndoorRoomMapping: (...a) => finishIndoorRoomMapping(...a),
     finishLinearRouteRecording: (...a) => finishLinearRouteRecording(...a),
     finishStrideCalibration: (...a) => finishStrideCalibration(...a),
     flushPendingTutorialActionIfReady: (...a) => flushPendingTutorialActionIfReady(...a),
-    focusSafely: (...a) => focusSafely(...a),
-    formatLureDist: (...a) => formatLureDist(...a),
-    getActiveLevelRules: (...a) => getActiveLevelRules(...a),
-    getOfflinePresetMap: (...a) => getOfflinePresetMap(...a),
+    focusSafely: (...a) => focusSafely(...a), formatLureDist: (...a) => formatLureDist(...a),
+    getActiveLevelRules: (...a) => getActiveLevelRules(...a), getOfflinePresetMap: (...a) => getOfflinePresetMap(...a),
     getOutdoorSpawnRange: (...a) => getOutdoorSpawnRange(...a),
     getQuickDrawerReturnFocusEl: (...a) => getQuickDrawerReturnFocusEl(...a),
-    getSpreadProtocol: (...a) => getSpreadProtocol(...a),
-    hasActiveCustomZone: (...a) => hasActiveCustomZone(...a),
+    getSpreadProtocol: (...a) => getSpreadProtocol(...a), hasActiveCustomZone: (...a) => hasActiveCustomZone(...a),
     hasActiveLinearRoute: (...a) => hasActiveLinearRoute(...a),
-    headingModeSelect,
-    headsetModeSelect,
     hideIntroNextActionCard: (...a) => hideIntroNextActionCard(...a),
     hideShareImportBanner: (...a) => hideShareImportBanner(...a),
-    homeLangSelect,
     importOutdoorShareString: (...a) => importOutdoorShareString(...a),
-    indoorCatchSlider,
-    indoorCatchVal,
-    indoorHeadingSelect,
-    indoorRadiusSlider,
-    indoorRadiusVal,
     get_indoorStartSuperseded: () => sensorRuntime.indoorStartSuperseded,
     get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
-    initAudio: (...a) => initAudio(...a),
-    interactWithNearest: (...a) => interactWithNearest(...a),
-    introNextActionCard,
+    initAudio: (...a) => initAudio(...a), interactWithNearest: (...a) => interactWithNearest(...a),
     invalidatePendingOsmFetches: (...a) => invalidatePendingOsmFetches(...a),
-    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
-    isGpsReady: (...a) => isGpsReady(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a), isGpsReady: (...a) => isGpsReady(...a),
     isHomePortalActive: (...a) => isHomePortalActive(...a),
     isOutdoorCircularRadiusActive: (...a) => isOutdoorCircularRadiusActive(...a),
-    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
-    isPointSafe: (...a) => isPointSafe(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a), isPointSafe: (...a) => isPointSafe(...a),
     isPortalDeliveryPending: (...a) => isPortalDeliveryPending(...a),
-    jumpLureSlider,
-    jumpLureVal,
-    langSelect,
-    linearTurnAngleSelect,
     loadCustomZoneById: (...a) => loadCustomZoneById(...a),
     loadExternalAudioBundle: (...a) => loadExternalAudioBundle(...a),
     loadLinearRouteById: (...a) => loadLinearRouteById(...a),
     markCustomZoneCorner: (...a) => markCustomZoneCorner(...a),
     markIndoorRoomCorner2: (...a) => markIndoorRoomCorner2(...a),
     markLinearRoutePoint: (...a) => markLinearRoutePoint(...a),
-    mediaAnchor,
-    moveCustomZoneHomeHere: (...a) => moveCustomZoneHomeHere(...a),
-    nowPerf: (...a) => nowPerf(...a),
-    openLearningMenu: (...a) => openLearningMenu(...a),
-    openOutdoorImport: (...a) => openOutdoorImport(...a),
+    moveCustomZoneHomeHere: (...a) => moveCustomZoneHomeHere(...a), nowPerf: (...a) => nowPerf(...a),
+    openLearningMenu: (...a) => openLearningMenu(...a), openOutdoorImport: (...a) => openOutdoorImport(...a),
     openStartPrompt: (...a) => openStartPrompt(...a),
-    osmModeSelect,
-    osmPresetSelect,
-    outdoorAreaModeSelect,
-    outdoorImportInput,
     performCleanUpdateAndReset: (...a) => performCleanUpdateAndReset(...a),
-    pickOutdoorPosition: (...a) => pickOutdoorPosition(...a),
-    playHeadsetAck: (...a) => playHeadsetAck(...a),
+    pickOutdoorPosition: (...a) => pickOutdoorPosition(...a), playHeadsetAck: (...a) => playHeadsetAck(...a),
     playSilentUnlockBuffer: (...a) => playSilentUnlockBuffer(...a),
-    radarCanvas,
-    radiusSlider,
-    radiusVal,
     rearmIndoorSensorWatchdog: (...a) => rearmIndoorSensorWatchdog(...a),
-    reassertMediaAnchor: (...a) => reassertMediaAnchor(...a),
-    recenterIndoorHome: (...a) => recenterIndoorHome(...a),
+    recordDiag: (...a) => recordDiag(...a),
+    reassertMediaAnchor: (...a) => reassertMediaAnchor(...a), recenterIndoorHome: (...a) => recenterIndoorHome(...a),
     reconcileIndoorTargetsAfterConfigChange: (...a) => reconcileIndoorTargetsAfterConfigChange(...a),
-    renderLevelRules: (...a) => renderLevelRules(...a),
-    renderLinearRouteUI: (...a) => renderLinearRouteUI(...a),
-    renderSafeSpots: (...a) => renderSafeSpots(...a),
-    renderUI: (...a) => renderUI(...a),
+    renderLevelRules: (...a) => renderLevelRules(...a), renderLinearRouteUI: (...a) => renderLinearRouteUI(...a),
+    renderSafeSpots: (...a) => renderSafeSpots(...a), renderUI: (...a) => renderUI(...a),
     reopenWelcomeCard: (...a) => reopenWelcomeCard(...a),
     reprojectActiveCustomZone: (...a) => reprojectActiveCustomZone(...a),
     reprojectActiveLinearRoute: (...a) => reprojectActiveLinearRoute(...a),
@@ -4272,78 +3886,36 @@
     resetLinearRouteDraft: (...a) => resetLinearRouteDraft(...a),
     restartCurrentHunt: (...a) => restartCurrentHunt(...a),
     restoreIndoorFromSnapshot: (...a) => restoreIndoorFromSnapshot(...a),
-    restorePlayFocus: (...a) => restorePlayFocus(...a),
-    resumeIndoorMotion: (...a) => resumeIndoorMotion(...a),
-    safeResumeAudioContext: (...a) => safeResumeAudioContext(...a),
-    safeSpotRadiusSlider,
-    safeSpotRadiusVal,
-    savePrefs: (...a) => savePrefs(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a), resumeIndoorMotion: (...a) => resumeIndoorMotion(...a),
+    safeResumeAudioContext: (...a) => safeResumeAudioContext(...a), savePrefs: (...a) => savePrefs(...a),
     schedulePendingTutorialAction: (...a) => schedulePendingTutorialAction(...a),
-    scheduleRespawn: (...a) => scheduleRespawn(...a),
-    secSpawnCustom,
-    setGameRunning: (...a) => setGameRunning(...a),
-    setLabelWithIcon: (...a) => setLabelWithIcon(...a),
+    scheduleRespawn: (...a) => scheduleRespawn(...a), setGameRunning: (...a) => setGameRunning(...a),
     setQuickDrawerOpen: (...a) => setQuickDrawerOpen(...a),
     setQuickDrawerReturnFocusEl: (...a) => setQuickDrawerReturnFocusEl(...a),
-    setTextIfChanged: (...a) => setTextIfChanged(...a),
-    setValIfChanged: (...a) => setValIfChanged(...a),
-    simTurnStepSelect,
-    spawnMaxInput,
-    spawnMinInput,
-    spawnParkTargets: (...a) => spawnParkTargets(...a),
-    spawnPresetSelect,
-    speakSystem: (...a) => speakSystem(...a),
+    spawnParkTargets: (...a) => spawnParkTargets(...a), speakSystem: (...a) => speakSystem(...a),
     startCustomZoneRecording: (...a) => startCustomZoneRecording(...a),
     startIndoorFromCenter: (...a) => startIndoorFromCenter(...a),
     startIndoorRoomMapping: (...a) => startIndoorRoomMapping(...a),
     startLinearRouteRecording: (...a) => startLinearRouteRecording(...a),
     startMediaAnchor: (...a) => startMediaAnchor(...a),
-    startPromptCard,
     get_startPromptDraftRadiusM: () => startPromptRuntime.startPromptDraftRadiusM,
-    startPromptIndoorRadius,
-    startPromptIndoorRadiusVal,
-    startPromptOutdoorRadius,
-    startPromptOutdoorRadiusVal,
     get_startPromptSnapshot: () => startPromptRuntime.startPromptSnapshot,
-    startPromptTitle,
-    startStrideCalibration: (...a) => startStrideCalibration(...a),
-    startTutorial: (...a) => startTutorial(...a),
-    state,
-    stepSensSelect,
-    stopAllVoice: (...a) => stopAllVoice(...a),
-    stopFairytaleChorus: (...a) => stopFairytaleChorus(...a),
-    stopMediaAnchor: (...a) => stopMediaAnchor(...a),
-    stopTickLoop: (...a) => stopTickLoop(...a),
-    strideProfileSelect,
-    strideSlider,
-    strideVal,
-    switchTab: (...a) => switchTab(...a),
-    syncIndoorRadiusControls: (...a) => syncIndoorRadiusControls(...a),
+    startStrideCalibration: (...a) => startStrideCalibration(...a), startTutorial: (...a) => startTutorial(...a),
+    state, stopAllVoice: (...a) => stopAllVoice(...a), stopFairytaleChorus: (...a) => stopFairytaleChorus(...a),
+    stopMediaAnchor: (...a) => stopMediaAnchor(...a), stopTickLoop: (...a) => stopTickLoop(...a),
+    switchTab: (...a) => switchTab(...a), syncIndoorRadiusControls: (...a) => syncIndoorRadiusControls(...a),
     syncMediaSessionHandlers: (...a) => syncMediaSessionHandlers(...a),
-    syncModeCheckboxes: (...a) => syncModeCheckboxes(...a),
-    syncOutdoorModeUI: (...a) => syncOutdoorModeUI(...a),
+    syncModeCheckboxes: (...a) => syncModeCheckboxes(...a), syncOutdoorModeUI: (...a) => syncOutdoorModeUI(...a),
     syncPositionRecoveryUI: (...a) => syncPositionRecoveryUI(...a),
-    syncSessionControlRow: (...a) => syncSessionControlRow(...a),
-    syncSliderAria: (...a) => syncSliderAria(...a),
-    syncStartPromptCard: (...a) => syncStartPromptCard(...a),
-    syncWelcomeCard: (...a) => syncWelcomeCard(...a),
-    t,
-    testAudio3D: (...a) => testAudio3D(...a),
-    tick: (...a) => tick(...a),
-    toggleCallHome: (...a) => toggleCallHome(...a),
-    toggleFairytaleChorus: (...a) => toggleFairytaleChorus(...a),
-    toggleRadarEdit: (...a) => toggleRadarEdit(...a),
-    toneStyleSelect,
-    triggerRadarPeek: (...a) => triggerRadarPeek(...a),
-    tutorialStepBadge,
-    tutorialTotalSteps: (...a) => tutorialTotalSteps(...a),
-    undoCustomZoneCorner: (...a) => undoCustomZoneCorner(...a),
-    undoLinearRoutePoint: (...a) => undoLinearRoutePoint(...a),
-    updateGpsStatusUI: (...a) => updateGpsStatusUI(...a),
-    updateOsmStatusUI: (...a) => updateOsmStatusUI(...a),
-    updateSummaryBox: (...a) => updateSummaryBox(...a),
+    syncSessionControlRow: (...a) => syncSessionControlRow(...a), syncSliderAria: (...a) => syncSliderAria(...a),
+    syncStartPromptCard: (...a) => syncStartPromptCard(...a), syncWelcomeCard: (...a) => syncWelcomeCard(...a), t,
+    testAudio3D: (...a) => testAudio3D(...a), tick: (...a) => tick(...a),
+    toggleCallHome: (...a) => toggleCallHome(...a), toggleFairytaleChorus: (...a) => toggleFairytaleChorus(...a),
+    toggleRadarEdit: (...a) => toggleRadarEdit(...a), triggerRadarPeek: (...a) => triggerRadarPeek(...a),
+    tutorialTotalSteps: (...a) => tutorialTotalSteps(...a), undoCustomZoneCorner: (...a) => undoCustomZoneCorner(...a),
+    undoLinearRoutePoint: (...a) => undoLinearRoutePoint(...a), updateGpsStatusUI: (...a) => updateGpsStatusUI(...a),
+    updateOsmStatusUI: (...a) => updateOsmStatusUI(...a), updateSummaryBox: (...a) => updateSummaryBox(...a),
     validateIndoorCalibration: (...a) => validateIndoorCalibration(...a),
-    welcomeCard,
     set_startPromptDraftRadiusM: (v) => { startPromptRuntime.startPromptDraftRadiusM = v; return v; },
     set_startPromptIndoorView: (v) => { startPromptRuntime.startPromptIndoorView = v; return v; },
     registry: createControllerRegistry()
@@ -4583,98 +4155,91 @@
 
   // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext or mediaAnchor,
   // any user touch/click while running or recording immediately revives both inside a fresh gesture.
-  async function attemptAudioRecovery(opts = {}) {
-    if (audioRuntime.audioRecoveryInFlight) return audioRuntime.audioRecoveryInFlight;
-    const fromForeground = Boolean(opts && opts.fromForeground);
-    audioRuntime.audioRecoveryInFlight = (async () => {
-      await ensureAudioRunning(!fromForeground);
-      const audioReady = Boolean(audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'running');
-      if (!audioReady) {
-        if (!fromForeground) {
-          showAudioRecoveryBanner({ silent: true, skipFocus: true });
-          if (audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'interrupted') {
-            announceSR(t().audioRecoveryDesc, true);
-          } else {
-            speakSystem(t().audioRecoveryDesc, true);
-          }
-        }
-        emitLifecycleEvent('audio_recovery', () => ({ recovered: false, reason: 'audio_not_running', audioState: audioRuntime.audioCtx ? audioRuntime.audioCtx.state : 'none' }));
-        return false;
+  function handleAudioNotReady(fromForeground) {
+    if (!fromForeground) {
+      showAudioRecoveryBanner({ silent: true, skipFocus: true });
+      if (audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'interrupted') {
+        announceSR(t().audioRecoveryDesc, true);
+      } else {
+        speakSystem(t().audioRecoveryDesc, true);
       }
+    }
+    emitLifecycleEvent('audio_recovery', () => ({ recovered: false, reason: 'audio_not_running', audioState: audioRuntime.audioCtx ? audioRuntime.audioCtx.state : 'none' }));
+    return false;
+  }
 
-      // Carrying creature(s) home via Fairytale Portal: restore home guidance audio without requiring unfound targets
-      if (isPortalDeliveryPending()) {
-        const hdx = state.parkCenter.x - state.player.x;
-        const hdy = state.parkCenter.y - state.player.y;
-        const homeDist = Math.hypot(hdx, hdy);
-        try {
-          if (audioRuntime.homePanner && typeof playFairytalePortalBeacon === 'function' && homeDist > 0.35) {
-            state.lastPortalBeaconAt = nowPerf();
-            state.portalBeaconHoldUntil = 0;
-            playFairytalePortalBeacon(audioRuntime.homePanner.input, 1.0);
-          }
-          announcePortalDirection();
-        } catch (_) {
-          if (!fromForeground) {
-            showAudioRecoveryBanner({ silent: true, skipFocus: true });
-            speakSystem(t().audioRecoveryDesc, true);
-          }
-          return false;
-        }
-        hideAudioRecoveryBanner();
-        state.lastTickAt = nowPerf();
-        emitLifecycleEvent('audio_recovery', () => ({ recovered: true, path: 'portal' }));
-        if (!fromForeground) restorePlayFocus();
-        return true;
+  function tryRecoverPortalAudio(fromForeground) {
+    const homeDist = Math.hypot(state.parkCenter.x - state.player.x, state.parkCenter.y - state.player.y);
+    try {
+      if (audioRuntime.homePanner && typeof playFairytalePortalBeacon === 'function' && homeDist > 0.35) {
+        state.lastPortalBeaconAt = nowPerf();
+        state.portalBeaconHoldUntil = 0;
+        playFairytalePortalBeacon(audioRuntime.homePanner.input, 1.0);
       }
-
-      // Active hunting: verify required creature audio buffer and playback
-      audioRuntime.sfxLoadPromise = null;
-      await loadEmbeddedSfx();
-      const nearest = getNearestUnfound();
-      const activeTargets = state.targets.filter((tg) => !tg.found);
-      if (activeTargets.length === 0 && audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'running') {
-        hideAudioRecoveryBanner();
-        state.lastTickAt = nowPerf();
-        if (flushPendingTutorialActionIfReady()) {
-          if (!fromForeground) restorePlayFocus();
-          return true;
-        }
-        if (!state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
-          spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
-        }
-        if (!fromForeground) restorePlayFocus();
-        return true;
-      }
-      const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
-      if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
-        hideAudioRecoveryBanner();
-        state.lastTickAt = nowPerf();
-        flushPendingTutorialActionIfReady();
-        emitLifecycleEvent('audio_recovery', () => ({ recovered: true, path: 'sfx' }));
-        if (!fromForeground) restorePlayFocus();
-        return true;
-      }
+      announcePortalDirection();
+    } catch (_) {
       if (!fromForeground) {
         showAudioRecoveryBanner({ silent: true, skipFocus: true });
         speakSystem(t().audioRecoveryDesc, true);
       }
       return false;
+    }
+    hideAudioRecoveryBanner();
+    state.lastTickAt = nowPerf();
+    emitLifecycleEvent('audio_recovery', () => ({ recovered: true, path: 'portal' }));
+    if (!fromForeground) restorePlayFocus();
+    return true;
+  }
+
+  function finishRecoveredAudio(fromForeground, path) {
+    hideAudioRecoveryBanner();
+    state.lastTickAt = nowPerf();
+    if (path) emitLifecycleEvent('audio_recovery', () => ({ recovered: true, path }));
+    if (!fromForeground) restorePlayFocus();
+    return true;
+  }
+
+  async function tryRecoverActiveHuntAudio(fromForeground) {
+    audioRuntime.sfxLoadPromise = null;
+    await loadEmbeddedSfx();
+    const nearest = getNearestUnfound();
+    const activeTargets = state.targets.filter((tg) => !tg.found);
+    if (activeTargets.length === 0 && audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'running') {
+      if (!flushPendingTutorialActionIfReady() && !state.pendingRespawns.length && !state.deferredPortalRespawn && !state.introAwaitingChoice) {
+        spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
+      }
+      return finishRecoveredAudio(fromForeground, null);
+    }
+    const allBuffersReady = activeTargets.length > 0 && activeTargets.every((tg) => Boolean(getCreatureSfxBuffer(tg.arch)));
+    if (allBuffersReady && nearest && nearest.target && playCreatureSfx(nearest.target, 1.0)) {
+      flushPendingTutorialActionIfReady();
+      return finishRecoveredAudio(fromForeground, 'sfx');
+    }
+    if (!fromForeground) {
+      showAudioRecoveryBanner({ silent: true, skipFocus: true });
+      speakSystem(t().audioRecoveryDesc, true);
+    }
+    return false;
+  }
+
+  async function attemptAudioRecovery(opts = {}) {
+    if (audioRuntime.audioRecoveryInFlight) return audioRuntime.audioRecoveryInFlight;
+    const fromForeground = Boolean(opts && opts.fromForeground);
+    audioRuntime.audioRecoveryInFlight = (async () => {
+      await ensureAudioRunning(!fromForeground);
+      if (!(audioRuntime.audioCtx && audioRuntime.audioCtx.state === 'running')) {
+        return handleAudioNotReady(fromForeground);
+      }
+      if (isPortalDeliveryPending()) return tryRecoverPortalAudio(fromForeground);
+      return tryRecoverActiveHuntAudio(fromForeground);
     })().finally(() => {
       audioRuntime.audioRecoveryInFlight = null;
     });
     return audioRuntime.audioRecoveryInFlight;
   }
 
-
-
   // Development-only deterministic simulation & inspection API (invisible in normal play)
-  const _mod_OpsDevApi = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./ops-dev-api.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsDevApi);
-  if (!_mod_OpsDevApi || typeof _mod_OpsDevApi.createOpsDevApiController !== 'function') {
-    throw new Error('SoundSeekers requires game/ops-dev-api.js to be loaded before game/app.js');
-  }
+  const _mod_OpsDevApi = loadModule('OpsDevApi', './ops-dev-api.js', 'createOpsDevApiController');
   const _OpsDevApi = _mod_OpsDevApi.createOpsDevApiController({
     CREATURES,
     DEV_SIM_ENABLED,
@@ -4801,18 +4366,8 @@
   // =========================================================================
   // 13. Learn the Sounds, Practise a Skill & "What Did I Just Hear?"
   // =========================================================================
-  const _mod_LearnAudioPractice = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./learn-audio-practice.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.LearnAudioPractice);
-  if (!_mod_LearnAudioPractice || typeof _mod_LearnAudioPractice.createLearnAudioPracticeController !== 'function') {
-    throw new Error('SoundSeekers requires game/learn-audio-practice.js to be loaded before game/app.js');
-  }
-  const _mod_LearnHubController = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./learn-hub-controller.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.LearnHubController);
-  if (!_mod_LearnHubController || typeof _mod_LearnHubController.createLearnHubController !== 'function') {
-    throw new Error('SoundSeekers requires game/learn-hub-controller.js to be loaded before game/app.js');
-  }
+  const _mod_LearnAudioPractice = loadModule('LearnAudioPractice', './learn-audio-practice.js', 'createLearnAudioPracticeController');
+  const _mod_LearnHubController = loadModule('LearnHubController', './learn-hub-controller.js', 'createLearnHubController');
   const _learnSharedDeps = {
     $, state, storage, t, CREATURES, I18N, HELP_CONTENT, HljodleitRules, DEV_SIM_ENABLED,
     SOUND_CATEGORIES, SOUND_LESSONS, SOUND_QUIZ_ITEMS, PRACTICE_EXERCISES,
@@ -4857,12 +4412,7 @@
   // =========================================================================
   // 14. Interactive Fairytale Story Player & Character Reactions (Phase 1)
   // =========================================================================
-  const _mod_StoryPlayer = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./story-player.js')
-    : (window.SoundSeekersModules && window.SoundSeekersModules.StoryPlayer);
-  if (!_mod_StoryPlayer || typeof _mod_StoryPlayer.createStoryPlayerController !== 'function') {
-    throw new Error('SoundSeekers requires game/story-player.js to be loaded before game/app.js');
-  }
+  const _mod_StoryPlayer = loadModule('StoryPlayer', './story-player.js', 'createStoryPlayerController');
   const _storyPlayer = _mod_StoryPlayer.createStoryPlayerController({
     $, state, storage, t, Llearn: (...a) => Llearn(...a), StoryBank, sounds, voice, DEV_SIM_ENABLED,
     announceSR: (...a) => announceSR(...a), speakSystem: (...a) => speakSystem(...a),
@@ -4885,7 +4435,7 @@
 
 
   if ($('btnOfflinePrepare')) {
-    $('btnOfflinePrepare').addEventListener('click', () => {
+    appListenerRegistry.on($('btnOfflinePrepare'), 'click', () => {
       prepareOfflineAudioForLang(state.lang);
     });
   }
@@ -4930,7 +4480,7 @@
   // Boot cleanly in Icelandic (Indoor Mode by default, restoring saved preferences)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     if (typeof navigator.serviceWorker.addEventListener === 'function') {
-      navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+      appListenerRegistry.on(navigator.serviceWorker, 'message', handleServiceWorkerMessage);
     }
     navigator.serviceWorker.register('./sw.js').then(() => {
       prepareOfflineAudioForLang(state.lang);
@@ -4967,7 +4517,9 @@
       }
       if (warnTxt) speakSystem(warnTxt, false);
     }
-  } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+  } catch (err) {
+    recordDiag('storage', `boot_status_banner_failed: ${err && err.message ? err.message : String(err)}`);
+  }
   tryImportShareFromUrl();
   try {
     if (typeof location !== 'undefined' && /[?&]clean=/.test(location.search || '') && typeof history !== 'undefined' && typeof history.replaceState === 'function') {

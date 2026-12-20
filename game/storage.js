@@ -252,8 +252,14 @@
     var warnedSessionOnly = false;
     var onStatusChange = typeof cfg.onStatusChange === 'function' ? cfg.onStatusChange : null;
     var onCorruptRead = typeof cfg.onCorruptRead === 'function' ? cfg.onCorruptRead : null;
+    var onError = typeof cfg.onError === 'function' ? cfg.onError : null;
     var knownChapters = cfg.knownChapters || null;
     var PROBE_KEY = '__soundseekers_storage_probe_v1__';
+
+    function reportStorageError(op, key, err) {
+      if (!onError) return;
+      try { onError(op, key, err); } catch (_) { void _; /* isolation guard around caller-supplied onError */ }
+    }
 
     /**
      * Preserve a corrupt raw JSON payload under `<key>__corrupt_backup` before
@@ -328,7 +334,7 @@
         delete memCache[k];
         delete dirtyKeys[k];
         if (store && typeof store.removeItem === 'function') {
-          try { store.removeItem(k); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+          try { store.removeItem(k); } catch (err) { reportStorageError('clearOwnKeys_remove_failed', k, err); }
         }
       }
     }
@@ -412,7 +418,9 @@
               store.setItem(k, memCache[k]);
               delete dirtyKeys[k];
               continue;
-            } catch (__) { void __; /* expected optional API / best-effort teardown */ }
+            } catch (retryErr) {
+              reportStorageError('flush_retry_failed', k, retryErr);
+            }
           }
           allOk = false;
         }
@@ -476,7 +484,9 @@
               notifyStorageStatus('durable');
             }
             return true;
-          } catch (__) { void __; /* expected optional API / best-effort teardown */ }
+          } catch (retryErr) {
+            reportStorageError('safeSet_retry_failed', key, retryErr);
+          }
         }
         dirtyKeys[key] = true;
         notifyStorageStatus(isQuotaError(err) ? 'session_memory' : 'unavailable');

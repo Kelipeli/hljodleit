@@ -171,3 +171,65 @@ test('verified dead wiring props are removed and app.js applies pure indoor watc
   assert.ok(!src.includes('_indoorSessionEngine.rearmWatchdog('), 'app.js should not call mutating rearmWatchdog');
   assert.ok(!src.includes('_indoorSessionEngine.recordMotionGap('), 'app.js should not call mutating recordMotionGap');
 });
+
+test('app.js routes all DOM/SW/window listeners through registries, uses loadModule, and wires narrow dom/a11y ports', () => {
+  const src = readAppJs();
+  assert.ok(src.includes('function loadModule('), 'app.js must define loadModule helper');
+  assert.ok(src.includes('const appListenerRegistry = createControllerRegistry();'), 'app.js must define appListenerRegistry');
+  assert.ok(src.includes('const safeSpotListRegistry = createControllerRegistry();'), 'app.js must define safeSpotListRegistry');
+  assert.ok(src.includes('function disposeApp()'), 'app.js must define disposeApp()');
+  assert.equal((src.match(/\.addEventListener\(/g) || []).length, 0, 'app.js must have 0 raw .addEventListener( calls');
+  assert.ok(src.includes('safeSpotListRegistry.dispose();'), 'renderSafeSpots must dispose dynamic listeners before re-render');
+
+  // Verify UiLanguage and UiSettingsBindings use narrow dom + a11y ports in app.js
+  const langStart = src.indexOf('createUiLanguageController({');
+  const langEnd = src.indexOf('});', langStart);
+  const langBlock = src.slice(langStart, langEnd);
+  assert.ok(/\bdom\b/.test(langBlock), 'UiLanguage must receive dom port');
+  assert.ok(/a11y:\s*a11yPort/.test(langBlock), 'UiLanguage must receive a11y port');
+  assert.ok(!/\bbtnStart\b/.test(langBlock), 'UiLanguage must not receive raw btnStart DOM prop');
+
+  const sbStart = src.indexOf('createUiSettingsBindingsController({');
+  const sbEnd = src.indexOf('});', sbStart);
+  const sbBlock = src.slice(sbStart, sbEnd);
+  assert.ok(/\bdom\b/.test(sbBlock), 'UiSettingsBindings must receive dom port');
+  assert.ok(/a11y:\s*a11yPort/.test(sbBlock), 'UiSettingsBindings must receive a11y port');
+  assert.ok(!/\bradarCanvas\b/.test(sbBlock), 'UiSettingsBindings must not receive raw radarCanvas DOM prop');
+  assert.ok(!/\bchkModeIndoor\b/.test(sbBlock), 'UiSettingsBindings must not receive raw chkModeIndoor DOM prop');
+
+  // Verify dom.get(id) caching & radarCanvas->'radar' mapping in UiSettingsBindings
+  const UiSettingsBindingsMod = require('../game/ui-settings-bindings.js');
+  const requestedIds = [];
+  const fakeRadar = {
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    width: 100,
+    height: 100
+  };
+  const cache = new Map();
+  const domPort = {
+    get(id) {
+      requestedIds.push(id);
+      if (id === 'radar') return fakeRadar;
+      return cache.get(id) || null;
+    }
+  };
+  const reg = UiA11yMod.createListenerRegistry();
+  const sbCtrl = UiSettingsBindingsMod.createUiSettingsBindingsController({
+    state: { mode: 'indoor', lang: 'en', targets: [], pendingRespawns: [], player: { x: 0, y: 0, heading: 0 }, osm: { mode: 'off' }, linearRoute: {}, customZone: {} },
+    dom: domPort,
+    a11y: { setTextIfChanged: () => {}, setValIfChanged: () => {}, setLabelWithIcon: () => {} },
+    registry: reg
+  });
+  const prevDoc = globalThis.document;
+  globalThis.document = { activeElement: null, hidden: false, body: { classList: { add() {}, remove() {} } }, addEventListener() {}, removeEventListener() {} };
+  try {
+    sbCtrl.bind();
+    assert.ok(requestedIds.includes('radar'), 'UiSettingsBindings must resolve radar via dom.get("radar")');
+    sbCtrl.dispose();
+    assert.equal(reg.size(), 0);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

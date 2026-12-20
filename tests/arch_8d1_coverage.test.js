@@ -881,6 +881,8 @@ test('ui-language: applyLanguage updates is/en/da, OSM preset options, slider ar
       renderMovementCard: noop,
       playActiveMovementAudio: noop,
       renderCollection: () => events.push('renderCollection'),
+      introNextActionCard: null,
+      btnMovementStep: null,
       renderUI: noop,
       isBrowsingMenus: () => true
     });

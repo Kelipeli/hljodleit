@@ -212,7 +212,7 @@
     return Number.isFinite(gain) ? gain : 1.0;
   }
 
-  function base64ToArrayBuffer(b64) {
+  function base64ToArrayBuffer(b64, onError) {
     if (typeof b64 !== 'string') return new ArrayBuffer(0);
     const cleaned = b64.replace(/\s+/g, '');
     if (!cleaned || cleaned.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned)) {
@@ -229,7 +229,11 @@
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         return bytes.buffer;
       }
-    } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+    } catch (err) {
+      if (typeof onError === 'function') {
+        try { onError(err); } catch (_) { void _; /* isolation guard around caller-supplied onError */ }
+      }
+    }
     return new ArrayBuffer(0);
   }
 

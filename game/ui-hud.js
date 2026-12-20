@@ -9,6 +9,10 @@
 (function (root) {
   'use strict';
 
+  const _SpatialGeo = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('../engine/spatial-geometry.js')
+    : (root && root.AudioGameEngine && root.AudioGameEngine.SpatialGeometry);
+
   function _createLocalRegistry() {
     const entries = [];
     function on(target, type, listener, options) {
@@ -317,7 +321,7 @@
     if (Array.isArray(srcOsm.parks)) osm.parks = srcOsm.parks;
     if (Array.isArray(srcOsm.paths)) {
       osm.paths = srcOsm.paths;
-      osm.sampledPaths = _c.deps.Geo.sampleOsmPaths({ active: true, paths: osm.paths }, 4.0);
+      osm.sampledPaths = (_c.deps.Geo || _SpatialGeo).sampleOsmPaths({ active: true, paths: osm.paths }, 4.0);
     }
     if (Array.isArray(srcOsm.hazards)) osm.hazards = srcOsm.hazards;
     if (Array.isArray(srcOsm.streetLines)) osm.streetLines = srcOsm.streetLines;
@@ -574,7 +578,7 @@
           const a = _c.deps.CREATURES.find((x) => x.id === c.id);
           return a ? a.names[_c.deps.state.lang] : c.id;
         }).join(', ');
-        const homeRel = _c.deps.relativeAngleDeg(geom.homeDx, geom.homeDy, _c.deps.state.player.heading);
+        const homeRel = (_c.deps.relativeAngleDeg || (_SpatialGeo && _SpatialGeo.relativeAngleDeg))(geom.homeDx, geom.homeDy, _c.deps.state.player.heading);
         _c.deps.setLabelWithIcon(_c.deps.portalBannerTitle, isExp ? L.explorerPortalBannerTitle(geom.carriedCount, geom.portalCap) : L.portalBannerTitle(geom.carriedCount, geom.portalCap));
         const portalSub = (isExp && typeof L.explorerPortalBannerSub === 'function')
           ? L.explorerPortalBannerSub(carriedNames, _c.deps.distancePhrase(geom.homeDist), _c.deps.directionPhrase(homeRel))
@@ -583,7 +587,7 @@
         if (_c.deps.btnDeliverPortal) _c.deps.setLabelWithIcon(_c.deps.btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
       }
       if (_c.deps.indoorBoundaryBanner && geom.showIndoorBoundaryBanner) {
-        const homeRel = _c.deps.relativeAngleDeg(geom.homeDx, geom.homeDy, _c.deps.state.player.heading);
+        const homeRel = (_c.deps.relativeAngleDeg || (_SpatialGeo && _SpatialGeo.relativeAngleDeg))(geom.homeDx, geom.homeDy, _c.deps.state.player.heading);
         if (_c.deps.indoorBoundaryTitle && L.indoorBoundaryTitle) _c.deps.setTextIfChanged(_c.deps.indoorBoundaryTitle, L.indoorBoundaryTitle);
         if (_c.deps.indoorBoundarySub && L.indoorBoundarySub) _c.deps.setTextIfChanged(_c.deps.indoorBoundarySub, L.indoorBoundarySub(_c.deps.directionPhrase(homeRel)));
         if (_c.deps.btnResetCenterNow && L.resetCenterNowBtn) _c.deps.setTextIfChanged(_c.deps.btnResetCenterNow, L.resetCenterNowBtn);
@@ -690,8 +694,8 @@
   }
 
   function _renderNearestTargetControls(_c, L, nearest, capR, force) {
-    const rel = _c.deps.relativeAngleDeg(nearest.dx, nearest.dy, _c.deps.state.player.heading);
-    const clock = _c.deps.clockFaceFromRelDeg(rel);
+    const rel = (_c.deps.relativeAngleDeg || (_SpatialGeo && _SpatialGeo.relativeAngleDeg))(nearest.dx, nearest.dy, _c.deps.state.player.heading);
+    const clock = (_c.deps.clockFaceFromRelDeg || (_SpatialGeo && _SpatialGeo.clockFaceFromRelDeg))(rel);
     const name = nearest.target.arch.names[_c.deps.state.lang];
     const isIndoor = _c.deps.state.mode === 'indoor';
     const distStr = isIndoor ? nearest.dist.toFixed(1) : String(Math.round(nearest.dist));
@@ -826,7 +830,7 @@
 
       if (_c.deps.state.showHud || force) _renderLevelHud(_c, L, rules, now);
       if (_c.deps.state.showStats || force) {
-        const h = Math.round(_c.deps.normalizeDeg(_c.deps.state.player.heading));
+        const h = Math.round((_c.deps.normalizeDeg || (_SpatialGeo && _SpatialGeo.normalizeDeg))(_c.deps.state.player.heading));
         _c.deps.setTextIfChanged(_c.deps.statHeading, `${h}° ${_c.deps.cardinalFromDeg(h)}`);
         if (_c.deps.state.tutorialStep > 0) {
           _c.deps.setTextIfChanged(_c.deps.$('lblFound'), L.found);
