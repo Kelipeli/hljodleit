@@ -232,3 +232,26 @@ test('core-event-tap isolates throwing subscribers, routes errors to onError, an
   assert.equal(tap.subscriberCount(), 0);
   assert.equal(seen.length, 2);
 });
+
+test('core-event-tap recursively freezes cross-realm vm plain objects and arrays', () => {
+  const vm = require('node:vm');
+  const tap = EventTapMod.createEventTap();
+  let received = null;
+  const unsub = tap.subscribe((evt) => { received = evt; });
+
+  const foreignPayload = vm.runInNewContext('({ nested: { x: 1 }, list: [1, 2], createdAt: new Date(0) })');
+  tap.emit(EventTapMod.EVENT_TYPES.HUNT_STARTED, foreignPayload, 2000);
+
+  assert.equal(Object.isFrozen(received), true);
+  assert.equal(Object.isFrozen(received.payload), true);
+  assert.equal(Object.isFrozen(received.payload.nested), true);
+  assert.equal(Object.isFrozen(received.payload.list), true);
+  assert.throws(() => {
+    'use strict';
+    received.payload.nested.x = 99;
+  }, TypeError);
+  assert.equal(received.payload.nested.x, 1);
+
+  unsub();
+  tap.dispose();
+});

@@ -29,7 +29,7 @@
     if (Array.isArray(val)) return true;
     if (typeof val !== 'object' || val === null) return false;
     const proto = Object.getPrototypeOf(val);
-    return proto === Object.prototype || proto === null;
+    return proto === null || proto === Object.prototype || Object.getPrototypeOf(proto) === null;
   }
 
   /**

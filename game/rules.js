@@ -92,27 +92,30 @@
     var graceSec = cfg.graceSec;
     var timeScale = profile.timeScale;
 
-    if (diff === 'easy') {
+    if (profile.allowEscape === false) {
       // Easy beta rules: stationary creatures, no time-based escapes, and max 2 simultaneous unless overridden.
-      wanderSpeed = 0;
+      wanderSpeed = typeof profile.wanderSpeed === 'number' ? profile.wanderSpeed : 0;
       latePolicy = 'full';
       graceSec = 0;
-    } else if (diff === 'medium') {
-      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
-    } else if (diff === 'hard') {
-      wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
-      captureScale = Math.min(captureScale, profile.captureCap);
-      latePolicy = 'escape';
-      graceSec = 0;
+    } else {
+      if (typeof profile.wanderFloor === 'number') wanderSpeed = Math.max(wanderSpeed, profile.wanderFloor);
+      if (typeof profile.captureCap === 'number') captureScale = Math.min(captureScale, profile.captureCap);
+      if (profile.forceEscape) {
+        latePolicy = 'escape';
+        graceSec = 0;
+      }
     }
 
+    if (typeof profile.riddleTier === 'string' && Object.prototype.hasOwnProperty.call(tierRank, profile.riddleTier)) {
+      if (tierRank[riddleTier] < tierRank[profile.riddleTier]) riddleTier = profile.riddleTier;
+    }
     if (riddleDiff === 'medium') {
       if (tierRank[riddleTier] < tierRank.medium) riddleTier = 'medium';
     } else if (riddleDiff === 'hard') {
       riddleTier = 'hard';
     }
 
-    if (o.ageProfile === 'adult' && diff !== 'hard') {
+    if (o.ageProfile === 'adult' && !profile.forceEscape) {
       latePolicy = 'full';
       graceSec = 0;
     }

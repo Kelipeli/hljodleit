@@ -222,6 +222,35 @@ test('rules.js resolveRiddleDifficulty decouples riddle tier from movement diffi
   assert.equal(hardBase.captureScale, 0.8);
 });
 
+test('rules.js computeActiveLevelRules applies profile fields consistently across levels and age profiles', () => {
+  for (let level = 1; level <= 6; level += 1) {
+    for (const ageProfile of ['under6', 'age6to12', 'adult']) {
+      const easy = RulesMod.computeActiveLevelRules({ level, difficulty: 'easy', ageProfile });
+      assert.equal(easy.wanderSpeed, 0);
+      assert.equal(easy.latePolicy, 'full');
+      assert.equal(easy.graceSec, 0);
+      assert.ok(easy.maxActive <= 2);
+
+      const med = RulesMod.computeActiveLevelRules({ level, difficulty: 'medium', ageProfile });
+      assert.ok(med.wanderSpeed >= 0.55);
+      if (ageProfile === 'adult' || ageProfile === 'under6') {
+        assert.equal(med.latePolicy, 'full');
+      }
+
+      const hard = RulesMod.computeActiveLevelRules({ level, difficulty: 'hard', ageProfile });
+      assert.ok(hard.wanderSpeed >= 1.05);
+      assert.ok(hard.captureScale <= 0.8);
+      assert.equal(hard.riddleTier, 'hard');
+      if (ageProfile === 'under6') {
+        assert.equal(hard.latePolicy, 'full');
+      } else {
+        assert.equal(hard.latePolicy, 'escape');
+        assert.equal(hard.graceSec, 0);
+      }
+    }
+  }
+});
+
 test('rules.js calculateCatchScore covers under6, adult, and age6to12 policies', () => {
   const under6 = RulesMod.calculateCatchScore({
     ageProfile: 'under6',
