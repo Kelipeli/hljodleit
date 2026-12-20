@@ -449,7 +449,9 @@ describe('Work Package 3 — Gameplay Reliability, Outdoor GPS Safety & Privacy'
         await env.dev.gps.start();
         env.dev.gps.emitFix({ lat: 64.1973, lon: -21.8421, accuracy: 8 });
         const fs = require('node:fs');
-        const appSrc = fs.readFileSync(require('node:path').join(__dirname, '..', 'game', 'app.js'), 'utf8');
+        const path = require('node:path');
+        const gameDir = path.join(__dirname, '..', 'game');
+        const appSrc = fs.readdirSync(gameDir).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(gameDir, f), 'utf8')).join('\n');
         assert.doesNotMatch(appSrc, /state\.permissions\.geo\b/, 'Must use state.permissions.geolocation, never state.permissions.geo');
       } finally { env.cleanup(); }
     });

@@ -41,16 +41,20 @@ test.describe('Game Layer Unit Tests: game/i18n.js + game/content.js', () => {
     assert.ok(OSM_PRESETS.klambratun && OSM_PRESETS.klambratun.lat);
   });
 
-  test('verifies every L.<key> and t().<key> referenced in game/app.js exists in is, en, and da', () => {
-    const appSrc = fs.readFileSync(path.join(__dirname, '..', 'game', 'app.js'), 'utf8');
+  test('verifies every L.<key> and t().<key> referenced in game/*.js exists in is, en, and da', () => {
+    const gameDir = path.join(__dirname, '..', 'game');
+    const gameFiles = fs.readdirSync(gameDir).filter((f) => f.endsWith('.js')).sort();
     const missing = [];
-    const lines = appSrc.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      for (const m of lines[i].matchAll(/\b(?:L|t\(\))\.([A-Za-z0-9_]+)/g)) {
-        const key = m[1];
-        for (const lang of ['is', 'en', 'da']) {
-          if (!(key in I18nMod.I18N[lang])) {
-            missing.push(`${lang}.${key} (game/app.js:${i + 1})`);
+    for (const fname of gameFiles) {
+      const appSrc = fs.readFileSync(path.join(gameDir, fname), 'utf8');
+      const lines = appSrc.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        for (const m of lines[i].matchAll(/\b(?:L|t\(\))\.([A-Za-z0-9_]+)/g)) {
+          const key = m[1];
+          for (const lang of ['is', 'en', 'da']) {
+            if (!(key in I18nMod.I18N[lang])) {
+              missing.push(`${lang}.${key} (game/${fname}:${i + 1})`);
+            }
           }
         }
       }

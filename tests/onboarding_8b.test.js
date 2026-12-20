@@ -247,7 +247,8 @@ describe('Assignment 8B — Onboarding, Tutorial, Accessibility & Calibration Im
       const dAfter = Math.hypot(env2.dev.getState().targets[0].x, env2.dev.getState().targets[0].y);
       assert.ok(dAfter < dBefore - 0.5, `Manual beckon must move target closer (${dBefore} -> ${dAfter})`);
       // Check source guarantees manual beckon pulls lastPlayedAt forward and GPS denial drops stale gps_denied clip
-      const appSrc = fs.readFileSync(path.resolve(__dirname, '..', 'game', 'app.js'), 'utf8');
+      const gameDir = path.resolve(__dirname, '..', 'game');
+      const appSrc = fs.readdirSync(gameDir).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(gameDir, f), 'utf8')).join('\n');
       assert.ok(/speakSystem\(msg,\s*true,\s*\[`name_\$\{tg\.arch\.id\}`,\s*'beckoned'\]\);\s*tg\.lastPlayedAt\s*=\s*Math\.min/.test(appSrc));
       assert.ok(!/speakSystem\(t\(\)\.msgGpsDenied,\s*true,\s*\['gps_denied'\]\)/.test(appSrc));
       assert.ok(/speakSystem\(`\$\{t\(\)\.msgMotionDeniedOutdoor\}\s*\$\{t\(\)\.msgGpsWait\}`,\s*true,\s*null\)/.test(appSrc));

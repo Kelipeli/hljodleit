@@ -259,7 +259,7 @@
     return (sfxId && sfxNormGains && Number.isFinite(sfxNormGains[sfxId])) ? sfxNormGains[sfxId] : defaultGain;
   }
 
-  function getCreatureFact(creatureOrId, lang = state.lang) {
+  function getCreatureFact(creatureOrId, lang = (typeof state !== 'undefined' && state ? state.lang : 'is')) {
     const c = typeof creatureOrId === 'string' ? getCreatureById(creatureOrId, false) : creatureOrId;
     const id = typeof creatureOrId === 'string' ? creatureOrId : (c && c.id);
     const fromObj = c && c.facts && (c.facts[lang] || c.facts.en || c.facts.is);
@@ -271,224 +271,24 @@
   // =========================================================================
   // 5. Game State & Embedded Piper/SFX Audio Engine
   // =========================================================================
-  const state = {
-    lang: 'is',
-    difficulty: 'easy', // 'easy' | 'medium' | 'hard'
-    playRadiusM: 35, // Configurable 12m–150m
-    running: false,
-    hasStartedOnce: false,
-    mode: 'indoor', // Default starting state: 'indoor' | 'sim' (Phone) | 'gps' (Outdoor)
-    activeTab: 'play', // 'play' | 'collection' | 'settings'
-    displayMode: 'simple', // 'simple' | 'visual'
-    showRadar: false,
-    showHud: false,
-    showStats: false,
-    showCreatures: false,
-    showComputerControls: false,
-    simTurnStepDeg: 15,
-    indoorRadiusM: 5.0,
-    indoorCatchRadiusM: 1.0,
-    jumpLureM: 0.50,
-    indoorStepSens: 'medium', // 'very_light' | 'light' | 'medium' | 'firm'
-    ageProfile: 'age6to12',   // 'under6' | 'age6to12' | 'adult'
-    quickDrawerOpen: false,
-    indoorStepTick: true,
-    indoorHeadingMode: 'gyro', // 'gyro' (3D Gyro default indoors, ignores metal) | 'compass' (CoreMotion/Auto)
-    hasOrientationHeading: false,
-    lastOrientationAt: 0,
-    lastOrientationPacketAt: 0,
-    lastMotionEventAt: 0,
-    lastGyroValidAt: 0,
-    indoorSensorWatchdogAnchorAt: 0,
-    indoorSensorGapWindow: [],
-    strideProfile: 'child_older', // 'child_young' | 'child_older' | 'adult' | 'custom'
-    adaptiveStride: true,
-    personalStrideM: null,
-    personalSwingRef: null,
-    personalStrideSource: null, // 'calibrated' | 'manual' | null
-    strideActiveSource: 'age_default', // 'age_default' | 'preset' | 'manual' | 'calibrated'
-    lastUiRenderAt: 0,
-    player: { x: 0, y: 0, heading: 0 },
-    parkCenter: { x: 0, y: 0 },
-    strideM: 0.52,
-    indoorOriginDeg: null,
-    lastBeckonAt: -Infinity,
-    lastNoSafeSpawnAnnouncedAt: -Infinity,
-    tutorialStartDist: 0,
-    radarEditMode: false,
-    safeSpots: [],
-    osm: {
-      mode: 'parks_paths',
-      avoidStairs: true,
-      preset: '',
-      active: false,
-      isOfflinePack: false,
-      autoOfflinePack: '',
-      autoFlippedPathsOnly: false,
-      statusKey: 'osmStatusIdle',
-      statusArgs: [],
-      parks: [],
-      paths: [],
-      hazards: [],
-      streetLines: [],
-      majorStreetLines: [],
-      barrierLines: [],
-      stairPaths: [],
-      counts: { parks: 0, paths: 0, hazards: 0, stairs: 0 },
-      origin: null,
-      fetchedCenter: null,
-      fetchedRadiusM: 120,
-      lastAutoFetchAt: 0
-    },
-    outdoorAreaMode: 'radius', // 'radius' | 'area' | 'custom' | 'linear'
-    indoorPlayMode: 'radius', // 'radius' | 'room'
-    hasPlayedIndoorBefore: false,
-    introHuntCompleted: false,
-    introAwaitingChoice: false,
-    indoorTrackingConfidence: 'reliable', // 'reliable' | 'interrupted' | 'confirm_required'
-    unobservedMotionWhileSuspended: false,
-    hiddenAtMs: null,
-    hasPlayedOutdoorBefore: false,
-    sessionConfigured: false,
-    indoorStarting: false,
-    starTokens: 0,
-    indoorRoom: {
-      phase: 'idle', // 'idle' | 'wall1' | 'wall2'
-      wall1M: 0,
-      wall2M: 0,
-      widthM: 0,
-      lengthM: 0,
-      halfW: 0,
-      halfL: 0,
-      legDistM: 0,
-      legSteps: 0
-    },
-    strideCal: {
-      active: false,
-      steps: 0,
-      targetDistM: 5.0
-    },
-    outdoorSpawnMinM: 15,
-    outdoorSpawnMaxM: 30, // 0 = exact distance (outdoorSpawnMinM)
-    walkGoalCount: 0, // 0 = off | 3 | 5 | 8 outdoor rescues
-    walkGoalProgress: 0,
-    gpsOrigin: null,
-    gpsOriginAccuracy: Infinity,
-    gpsAccuracy: null,
-    gpsLatestLatLon: null,
-    gpsReceiptLagMs: 0,
-    lastDisplayedReady: null,
-    lastGpsMoveAt: 0,
-    lastOutdoorStepAt: 0,
-    outdoorMotionSeenAt: 0,
-    customZone: {
-      phase: 'idle', // 'idle' | 'recording' | 'choose_home'
-      draftCorners: [], // [{ lat, lon, acc }]
-      draftMetrics: null,
-      announcedLoopClose: false,
-      activeZoneId: null,
-      activeZone: null, // { id, name, corners, home, homeMode, widthM, heightM, areaM2 }
-      localPoly: [],    // [{ x, y }] projected in state.gpsOrigin
-      metrics: null
-    },
-    linearRoute: {
-      recording: false,
-      turnAngleDeg: 25, // 25 | 45 | 90
-      draftPoints: [],  // [{ lat, lon, acc, auto }]
-      refBearingDeg: null,
-      prevLegPt: null,  // trailing ~6m point used to detect clean turn apexes
-      activeRouteId: null,
-      activeRoute: null, // { id, name, points, turnAngleDeg, lengthM }
-      localLine: [],     // [{ x, y }] projected in state.gpsOrigin
-      lastEndpointReached: null, // 'start' | 'end' | null
-      leftStartEnough: false,
-      lastEndAnnouncedAt: 0
-    },
-    lastShareUrl: '',
-    gpsWatchId: null,
-    gpsStarting: false,
-    gpsSignalLost: false,
-    indoorFallbackControls: false,
-    permissions: { geolocation: 'prompt', orientation: 'prompt', motion: 'prompt' },
-    hasAbsoluteCompass: false,
-    wakeLock: null,
-    targets: [],
-    activeRiddle: null,
-    activeMovement: null,
-    movementChallengesEnabled: true,
-    movementOpenedAt: 0,
-    movementHintTimerId: null,
-    usedMovementIds: {},
-    tutorialStep: 0, // 0 = off, 1 = turn, 2 = hint, 3 = walk, 4 = riddle
-    tutorialTimerId: null,
-    tutorialPendingAction: null,
-    lastTickAt: nowPerf(),
-    lastAlignChimeAt: 0,
-    lastHomePulseAt: 0,
-    lastBoundaryWarnAt: 0,
-    lastShakeAt: 0,
-    roundStartedAt: nowEpoch(),
-    roundHints: 0,
-    roundAttempts: 0,
-    score: 0,
-    level: 1,
-    streak: 0,
-    catchesTotal: 0,
-    levelCatches: 0,
-    roundEscapes: 0,
-    hintsSinceLastCatch: 0,
-    pendingRespawns: [],
-    hudFlashText: '',
-    hudFlashType: '',
-    hudFlashUntil: 0,
-    levelBannerOpen: false,
-    levelBannerAutoCloseAt: 0,
-    levelVoiceTimerId: null,
-    riddleAudioTimerId: null,
-    collectionPreviewTimerId: null,
-    collectionPreviewPlaying: false,
-    collectionChorusPlaying: false,
-    collectionChorusTimers: [],
-    collectionChorusNodes: [],
-    activeCountPref: 'auto', // 'auto' | '1'..'5'
-    dirStyle: 'clock',       // 'clock' | 'simple'
-    distStyle: 'meters',     // 'meters' | 'words'
-    headingMode: 'compass',  // 'compass' | 'auto' | 'course'
-    headsetMode: 'handsfree', // 'handsfree' | 'pausesafe' | 'off'
-    riddleOpenedAt: 0,
-    lastHeadsetActionAt: 0,
-    lastMediaMetaAt: 0,
-    headingOffsetDeg: 0,
-    lastRawCompassDeg: null,
-    riddlesUserOverride: null, // null | 'on' | 'off'
-    usedRiddleKeys: {},
-    callHomeActive: false,
-    lastCallHomePulseAt: 0,
-    homePortalOverride: null, // null (auto: ON Indoor, OFF Outdoor/Sim) | 'on' | 'off'
-    carriedCreatures: [],
-    portalDeliveredTotal: 0,
-    portalAnnouncedNear: false,
-    lastPortalBeaconAt: 0,
-    deferredPortalRespawn: null,
-    voiceSeqId: 0,
-    om: {
-      walkedMetersTotal: 0,
-      walkedSinceCatch: 0,
-      leftCatches: 0,
-      leftSecSum: 0,
-      rightCatches: 0,
-      rightSecSum: 0,
-      efficiencies: [],
-      events: []
-    },
-    settingsOpen: false,
-    collectionOpen: false,
-    onboardingDone: false,
-    cviFocus: false,
-    toneStyle: 'fairytale', // 'fairytale' | 'explorer'
-    radarPeekActive: false,
-    radarPeekTimerId: null
-  };
+  const CoreEventTapMod = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./core-event-tap.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.CoreEventTap);
+  const CoreStateSchemaMod = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./core-state-schema.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.CoreStateSchema);
+  if (!CoreEventTapMod || typeof CoreEventTapMod.createEventTap !== 'function') {
+    throw new Error('SoundSeekers requires game/core-event-tap.js to be loaded before game/app.js');
+  }
+  if (!CoreStateSchemaMod || typeof CoreStateSchemaMod.createInitialGameState !== 'function') {
+    throw new Error('SoundSeekers requires game/core-state-schema.js to be loaded before game/app.js');
+  }
+  const eventTap = CoreEventTapMod.createEventTap();
+  const state = CoreStateSchemaMod.createInitialGameState({
+    nowPerfMs: nowPerf(),
+    nowEpochMs: nowEpoch(),
+    seal: Boolean(DEV_SIM_ENABLED)
+  });
 
   let audioCtx = null;
   let masterGain = null;
@@ -741,7 +541,7 @@
   const btnBetaSendReport = $('btnBetaSendReport');
   const betaReportStatusText = $('betaReportStatusText');
   const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
-  const PENDING_REPORT_KEY = 'soundseekers_pending_report_v1';
+  const PENDING_REPORT_KEY = (window.HljodleitStorage && window.HljodleitStorage.KEYS && window.HljodleitStorage.KEYS.PENDING_REPORT) || 'soundseekers_pending_report_v1';
   const langSelect = $('langSelect');
   const diffSelect = $('diffSelect');
   const toneStyleSelect = $('toneStyleSelect');
@@ -7604,7 +7404,6 @@
   function triggerLevelUp(newLevel, opts = {}) {
     const L = t();
     state.level = newLevel;
-    state.levelCatches = 0;
     let unlockedRiddlesNow = false;
     if (newLevel >= 2 && state.riddlesUserOverride !== 'off' && !chkRiddlesEnabled.checked) {
       chkRiddlesEnabled.checked = true;
@@ -7967,7 +7766,6 @@
     }
     state.streak = res.nextStreak;
     state.catchesTotal++;
-    state.levelCatches++;
     state.hintsSinceLastCatch = 0;
     state.om.walkedSinceCatch = 0;
     state.accomplishmentHoldUntil = Math.max(state.accomplishmentHoldUntil || 0, nowPerf() + 2600);
@@ -11219,7 +11017,6 @@
     if (!indoorTracker) return null;
     const snap = indoorTracker.getSnapshot();
     state.indoorTrackingConfidence = snap.confidence;
-    state.unobservedMotionWhileSuspended = snap.unobservedMotion;
     return snap;
   }
 
@@ -12443,7 +12240,6 @@
     saveScoreRecord(0, 1, { resetStars: true });
     state.streak = 0;
     state.catchesTotal = 0;
-    state.levelCatches = 0;
     state.roundEscapes = 0;
     state.hintsSinceLastCatch = 0;
     state.hudFlashText = '';
@@ -12835,12 +12631,10 @@
     const selectedCategory = categoryEl && categoryEl.value ? String(categoryEl.value) : null;
     if (typedNote) {
       // Retain unrestricted notes strictly locally; only structured category + allowlisted diagnostics are transmitted
-      try {
-        const prev = JSON.parse(safeStore.getItem('soundseekers_local_notes_v1') || '[]');
-        const list = Array.isArray(prev) ? prev.slice(-9) : [];
-        list.push({ at: nowEpoch(), note: typedNote });
-        safeStore.setItem('soundseekers_local_notes_v1', JSON.stringify(list));
-      } catch (_) {}
+      const prev = storage.loadLocalNotes();
+      const list = Array.isArray(prev) ? prev.slice(-9) : [];
+      list.push({ at: nowEpoch(), note: typedNote });
+      storage.saveLocalNotes(list);
     }
     let payload = null;
     if (!typedNote && (!selectedCategory || selectedCategory === 'other')) {
@@ -13200,8 +12994,7 @@
           indoorTracker.onObservedMotionWhileSuspended(nowPerf());
           syncIndoorTrackerToState();
         } else {
-          state.unobservedMotionWhileSuspended = true;
-          state.indoorTrackingConfidence = 'interrupted';
+            state.indoorTrackingConfidence = 'interrupted';
         }
       }
       if (typeof indoorPdr !== 'undefined' && indoorPdr && typeof indoorPdr.clearPendingMotion === 'function') {
@@ -13219,8 +13012,7 @@
           indoorTracker.onObservedMotionWhileSuspended(nowPerf());
           syncIndoorTrackerToState();
         } else {
-          state.unobservedMotionWhileSuspended = true;
-          state.indoorTrackingConfidence = 'interrupted';
+            state.indoorTrackingConfidence = 'interrupted';
         }
       }
       return;
@@ -15739,10 +15531,7 @@
       spawnEncounter: ({ creatureId = 'cricket', distM = 5, bearingRelDeg = 0, noTimeout = true } = {}) => {
         if (state.mode === 'gps' && !state.gpsOrigin) {
           state.gpsOrigin = { lat: 64.1466, lon: -21.9426 };
-          state.gpsHasFix = true;
-          state.gpsLost = false;
           state.gpsAccuracy = 5;
-          state.gpsLastFixAt = nowPerf();
           state.lastGpsTrustedObsAt = nowPerf();
           state.lastGpsAnyObsAt = state.lastGpsTrustedObsAt;
         }

@@ -144,9 +144,14 @@ test('IND-P0-6: duplicate and out-of-order motion timestamps inject zero phantom
   assert.equal(pdr.lastSampleMs, lastTs, 'Out-of-order timestamps must not rewind lastSampleMs');
 });
 
-test('IND-P0-2 & P0-4 & Falsy-Zero static integration contracts in game/app.js', () => {
-  const src = fs.readFileSync(APP_JS_PATH, 'utf8');
-  assert.match(src, /onMissingSensorCoverage\s*\(/, 'P0-2: onMissingSensorCoverage() must be wired in game/app.js');
+test('IND-P0-2 & P0-4 & Falsy-Zero static integration contracts in game/*.js', () => {
+  const gameDir = path.dirname(APP_JS_PATH);
+  const src = fs.readdirSync(gameDir)
+    .filter((f) => f.endsWith('.js'))
+    .sort()
+    .map((f) => fs.readFileSync(path.join(gameDir, f), 'utf8'))
+    .join('\n');
+  assert.match(src, /onMissingSensorCoverage\s*\(/, 'P0-2: onMissingSensorCoverage() must be wired in game/*.js');
   assert.ok(!/state\.lastRawCompassDeg\s*\|\|\s*null/.test(src), 'Falsy-zero bug: state.lastRawCompassDeg || null must not exist');
   assert.ok(!/indoorBoundaryGraceUntil/.test(src), 'Dead write-only indoorBoundaryGraceUntil must be removed');
 });

@@ -21,7 +21,9 @@
     USED_RIDDLES: 'soundseekers_used_riddles_v1',
     USED_MOVEMENT: 'soundseekers_used_movement_v1',
     PRACTICE_PROGRESS: 'soundseekers_practice_progress_v1',
-    STORY_PROGRESS: 'soundseekers_story_progress_v1'
+    STORY_PROGRESS: 'soundseekers_story_progress_v1',
+    LOCAL_NOTES: 'soundseekers_local_notes_v1',
+    PENDING_REPORT: 'soundseekers_pending_report_v1'
   };
 
   var PREFS_SCHEMA_VERSION = 3;
@@ -50,7 +52,74 @@
     var storageStatus = blocked ? 'unavailable' : (usingRealStore ? 'durable' : 'session_memory');
     var warnedSessionOnly = false;
     var onStatusChange = typeof cfg.onStatusChange === 'function' ? cfg.onStatusChange : null;
+    var onCorruptRead = typeof cfg.onCorruptRead === 'function' ? cfg.onCorruptRead : null;
     var PROBE_KEY = '__soundseekers_storage_probe_v1__';
+
+    /**
+     * Preserve a corrupt raw JSON payload under `<key>__corrupt_backup` before
+     * returning defaults so a subsequent write never silently destroys user data.
+     */
+    function quarantineCorruptValue(key, rawValue, err) {
+      if (rawValue === null || rawValue === undefined || rawValue === '' || rawValue === 'null') return;
+      var backupKey = String(key) + '__corrupt_backup';
+      if (store && typeof store.setItem === 'function') {
+        try {
+          store.setItem(backupKey, String(rawValue));
+        } catch (_) {
+          // Quota or blocked storage: keep backup in memory only.
+          memCache[backupKey] = String(rawValue);
+        }
+      } else {
+        memCache[backupKey] = String(rawValue);
+      }
+      if (onCorruptRead) {
+        try { onCorruptRead(key, backupKey, err); } catch (_) { /* diagnostic hook must not throw */ }
+      }
+    }
+
+    function loadLocalNotes() {
+      var rawStr = safeGet(KEYS.LOCAL_NOTES, '[]');
+      try {
+        var parsed = JSON.parse(rawStr);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        quarantineCorruptValue(KEYS.LOCAL_NOTES, rawStr, err);
+        return [];
+      }
+    }
+
+    function saveLocalNotes(list) {
+      var arr = Array.isArray(list) ? list : [];
+      return safeSet(KEYS.LOCAL_NOTES, arr);
+    }
+
+    function loadPendingReports() {
+      var rawStr = safeGet(KEYS.PENDING_REPORT, '[]');
+      try {
+        var parsed = JSON.parse(rawStr);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        quarantineCorruptValue(KEYS.PENDING_REPORT, rawStr, err);
+        return [];
+      }
+    }
+
+    function savePendingReports(list) {
+      var arr = Array.isArray(list) ? list : [];
+      return safeSet(KEYS.PENDING_REPORT, arr);
+    }
+
+    function clearOwnKeys() {
+      var names = Object.keys(KEYS);
+      for (var i = 0; i < names.length; i++) {
+        var k = KEYS[names[i]];
+        delete memCache[k];
+        delete dirtyKeys[k];
+        if (store && typeof store.removeItem === 'function') {
+          try { store.removeItem(k); } catch (_) { /* best-effort clear */ }
+        }
+      }
+    }
 
     function isQuotaError(err) {
       if (!err) return false;
@@ -873,7 +942,14 @@
       markStoryIntroSeen: markStoryIntroSeen,
       setStoryIntroStatus: setStoryIntroStatus,
       markStoryChapterCompleted: markStoryChapterCompleted,
-      saveStoryCheckpoint: saveStoryCheckpoint
+      saveStoryCheckpoint: saveStoryCheckpoint,
+      loadLocalNotes: loadLocalNotes,
+      saveLocalNotes: saveLocalNotes,
+      loadPendingReports: loadPendingReports,
+      savePendingReports: savePendingReports,
+      clearOwnKeys: clearOwnKeys,
+      quarantineCorruptValue: quarantineCorruptValue,
+      setOnCorruptRead: function (fn) { onCorruptRead = typeof fn === 'function' ? fn : null; }
     };
   }
 
