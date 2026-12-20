@@ -1,0 +1,209 @@
+# Proposed GitHub Actions CI Workflow for SoundSeekers 2.0 (Hljodleit)
+# STATUS: PROPOSAL ONLY (stored outside .github/workflows/; not enabled).
+#
+# To enable later:
+#   1. Copy this file to .github/workflows/ci.yml in the main repository.
+#   2. Verify repository settings allow GitHub Actions on the target branches.
+#   3. (Optional) Configure repo variable ARCH_LAB_REPO or provide the sibling
+#      lab repository checkout for the architectural checks job.
+#
+# Verified local baseline versions (Assignment 8D.1):
+#   - Node.js v24.19.0
+#   - Python 3.12.10
+#
+# Heavy benchmarks intentionally EXCLUDED from per-push / per-PR CI:
+#   - Full-scale whole-game-lab-8c1 simulation suite (run manually via workflow_dispatch
+#     or on a nightly schedule; long runtime and large artifact output).
+#   - 100x stress / soak suite (manual or nightly only).
+#   - Real browser CDP / headless Chromium audio-telemetry suites (manual or nightly only;
+#     cannot replace physical iPhone/Android testing for IMU drift, GPS multipath,
+#     VoiceOver/TalkBack speech timing, or bone-conduction spatial clarity).
+#   - Full ffmpeg/ffprobe PCM decode validation (`validate_audio_catalog.py --decode`):
+#     optional nightly job or opt-in step once ffmpeg is installed on the runner.
+
+name: SoundSeekers CI (Proposed)
+
+on:
+  push:
+    branches:
+      - main
+      - "gemini/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      run_arch_lab:
+        description: "Run optional sibling architecture-lab-8d1 checks"
+        required: false
+        type: boolean
+        default: false
+      run_full_decode:
+        description: "Run ffmpeg/ffprobe --decode on all published audio packs"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-checks:
+    name: JS, Python, Catalog Validators & Packaging Syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout SoundSeekers repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify JavaScript test suite (concurrency 2 for deterministic DOM harness)
+        run: node --test --test-concurrency=2 tests/*.test.js
+
+      - name: Verify Python unit test suite (-X utf8=0 matches Windows cp1252 hygiene)
+        run: python -X utf8=0 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Validate published audio catalog (19 binary packs, SHA-256 & headers)
+        run: python -X utf8=0 scripts/validate_audio_catalog.py
+
+      - name: Validate creature catalog (release mode)
+        run: python -X utf8=0 scripts/validate_creatures.py
+
+      - name: Syntax check embed_audio.py
+        run: python -m py_compile embed_audio.py
+
+      - name: Disposable release packaging check (--bump none --local-only in temp copy)
+        # Copies the workspace into a temporary directory so tracked docs/ and version.json
+        # are never mutated inside the CI working tree. Reconstructs audio directly from
+        # the 19 committed docs/*.pack.{json,bin} packs (no private audio_cache/ required).
+        run: |
+          TMP_STAGE="$(mktemp -d)"
+          trap 'rm -rf "$TMP_STAGE"' EXIT
+          cp -a . "$TMP_STAGE/repo"
+          cd "$TMP_STAGE/repo"
+          python -X utf8=0 embed_audio.py --bump none --local-only
+          test -s soundseekers-poc.html
+          test -s docs/index.html
+          test -s docs/audio_packs_manifest.json
+
+  # Optional job for the external sibling lab repo (`soundseekers-gps-lab-active-inference`).
+  # Never fails CI when the external sibling repository is absent (e.g., forks or single-repo runs).
+  architecture-firewall:
+    name: Optional Architecture Lab & Differential Firewall (8D.1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: core-checks
+    if: always() && needs.core-checks.result == 'success'
+    steps:
+      - name: Checkout SoundSeekers repository into game/
+        uses: actions/checkout@v4
+        with:
+          path: game
+
+      - name: Check optional sibling lab repository availability
+        id: lab_check
+        env:
+          ARCH_LAB_REPO: ${{ vars.ARCH_LAB_REPO }}
+          FROZEN_BASELINE_DIR: ${{ vars.FROZEN_BASELINE_DIR }}
+        run: |
+          if [ -n "$ARCH_LAB_REPO" ]; then
+            echo "has_lab=true" >> "$GITHUB_OUTPUT"
+          elif [ -d "../soundseekers-gps-lab-active-inference/architecture-lab-8d1" ]; then
+            echo "has_lab=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_lab=false" >> "$GITHUB_OUTPUT"
+            echo "INFO: Sibling repository soundseekers-gps-lab-active-inference not configured/present; skipping optional architecture-lab-8d1 checks."
+          fi
+
+      - name: Setup Node.js (when lab available)
+        if: steps.lab_check.outputs.has_lab == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Checkout sibling lab repository (only when ARCH_LAB_REPO var is set)
+        if: steps.lab_check.outputs.has_lab == 'true' && vars.ARCH_LAB_REPO != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ARCH_LAB_REPO }}
+          path: soundseekers-gps-lab-active-inference
+
+      - name: Install dev-only lab dependency (acorn)
+        if: steps.lab_check.outputs.has_lab == 'true'
+        working-directory: soundseekers-gps-lab-active-inference/architecture-lab-8d1
+        run: npm ci
+
+      - name: Run AST complexity, state ownership & doc accuracy checks
+        if: steps.lab_check.outputs.has_lab == 'true'
+        run: |
+          LAB="soundseekers-gps-lab-active-inference/architecture-lab-8d1"
+          mkdir -p arch-out
+          node "$LAB/ast-complexity.mjs" --game-dir game --out-json arch-out/complexity.json
+          node "$LAB/state-ownership.mjs" --game-dir game --out-json arch-out/state.json
+          node "$LAB/doc-accuracy.mjs" --game-dir game --out-json arch-out/docs.json
+
+      - name: Run lightweight differential firewall (requires baseline ref)
+        if: steps.lab_check.outputs.has_lab == 'true' && vars.FROZEN_BASELINE_DIR != ''
+        run: |
+          LAB="soundseekers-gps-lab-active-inference/architecture-lab-8d1"
+          node "$LAB/diff-firewall-v2.js" \
+            --ref-dir "${{ vars.FROZEN_BASELINE_DIR }}" \
+            --candidate-dir game \
+            --mode quick \
+            --run-negative-controls \
+            --out-json arch-out/firewall.json
+
+      - name: Upload architectural check JSON artifacts
+        if: steps.lab_check.outputs.has_lab == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-8d1-reports
+          path: arch-out/*.json
+          if-no-files-found: ignore
+
+  # Optional Windows UTF-8=0 sanity job (matches local Windows dev environment).
+  # Uncomment if cross-platform Windows runner minutes are available.
+  # windows-encoding-smoke:
+  #   name: Windows Non-UTF8 Locale Smoke
+  #   runs-on: windows-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-python@v5
+  #       with:
+  #         python-version: "3.12"
+  #     - run: python -X utf8=0 -m unittest discover -s tests -p "test_*.py" -v
+  #     - run: python -X utf8=0 scripts/validate_audio_catalog.py
+  #     - run: python -X utf8=0 scripts/validate_creatures.py
+
+  # Optional nightly / manual heavy suite placeholder (DO NOT run on every push):
+  #   - python -X utf8=0 scripts/validate_audio_catalog.py --decode  (requires ffmpeg + ffprobe)
+  #   - node whole-game-lab-8c1/run-v12.js ...                      (full-scale lab benchmark)
+  #   - node whole-game-lab-8c1/browser-suite-v12.mjs ...           (real browser CDP suite)
+  #   - 100x stress / soak suite                                    (manual or nightly)
+  nightly-audio-decode:
+    name: Full Audio Decode Check (manual/opt-in only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' && inputs.run_full_decode == true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg/ffprobe
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Run thorough PCM decode validation across all 1,864 clips
+        run: python -X utf8=0 scripts/validate_audio_catalog.py --decode
