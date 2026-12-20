@@ -1839,96 +1839,49 @@
     });
   }
 
-  function buildDiagnosticsReport() {
-    const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
-    const verEl = $('appVersionBadge');
-    const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
-    const platform = /iPad|iPhone|iPod/i.test(ua) ? 'iOS' : (/Android/i.test(ua) ? 'Android' : 'Web');
-    const unfound = state.targets.filter((tg) => !tg.found);
-    const targetsList = unfound.map((tg) => {
-      const dx = tg.x - state.player.x;
-      const dy = tg.y - state.player.y;
-      const d = Math.hypot(dx, dy).toFixed(1);
-      const rel = Math.round(relativeAngleDeg(dx, dy, state.player.heading));
-      return `${tg.arch.id}@${d}m(${rel}deg)`;
-    });
-    const targetsSummary = `${unfound.length}/${state.targets.length} active${targetsList.length ? ' [' + targetsList.join(', ') + ']' : ''}, pendingRespawns=${state.pendingRespawns.length}`;
-    const toggles = [
-      `riddles=${isRiddlesActive() ? 'on' : 'off'}(chk=${!!(chkRiddlesEnabled && chkRiddlesEnabled.checked)},ov=${state.riddlesUserOverride || 'auto'})`,
-      `move=${isMovementChallengesActive() ? 'on' : 'off'}`,
-      `portal=${isHomePortalActive() ? 'on' : 'off'}(carried=${state.carriedCreatures.length})`,
-      `calm=${!!(chkCalmMode && chkCalmMode.checked)}`,
-      `sr=${!!(chkSrMode && chkSrMode.checked)}`,
-      `speech=${!!(chkSpeech && chkSpeech.checked)}`,
-      `autoAnn=${!!(chkAutoAnnounce && chkAutoAnnounce.checked)}`,
-      `focusDuck=${!!(chkFocusDuck && chkFocusDuck.checked)}`,
-      `headShadow=${!!(chkHeadShadow && chkHeadShadow.checked)}`,
-      `heading=${state.headingMode}`,
-      `headset=${state.headsetMode}`
-    ].join(', ');
-    const osmCounts = (state.osm && state.osm.counts) || {};
-    const mapState = [
-      `areaMode=${state.outdoorAreaMode}`,
-      `osm=${Boolean(state.osm && state.osm.active)}(${state.osm ? state.osm.mode : 'off'})`,
-      `preset=${(state.osm && state.osm.preset) || 'auto'}`,
-      `paths=${osmCounts.paths || 0}`,
-      `parks=${osmCounts.parks || 0}`,
-      `bldg=${osmCounts.buildings || 0}`,
-      `roads=${osmCounts.roads || 0}`,
-      `customZone=${hasActiveCustomZone()}`,
-      `linearRoute=${hasActiveLinearRoute()}`
-    ].join(', ');
-    const mv = state.activeMovement;
-    const rid = state.activeRiddle;
-    const encounterState = [
-      `riddle=${rid ? (rid.target.arch.id + ':' + (rid.riddle && rid.riddle.key ? rid.riddle.key : 'q')) : 'none'}`,
-      `movement=${mv ? (mv.challenge.action + ' ' + mv.progress + '/' + mv.challenge.targetCount + ' hints=' + mv.hintsUsed + '/' + mv.maxHints) : 'none'}`,
-      `hasOrient=${state.hasOrientationHeading}`
-    ].join(', ');
-
-    return diag.formatReport({
-      version: verStr,
-      platform,
-      lang: state.lang,
-      ageProfile: state.ageProfile,
-      mode: state.mode,
-      subMode: state.mode === 'gps' ? state.outdoorAreaMode : state.indoorPlayMode,
-      running: state.running,
-      sessionConfigured: state.sessionConfigured,
-      hasStartedOnce: state.hasStartedOnce,
-      audioState: audioCtx ? audioCtx.state : 'none',
-      voiceSpeaking: isVoiceSpeaking(),
-      synthState: ss ? `${ss.speaking}/${ss.pending}` : 'n/a',
-      permGeo: state.permissions.geolocation,
-      permMotion: state.permissions.motion,
-      permOrient: state.permissions.orientation,
-      playerX: state.player.x,
-      playerY: state.player.y,
-      playerHeading: state.player.heading,
-      indoorRadiusM: state.indoorRadiusM,
-      indoorCatchRadiusM: state.indoorCatchRadiusM,
-      strideM: state.strideM,
-      indoorStepSens: state.indoorStepSens,
-      indoorSteps: (typeof indoorPdr !== 'undefined' && indoorPdr) ? indoorPdr.steps : 0,
-      motionEvents: motionEventCount,
-      playRadiusM: state.playRadiusM,
-      spawnMinM: state.outdoorSpawnMinM,
-      spawnMaxM: state.outdoorSpawnMaxM,
-      gpsAccuracy: state.gpsAccuracy,
-      stepGateActive: state.outdoorMotionSeenAt > 0,
-      level: state.level,
-      score: state.score,
-      catchesTotal: state.catchesTotal,
-      difficulty: state.difficulty,
-      activeCountPref: state.activeCountPref,
-      tutorialStep: state.tutorialStep,
-      toggles,
-      mapState,
-      encounterState,
-      targetsSummary
-    });
+  const _mod_OpsLifecycle = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./ops-lifecycle.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsLifecycle);
+  if (!_mod_OpsLifecycle || typeof _mod_OpsLifecycle.createOpsLifecycleController !== 'function') {
+    throw new Error('SoundSeekers requires game/ops-lifecycle.js to be loaded before game/app.js');
   }
+  const _OpsLifecycle = _mod_OpsLifecycle.createOpsLifecycleController({
+    $,
+    DEV_SIM_ENABLED,
+    Llearn: (...a) => Llearn(...a),
+    OSM_CACHE_KEY,
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    btnCleanUpdate,
+    chkAutoAnnounce,
+    chkCalmMode,
+    chkFocusDuck,
+    chkHeadShadow,
+    chkRiddlesEnabled,
+    chkSpeech,
+    chkSrMode,
+    clearActiveGpsWatch: (...a) => clearActiveGpsWatch(...a),
+    get_diag: () => (typeof diag !== 'undefined' ? diag : null),
+    hasActiveCustomZone: (...a) => hasActiveCustomZone(...a),
+    hasActiveLinearRoute: (...a) => hasActiveLinearRoute(...a),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    invalidatePendingOsmFetches: (...a) => invalidatePendingOsmFetches(...a),
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    isMovementChallengesActive: (...a) => isMovementChallengesActive(...a),
+    isRiddlesActive: (...a) => isRiddlesActive(...a),
+    isVoiceSpeaking: (...a) => isVoiceSpeaking(...a),
+    get_motionEventCount: () => (typeof motionEventCount !== 'undefined' ? motionEventCount : null),
+    relativeAngleDeg: (...a) => relativeAngleDeg(...a),
+    setTextIfChanged: (...a) => setTextIfChanged(...a),
+    speakSystem: (...a) => speakSystem(...a),
+    state,
+    stopTickLoop: (...a) => stopTickLoop(...a),
+    storage,
+    t,
+    voice
+  });
+  function buildDiagnosticsReport() { return _OpsLifecycle.buildDiagnosticsReport(); }
+  async function performCleanUpdateAndReset() { return _OpsLifecycle.performCleanUpdateAndReset(); }
+  async function prepareOfflineAudioForLang(targetLang = state.lang) { return _OpsLifecycle.prepareOfflineAudioForLang(targetLang); }
 
   const pendingLogEntries = [];
 
@@ -3890,139 +3843,106 @@
   // =========================================================================
   // 11. Event Listeners
   // =========================================================================
-  function resetScoreRun(announce = true) {
-    clearPendingTutorialAction();
-    state.tutorialStep = 0;
-    tutorialCard.classList.add('hidden');
-    if (!state.running) state.hasStartedOnce = false;
-    state.score = 0;
-    state.starTokens = 0;
-    state.level = 1;
-    saveScoreRecord(0, 1, { resetStars: true });
-    state.streak = 0;
-    state.catchesTotal = 0;
-    state.roundEscapes = 0;
-    state.hintsSinceLastCatch = 0;
-    state.hudFlashText = '';
-    state.hudFlashUntil = 0;
-    state.callHomeActive = false;
-    releasePortalQueue(false);
-    state.portalDeliveredTotal = 0;
-    state.walkGoalProgress = 0;
-    state.om = {
-      walkedMetersTotal: 0,
-      walkedSinceCatch: 0,
-      leftCatches: 0,
-      leftSecSum: 0,
-      rightCatches: 0,
-      rightSecSum: 0,
-      efficiencies: [],
-      events: []
-    };
-    if (state.riddlesUserOverride !== 'on') {
-      chkRiddlesEnabled.checked = false;
-    }
-    dismissLevelBanner();
-    if (state.mode === 'sim') {
-      state.player.x = 0;
-      state.player.y = 0;
-    }
-    spawnParkTargets(false, { keepParkCenter: state.mode === 'indoor' });
-    renderLevelRules();
-    applyLanguage();
-    if (announce) speakSystem(t().msgScoreReset);
+  const _uiA11yRegistry = (typeof _mod_UiA11y !== 'undefined' && _mod_UiA11y && typeof _mod_UiA11y.createListenerRegistry === 'function')
+    ? _mod_UiA11y.createListenerRegistry()
+    : { on(el, type, fn, opts) { if (el && el.addEventListener) el.addEventListener(type, fn, opts); }, size() { return 0; }, dispose() {} };
+  const _mod_UiGameplayBindings = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./ui-gameplay-bindings.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.UiGameplayBindings);
+  if (!_mod_UiGameplayBindings || typeof _mod_UiGameplayBindings.createUiGameplayBindingsController !== 'function') {
+    throw new Error('SoundSeekers requires game/ui-gameplay-bindings.js to be loaded before game/app.js');
   }
-
-  btnCallHome.addEventListener('click', () => { toggleCallHome(); });
-  btnCalibrateHeading.addEventListener('click', () => { calibrateHeadingForward(); });
-  if (btnCalibrateHeadingIndoor) btnCalibrateHeadingIndoor.addEventListener('click', () => { calibrateHeadingForward(); });
-  btnVictoryCollection.addEventListener('click', openCollection);
-  btnPlayAgain.addEventListener('click', () => {
-    const wasLevelBanner = Boolean(state.levelBannerOpen);
-    dismissLevelBanner();
-    // Continue from a level-up banner must preserve player position, carried creatures, deferred respawns, and pending portal delivery.
-    if (wasLevelBanner || state.carriedCreatures.length > 0 || state.deferredPortalRespawn) {
-      renderUI(undefined, true);
-      return;
-    }
-    if (state.targets.filter((tg) => !tg.found).length === 0 && state.pendingRespawns.length === 0) {
-      if (state.mode === 'sim') { state.player.x = 0; state.player.y = 0; }
-      spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
-    } else {
-      renderUI(undefined, true);
-    }
+  const _UiGameplayBindings = _mod_UiGameplayBindings.createUiGameplayBindingsController({
+    $,
+    addLog: (...a) => addLog(...a),
+    announceNearest: (...a) => announceNearest(...a),
+    applyLanguage: (...a) => applyLanguage(...a),
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    btnAnnounce,
+    btnCalibrateHeading,
+    btnCalibrateHeadingIndoor,
+    btnCallHome,
+    btnCopyDiag,
+    btnInteract,
+    btnMovementPause,
+    btnMovementSkip,
+    btnMovementStep,
+    btnPlayAgain,
+    btnRepeatMovement,
+    btnRepeatRiddle,
+    btnRepeatTutorial,
+    btnResetScore,
+    btnRiddlePause,
+    btnSaveRoute,
+    btnSkipTutorial,
+    btnSpeakOm,
+    btnTutorial,
+    btnVictoryCollection,
+    buildDiagnosticsReport: (...a) => buildDiagnosticsReport(...a),
+    buildSpokenOmSummary: (...a) => buildSpokenOmSummary(...a),
+    calibrateHeadingForward: (...a) => calibrateHeadingForward(...a),
+    cancelIndoorRoomMapping: (...a) => cancelIndoorRoomMapping(...a),
+    chkRiddlesEnabled,
+    chkSrMode,
+    clearPendingTutorialAction: (...a) => clearPendingTutorialAction(...a),
+    closeOutdoorImport: (...a) => closeOutdoorImport(...a),
+    closeStartPrompt: (...a) => closeStartPrompt(...a),
+    dismissLevelBanner: (...a) => dismissLevelBanner(...a),
+    dismissWelcomeCard: (...a) => dismissWelcomeCard(...a),
+    endTutorial: (...a) => endTutorial(...a),
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    exitPracticeSession: (...a) => exitPracticeSession(...a),
+    focusSafely: (...a) => focusSafely(...a),
+    handleDeviceMotionEvent,
+    handleHeadsetAction: (...a) => handleHeadsetAction(...a),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    interactWithNearest: (...a) => interactWithNearest(...a),
+    isIndoorRoomRecording: (...a) => isIndoorRoomRecording(...a),
+    mainTabList,
+    get_masterGain: () => (typeof masterGain !== 'undefined' ? masterGain : null),
+    moveSim: (...a) => moveSim(...a),
+    nowPerf: (...a) => nowPerf(...a),
+    openCollection: (...a) => openCollection(...a),
+    outdoorImportRow,
+    phoneSwipeSurface,
+    playActiveMovementAudio: (...a) => playActiveMovementAudio(...a),
+    playActiveRiddleAudio: (...a) => playActiveRiddleAudio(...a),
+    playHeadsetAck: (...a) => playHeadsetAck(...a),
+    get_practiceState: () => (typeof practiceState !== 'undefined' ? practiceState : null),
+    recordMovementAction: (...a) => recordMovementAction(...a),
+    releasePortalQueue: (...a) => releasePortalQueue(...a),
+    renderLevelRules: (...a) => renderLevelRules(...a),
+    renderUI: (...a) => renderUI(...a),
+    repeatTutorialInstruction: (...a) => repeatTutorialInstruction(...a),
+    riddleCard,
+    saveCurrentRoute: (...a) => saveCurrentRoute(...a),
+    savePrefs: (...a) => savePrefs(...a),
+    saveScoreRecord: (...a) => saveScoreRecord(...a),
+    setGameRunning: (...a) => setGameRunning(...a),
+    setQuickDrawerOpen: (...a) => setQuickDrawerOpen(...a),
+    skipMovementChallenge: (...a) => skipMovementChallenge(...a),
+    spawnParkTargets: (...a) => spawnParkTargets(...a),
+    speakSystem: (...a) => speakSystem(...a),
+    startPromptCard,
+    startTutorial: (...a) => startTutorial(...a),
+    state,
+    submitRiddleAnswer: (...a) => submitRiddleAnswer(...a),
+    switchTab: (...a) => switchTab(...a),
+    syncSliderAria: (...a) => syncSliderAria(...a),
+    t,
+    get_tabCollection: () => (typeof tabCollection !== 'undefined' ? tabCollection : null),
+    tabPlay,
+    tabSettings,
+    toggleCallHome: (...a) => toggleCallHome(...a),
+    turnSim: (...a) => turnSim(...a),
+    tutorialCard,
+    volSlider,
+    volVal,
+    walkGoalSelect,
+    welcomeCard,
+    registry: _uiA11yRegistry
   });
-  btnResetScore.addEventListener('click', () => {
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t().resetScoreConfirm)) {
-      return;
-    }
-    resetScoreRun(true);
-    switchTab('play');
-  });
-
-  // Top-level WAI-ARIA Tab navigation (click + Left/Right/Home/End keys)
-  const tabOrder = [
-    ['play', tabPlay],
-    ['collection', tabCollection],
-    ['settings', tabSettings]
-  ];
-  tabOrder.forEach(([name, el]) => {
-    if (el) el.addEventListener('click', () => switchTab(name, false));
-  });
-  if (mainTabList) {
-    mainTabList.addEventListener('keydown', (e) => {
-      const idx = tabOrder.findIndex(([name]) => name === state.activeTab);
-      if (idx < 0) return;
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        switchTab(tabOrder[(idx + 1) % tabOrder.length][0], true);
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        switchTab(tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length][0], true);
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        switchTab(tabOrder[0][0], true);
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        switchTab(tabOrder[tabOrder.length - 1][0], true);
-      }
-    });
-  }
-
-  btnSaveRoute.addEventListener('click', saveCurrentRoute);
-
-  if (btnSpeakOm) {
-    btnSpeakOm.addEventListener('click', () => {
-      ensureAudioRunning();
-      speakSystem(buildSpokenOmSummary(0), true);
-    });
-  }
-
-  if (walkGoalSelect) {
-    walkGoalSelect.addEventListener('change', (e) => {
-      const val = Number(e.target.value);
-      state.walkGoalCount = [0, 3, 5, 8].includes(val) ? val : 0;
-      state.walkGoalProgress = 0;
-      savePrefs();
-    });
-  }
-
-  if (btnCopyDiag) {
-    btnCopyDiag.addEventListener('click', async () => {
-      const report = buildDiagnosticsReport();
-      let copied = false;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(report);
-          copied = true;
-        }
-      } catch (_) {}
-      const msg = copied ? t().diagCopied : (t().diagCopyFailed || report.slice(0, 140));
-      if (copied && typeof playHeadsetAck === 'function') playHeadsetAck();
-      addLog(msg);
-      speakSystem(msg, true);
-    });
-  }
+  _UiGameplayBindings.bind();
 
   const ALLOWED_REPORT_CATEGORIES = new Set([
     'sound', 'movement', 'direction', 'screen_reader', 'gps', 'story', 'offline', 'freeze', 'other'
@@ -4088,156 +4008,6 @@
   });
 
     // Swipe gestures on active riddle card (disabled when Screen Reader Mode is ON so tapping choices 1-3 is rock-solid)
-  let swipeStart = null;
-  riddleCard.addEventListener('touchstart', (ev) => {
-    if (chkSrMode.checked) return;
-    if (ev.touches && ev.touches.length === 1) {
-      swipeStart = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-    }
-  }, { passive: true });
-  riddleCard.addEventListener('touchcancel', () => {
-    swipeStart = null;
-  }, { passive: true });
-  riddleCard.addEventListener('touchend', (ev) => {
-    if (chkSrMode.checked || !swipeStart || !state.activeRiddle || !ev.changedTouches || !ev.changedTouches.length) return;
-    const dx = ev.changedTouches[0].clientX - swipeStart.x;
-    const dy = ev.changedTouches[0].clientY - swipeStart.y;
-    swipeStart = null;
-    if (nowPerf() - state.riddleOpenedAt < 650) return;
-    if (Math.hypot(dx, dy) < 42) return;
-    const maxIdx = Math.max(0, state.activeRiddle.riddle.choices.length - 1);
-    if (Math.abs(dx) > Math.abs(dy)) {
-      submitRiddleAnswer(Math.min(maxIdx, dx < 0 ? 0 : 2));
-    } else if (dy < 0) {
-      submitRiddleAnswer(Math.min(maxIdx, 1));
-    } else {
-      playActiveRiddleAudio();
-    }
-  }, { passive: true });
-
-  // Phone Simulator Touch Gestures (iOS Safari + VoiceOver Pass-Through + Android + Trackpad):
-  // - Swipe Left/Right -> turn by increment (simTurnStepDeg)
-  // - Swipe Up/Down    -> walk forward/backward by increment
-  // - Continuous drag  -> steps repeatedly every 48px without lifting finger
-  // - Two-Finger Double-Tap -> rescue/greet nearest creature (plus Magic Tap via MediaSession for VoiceOver!)
-  let phoneTouchStart = null;
-  let phoneTouchLast = null;
-  let phoneDragStepsFired = 0;
-  let lastTwoFingerTapAt = 0;
-  let twoFingerMoved = false;
-  function flashPhonePad() {
-    if (!phoneSwipeSurface) return;
-    phoneSwipeSurface.classList.add('flash');
-    setTimeout(() => phoneSwipeSurface.classList.remove('flash'), 220);
-  }
-  function handlePhoneSwipeGesture(dx, dy) {
-    const allowIndoorFallback = state.mode === 'indoor' && !!state.indoorFallbackControls;
-    if ((state.mode !== 'sim' && !allowIndoorFallback) || state.activeRiddle || state.activeMovement) return false;
-    if (Math.hypot(dx, dy) < 22) return false;
-    if (!state.running) setGameRunning(true, false);
-    const stepDeg = state.simTurnStepDeg || 15;
-    if (Math.abs(dx) > Math.abs(dy)) {
-      turnSim(dx < 0 ? -stepDeg : stepDeg);
-    } else {
-      moveSim(dy < 0 ? 1 : -1);
-    }
-    flashPhonePad();
-    return true;
-  }
-  if (phoneSwipeSurface) {
-    phoneSwipeSurface.addEventListener('touchstart', (ev) => {
-      if (!ev.touches) return;
-      if (ev.touches.length === 2) {
-        phoneTouchStart = null;
-        phoneTouchLast = null;
-        phoneDragStepsFired = 0;
-        twoFingerMoved = false;
-        if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-        return;
-      }
-      if (ev.touches.length === 1) {
-        const pt = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-        phoneTouchStart = pt;
-        phoneTouchLast = pt;
-        phoneDragStepsFired = 0;
-      }
-    }, { passive: false });
-    phoneSwipeSurface.addEventListener('touchmove', (ev) => {
-      if (!ev.touches) return;
-      if (ev.touches.length >= 2) {
-        twoFingerMoved = true;
-        if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-        return;
-      }
-      if (ev.touches.length === 1 && phoneTouchStart) {
-        // Critical on iPhone Safari: prevent vertical page scroll/rubber-banding from firing touchcancel!
-        if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-        const cx = ev.touches[0].clientX;
-        const cy = ev.touches[0].clientY;
-        phoneTouchLast = { x: cx, y: cy };
-        const dx = cx - phoneTouchStart.x;
-        const dy = cy - phoneTouchStart.y;
-        if (Math.hypot(dx, dy) >= 48) {
-          if (handlePhoneSwipeGesture(dx, dy)) {
-            phoneTouchStart = { x: cx, y: cy };
-            phoneDragStepsFired++;
-          }
-        }
-      }
-    }, { passive: false });
-    phoneSwipeSurface.addEventListener('touchcancel', () => {
-      if (phoneTouchStart && phoneTouchLast && phoneDragStepsFired === 0) {
-        handlePhoneSwipeGesture(phoneTouchLast.x - phoneTouchStart.x, phoneTouchLast.y - phoneTouchStart.y);
-      }
-      phoneTouchStart = null;
-      phoneTouchLast = null;
-      phoneDragStepsFired = 0;
-      twoFingerMoved = false;
-    }, { passive: true });
-    phoneSwipeSurface.addEventListener('touchend', (ev) => {
-      const now = nowPerf();
-      if (ev.touches && ev.touches.length === 0 && !phoneTouchStart && !twoFingerMoved) {
-        if (ev.cancelable !== false && typeof ev.preventDefault === 'function') ev.preventDefault();
-        if (now - lastTwoFingerTapAt <= 480) {
-          lastTwoFingerTapAt = 0;
-          if (!state.running) setGameRunning(true, false);
-          flashPhonePad();
-          interactWithNearest();
-          return;
-        }
-        lastTwoFingerTapAt = now;
-        return;
-      }
-      if (!phoneTouchStart) return;
-      const endPt = (ev.changedTouches && ev.changedTouches.length)
-        ? { x: ev.changedTouches[0].clientX, y: ev.changedTouches[0].clientY }
-        : phoneTouchLast;
-      const startPt = phoneTouchStart;
-      const firedDuringDrag = phoneDragStepsFired;
-      phoneTouchStart = null;
-      phoneTouchLast = null;
-      phoneDragStepsFired = 0;
-      if (endPt && firedDuringDrag === 0) {
-        handlePhoneSwipeGesture(endPt.x - startPt.x, endPt.y - startPt.y);
-      }
-    }, { passive: false });
-    // Pointer drag fallback for mouse/stylus/trackpad testing without double-firing on touch
-    let phonePtrStart = null;
-    phoneSwipeSurface.addEventListener('pointerdown', (ev) => {
-      if (ev.pointerType === 'touch') return;
-      phonePtrStart = { x: ev.clientX, y: ev.clientY };
-    });
-    phoneSwipeSurface.addEventListener('pointerup', (ev) => {
-      if (ev.pointerType === 'touch' || !phonePtrStart) return;
-      const dx = ev.clientX - phonePtrStart.x;
-      const dy = ev.clientY - phonePtrStart.y;
-      phonePtrStart = null;
-      handlePhoneSwipeGesture(dx, dy);
-    });
-    phoneSwipeSurface.addEventListener('pointercancel', () => {
-      phonePtrStart = null;
-    });
-  }
 
   // =========================================================================
   // Indoor 3D Attitude, Heading & Walking-Band Step Engine (shared from engine/pdr-motion.js)
@@ -4245,916 +4015,359 @@
 
   const indoorPdr = new PdrMotion.IndoorPdrEngine();
   const outdoorPdr = new PdrMotion.IndoorPdrEngine({ outdoorLegacy: true });
-  window.addEventListener('devicemotion', handleDeviceMotionEvent);
-  // Suppress indoor step counting briefly only when actively tapping UI buttons/controls
-  // so resting a thumb on the phone edge while walking never blocks real steps.
-  const suppressStepsOnTouch = (ev) => {
-    const tgt = ev && ev.target;
-    if (tgt && typeof tgt.closest === 'function' && !tgt.closest('button, input, select, summary, a')) return;
-    if (state.mode === 'indoor' && state.running && typeof indoorPdr !== 'undefined' && indoorPdr) {
-      indoorPdr.suppressMotion(nowPerf(), 220);
-    }
-  };
-  document.addEventListener('touchstart', suppressStepsOnTouch, { passive: true });
-
-  btnTutorial.addEventListener('click', startTutorial);
-  if (btnRepeatTutorial) btnRepeatTutorial.addEventListener('click', repeatTutorialInstruction);
-  btnSkipTutorial.addEventListener('click', () => endTutorial(false));
 
   // Top Mode Checkboxes (Indoor ON by default, Outdoor)
-  if (chkModeIndoor) {
-    chkModeIndoor.addEventListener('change', () => {
-      if (state.mode === 'indoor') {
-        chkModeIndoor.checked = true;
-        syncModeCheckboxes();
-        return;
-      }
-      enableIndoorMode(false, { keepTab: true, fromModeSwitch: true, wasRunning: state.running });
-    });
+  const _mod_UiSettingsBindings = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./ui-settings-bindings.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.UiSettingsBindings);
+  if (!_mod_UiSettingsBindings || typeof _mod_UiSettingsBindings.createUiSettingsBindingsController !== 'function') {
+    throw new Error('SoundSeekers requires game/ui-settings-bindings.js to be loaded before game/app.js');
   }
-  if (chkModeOutdoor) {
-    chkModeOutdoor.addEventListener('change', () => {
-      if (state.mode === 'gps') {
-        chkModeOutdoor.checked = true;
-        syncModeCheckboxes();
-        return;
-      }
-      enableGpsMode({ keepTab: true });
-    });
-  }
-  if (btnHomeCheckInPlay) {
-    btnHomeCheckInPlay.addEventListener('click', () => {
-      recenterIndoorHome(false, false);
-    });
-  }
-  if (btnResetCenterNow) {
-    btnResetCenterNow.addEventListener('click', () => {
-      if (state.mode !== 'indoor') {
-        syncPositionRecoveryUI();
-        return;
-      }
-      recenterIndoorHome(false, false);
-    });
-  }
-  if (btnBeckon) {
-    btnBeckon.addEventListener('click', () => {
-      if (btnBeckon.getAttribute('aria-disabled') === 'true') return;
-      beckonNearestCreature();
-    });
-  }
-
-  function handleLanguageSelection(newLang) {
-    if (!Object.prototype.hasOwnProperty.call(I18N, newLang)) return;
-    if (state.collectionPreviewTimerId) {
-      clearSchedTimeout(state.collectionPreviewTimerId);
-      state.collectionPreviewTimerId = null;
-    }
-    state.collectionPreviewPlaying = false;
-    if (typeof stopFairytaleChorus === 'function') stopFairytaleChorus();
-    stopAllVoice();
-    state.lang = newLang;
-    if (typeof activeOfflinePrepReqId !== 'undefined') {
-      activeOfflinePrepReqId++;
-      activeOfflinePrepLang = null;
-      activeOfflinePrepMissingChapters = 0;
-      const offEl = $('offlinePrepStatus');
-      if (offEl) setTextIfChanged(offEl, '');
-    }
-    if (langSelect) setValIfChanged(langSelect, state.lang);
-    if (homeLangSelect) setValIfChanged(homeLangSelect, state.lang);
-    loadExternalAudioBundle(state.lang);
-    applyLanguage({ langChanged: true });
-    savePrefs();
-  }
-
-  langSelect.addEventListener('change', (e) => handleLanguageSelection(e.target.value));
-  if (homeLangSelect) {
-    homeLangSelect.addEventListener('change', (e) => handleLanguageSelection(e.target.value));
-  }
-
-  diffSelect.addEventListener('change', (e) => {
-    state.difficulty = e.target.value;
-    const rules = getActiveLevelRules();
-    for (const tg of state.targets) {
-      if (tg.found || tg.noTimeout) continue;
-      const oldLimit = tg.timeLimitSec || 1;
-      const frac = Math.min(0.95, (tg.elapsedSec || 0) / oldLimit);
-      const dist = Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
-      tg.timeLimitSec = computeTargetTimeLimit(rules, dist);
-      tg.graceSec = rules.graceSec || 0;
-      tg.elapsedSec = Math.round(tg.timeLimitSec * frac);
-    }
-    renderLevelRules();
-    updateSummaryBox();
-    renderUI(undefined, true);
-    savePrefs();
+  const _UiSettingsBindings = _mod_UiSettingsBindings.createUiSettingsBindingsController({
+    $,
+    DEV_SIM_ENABLED,
+    I18N,
+    OSM_PRESETS,
+    get_STRIDE_PRESETS: () => (typeof STRIDE_PRESETS !== 'undefined' ? STRIDE_PRESETS : null),
+    activeCountSelect,
+    activePlayRadiusM: (...a) => activePlayRadiusM(...a),
+    addLog: (...a) => addLog(...a),
+    addSafeSpot: (...a) => addSafeSpot(...a),
+    ageProfileSelect,
+    announceNearest: (...a) => announceNearest(...a),
+    announceSR: (...a) => announceSR(...a),
+    announceStartPromptHeading: (...a) => announceStartPromptHeading(...a),
+    applyAgeProfile: (...a) => applyAgeProfile(...a),
+    applyDisplayVisibility: (...a) => applyDisplayVisibility(...a),
+    applyLanguage: (...a) => applyLanguage(...a),
+    applyOfflinePresetPaths: (...a) => applyOfflinePresetPaths(...a),
+    applyProvisionalIndoorRadius: (...a) => applyProvisionalIndoorRadius(...a),
+    applyThemeFlags: (...a) => applyThemeFlags(...a),
+    attemptAudioRecovery: (...a) => attemptAudioRecovery(...a),
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    beckonNearestCreature: (...a) => beckonNearestCreature(...a),
+    btnAddSafeSpot,
+    btnAnnounce,
+    btnAudioRecoveryExit,
+    btnAudioRecoveryRestart,
+    btnAudioRecoveryRetry,
+    btnBeckon,
+    btnCheckUpdate,
+    btnCleanUpdate,
+    btnClearIndoorRoom,
+    btnClearSafeSpots,
+    btnCloseQuickSettings,
+    btnCloseQuickSettingsBottom,
+    btnCviAction,
+    btnCviCallHome,
+    btnCviExit,
+    btnCviHint,
+    btnCviPause,
+    btnDeliverPortal,
+    btnDropHere,
+    btnExitHunt,
+    btnFairytaleChorus,
+    btnFetchOsm,
+    btnHomeCheckInPlay,
+    btnIndoorMode,
+    btnIndoorStartCenter,
+    btnIntroNextHunt,
+    btnIntroOpenCollection,
+    btnLinearCancel,
+    btnLinearFinish,
+    btnLinearImportToggle,
+    btnLinearMarkPt,
+    btnLinearStart,
+    btnLinearUndoPt,
+    btnLinearUseOsm,
+    btnMode,
+    btnNavLearn,
+    btnOpenIndoorQuick,
+    btnOpenOutdoorQuick,
+    btnOutdoorImportApply,
+    btnOutdoorImportCancel,
+    btnOutdoorRecenter,
+    btnPosRecoveryRecenter,
+    btnPosRecoveryStationary,
+    btnQuickMapRoom,
+    btnQuickSettings,
+    btnRadarPeek,
+    btnRecenterHome,
+    btnReopenWelcome,
+    btnResetCenterNow,
+    btnRespawn,
+    btnRestartHunt,
+    btnRoomCancel,
+    btnRoomCorner2,
+    btnRoomFinish,
+    btnShareBannerClose,
+    btnShareBannerOutdoor,
+    btnSimMode,
+    btnSpawnMaxDec,
+    btnSpawnMaxInc,
+    btnSpawnMinDec,
+    btnSpawnMinInc,
+    btnStart,
+    btnStartPromptArea,
+    btnStartPromptCancel,
+    btnStartPromptCustomize,
+    btnStartPromptIndoorBack,
+    btnStartPromptIndoorChange,
+    btnStartPromptIndoorGo,
+    btnStartPromptIndoorSame,
+    btnStartPromptLinear,
+    btnStartPromptMapRoom,
+    btnStartPromptOsmArea,
+    btnStartPromptRadius,
+    btnStartPromptSame,
+    btnStrideCalCancel,
+    btnStrideCalFinish,
+    btnStrideCalStart,
+    btnTestAudio,
+    btnToggleRadarEdit,
+    btnWelcomeAge6to12,
+    btnWelcomeAgeAdult,
+    btnWelcomeAgeUnder6,
+    btnWelcomeDone,
+    btnWelcomeLangDa,
+    btnWelcomeLangEn,
+    btnWelcomeLangIs,
+    btnWelcomeLearn,
+    btnWelcomePlayNow,
+    btnWelcomeSr,
+    btnWelcomeTestAudio,
+    btnWelcomeTutorial,
+    btnZoneCancelHome,
+    btnZoneCancelRecord,
+    btnZoneFinishCorners,
+    btnZoneHomeCenter,
+    btnZoneHomeHere,
+    btnZoneImportToggle,
+    btnZoneMarkCorner,
+    btnZoneMoveHome,
+    btnZoneStart,
+    btnZoneUndoCorner,
+    cancelCustomZoneRecording: (...a) => cancelCustomZoneRecording(...a),
+    cancelIndoorRoomMapping: (...a) => cancelIndoorRoomMapping(...a),
+    cancelLinearRouteRecording: (...a) => cancelLinearRouteRecording(...a),
+    cancelStrideCalibration: (...a) => cancelStrideCalibration(...a),
+    captureRadius: (...a) => captureRadius(...a),
+    chkAdaptiveStride,
+    chkAmbientBreeze,
+    chkAutoAnnounce,
+    chkAvoidStairs,
+    chkCalmMode,
+    chkComputerControls,
+    chkCviFocus,
+    chkFocusDuck,
+    chkFocusSparkle,
+    chkHeadShadow,
+    chkHighContrast,
+    chkHomeAnchor,
+    chkHomePortal,
+    chkIndoorStepTick,
+    chkModeIndoor,
+    chkModeOutdoor,
+    chkMovementChallenges,
+    chkRiddlesEnabled,
+    chkShakeGreet,
+    chkShowCreatures,
+    chkShowHud,
+    chkShowRadar,
+    chkShowStats,
+    chkSpawnExact,
+    chkSpeech,
+    chkSrMode,
+    chkStepSounds,
+    clearActiveLinearRoute: (...a) => clearActiveLinearRoute(...a),
+    clearIndoorRoomMode: (...a) => clearIndoorRoomMode(...a),
+    clearOsmMapData: (...a) => clearOsmMapData(...a),
+    clearSchedTimeout: (...a) => clearSchedTimeout(...a),
+    closeMovementChallenge: (...a) => closeMovementChallenge(...a),
+    closeOutdoorImport: (...a) => closeOutdoorImport(...a),
+    closeRiddle: (...a) => closeRiddle(...a),
+    closeSettings: (...a) => closeSettings(...a),
+    closeStartPrompt: (...a) => closeStartPrompt(...a),
+    completePendingEscortsWithoutReturn: (...a) => completePendingEscortsWithoutReturn(...a),
+    computeTargetTimeLimit: (...a) => computeTargetTimeLimit(...a),
+    deliverCarriedToPortal: (...a) => deliverCarriedToPortal(...a),
+    get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
+    diffSelect,
+    dirStyleSelect,
+    dismissWelcomeCard: (...a) => dismissWelcomeCard(...a),
+    displayModeSelect,
+    distStyleSelect,
+    dropCustomTargetHere: (...a) => dropCustomTargetHere(...a),
+    enableGpsMode: (...a) => enableGpsMode(...a),
+    enableIndoorMode: (...a) => enableIndoorMode(...a),
+    enableSimMode: (...a) => enableSimMode(...a),
+    endTutorial: (...a) => endTutorial(...a),
+    enterIndoorNoValidPlacementRecovery: (...a) => enterIndoorNoValidPlacementRecovery(...a),
+    evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
+    exitCurrentHunt: (...a) => exitCurrentHunt(...a),
+    fetchOsmMapForOrigin: (...a) => fetchOsmMapForOrigin(...a),
+    finalizeCustomZoneHome: (...a) => finalizeCustomZoneHome(...a),
+    finishCustomZoneCorners: (...a) => finishCustomZoneCorners(...a),
+    finishIndoorRoomMapping: (...a) => finishIndoorRoomMapping(...a),
+    finishLinearRouteRecording: (...a) => finishLinearRouteRecording(...a),
+    finishStrideCalibration: (...a) => finishStrideCalibration(...a),
+    flushPendingTutorialActionIfReady: (...a) => flushPendingTutorialActionIfReady(...a),
+    focusSafely: (...a) => focusSafely(...a),
+    formatLureDist: (...a) => formatLureDist(...a),
+    getActiveLevelRules: (...a) => getActiveLevelRules(...a),
+    getOfflinePresetMap: (...a) => getOfflinePresetMap(...a),
+    getOutdoorSpawnRange: (...a) => getOutdoorSpawnRange(...a),
+    getQuickDrawerReturnFocusEl: (...a) => getQuickDrawerReturnFocusEl(...a),
+    getSpreadProtocol: (...a) => getSpreadProtocol(...a),
+    hasActiveCustomZone: (...a) => hasActiveCustomZone(...a),
+    hasActiveLinearRoute: (...a) => hasActiveLinearRoute(...a),
+    headingModeSelect,
+    headsetModeSelect,
+    hideIntroNextActionCard: (...a) => hideIntroNextActionCard(...a),
+    hideShareImportBanner: (...a) => hideShareImportBanner(...a),
+    homeLangSelect,
+    importOutdoorShareString: (...a) => importOutdoorShareString(...a),
+    indoorCatchSlider,
+    indoorCatchVal,
+    indoorHeadingSelect,
+    indoorRadiusSlider,
+    indoorRadiusVal,
+    get_indoorStartSuperseded: () => (typeof indoorStartSuperseded !== 'undefined' ? indoorStartSuperseded : null),
+    get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    initAudio: (...a) => initAudio(...a),
+    interactWithNearest: (...a) => interactWithNearest(...a),
+    introNextActionCard,
+    invalidatePendingOsmFetches: (...a) => invalidatePendingOsmFetches(...a),
+    isBrowsingMenus: (...a) => isBrowsingMenus(...a),
+    isGpsReady: (...a) => isGpsReady(...a),
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    isOutdoorCircularRadiusActive: (...a) => isOutdoorCircularRadiusActive(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
+    isPointSafe: (...a) => isPointSafe(...a),
+    isPortalDeliveryPending: (...a) => isPortalDeliveryPending(...a),
+    jumpLureSlider,
+    jumpLureVal,
+    langSelect,
+    linearTurnAngleSelect,
+    loadCustomZoneById: (...a) => loadCustomZoneById(...a),
+    loadExternalAudioBundle: (...a) => loadExternalAudioBundle(...a),
+    loadLinearRouteById: (...a) => loadLinearRouteById(...a),
+    markCustomZoneCorner: (...a) => markCustomZoneCorner(...a),
+    markIndoorRoomCorner2: (...a) => markIndoorRoomCorner2(...a),
+    markLinearRoutePoint: (...a) => markLinearRoutePoint(...a),
+    mediaAnchor,
+    moveCustomZoneHomeHere: (...a) => moveCustomZoneHomeHere(...a),
+    nowPerf: (...a) => nowPerf(...a),
+    openLearningMenu: (...a) => openLearningMenu(...a),
+    openOutdoorImport: (...a) => openOutdoorImport(...a),
+    openStartPrompt: (...a) => openStartPrompt(...a),
+    osmModeSelect,
+    osmPresetSelect,
+    outdoorAreaModeSelect,
+    outdoorImportInput,
+    performCleanUpdateAndReset: (...a) => performCleanUpdateAndReset(...a),
+    pickOutdoorPosition: (...a) => pickOutdoorPosition(...a),
+    playHeadsetAck: (...a) => playHeadsetAck(...a),
+    playSilentUnlockBuffer: (...a) => playSilentUnlockBuffer(...a),
+    radarCanvas,
+    radiusSlider,
+    radiusVal,
+    rearmIndoorSensorWatchdog: (...a) => rearmIndoorSensorWatchdog(...a),
+    reassertMediaAnchor: (...a) => reassertMediaAnchor(...a),
+    recenterIndoorHome: (...a) => recenterIndoorHome(...a),
+    reconcileIndoorTargetsAfterConfigChange: (...a) => reconcileIndoorTargetsAfterConfigChange(...a),
+    renderLevelRules: (...a) => renderLevelRules(...a),
+    renderLinearRouteUI: (...a) => renderLinearRouteUI(...a),
+    renderSafeSpots: (...a) => renderSafeSpots(...a),
+    renderUI: (...a) => renderUI(...a),
+    reopenWelcomeCard: (...a) => reopenWelcomeCard(...a),
+    reprojectActiveCustomZone: (...a) => reprojectActiveCustomZone(...a),
+    reprojectActiveLinearRoute: (...a) => reprojectActiveLinearRoute(...a),
+    resetCustomZoneDraft: (...a) => resetCustomZoneDraft(...a),
+    resetLinearRouteDraft: (...a) => resetLinearRouteDraft(...a),
+    restartCurrentHunt: (...a) => restartCurrentHunt(...a),
+    restoreIndoorFromSnapshot: (...a) => restoreIndoorFromSnapshot(...a),
+    restorePlayFocus: (...a) => restorePlayFocus(...a),
+    resumeIndoorMotion: (...a) => resumeIndoorMotion(...a),
+    safeResumeAudioContext: (...a) => safeResumeAudioContext(...a),
+    safeSpotRadiusSlider,
+    safeSpotRadiusVal,
+    savePrefs: (...a) => savePrefs(...a),
+    schedulePendingTutorialAction: (...a) => schedulePendingTutorialAction(...a),
+    scheduleRespawn: (...a) => scheduleRespawn(...a),
+    secSpawnCustom,
+    setGameRunning: (...a) => setGameRunning(...a),
+    setLabelWithIcon: (...a) => setLabelWithIcon(...a),
+    setQuickDrawerOpen: (...a) => setQuickDrawerOpen(...a),
+    setQuickDrawerReturnFocusEl: (...a) => setQuickDrawerReturnFocusEl(...a),
+    setTextIfChanged: (...a) => setTextIfChanged(...a),
+    setValIfChanged: (...a) => setValIfChanged(...a),
+    simTurnStepSelect,
+    spawnMaxInput,
+    spawnMinInput,
+    spawnParkTargets: (...a) => spawnParkTargets(...a),
+    spawnPresetSelect,
+    speakSystem: (...a) => speakSystem(...a),
+    startCustomZoneRecording: (...a) => startCustomZoneRecording(...a),
+    startIndoorFromCenter: (...a) => startIndoorFromCenter(...a),
+    startIndoorRoomMapping: (...a) => startIndoorRoomMapping(...a),
+    startLinearRouteRecording: (...a) => startLinearRouteRecording(...a),
+    startMediaAnchor: (...a) => startMediaAnchor(...a),
+    startPromptCard,
+    get_startPromptDraftRadiusM: () => (typeof startPromptDraftRadiusM !== 'undefined' ? startPromptDraftRadiusM : null),
+    startPromptIndoorRadius,
+    startPromptIndoorRadiusVal,
+    get_startPromptIndoorView: () => (typeof startPromptIndoorView !== 'undefined' ? startPromptIndoorView : null),
+    startPromptOutdoorRadius,
+    startPromptOutdoorRadiusVal,
+    get_startPromptSnapshot: () => (typeof startPromptSnapshot !== 'undefined' ? startPromptSnapshot : null),
+    startPromptTitle,
+    startStrideCalibration: (...a) => startStrideCalibration(...a),
+    startTutorial: (...a) => startTutorial(...a),
+    state,
+    stepSensSelect,
+    stopAllVoice: (...a) => stopAllVoice(...a),
+    stopFairytaleChorus: (...a) => stopFairytaleChorus(...a),
+    stopMediaAnchor: (...a) => stopMediaAnchor(...a),
+    stopTickLoop: (...a) => stopTickLoop(...a),
+    strideProfileSelect,
+    strideSlider,
+    strideVal,
+    switchTab: (...a) => switchTab(...a),
+    syncIndoorRadiusControls: (...a) => syncIndoorRadiusControls(...a),
+    syncMediaSessionHandlers: (...a) => syncMediaSessionHandlers(...a),
+    syncModeCheckboxes: (...a) => syncModeCheckboxes(...a),
+    syncOutdoorModeUI: (...a) => syncOutdoorModeUI(...a),
+    syncPositionRecoveryUI: (...a) => syncPositionRecoveryUI(...a),
+    syncSessionControlRow: (...a) => syncSessionControlRow(...a),
+    syncSliderAria: (...a) => syncSliderAria(...a),
+    syncStartPromptCard: (...a) => syncStartPromptCard(...a),
+    syncWelcomeCard: (...a) => syncWelcomeCard(...a),
+    t,
+    testAudio3D: (...a) => testAudio3D(...a),
+    tick: (...a) => tick(...a),
+    toggleCallHome: (...a) => toggleCallHome(...a),
+    toggleFairytaleChorus: (...a) => toggleFairytaleChorus(...a),
+    toggleRadarEdit: (...a) => toggleRadarEdit(...a),
+    toneStyleSelect,
+    triggerRadarPeek: (...a) => triggerRadarPeek(...a),
+    tutorialStepBadge,
+    tutorialTotalSteps: (...a) => tutorialTotalSteps(...a),
+    undoCustomZoneCorner: (...a) => undoCustomZoneCorner(...a),
+    undoLinearRoutePoint: (...a) => undoLinearRoutePoint(...a),
+    updateGpsStatusUI: (...a) => updateGpsStatusUI(...a),
+    updateOsmStatusUI: (...a) => updateOsmStatusUI(...a),
+    updateSummaryBox: (...a) => updateSummaryBox(...a),
+    validateIndoorCalibration: (...a) => validateIndoorCalibration(...a),
+    welcomeCard,
+    set_startPromptDraftRadiusM: (v) => { startPromptDraftRadiusM = v; return v; },
+    set_startPromptIndoorView: (v) => { startPromptIndoorView = v; return v; },
+    registry: _uiA11yRegistry
   });
-
-  activeCountSelect.addEventListener('change', (e) => {
-    state.activeCountPref = e.target.value;
-    savePrefs();
-    // Never teleport the player or destroy an active encounter; apply immediately when idle before play starts,
-    // or schedule missing respawns when count increases mid-hunt.
-    if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0) {
-      spawnParkTargets(false, { keepParkCenter: true });
-    } else if (state.running && !state.introAwaitingChoice && state.tutorialStep === 0 && !state.activeRiddle && !state.activeMovement && !isPortalDeliveryPending()) {
-      const targetMax = getActiveLevelRules().maxActive;
-      const activeNow = state.targets.filter((tg) => !tg.found).length;
-      const deficit = targetMax - (activeNow + state.pendingRespawns.length);
-      if (deficit > 0) {
-        for (let k = 0; k < deficit; k++) {
-          scheduleRespawn(0.5 + k * 0.5, 'active_count', null);
-        }
-      }
-    }
-    renderUI(undefined, true);
-  });
-
-  dirStyleSelect.addEventListener('change', (e) => {
-    state.dirStyle = e.target.value;
-    renderUI(undefined, true);
-    savePrefs();
-  });
-
-  if (distStyleSelect) {
-    distStyleSelect.addEventListener('change', (e) => {
-      state.distStyle = e.target.value === 'words' ? 'words' : 'meters';
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  }
-
-  headingModeSelect.addEventListener('change', (e) => {
-    state.headingMode = e.target.value;
-    savePrefs();
-  });
-
-  headsetModeSelect.addEventListener('change', (e) => {
-    state.headsetMode = e.target.value;
-    if (state.headsetMode === 'off') stopMediaAnchor(false);
-    else if (state.running || isOutdoorRecordingActive()) startMediaAnchor();
-    else syncMediaSessionHandlers(false);
-    savePrefs();
-  });
-
-  // Display Mode (Simple Blind/Low-Vision vs Visual/Sighted) + individual sub-toggles
-  if (displayModeSelect) {
-    displayModeSelect.addEventListener('change', (e) => {
-      state.displayMode = e.target.value === 'visual' ? 'visual' : 'simple';
-      const vis = state.displayMode === 'visual';
-      state.showRadar = vis;
-      state.showHud = vis;
-      state.showStats = vis;
-      state.showCreatures = vis;
-      applyDisplayVisibility();
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  }
-  [
-    [chkShowRadar, 'showRadar'],
-    [chkShowHud, 'showHud'],
-    [chkShowStats, 'showStats'],
-    [chkShowCreatures, 'showCreatures']
-  ].forEach(([chk, key]) => {
-    if (!chk) return;
-    chk.addEventListener('change', (e) => {
-      state[key] = !!e.target.checked;
-      state.displayMode = (state.showRadar || state.showHud || state.showStats || state.showCreatures) ? 'visual' : 'simple';
-      applyDisplayVisibility();
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  });
-
-  if (btnTestAudio) btnTestAudio.addEventListener('click', () => { testAudio3D(); });
-  if (btnSimMode) btnSimMode.addEventListener('click', () => { enableSimMode(); switchTab('play'); });
-  if (chkComputerControls) {
-    chkComputerControls.addEventListener('change', (e) => {
-      state.showComputerControls = !!e.target.checked;
-      applyDisplayVisibility();
-      savePrefs();
-    });
-  }
-  if (simTurnStepSelect) {
-    simTurnStepSelect.addEventListener('change', (e) => {
-      state.simTurnStepDeg = parseInt(e.target.value, 10) || 15;
-      savePrefs();
-    });
-  }
-  if (btnIndoorStartCenter) btnIndoorStartCenter.addEventListener('click', () => { startIndoorFromCenter(); });
-  if (indoorRadiusSlider) {
-    indoorRadiusSlider.addEventListener('input', (e) => {
-      state.indoorRadiusM = Math.min(20, Math.max(2, parseFloat(e.target.value) || 5));
-      if (startPromptCard && !startPromptCard.classList.contains('hidden')) {
-        startPromptDraftRadiusM = state.indoorRadiusM;
-        if (startPromptIndoorRadius) startPromptIndoorRadius.value = state.indoorRadiusM.toFixed(1);
-        if (startPromptIndoorRadiusVal) setTextIfChanged(startPromptIndoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      }
-      if (indoorRadiusVal) setTextIfChanged(indoorRadiusVal, `${state.indoorRadiusM.toFixed(1)} m`);
-      syncSliderAria();
-    });
-    indoorRadiusSlider.addEventListener('change', () => {
-      savePrefs();
-      if (state.mode === 'indoor') {
-        if (!state.running && !state.activeRiddle && !state.activeMovement && state.tutorialStep === 0 && state.catchesTotal === 0 && state.targets.length === 0) {
-          spawnParkTargets(false, { keepParkCenter: true });
-        } else {
-          reconcileIndoorTargetsAfterConfigChange();
-        }
-      }
-      renderUI(undefined, true);
-    });
-  }
-  if (indoorCatchSlider) {
-    indoorCatchSlider.addEventListener('input', (e) => {
-      state.indoorCatchRadiusM = Math.min(1.5, Math.max(0.8, parseFloat(e.target.value) || 1.0));
-      if (indoorCatchVal) setTextIfChanged(indoorCatchVal, `${state.indoorCatchRadiusM.toFixed(1)} m`);
-      syncSliderAria();
-    });
-    indoorCatchSlider.addEventListener('change', () => {
-      savePrefs();
-      if (state.mode === 'indoor') {
-        if (!validateIndoorCalibration().valid) {
-          enterIndoorNoValidPlacementRecovery({ clearUnfound: true, fallbackMsg: t().msgInvalidIndoorCalibration });
-        } else {
-          reconcileIndoorTargetsAfterConfigChange({ checkCaptureRadius: true });
-        }
-      }
-      renderUI(undefined, true);
-    });
-  }
-  if (jumpLureSlider) {
-    jumpLureSlider.addEventListener('input', (e) => {
-      const raw = parseFloat(e.target.value);
-      state.jumpLureM = Math.min(1.5, Math.max(0.2, Number.isFinite(raw) ? Math.round(raw * 20) / 20 : 0.5));
-      if (jumpLureVal) setTextIfChanged(jumpLureVal, formatLureDist(state.jumpLureM));
-      syncSliderAria();
-    });
-    jumpLureSlider.addEventListener('change', () => {
-      savePrefs();
-    });
-  }
+  _UiSettingsBindings.bind();
   const STRIDE_PRESETS = _calEngine.STRIDE_PRESETS;
-  if (strideProfileSelect) {
-    strideProfileSelect.addEventListener('change', (e) => {
-      const prof = ['under6', 'child_young', 'child_older', 'adult', 'custom'].includes(e.target.value) ? e.target.value : 'custom';
-      state.strideProfile = prof;
-      if (STRIDE_PRESETS[prof]) {
-        state.strideM = STRIDE_PRESETS[prof];
-        state.strideActiveSource = 'preset';
-        if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
-        if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
-        syncSliderAria();
-      } else if (prof === 'custom' && Number.isFinite(state.personalStrideM)) {
-        state.strideM = state.personalStrideM;
-        state.strideActiveSource = state.personalStrideSource || 'manual';
-        if (strideSlider) strideSlider.value = state.strideM.toFixed(2);
-        if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
-        syncSliderAria();
-      }
-      savePrefs();
-    });
-  }
-  if (chkAdaptiveStride) {
-    chkAdaptiveStride.addEventListener('change', (e) => {
-      state.adaptiveStride = !!e.target.checked;
-      savePrefs();
-    });
-  }
-  if (btnQuickSettings) {
-    btnQuickSettings.addEventListener('click', () => {
-      const opening = !state.quickDrawerOpen;
-      setQuickDrawerOpen(opening);
-      if (opening && !getQuickDrawerReturnFocusEl()) setQuickDrawerReturnFocusEl(btnQuickSettings);
-    });
-  }
-  if (btnCloseQuickSettings) {
-    btnCloseQuickSettings.addEventListener('click', () => {
-      setQuickDrawerOpen(false, 'auto');
-    });
-  }
-  if (ageProfileSelect) {
-    ageProfileSelect.addEventListener('change', (e) => {
-      applyAgeProfile(e.target.value, { save: true });
-    });
-  }
-  if (stepSensSelect) {
-    stepSensSelect.addEventListener('change', (e) => {
-      state.indoorStepSens = ['very_light', 'light', 'medium', 'firm'].includes(e.target.value) ? e.target.value : 'medium';
-      savePrefs();
-    });
-  }
-  if (indoorHeadingSelect) {
-    indoorHeadingSelect.addEventListener('change', (e) => {
-      state.indoorHeadingMode = e.target.value === 'compass' ? 'compass' : 'gyro';
-      state.indoorOriginDeg = null;
-      savePrefs();
-    });
-  }
-  if (chkIndoorStepTick) {
-    chkIndoorStepTick.addEventListener('change', (e) => {
-      state.indoorStepTick = !!e.target.checked;
-      savePrefs();
-    });
-  }
-  let checkUpdateInProgress = false;
-  let updateStatusFlip = false;
-  if (btnCheckUpdate) {
-    btnCheckUpdate.addEventListener('click', async () => {
-      if (checkUpdateInProgress) return;
-      checkUpdateInProgress = true;
-      const updateStatusEl = $('updateStatusText');
-      const setUpdateStatus = (msg) => {
-        if (!msg) return;
-        devSim.lastSpokenText = String(msg);
-        addLog(msg);
-        if (updateStatusEl) {
-          updateStatusFlip = !updateStatusFlip;
-          // Alternating trailing NBSP forces iOS VoiceOver & TalkBack to re-announce identical repeated checks
-          updateStatusEl.textContent = updateStatusFlip ? `${msg}\u00A0` : String(msg);
-        } else {
-          announceSR(msg);
-        }
-      };
-      const verEl = $('appVersionBadge');
-      const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : '';
-      const withVer = (base) => (verStr && !verStr.includes('__APP_VERSION__') ? `${base} (${verStr})` : base);
-      const startedAt = Date.now();
-      const settleForVoiceOver = async (minMs = 450) => {
-        if (DEV_SIM_ENABLED) return;
-        const remain = minMs - (Date.now() - startedAt);
-        if (remain > 0) await new Promise((r) => setTimeout(r, remain));
-      };
 
-      // Unlock Web Audio synchronously inside tap gesture so subtle confirmation chime works on iOS Safari
-      try { initAudio(); } catch (_) {}
-      setUpdateStatus(t().msgUpdateChecking);
-      const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
-      if (nav && nav.onLine === false) {
-        await settleForVoiceOver(350);
-        try { playHeadsetAck('step'); } catch (_) {}
-        setUpdateStatus(t().msgUpdateOffline || t().msgCleanUpdateOffline);
-        checkUpdateInProgress = false;
-        return;
-      }
-      let checkFailedOffline = false;
-      let checkedWithSw = false;
-      const sw = (nav && 'serviceWorker' in nav) ? nav.serviceWorker : null;
-      let controllerChanged = false;
-      let onEarlyCtrl = null;
-      try {
-        if (sw && typeof sw.getRegistration === 'function') {
-          const reg = await sw.getRegistration();
-          if (reg) {
-            checkedWithSw = true;
-            const prevActive = reg.active || null;
-            if (typeof sw.addEventListener === 'function') {
-              onEarlyCtrl = () => { controllerChanged = true; };
-              sw.addEventListener('controllerchange', onEarlyCtrl, { once: true });
-            }
-            let updTimer = null;
-            await Promise.race([
-              Promise.resolve(reg.update()),
-              new Promise((_, reject) => { updTimer = setTimeout(() => reject(new Error('update timeout')), 8000); })
-            ]).finally(() => { if (updTimer) clearTimeout(updTimer); });
-            // Because sw.js calls skipWaiting() + clients.claim(), a fast update can activate
-            // BEFORE reg.update() resolves (leaving reg.waiting and reg.installing null).
-            if (controllerChanged || (reg.active && reg.active !== prevActive)) {
-              try { playHeadsetAck('confirm'); } catch (_) {}
-              setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
-              checkUpdateInProgress = false;
-              location.reload();
-              return;
-            }
-            const pending = reg.waiting || reg.installing;
-            if (pending) {
-              const activated = await new Promise((resolve) => {
-                let done = false;
-                const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
-                const timer = setTimeout(() => finish(false), 15000);
-                const onCtrl = () => finish(true);
-                if (typeof sw.addEventListener === 'function') {
-                  sw.addEventListener('controllerchange', onCtrl, { once: true });
-                }
-                if (pending.state === 'installed' || pending.state === 'activated') {
-                  try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
-                  if (pending.state === 'activated') finish(true);
-                } else if (typeof pending.addEventListener === 'function') {
-                  pending.addEventListener('statechange', () => {
-                    if (pending.state === 'installed') {
-                      try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
-                    } else if (pending.state === 'activated') {
-                      finish(true);
-                    } else if (pending.state === 'redundant') {
-                      finish(false);
-                    }
-                  });
-                }
-              });
-              if (activated) {
-                try { playHeadsetAck('confirm'); } catch (_) {}
-                setUpdateStatus(t().msgUpdateFound || t().msgCleanUpdateDone);
-                checkUpdateInProgress = false;
-                location.reload();
-                return;
-              }
-            }
-          }
-        }
-      } catch (_) {
-        checkFailedOffline = true;
-      } finally {
-        if (onEarlyCtrl && sw && typeof sw.removeEventListener === 'function') {
-          try { sw.removeEventListener('controllerchange', onEarlyCtrl); } catch (_) {}
-        }
-        checkUpdateInProgress = false;
-      }
-      await settleForVoiceOver(450);
-      try { playHeadsetAck(checkFailedOffline || !checkedWithSw ? 'step' : 'confirm'); } catch (_) {}
-      setUpdateStatus(
-        checkFailedOffline
-          ? (t().msgUpdateOffline || t().msgCleanUpdateOffline)
-          : (checkedWithSw ? withVer(t().msgUpdateLatest) : (t().msgUpdateUnable || withVer(t().msgUpdateLatest)))
-      );
-    });
-  }
 
-  let cleanUpdateInProgress = false;
-  async function performCleanUpdateAndReset() {
-    if (cleanUpdateInProgress) return false;
-    const L = t();
-    if (typeof window.confirm === 'function' && !window.confirm(L.cleanUpdateConfirm)) return false;
-    cleanUpdateInProgress = true;
-    if (btnCleanUpdate) btnCleanUpdate.setAttribute('aria-busy', 'true');
-    const clearBusy = () => {
-      cleanUpdateInProgress = false;
-      if (btnCleanUpdate) btnCleanUpdate.removeAttribute('aria-busy');
-    };
-    const loc = (typeof window !== 'undefined' && window.location) ? window.location : (typeof location !== 'undefined' ? location : null);
-    const nav = (typeof window !== 'undefined' && window.navigator) ? window.navigator : (typeof navigator !== 'undefined' ? navigator : null);
-    const isHttp = Boolean(loc && loc.protocol && loc.protocol.startsWith('http'));
-
-    // Never wipe offline caches or unregister the Service Worker while offline on http/https.
-    // Query param ?online_check bypasses sw.js offline cache fallback so dead cellular zones cannot spoof 200 OK.
-    if (isHttp) {
-      if (nav && nav.onLine === false) {
-        clearBusy();
-        speakSystem(L.msgCleanUpdateOffline, true);
-        return false;
-      }
-      if (typeof fetch === 'function') {
-        let reachable = false;
-        let abortTimer = null;
-        try {
-          const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
-          if (ctrl) abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000);
-          const fetchOpts = { cache: 'no-store' };
-          if (ctrl) fetchOpts.signal = ctrl.signal;
-          const res = await fetch(`./manifest.json?online_check=${Date.now()}`, fetchOpts);
-          if (res && res.ok) {
-            const manifestObj = await res.json().catch(() => null);
-            const manifestValid = Boolean(manifestObj && typeof manifestObj === 'object' && manifestObj.name && manifestObj.start_url);
-            if (manifestValid) {
-              const shellRes = await fetch(`./index.html?online_check=${Date.now()}`, fetchOpts);
-              if (shellRes && shellRes.ok && !shellRes.redirected) {
-                const shellHtml = await shellRes.text().catch(() => '');
-                reachable = Boolean(shellHtml && shellHtml.includes('id="mainPlayCard"') && shellHtml.includes('id="srLive"'));
-              }
-            }
-          }
-        } catch (_) {
-          reachable = false;
-        } finally {
-          if (abortTimer) clearTimeout(abortTimer);
-        }
-        if (!reachable) {
-          clearBusy();
-          speakSystem(L.msgCleanUpdateOffline, true);
-          return false;
-        }
-      }
-    }
-
-    // Stop active gameplay/GPS timers first so nothing writes back to localStorage mid-wipe.
-    try {
-      state.running = false;
-      stopTickLoop();
-      clearActiveGpsWatch();
-    invalidatePendingOsmFetches();
-    } catch (_) {}
-
-    // Remove ONLY Hljóðleit-owned localStorage keys (safe for sibling apps on kelipeli.github.io).
-    try {
-      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
-        const ownKeys = new Set(Object.values(storage.KEYS || {}));
-        ownKeys.add(OSM_CACHE_KEY);
-        ownKeys.forEach((k) => {
-          if (k) {
-            try { localStorage.removeItem(k); } catch (_) {}
-          }
-        });
-        if (typeof localStorage.key === 'function' && Number.isFinite(localStorage.length)) {
-          for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (k && (k.startsWith('soundseekers_') || k.startsWith('hljodleit_'))) {
-              try { localStorage.removeItem(k); } catch (_) {}
-            }
-          }
-        }
-      }
-    } catch (_) {}
-
-    // Delete ONLY Hljóðleit app-shell Cache Storage buckets (prefixed hljodleit-, preserving
-    // content-hashed hljodleit-audio-* packs so Clean Update avoids a 16 MB voice re-download on mobile data).
-    if (isHttp) {
-      try {
-        const cacheApi = (typeof window !== 'undefined' && window.caches) ? window.caches : (typeof caches !== 'undefined' ? caches : null);
-        if (cacheApi && typeof cacheApi.keys === 'function') {
-          const keys = await cacheApi.keys();
-          await Promise.all(
-            keys
-              .filter((k) => typeof k === 'string' && k.startsWith('hljodleit-') && !k.startsWith('hljodleit-audio-'))
-              .map((k) => cacheApi.delete(k).catch(() => false))
-          );
-        }
-      } catch (_) {}
-
-      // Unregister ONLY the Service Worker scoped to this app's directory.
-      try {
-        if (nav && 'serviceWorker' in nav && nav.serviceWorker) {
-          let appScope = null;
-          if (typeof URL === 'function' && loc && loc.href) {
-            try { appScope = new URL('./', loc.href).href; } catch (_) {}
-          }
-          if (typeof nav.serviceWorker.getRegistration === 'function') {
-            const reg = await nav.serviceWorker.getRegistration('./');
-            if (reg && (!appScope || !reg.scope || reg.scope === appScope)) {
-              await reg.unregister().catch(() => false);
-            }
-          } else if (typeof nav.serviceWorker.getRegistrations === 'function') {
-            const regs = await nav.serviceWorker.getRegistrations();
-            await Promise.all(
-              regs
-                .filter((r) => !appScope || !r.scope || r.scope === appScope)
-                .map((r) => r.unregister().catch(() => false))
-            );
-          }
-        }
-      } catch (_) {}
-    }
-
-    speakSystem(L.msgCleanUpdateDone, true);
-    const doReload = () => {
-      clearBusy();
-      try {
-        if (isHttp && typeof loc.replace === 'function') {
-          loc.replace(`${loc.pathname}?clean=${Date.now()}`);
-        } else if (loc && typeof loc.reload === 'function') {
-          loc.reload();
-        }
-      } catch (_) {}
-    };
-    if (DEV_SIM_ENABLED) {
-      doReload();
-    } else {
-      setTimeout(doReload, 750);
-    }
-    return true;
-  }
-
-  if (btnCleanUpdate) {
-    btnCleanUpdate.addEventListener('click', () => { performCleanUpdateAndReset(); });
-  }
-
-  if (btnOpenOutdoorQuick) {
-    btnOpenOutdoorQuick.addEventListener('click', () => {
-      // Exploring Outdoor setup must never destroy an active indoor game or start GPS silently
-      state.quickDrawerPane = 'outdoor';
-      setQuickDrawerOpen(true);
-    });
-  }
-
-  chkRiddlesEnabled.addEventListener('change', (e) => {
-    state.riddlesExplicitUserSet = true;
-    state.riddlesUserOverride = e.target.checked ? 'on' : 'off';
-    if (e.target.checked && state.introHunt && state.introHunt.active) {
-      state.introHunt.active = false;
-    }
-    if (!e.target.checked && state.activeRiddle) closeRiddle();
-    renderUI();
-    savePrefs();
-  });
-
-  if (chkMovementChallenges) {
-    chkMovementChallenges.addEventListener('change', (e) => {
-      state.movementChallengesEnabled = !!e.target.checked;
-      if (!state.movementChallengesEnabled && state.activeMovement) closeMovementChallenge();
-      renderUI();
-      savePrefs();
-    });
-  }
-
-    if (chkHomePortal) {
-    chkHomePortal.addEventListener('change', (e) => {
-      state.homePortalOverride = e.target.checked ? 'on' : 'off';
-      if (!isHomePortalActive() && state.carriedCreatures.length > 0) {
-        if (state.tutorialStep === 5) {
-          completePendingEscortsWithoutReturn({ respawnIfNeeded: false, announce: false });
-          if (isBrowsingMenus()) {
-            schedulePendingTutorialAction('finish', 0, { silentDone: false, firstDeliveredId: null });
-          } else {
-            endTutorial(true);
-          }
-        } else {
-          completePendingEscortsWithoutReturn({ respawnIfNeeded: true, announce: true });
-        }
-      }
-      if (state.tutorialStep > 0) {
-        tutorialStepBadge.textContent = t().tutStepBadge(Math.min(state.tutorialStep, tutorialTotalSteps()), tutorialTotalSteps());
-      }
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  }
-
-  if (btnDeliverPortal) {
-    btnDeliverPortal.addEventListener('click', () => {
-      deliverCarriedToPortal({ manualCheckIn: true });
-    });
-  }
-
-  chkCalmMode.addEventListener('change', () => {
-    if (state.ageProfile === 'under6' && !chkCalmMode.checked) {
-      chkCalmMode.checked = true;
-    }
-    if (chkCalmMode.checked && state.activeMovement && !state.activeMovement.challenge.calmSafe) {
-      closeMovementChallenge();
-    }
-    applyDisplayVisibility();
-    renderUI();
-    savePrefs();
-  });
-
-  chkHighContrast.addEventListener('change', () => {
-    applyThemeFlags();
-    savePrefs();
-  });
-
-  if (outdoorAreaModeSelect) {
-    outdoorAreaModeSelect.addEventListener('change', (e) => {
-      const v = e.target.value;
-      state.outdoorAreaMode = ['radius', 'area', 'custom', 'linear'].includes(v) ? v : 'radius';
-      if (state.outdoorAreaMode !== 'custom') resetCustomZoneDraft();
-      if (state.outdoorAreaMode !== 'linear') resetLinearRouteDraft();
-      closeOutdoorImport(false);
-      if (state.outdoorAreaMode === 'custom') {
-        if (!hasActiveCustomZone() && state.customZone.activeZoneId) {
-          loadCustomZoneById(state.customZone.activeZoneId, { silent: true });
-        } else {
-          reprojectActiveCustomZone();
-        }
-      } else if (state.outdoorAreaMode === 'linear') {
-        if (!hasActiveLinearRoute() && state.linearRoute.activeRouteId) {
-          loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
-        } else {
-          reprojectActiveLinearRoute({ anchorHome: true });
-        }
-      }
-      syncOutdoorModeUI();
-      savePrefs();
-      if (state.mode !== 'indoor') {
-        if ((state.outdoorAreaMode === 'area' || state.outdoorAreaMode === 'linear') && state.osm.mode !== 'off' && !state.osm.active) {
-          fetchOsmMapForOrigin();
-        }
-        if (state.tutorialStep === 0 && state.targets.length > 0) {
-          spawnParkTargets(false);
-        }
-        if (!isBrowsingMenus()) renderUI(undefined, true);
-      }
-    });
-  }
-  if (btnZoneStart) btnZoneStart.addEventListener('click', () => startCustomZoneRecording());
-  if (btnZoneMarkCorner) btnZoneMarkCorner.addEventListener('click', () => markCustomZoneCorner());
-  if (btnZoneUndoCorner) btnZoneUndoCorner.addEventListener('click', () => undoCustomZoneCorner());
-  if (btnZoneFinishCorners) btnZoneFinishCorners.addEventListener('click', () => finishCustomZoneCorners());
-  if (btnZoneCancelRecord) btnZoneCancelRecord.addEventListener('click', () => cancelCustomZoneRecording());
-  if (btnZoneCancelHome) btnZoneCancelHome.addEventListener('click', () => cancelCustomZoneRecording());
-  if (btnZoneMoveHome) btnZoneMoveHome.addEventListener('click', () => moveCustomZoneHomeHere());
-  if (btnZoneHomeHere) btnZoneHomeHere.addEventListener('click', () => finalizeCustomZoneHome('here'));
-  if (btnZoneHomeCenter) btnZoneHomeCenter.addEventListener('click', () => finalizeCustomZoneHome('center'));
-  if (linearTurnAngleSelect) {
-    linearTurnAngleSelect.addEventListener('change', (e) => {
-      const deg = Number(e.target.value);
-      state.linearRoute.turnAngleDeg = [25, 45, 90].includes(deg) ? deg : 25;
-      renderLinearRouteUI();
-      savePrefs();
-    });
-  }
-  if (btnLinearStart) btnLinearStart.addEventListener('click', () => startLinearRouteRecording());
-  if (btnLinearUseOsm) btnLinearUseOsm.addEventListener('click', () => clearActiveLinearRoute());
-  if (btnLinearMarkPt) btnLinearMarkPt.addEventListener('click', () => markLinearRoutePoint(true));
-  if (btnLinearUndoPt) btnLinearUndoPt.addEventListener('click', () => undoLinearRoutePoint());
-  if (btnLinearFinish) btnLinearFinish.addEventListener('click', () => finishLinearRouteRecording());
-  if (btnLinearCancel) btnLinearCancel.addEventListener('click', () => cancelLinearRouteRecording());
-  if (btnZoneImportToggle) btnZoneImportToggle.addEventListener('click', () => openOutdoorImport(btnZoneImportToggle));
-  if (btnLinearImportToggle) btnLinearImportToggle.addEventListener('click', () => openOutdoorImport(btnLinearImportToggle));
-  if (btnOutdoorImportApply) btnOutdoorImportApply.addEventListener('click', () => importOutdoorShareString(outdoorImportInput ? outdoorImportInput.value : ''));
-  if (btnOutdoorImportCancel) btnOutdoorImportCancel.addEventListener('click', () => closeOutdoorImport(true));
-  if (btnShareBannerOutdoor) btnShareBannerOutdoor.addEventListener('click', async () => {
-    hideShareImportBanner(false);
-    dismissWelcomeCard(false);
-    await enableGpsMode({ keepTab: true });
-    setQuickDrawerOpen(true);
-  });
-  if (btnShareBannerClose) btnShareBannerClose.addEventListener('click', () => hideShareImportBanner(true));
-
-  function applyOutdoorSpawnMin(val, opts = {}) {
-    const parsed = parseInt(val, 10);
-    if (!Number.isFinite(parsed)) return;
-    const prevMin = state.outdoorSpawnMinM;
-    const prevMax = state.outdoorSpawnMaxM;
-    state.outdoorSpawnMinM = Math.min(120, Math.max(5, parsed));
-    if (state.outdoorSpawnMaxM > 0 && state.outdoorSpawnMaxM < state.outdoorSpawnMinM) {
-      state.outdoorSpawnMaxM = state.outdoorSpawnMinM;
-    }
-    const changed = state.outdoorSpawnMinM !== prevMin || state.outdoorSpawnMaxM !== prevMax;
-    syncOutdoorModeUI();
-    if (spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
-    syncStartPromptCard();
-    if (opts.respawn && (!opts.skipIfUnchanged || changed)) {
-      savePrefs();
-      if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false);
-      }
-    }
-    if (opts.announce) {
-      const { minM, maxM, exact } = getOutdoorSpawnRange();
-      const L = t();
-      speakSystem(exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM), true);
-    }
-  }
-
-  function applyOutdoorSpawnMax(val, opts = {}) {
-    const parsed = parseInt(val, 10);
-    if (!Number.isFinite(parsed)) return;
-    const prev = state.outdoorSpawnMaxM;
-    let clamped = Math.min(200, Math.max(0, parsed));
-    // Never leave outdoorSpawnMaxM in the 1..(minM-1) dead zone where aria-valuetext disagrees with getOutdoorSpawnRange()
-    if (clamped > 0 && clamped < state.outdoorSpawnMinM) {
-      if (prev >= state.outdoorSpawnMinM && clamped < prev) {
-        clamped = 0;
-      } else if (prev === 0 && clamped > 0) {
-        clamped = state.outdoorSpawnMinM;
-      } else {
-        clamped = clamped < Math.ceil(state.outdoorSpawnMinM / 2) ? 0 : state.outdoorSpawnMinM;
-      }
-    }
-    state.outdoorSpawnMaxM = clamped;
-    const changed = state.outdoorSpawnMaxM !== prev;
-    syncOutdoorModeUI();
-    if (opts.respawn && spawnMaxInput) spawnMaxInput.value = String(state.outdoorSpawnMaxM);
-    syncStartPromptCard();
-    if (opts.respawn && (!opts.skipIfUnchanged || changed)) {
-      savePrefs();
-      if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false);
-      }
-    }
-    if (opts.announce) {
-      const { minM, maxM, exact } = getOutdoorSpawnRange();
-      const L = t();
-      speakSystem(exact ? L.spawnDistSummaryExact(minM) : L.spawnDistSummaryRange(minM, maxM), true);
-    }
-  }
-
-  if (spawnMinInput) {
-    spawnMinInput.addEventListener('input', () => applyOutdoorSpawnMin(spawnMinInput.value, { respawn: false }));
-    spawnMinInput.addEventListener('change', () => applyOutdoorSpawnMin(spawnMinInput.value, { respawn: true }));
-  }
-  if (btnSpawnMinDec) {
-    btnSpawnMinDec.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM - 5, { respawn: true, announce: true, skipIfUnchanged: true }));
-  }
-  if (btnSpawnMinInc) {
-    btnSpawnMinInc.addEventListener('click', () => applyOutdoorSpawnMin(state.outdoorSpawnMinM + 5, { respawn: true, announce: true, skipIfUnchanged: true }));
-  }
-
-  if (spawnMaxInput) {
-    spawnMaxInput.addEventListener('input', () => applyOutdoorSpawnMax(spawnMaxInput.value, { respawn: false }));
-    spawnMaxInput.addEventListener('change', () => applyOutdoorSpawnMax(spawnMaxInput.value, { respawn: true }));
-  }
-  if (btnSpawnMaxDec) {
-    btnSpawnMaxDec.addEventListener('click', () => {
-      const cur = state.outdoorSpawnMaxM || 0;
-      const next = cur <= state.outdoorSpawnMinM ? 0 : Math.max(state.outdoorSpawnMinM, cur - 5);
-      applyOutdoorSpawnMax(next, { respawn: true, announce: true, skipIfUnchanged: true });
-    });
-  }
-  if (btnSpawnMaxInc) {
-    btnSpawnMaxInc.addEventListener('click', () => {
-      const cur = state.outdoorSpawnMaxM || 0;
-      const next = (cur === 0 || cur < state.outdoorSpawnMinM)
-        ? Math.min(200, state.outdoorSpawnMinM + 5)
-        : Math.min(200, cur + 5);
-      applyOutdoorSpawnMax(next, { respawn: true, announce: true, skipIfUnchanged: true });
-    });
-  }
-
-  if (btnOutdoorRecenter) {
-    btnOutdoorRecenter.addEventListener('click', () => {
-      if (state.outdoorAreaMode === 'custom' && hasActiveCustomZone()) {
-        moveCustomZoneHomeHere();
-        return;
-      }
-      state.parkCenter = { x: state.player.x, y: state.player.y };
-      const activeOfflineKey = getOfflinePresetMap(state.osm.preset)
-        ? state.osm.preset
-        : (getOfflinePresetMap(state.osm.autoOfflinePack) ? state.osm.autoOfflinePack : '');
-      if (state.mode === 'gps' && state.gpsOrigin && state.osm.mode !== 'off') {
-        if (activeOfflineKey) {
-          applyOfflinePresetPaths(activeOfflineKey, state.gpsOrigin, { quiet: true, fallbackToPresetOrigin: false });
-        } else if (!state.osm.preset) {
-          const lat = state.gpsOrigin.lat + state.player.y / 111320;
-          const lon = state.gpsOrigin.lon + state.player.x / (111320 * Math.max(0.2, Math.cos((state.gpsOrigin.lat * Math.PI) / 180)));
-          fetchOsmMapForOrigin({ lat, lon }, { quiet: true, useGpsFrame: true });
-        }
-      }
-      if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false, { keepParkCenter: true });
-      }
-      updateGpsStatusUI();
-      renderUI(undefined, true);
-      speakSystem(t().msgOutdoorRecentered, true);
-    });
-  }
-
-  const lblSpreadInfoEl = $('lblSpreadInfo');
-  radiusSlider.addEventListener('input', (e) => {
-    const parsed = parseInt(e.target.value, 10);
-    if (!Number.isFinite(parsed)) return;
-    state.playRadiusM = Math.min(250, Math.max(12, parsed));
-    setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
-    syncOutdoorModeUI();
-    if (lblSpreadInfoEl) setTextIfChanged(lblSpreadInfoEl, t().spreadInfo(Math.round(getSpreadProtocol(state.playRadiusM, Math.max(2, getActiveLevelRules().maxActive)).minCreatureSep)));
-    if (state.mode !== 'indoor') {
-      renderUI(undefined, false);
-    }
-  });
-
-  radiusSlider.addEventListener('change', () => {
-    savePrefs();
-    addLog(t().msgRadiusSet(state.playRadiusM));
-    if (state.mode === 'indoor' || !isOutdoorCircularRadiusActive()) return;
-    const capR = captureRadius();
-    const maxBound = Math.max(capR + 2, state.playRadiusM * 0.96);
-    const activeOthers = [];
-    for (const tg of state.targets) {
-      if (tg.found) continue;
-      const dHome = Math.hypot(tg.x - state.parkCenter.x, tg.y - state.parkCenter.y);
-      if (dHome <= maxBound && isPointSafe(tg.x, tg.y, false)) {
-        activeOthers.push(tg);
-        continue;
-      }
-      const scale = dHome > 1e-6 ? (maxBound / dHome) : 1;
-      const candX = dHome > maxBound ? (state.parkCenter.x + (tg.x - state.parkCenter.x) * scale) : tg.x;
-      const candY = dHome > maxBound ? (state.parkCenter.y + (tg.y - state.parkCenter.y) * scale) : tg.y;
-      const candDPlayer = Math.hypot(candX - state.player.x, candY - state.player.y);
-      const minPeer = activeOthers.reduce((m, o) => Math.min(m, Math.hypot(candX - o.x, candY - o.y)), Infinity);
-      if (isPointSafe(candX, candY, true) && candDPlayer > capR && minPeer >= 2.0) {
-        tg.x = candX;
-        tg.y = candY;
-        tg._lastSafeX = candX;
-        tg._lastSafeY = candY;
-        activeOthers.push(tg);
-      } else {
-        const nextPos = pickOutdoorPosition(state.player, activeOthers);
-        if (nextPos) {
-          tg.x = nextPos.x;
-          tg.y = nextPos.y;
-          tg._lastSafeX = nextPos.x;
-          tg._lastSafeY = nextPos.y;
-          activeOthers.push(tg);
-        } else {
-          if (tg.panner) tg.panner.disconnect();
-          tg._dropAfterShrink = true;
-        }
-      }
-    }
-    state.targets = state.targets.filter((tg) => !tg._dropAfterShrink);
-    if (state.targets.filter((tg) => !tg.found).length === 0 && state.running) {
-      state.running = false;
-      state.pendingRespawns = [];
-      state.deferredPortalRespawn = null;
-      stopTickLoop();
-      btnStart.classList.remove('warn');
-      btnStart.classList.add('primary');
-      btnAnnounce.disabled = true;
-      setLabelWithIcon(btnStart, state.toneStyle === 'explorer' ? t().explorerStartBtn : t().start);
-      syncSessionControlRow();
-      if (!isBrowsingMenus()) speakSystem(t().msgNoSafeSpawnRecover || t().msgNoSafeSpawn, true);
-    }
-    renderUI(undefined, true);
-  });
 
   function syncChallengePauseUI() {
     const L = t();
@@ -5387,283 +4600,6 @@
 
   // iOS Safari safety net: if a system permission dialog or VoiceOver briefly suspends AudioContext or mediaAnchor,
   // any user touch/click while running or recording immediately revives both inside a fresh gesture.
-  function resumeAudioOnGesture() {
-    if ((state.running || isOutdoorRecordingActive()) && audioCtx && audioCtx.state !== 'running') {
-      safeResumeAudioContext(true);
-      playSilentUnlockBuffer();
-    }
-    if ((state.running || isOutdoorRecordingActive()) && state.headsetMode !== 'off' && mediaAnchor && mediaAnchor.paused) {
-      reassertMediaAnchor();
-    }
-  }
-  document.addEventListener('touchstart', resumeAudioOnGesture, { passive: true });
-  document.addEventListener('click', resumeAudioOnGesture, { passive: true });
-
-  btnStart.addEventListener('click', () => {
-    if (state.indoorStarting && !state.running && !indoorStartSuperseded) return;
-    const promptOpen = Boolean(startPromptCard && !startPromptCard.classList.contains('hidden'));
-    if (!state.running && !state.sessionConfigured && !promptOpen && state.tutorialStep === 0 && (state.mode === 'indoor' || state.mode === 'gps')) {
-      openStartPrompt();
-      return;
-    }
-    if (!state.running && promptOpen) {
-      closeStartPrompt(false);
-      state.sessionConfigured = true;
-      if (state.mode === 'indoor') {
-        startIndoorFromCenter({ allowIntroHunt: true });
-        return;
-      }
-    }
-    setGameRunning(!state.running, false);
-  });
-
-  if (startPromptIndoorRadius) {
-    startPromptIndoorRadius.addEventListener('input', (e) => {
-      applyProvisionalIndoorRadius(e.target.value);
-    });
-  }
-  if (btnStartPromptIndoorChange) {
-    btnStartPromptIndoorChange.addEventListener('click', () => {
-      if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-      startPromptDraftRadiusM = startPromptSnapshot ? startPromptSnapshot.indoorRadiusM : state.indoorRadiusM;
-      startPromptIndoorView = 'configure';
-      syncStartPromptCard();
-      if (startPromptTitle) focusSafely(startPromptTitle);
-      announceStartPromptHeading();
-    });
-  }
-  if (btnStartPromptIndoorBack) {
-    btnStartPromptIndoorBack.addEventListener('click', () => {
-      if (!startPromptCard || startPromptCard.classList.contains('hidden')) return;
-      restoreIndoorFromSnapshot();
-      startPromptIndoorView = 'returning';
-      syncStartPromptCard();
-      if (startPromptTitle) focusSafely(startPromptTitle);
-      announceStartPromptHeading();
-    });
-  }
-  if (btnStartPromptIndoorSame) {
-    btnStartPromptIndoorSame.addEventListener('click', () => {
-      if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
-      restoreIndoorFromSnapshot();
-      if (!validateIndoorCalibration().valid) {
-        speakSystem(t().msgInvalidIndoorCalibration, true);
-        startPromptIndoorView = 'configure';
-        syncStartPromptCard();
-        if (startPromptTitle) focusSafely(startPromptTitle);
-        return;
-      }
-      state.sessionConfigured = true;
-      startIndoorFromCenter({ allowIntroHunt: true });
-      closeStartPrompt(true);
-    });
-  }
-  if (btnStartPromptIndoorGo) {
-    btnStartPromptIndoorGo.addEventListener('click', () => {
-      if (state.indoorStarting || state.running || !startPromptCard || startPromptCard.classList.contains('hidden')) return;
-      state.indoorRadiusM = startPromptDraftRadiusM;
-      state.indoorPlayMode = 'radius';
-      if (!validateIndoorCalibration().valid) {
-        speakSystem(t().msgInvalidIndoorCalibration, true);
-        startPromptIndoorView = 'configure';
-        syncStartPromptCard();
-        if (startPromptTitle) focusSafely(startPromptTitle);
-        return;
-      }
-      state.sessionConfigured = true;
-      state.hasPlayedIndoorBefore = true;
-      syncIndoorRadiusControls(state.indoorRadiusM);
-      startIndoorFromCenter({ allowIntroHunt: true });
-      savePrefs();
-      closeStartPrompt(true);
-    });
-  }
-  if (btnStartPromptMapRoom) {
-    btnStartPromptMapRoom.addEventListener('click', () => { startIndoorRoomMapping(); });
-  }
-  if (btnQuickMapRoom) {
-    btnQuickMapRoom.addEventListener('click', () => { startIndoorRoomMapping(); });
-  }
-  if (btnClearIndoorRoom) {
-    btnClearIndoorRoom.addEventListener('click', () => { clearIndoorRoomMode(true); });
-  }
-  if (btnRoomCorner2) {
-    btnRoomCorner2.addEventListener('click', () => { markIndoorRoomCorner2(); });
-  }
-  if (btnRoomFinish) {
-    btnRoomFinish.addEventListener('click', () => { finishIndoorRoomMapping(); });
-  }
-  if (btnRoomCancel) {
-    btnRoomCancel.addEventListener('click', () => { cancelIndoorRoomMapping(true); });
-  }
-  if (btnStrideCalStart) btnStrideCalStart.addEventListener('click', () => { startStrideCalibration(); });
-  if (btnStrideCalFinish) btnStrideCalFinish.addEventListener('click', () => { finishStrideCalibration(); });
-  if (btnStrideCalCancel) btnStrideCalCancel.addEventListener('click', () => { cancelStrideCalibration(); });
-  if (startPromptOutdoorRadius) {
-    startPromptOutdoorRadius.addEventListener('input', (e) => {
-      const parsed = parseInt(e.target.value, 10);
-      if (!Number.isFinite(parsed)) return;
-      state.playRadiusM = Math.min(250, Math.max(12, parsed));
-      if (radiusSlider) radiusSlider.value = String(state.playRadiusM);
-      if (radiusVal) setTextIfChanged(radiusVal, `${state.playRadiusM} m`);
-      if (startPromptOutdoorRadiusVal) setTextIfChanged(startPromptOutdoorRadiusVal, `${state.playRadiusM} m`);
-      if (btnStartPromptRadius) setTextIfChanged(btnStartPromptRadius, t().startPromptRadiusBtn(state.playRadiusM));
-      syncSliderAria();
-    });
-  }
-  if (btnStartPromptSame) {
-    btnStartPromptSame.addEventListener('click', () => {
-      closeStartPrompt(true);
-      state.sessionConfigured = true;
-      state.hasPlayedOutdoorBefore = true;
-      savePrefs();
-      setGameRunning(true, false);
-    });
-  }
-  if (btnStartPromptOsmArea) {
-    btnStartPromptOsmArea.addEventListener('click', () => {
-      const modeChanged = state.outdoorAreaMode !== 'area';
-      state.outdoorAreaMode = 'area';
-      if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'area';
-      if (state.osm.mode === 'off') {
-        if (getOfflinePresetMap(state.osm.preset)) {
-          state.osm.mode = 'paths_only';
-          state.osm.autoFlippedPathsOnly = true;
-          if (osmModeSelect) osmModeSelect.value = 'paths_only';
-        } else {
-          state.osm.mode = 'parks_paths';
-          if (osmModeSelect) osmModeSelect.value = 'parks_paths';
-        }
-      }
-      syncOutdoorModeUI();
-      state.hasPlayedOutdoorBefore = true;
-      state.sessionConfigured = true;
-      savePrefs();
-      closeStartPrompt(true);
-      if (!state.osm.active) {
-        fetchOsmMapForOrigin(state.gpsOrigin || null, { forceRespawn: true });
-      } else if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false);
-      }
-      setGameRunning(true, false);
-    });
-  }
-  if (btnStartPromptRadius) {
-    btnStartPromptRadius.addEventListener('click', () => {
-      state.outdoorAreaMode = 'radius';
-      if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'radius';
-      syncOutdoorModeUI();
-      state.hasPlayedOutdoorBefore = true;
-      state.sessionConfigured = true;
-      savePrefs();
-      closeStartPrompt(true);
-      if (state.tutorialStep === 0 && state.targets.length > 0) spawnParkTargets(false);
-      setGameRunning(true, false);
-    });
-  }
-  if (btnStartPromptArea) {
-    btnStartPromptArea.addEventListener('click', () => {
-      state.outdoorAreaMode = 'custom';
-      if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'custom';
-      syncOutdoorModeUI();
-      state.hasPlayedOutdoorBefore = true;
-      state.sessionConfigured = true;
-      savePrefs();
-      closeStartPrompt(false);
-      setQuickDrawerOpen(true);
-      startCustomZoneRecording();
-    });
-  }
-  if (btnStartPromptLinear) {
-    btnStartPromptLinear.addEventListener('click', () => {
-      const modeChanged = state.outdoorAreaMode !== 'linear';
-      state.outdoorAreaMode = 'linear';
-      if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'linear';
-      if (!hasActiveLinearRoute() && state.linearRoute.activeRouteId) {
-        loadLinearRouteById(state.linearRoute.activeRouteId, { silent: true });
-      } else {
-        reprojectActiveLinearRoute({ anchorHome: true });
-      }
-      syncOutdoorModeUI();
-      state.hasPlayedOutdoorBefore = true;
-      state.sessionConfigured = true;
-      savePrefs();
-      closeStartPrompt(true);
-      if (!hasActiveLinearRoute() && state.osm.mode !== 'off' && !state.osm.active) {
-        fetchOsmMapForOrigin(state.gpsOrigin || null, { forceRespawn: true });
-      } else if (modeChanged && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false);
-      }
-      setGameRunning(true, false);
-    });
-  }
-  if (btnCloseQuickSettingsBottom) {
-    btnCloseQuickSettingsBottom.addEventListener('click', () => {
-      setQuickDrawerOpen(false, 'auto');
-    });
-  }
-  if (btnOpenIndoorQuick) {
-    btnOpenIndoorQuick.addEventListener('click', () => {
-      // Exploring Indoor setup must never destroy an active outdoor game
-      state.quickDrawerPane = 'indoor';
-      setQuickDrawerOpen(true);
-    });
-  }
-  if (spawnPresetSelect) {
-    spawnPresetSelect.addEventListener('change', (e) => {
-      const v = e.target.value;
-      if (v === 'custom') {
-        if (secSpawnCustom) secSpawnCustom.open = true;
-        return;
-      }
-      const presetMap = { short: [10, 20], normal: [15, 30], long: [25, 50] };
-      const pair = presetMap[v];
-      if (!pair) return;
-      state.outdoorSpawnMinM = pair[0];
-      state.outdoorSpawnMaxM = pair[1];
-      syncOutdoorModeUI();
-      syncStartPromptCard();
-      savePrefs();
-      if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
-        spawnParkTargets(false);
-      }
-      const L = t();
-      speakSystem(L.spawnDistSummaryRange(pair[0], pair[1]), true);
-    });
-  }
-  if (chkSpawnExact) {
-    chkSpawnExact.addEventListener('change', (e) => {
-      const nextMax = e.target.checked ? 0 : Math.min(200, state.outdoorSpawnMinM + 10);
-      applyOutdoorSpawnMax(nextMax, { respawn: true, announce: true });
-    });
-  }
-  if (btnStartPromptCustomize) {
-    btnStartPromptCustomize.addEventListener('click', () => {
-      state.sessionConfigured = true;
-      closeStartPrompt(false);
-      setQuickDrawerOpen(true);
-    });
-  }
-  if (btnStartPromptCancel) {
-    btnStartPromptCancel.addEventListener('click', () => closeStartPrompt(true, { cancelled: true }));
-  }
-  if (btnNavLearn) {
-    btnNavLearn.addEventListener('click', () => {
-      if (welcomeCard) welcomeCard.classList.add('hidden');
-      if (document.body && document.body.classList) document.body.classList.remove('first-run');
-      if (typeof openLearningMenu === 'function') openLearningMenu();
-    });
-  }
-  if (btnWelcomePlayNow) {
-    btnWelcomePlayNow.addEventListener('click', () => {
-      dismissWelcomeCard(false);
-      if (state.mode === 'indoor' || state.mode === 'gps') {
-        openStartPrompt();
-      } else {
-        setGameRunning(true, false);
-      }
-    });
-  }
   let audioRecoveryInFlight = null;
   async function attemptAudioRecovery(opts = {}) {
     if (audioRecoveryInFlight) return audioRecoveryInFlight;
@@ -5745,1380 +4681,136 @@
     return audioRecoveryInFlight;
   }
 
-  if (btnAudioRecoveryRetry) {
-    btnAudioRecoveryRetry.addEventListener('click', async () => {
-      await attemptAudioRecovery({ fromForeground: false });
-    });
-  }
-  if (btnAudioRecoveryRestart) {
-    btnAudioRecoveryRestart.addEventListener('click', () => restartCurrentHunt(true));
-  }
-  if (btnAudioRecoveryExit) {
-    btnAudioRecoveryExit.addEventListener('click', () => exitCurrentHunt());
-  }
-  if (btnPosRecoveryStationary) {
-    btnPosRecoveryStationary.addEventListener('click', () => {
-      if (state.mode !== 'indoor') {
-        syncPositionRecoveryUI();
-        return;
-      }
-      if (indoorTracker) {
-        const res = indoorTracker.confirmStationary(nowPerf(), { isRunning: Boolean(state.running) });
-        syncPositionRecoveryUI();
-        if (!res.ok) return;
-        if (res.reference) {
-          state.player.x = res.reference.x;
-          state.player.y = res.reference.y;
-          state.player.heading = res.reference.heading;
-          state.parkCenter = { ...res.reference.parkCenter };
-        }
-      }
-      resumeIndoorMotion();
-      rearmIndoorSensorWatchdog(nowPerf());
-      state.lastTickAt = nowPerf();
-      if (state.running) {
-        flushPendingTutorialActionIfReady();
-        evaluateAndAnnounceBoundary(nowPerf(), activePlayRadiusM());
-        tick();
-      }
-      renderUI(undefined, true);
-      restorePlayFocus();
-      speakSystem(t().msgPosRecoveryConfirmedSame, true);
-    });
-  }
-  if (btnPosRecoveryRecenter) {
-    btnPosRecoveryRecenter.addEventListener('click', () => {
-      if (state.mode !== 'indoor') {
-        syncPositionRecoveryUI();
-        return;
-      }
-      recenterIndoorHome(false, false);
-      restorePlayFocus();
-    });
-  }
-  if (btnIntroNextHunt) {
-    btnIntroNextHunt.addEventListener('click', () => {
-      if (!state.introAwaitingChoice && introNextActionCard && introNextActionCard.classList.contains('hidden')) return;
-      hideIntroNextActionCard();
-      state.introHunt = { active: false, completed: true, creatureId: 'cricket' };
-      state.introHuntCompleted = true;
-      savePrefs();
-      const spawnedOk = spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
-      if (!spawnedOk) return;
-      if (!state.running) setGameRunning(true, false);
-      else {
-        state.lastTickAt = nowPerf();
-        tick();
-      }
-      restorePlayFocus();
-    });
-  }
-  if (btnIntroOpenCollection) {
-    btnIntroOpenCollection.addEventListener('click', () => {
-      hideIntroNextActionCard();
-      if (state.running) setGameRunning(false, true);
-      switchTab('collection', true);
-    });
-  }
-  if (btnRestartHunt) {
-    btnRestartHunt.addEventListener('click', () => restartCurrentHunt());
-  }
-  if (btnExitHunt) {
-    btnExitHunt.addEventListener('click', () => exitCurrentHunt());
-  }
-  [
-    ['btnPresetRoom2', 2],
-    ['btnPresetRoom3', 3],
-    ['btnPresetRoom5', 5]
-  ].forEach(([btnId, radiusValM]) => {
-    const el = $(btnId);
-    if (!el) return;
-    el.addEventListener('click', () => {
-      applyProvisionalIndoorRadius(radiusValM);
-    });
-  });
-  if ($('btnBackFromCollection')) {
-    $('btnBackFromCollection').addEventListener('click', () => {
-      switchTab('play', false);
-      restorePlayFocus();
-    });
-  }
-  if ($('btnBackFromSettings')) {
-    $('btnBackFromSettings').addEventListener('click', () => {
-      switchTab('play', false);
-      restorePlayFocus();
-    });
-  }
-  if ($('btnCheckGpsStatus')) {
-    $('btnCheckGpsStatus').addEventListener('click', () => {
-      updateGpsStatusUI();
-      if (state.permissions && state.permissions.geolocation === 'denied' && state.mode === 'sim') {
-        speakSystem(t().msgGpsDenied, true);
-      } else if (state.mode === 'gps' && isGpsReady() && Number.isFinite(state.gpsAccuracy)) {
-        speakSystem(t().msgCheckGpsReady(Math.round(state.gpsAccuracy)), true);
-      } else {
-        speakSystem(t().msgCheckGpsWait, true);
-      }
-    });
-  }
 
-  btnMode.addEventListener('click', () => enableGpsMode());
-  if (btnIndoorMode) btnIndoorMode.addEventListener('click', () => enableIndoorMode(false, { fromModeSwitch: true, wasRunning: state.running }));
-  if (btnRecenterHome) btnRecenterHome.addEventListener('click', () => { setQuickDrawerOpen(false, 'play'); recenterIndoorHome(); });
-  if (strideSlider) {
-    strideSlider.addEventListener('input', (e) => {
-      const nextStride = Math.min(0.85, Math.max(0.32, Math.round((parseFloat(e.target.value) || 0.52) * 100) / 100));
-      state.strideM = nextStride;
-      state.personalStrideM = nextStride;
-      state.personalSwingRef = null;
-      state.personalStrideSource = 'manual';
-      state.strideActiveSource = 'manual';
-      state.strideProfile = 'custom';
-      if (strideProfileSelect) strideProfileSelect.value = 'custom';
-      if (strideVal) strideVal.textContent = `${state.strideM.toFixed(2)} m`;
-      syncSliderAria();
-    });
-    strideSlider.addEventListener('change', () => {
-      savePrefs();
-    });
-  }
-  if (safeSpotRadiusSlider) {
-    safeSpotRadiusSlider.addEventListener('input', (e) => {
-      const r = parseFloat(e.target.value) || 2.5;
-      if (safeSpotRadiusVal) safeSpotRadiusVal.textContent = `${r.toFixed(1)} m`;
-      syncSliderAria();
-    });
-  }
-  if (btnAddSafeSpot) {
-    btnAddSafeSpot.addEventListener('click', () => {
-      const r = safeSpotRadiusSlider ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
-      addSafeSpot(state.player.x, state.player.y, r);
-    });
-  }
-  if (btnToggleRadarEdit) {
-    btnToggleRadarEdit.addEventListener('click', () => toggleRadarEdit());
-  }
-  if (btnClearSafeSpots) {
-    btnClearSafeSpots.addEventListener('click', () => {
-      state.safeSpots = [];
-      renderSafeSpots();
-      savePrefs();
-      renderUI();
-      addLog(t().msgSafeSpotsCleared);
-      speakSystem(t().msgSafeSpotsCleared, true);
-    });
-  }
-  if (radarCanvas) {
-    radarCanvas.addEventListener('click', (ev) => {
-      if (!state.radarEditMode) return;
-      const rect = radarCanvas.getBoundingClientRect();
-      const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * radarCanvas.width;
-      const py = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * radarCanvas.height;
-      const cx = radarCanvas.width / 2;
-      const cy = radarCanvas.height / 2;
-      const scale = (radarCanvas.width * 0.44) / (activePlayRadiusM() * 1.1);
-      const wx = state.player.x + (px - cx) / scale;
-      const wy = state.player.y - (py - cy) / scale;
-      const r = safeSpotRadiusSlider ? parseFloat(safeSpotRadiusSlider.value) : 2.5;
-      addSafeSpot(wx, wy, r);
-    });
-  }
-  if (osmModeSelect) {
-    osmModeSelect.addEventListener('change', (e) => {
-      state.osm.mode = e.target.value;
-      state.osm.autoFlippedPathsOnly = false;
-      if (state.osm.mode === 'off') {
-        invalidatePendingOsmFetches();
-        state.osm.active = false;
-      }
-      savePrefs();
-      updateOsmStatusUI();
-      syncOutdoorModeUI();
-      if (state.mode !== 'indoor') {
-        if (state.osm.mode !== 'off' && !state.osm.active) {
-          fetchOsmMapForOrigin(state.gpsOrigin || null, { forceRespawn: true, manual: true });
-        } else if (state.tutorialStep === 0) {
-          spawnParkTargets(false);
-        }
-      }
-      renderUI();
-    });
-  }
-  if (chkAvoidStairs) {
-    chkAvoidStairs.addEventListener('change', (e) => {
-      state.osm.avoidStairs = !!e.target.checked;
-      savePrefs();
-      updateOsmStatusUI();
-      renderUI();
-    });
-  }
-  if (osmPresetSelect) {
-    osmPresetSelect.addEventListener('change', (e) => {
-      state.osm.preset = e.target.value;
-      state.osm.autoOfflinePack = '';
-      if (getOfflinePresetMap(state.osm.preset)) {
-        const offMap = getOfflinePresetMap(state.osm.preset);
-        let autoSwitched = false;
-        if (state.osm.mode !== 'paths_only') {
-          state.osm.mode = 'paths_only';
-          state.osm.autoFlippedPathsOnly = true;
-          if (osmModeSelect) osmModeSelect.value = 'paths_only';
-          autoSwitched = true;
-        }
-        if (state.outdoorAreaMode === 'radius') {
-          state.outdoorAreaMode = 'area';
-          if (outdoorAreaModeSelect) outdoorAreaModeSelect.value = 'area';
-          syncOutdoorModeUI();
-          autoSwitched = true;
-        }
-        savePrefs();
-        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true });
-        syncStartPromptCard();
-        if (autoSwitched && typeof t().msgPresetAutoSwitched === 'function') {
-          const pName = (offMap && offMap.name) || state.osm.preset;
-          speakSystem(t().msgPresetAutoSwitched(pName), true);
-        }
-        return;
-      }
-      if (!state.osm.preset) {
-        clearOsmMapData({ statusKey: 'osmStatusIdle' });
-        if (state.osm.autoFlippedPathsOnly) {
-          state.osm.mode = 'parks_paths';
-          state.osm.autoFlippedPathsOnly = false;
-          if (osmModeSelect) osmModeSelect.value = 'parks_paths';
-        }
-        savePrefs();
-        updateOsmStatusUI();
-        syncOutdoorModeUI();
-        syncStartPromptCard();
-        if (state.mode === 'gps' && state.gpsOrigin && state.osm.mode !== 'off') {
-          fetchOsmMapForOrigin(state.gpsOrigin, { forceRespawn: true, manual: true });
-        } else {
-          speakSystem(t().msgOsmPresetCleared, true);
-          if (state.mode !== 'indoor' && state.tutorialStep === 0 && state.targets.length > 0) {
-            spawnParkTargets(false);
-          }
-        }
-        renderUI();
-        return;
-      }
-      if (state.osm.autoFlippedPathsOnly) {
-        state.osm.mode = 'parks_paths';
-        state.osm.autoFlippedPathsOnly = false;
-        if (osmModeSelect) osmModeSelect.value = 'parks_paths';
-      }
-      savePrefs();
-      if (OSM_PRESETS[state.osm.preset]) {
-        fetchOsmMapForOrigin(OSM_PRESETS[state.osm.preset], { forceRespawn: true, manual: true, useGpsFrame: state.mode === 'gps' });
-      }
-      syncStartPromptCard();
-    });
-  }
-  if (btnFetchOsm) {
-    btnFetchOsm.addEventListener('click', () => fetchOsmMapForOrigin(null, { forceRespawn: true, manual: true, useGpsFrame: state.mode === 'gps' }));
-  }
-  btnRespawn.addEventListener('click', () => {
-    if (state.mode === 'sim') { state.player.x = 0; state.player.y = 0; }
-    spawnParkTargets(true, { keepParkCenter: state.mode === 'indoor' });
-    closeSettings();
-  });
-  btnDropHere.addEventListener('click', () => { dropCustomTargetHere(); closeSettings(); });
-
-  function handleSrModeChange() {
-    if (chkSrMode.checked) stopAllVoice();
-    else {
-      ['srLive', 'quickDrawerSrLive', 'storySrLive', 'learningSrLive', 'indoorRoomSrLive', 'startPromptSrLive'].forEach((id) => {
-        const el = $(id);
-        if (el) el.textContent = '';
-      });
-    }
-    const L = t();
-    setTextIfChanged($('riddleHint'), state.displayMode === 'simple' && !chkSrMode.checked ? L.riddleSwipeHint : L.riddleHint);
-    syncWelcomeCard();
-  }
-  if (chkSrMode) chkSrMode.addEventListener('change', handleSrModeChange);
-
-  // First-Run Welcome Card controls (Language, Age Profile, Screen Reader, Ready)
-  const bindWelcomeLang = (btn, lang) => {
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      if (state.lang !== lang) {
-        handleLanguageSelection(lang);
-      } else {
-        syncWelcomeCard();
-      }
-    });
-  };
-  bindWelcomeLang(btnWelcomeLangIs, 'is');
-  bindWelcomeLang(btnWelcomeLangEn, 'en');
-  bindWelcomeLang(btnWelcomeLangDa, 'da');
-  const bindWelcomeAge = (btn, profile) => {
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      if (state.ageProfile === profile) {
-        syncWelcomeCard();
-        return;
-      }
-      applyAgeProfile(profile);
-    });
-  };
-  bindWelcomeAge(btnWelcomeAgeUnder6, 'under6');
-  bindWelcomeAge(btnWelcomeAge6to12, 'age6to12');
-  bindWelcomeAge(btnWelcomeAgeAdult, 'adult');
-  if (btnWelcomeSr) {
-    btnWelcomeSr.addEventListener('click', () => {
-      if (!chkSrMode) return;
-      chkSrMode.checked = !chkSrMode.checked;
-      handleSrModeChange();
-      savePrefs();
-    });
-  }
-  if (btnWelcomeDone) {
-    btnWelcomeDone.addEventListener('click', () => dismissWelcomeCard(true));
-  }
-  if (btnWelcomeLearn) {
-    btnWelcomeLearn.addEventListener('click', () => {
-      if (welcomeCard) welcomeCard.classList.add('hidden');
-      if (document.body && document.body.classList) document.body.classList.remove('first-run');
-      openLearningMenu();
-    });
-  }
-  if (btnWelcomeTutorial) {
-    btnWelcomeTutorial.addEventListener('click', () => {
-      dismissWelcomeCard(false);
-      startTutorial();
-    });
-  }
-  if (btnWelcomeTestAudio) {
-    btnWelcomeTestAudio.addEventListener('click', () => testAudio3D());
-  }
-  if (btnReopenWelcome) {
-    btnReopenWelcome.addEventListener('click', () => reopenWelcomeCard());
-  }
-  if (btnFairytaleChorus) {
-    btnFairytaleChorus.addEventListener('click', () => toggleFairytaleChorus());
-  }
-  if (btnRadarPeek) {
-    btnRadarPeek.addEventListener('click', () => triggerRadarPeek());
-  }
-  if (chkCviFocus) {
-    chkCviFocus.addEventListener('change', (e) => {
-      state.cviFocus = !!e.target.checked;
-      applyDisplayVisibility();
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  }
-  if (btnCviHint) btnCviHint.addEventListener('click', () => announceNearest());
-  if (btnCviAction) btnCviAction.addEventListener('click', () => {
-    interactWithNearest();
-  });
-  if (btnCviCallHome) btnCviCallHome.addEventListener('click', () => toggleCallHome());
-  if (btnCviPause) btnCviPause.addEventListener('click', () => {
-    setGameRunning(false, false);
-    restorePlayFocus();
-  });
-  if (btnCviExit) {
-    btnCviExit.addEventListener('click', () => {
-      state.cviFocus = false;
-      if (chkCviFocus) chkCviFocus.checked = false;
-      renderUI(undefined, true);
-      savePrefs();
-    });
-  }
-  if (toneStyleSelect) {
-    toneStyleSelect.addEventListener('change', (e) => {
-      const v = e.target.value;
-      state.toneStyle = (v === 'explorer') ? 'explorer' : 'fairytale';
-      applyLanguage();
-      savePrefs();
-    });
-  }
-  [chkFocusDuck, chkSrMode, chkHomeAnchor, chkAmbientBreeze, chkStepSounds, chkShakeGreet, chkHeadShadow, chkAutoAnnounce, chkFocusSparkle, chkSpeech].filter(Boolean).forEach((chk) => {
-    chk.addEventListener('change', savePrefs);
-  });
-
-  btnAnnounce.addEventListener('click', () => { announceNearest(); });
-  btnInteract.addEventListener('click', () => {
-    interactWithNearest();
-  });
-
-  btnRepeatRiddle.addEventListener('click', () => {
-    if (!state.activeRiddle) return;
-    playActiveRiddleAudio();
-  });
-  if (btnRiddlePause) {
-    btnRiddlePause.addEventListener('click', () => {
-      if (!state.activeRiddle) return;
-      setGameRunning(!state.running, false);
-      focusSafely(btnRiddlePause);
-    });
-  }
-
-  if (btnRepeatMovement) {
-    btnRepeatMovement.addEventListener('click', () => {
-      if (!state.activeMovement) return;
-      playActiveMovementAudio(true);
-    });
-  }
-  if (btnMovementPause) {
-    btnMovementPause.addEventListener('click', () => {
-      if (!state.activeMovement) return;
-      setGameRunning(!state.running, false);
-      focusSafely(btnMovementPause);
-    });
-  }
-  if (btnMovementStep) {
-    btnMovementStep.addEventListener('click', () => {
-      if (!state.activeMovement) return;
-      recordMovementAction(state.activeMovement.challenge.action, true);
-    });
-  }
-  if (btnMovementSkip) {
-    btnMovementSkip.addEventListener('click', () => {
-      skipMovementChallenge();
-    });
-  }
-
-  $('btnWalkFwd').addEventListener('click', () => { moveSim(1); });
-  $('btnWalkBack').addEventListener('click', () => { moveSim(-1); });
-  $('btnTurnLeft').addEventListener('click', () => { turnSim(-(state.simTurnStepDeg || 15)); });
-  $('btnTurnRight').addEventListener('click', () => { turnSim(state.simTurnStepDeg || 15); });
-  function handlePhoneDpadAction(action) {
-    if (state.activeRiddle || state.activeMovement) return;
-    if (!state.running) setGameRunning(true, false);
-    const stepDeg = state.simTurnStepDeg || 15;
-    if (action === 'left') turnSim(-stepDeg);
-    else if (action === 'right') turnSim(stepDeg);
-    else if (action === 'fwd') moveSim(1);
-    else if (action === 'back') moveSim(-1);
-    flashPhonePad();
-  }
-  if ($('btnPhoneWalkFwd')) $('btnPhoneWalkFwd').addEventListener('click', () => handlePhoneDpadAction('fwd'));
-  if ($('btnPhoneWalkBack')) $('btnPhoneWalkBack').addEventListener('click', () => handlePhoneDpadAction('back'));
-  if ($('btnPhoneTurnLeft')) $('btnPhoneTurnLeft').addEventListener('click', () => handlePhoneDpadAction('left'));
-  if ($('btnPhoneTurnRight')) $('btnPhoneTurnRight').addEventListener('click', () => handlePhoneDpadAction('right'));
-
-  volSlider.addEventListener('input', (e) => {
-    const v = parseFloat(e.target.value);
-    volVal.textContent = `${Math.round(v * 100)}%`;
-    syncSliderAria();
-    if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.05);
-  });
-  volSlider.addEventListener('change', savePrefs);
-
-  // Hardware headset media keys + standard assistive Escape panel dismissal
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (isIndoorRoomRecording()) {
-        e.preventDefault();
-        cancelIndoorRoomMapping(true);
-        return;
-      }
-      if (typeof practiceState !== 'undefined' && practiceState.open) {
-        e.preventDefault();
-        exitPracticeSession(true);
-        return;
-      }
-      if (startPromptCard && !startPromptCard.classList.contains('hidden')) {
-        e.preventDefault();
-        closeStartPrompt(true, { cancelled: true });
-        return;
-      }
-      if (outdoorImportRow && !outdoorImportRow.classList.contains('hidden')) {
-        e.preventDefault();
-        closeOutdoorImport(true);
-        return;
-      }
-      if (state.quickDrawerOpen) {
-        e.preventDefault();
-        setQuickDrawerOpen(false, 'button');
-        return;
-      }
-      if (state.activeTab !== 'play') {
-        e.preventDefault();
-        switchTab('play', true);
-        return;
-      }
-      if (welcomeCard && !welcomeCard.classList.contains('hidden')) {
-        e.preventDefault();
-        dismissWelcomeCard(true);
-        return;
-      }
-    }
-    if (state.activeTab !== 'play') return;
-
-    // Hardware headset media keys fallback (deduplicated with MediaSession via 450ms debounce)
-    if (state.headsetMode !== 'off') {
-      if (e.key === 'MediaPlayPause') {
-        e.preventDefault();
-        handleHeadsetAction('single', 'key');
-        return;
-      }
-      if (e.key === 'MediaTrackNext') {
-        e.preventDefault();
-        handleHeadsetAction('double', 'key');
-        return;
-      }
-      if (e.key === 'MediaTrackPrevious') {
-        e.preventDefault();
-        handleHeadsetAction('triple', 'key');
-        return;
-      }
-    }
-  }, true);
 
   // Development-only deterministic simulation & inspection API (invisible in normal play)
-  if (DEV_SIM_ENABLED && typeof window !== 'undefined') {
-    const metersToGps = (x, y, origin) => metersOffsetToLatLon(x, y, origin || state.gpsOrigin || OSM_PRESETS.klambratun);
-    const resolveTarget = (indexOrId = 0) => {
-      if (typeof indexOrId === 'number') return state.targets[indexOrId] || null;
-      return state.targets.find((tg) => tg.uid === indexOrId || tg.arch.id === indexOrId) || null;
-    };
-    const advanceClock = (ms, stepMs = 65) => {
-      if (!devSim.clockOverride) {
-        devSim.clockOverride = true;
-        devSim.perfMs = state.lastTickAt || performance.now();
-        devSim.epochMs = Date.now();
-      }
-      let rem = Math.max(0, Number(ms) || 0);
-      const step = Math.max(5, Number(stepMs) || 65);
-      while (rem > 0) {
-        const dt = Math.min(step, rem);
-        devSim.perfMs += dt;
-        devSim.epochMs += dt;
-        rem -= dt;
-        const due = Array.from(devSim.timers.entries())
-          .filter(([, item]) => item.dueAt <= devSim.perfMs)
-          .sort((a, b) => a[1].dueAt - b[1].dueAt);
-        for (const [id, item] of due) {
-          if (!devSim.timers.has(id)) continue;
-          devSim.timers.delete(id);
-          item.fn();
-        }
-        tick();
-      }
-      renderUI(undefined, true);
-      return devSim.perfMs;
-    };
-
-    window.__SOUNDSEEKERS_DEV__ = {
-      setSeed: setSeededRng,
-      clearSeed: clearSeededRng,
-      advanceTime: advanceClock,
-      getLevelConfig: (lvl) => getLevelConfig(lvl),
-      getLevelForScore: (s) => getLevelForScore(s),
-      getState: () => ({
-        nowEpochMs: devSim.clockOverride ? devSim.epochMs : Date.now(),
-        lang: state.lang,
-        mode: state.mode,
-        running: state.running,
-        tickLoopActive: Boolean(tickTimer),
-        activeTab: state.activeTab,
-        onboardingDone: state.onboardingDone,
-        cviFocus: state.cviFocus,
-        toneStyle: state.toneStyle,
-        radarPeekActive: state.radarPeekActive,
-        displayMode: state.displayMode,
-        showComputerControls: state.showComputerControls,
-        difficulty: state.difficulty,
-        level: state.level,
-        score: state.score,
-        starTokens: state.starTokens || 0,
-        starCrowns: Math.floor((state.starTokens || 0) / 3),
-        startPromptOpen: Boolean(startPromptCard && !startPromptCard.classList.contains('hidden')),
-        introHunt: state.introHunt ? { ...state.introHunt } : { active: false, completed: false, creatureId: 'cricket' },
-        introHuntCompleted: Boolean(state.introHuntCompleted),
-        introAwaitingChoice: Boolean(state.introAwaitingChoice),
-        indoorTrackingConfidence: state.indoorTrackingConfidence || 'reliable',
-        positionRecoveryOpen: Boolean(positionRecoveryBanner && !positionRecoveryBanner.classList.contains('hidden')),
-        audioRecoveryOpen: Boolean(state.audioRecoveryOpen),
-        introNextActionOpen: Boolean(introNextActionCard && !introNextActionCard.classList.contains('hidden')),
-        streak: state.streak,
-        catchesTotal: state.catchesTotal,
-        roundEscapes: state.roundEscapes,
-        roundHints: state.roundHints,
-        roundAttempts: state.roundAttempts,
-        playRadiusM: state.playRadiusM,
-        indoorPlayMode: state.indoorPlayMode,
-        indoorRoom: { ...state.indoorRoom },
-        outdoorAreaMode: state.outdoorAreaMode,
-        hasPlayedIndoorBefore: !!state.hasPlayedIndoorBefore,
-        savedIndoorRoom: hasActiveIndoorRoom()
-          ? { name: state.indoorRoom.name || '', widthM: state.indoorRoom.widthM, lengthM: state.indoorRoom.lengthM }
-          : null,
-        hasPlayedOutdoorBefore: !!state.hasPlayedOutdoorBefore,
-        activeCustomZoneId: state.customZone ? state.customZone.activeZoneId : null,
-        activeLinearRouteId: state.linearRoute ? state.linearRoute.activeRouteId : null,
-        linearTurnAngleDeg: state.linearRoute ? state.linearRoute.turnAngleDeg : 25,
-        outdoorSpawnMinM: state.outdoorSpawnMinM,
-        outdoorSpawnMaxM: state.outdoorSpawnMaxM,
-        walkGoalCount: state.walkGoalCount,
-        walkGoalProgress: state.walkGoalProgress,
-        indoorRadiusM: state.indoorRadiusM,
-        indoorCatchRadiusM: state.indoorCatchRadiusM,
-        jumpLureM: state.jumpLureM,
-        strideM: state.strideM,
-        strideProfile: state.strideProfile,
-        personalStrideM: Number.isFinite(state.personalStrideM) ? state.personalStrideM : null,
-        personalSwingRef: Number.isFinite(state.personalSwingRef) ? state.personalSwingRef : null,
-        personalStrideSource: state.personalStrideSource || null,
-        strideActiveSource: state.strideActiveSource || 'age_default',
-        adaptiveStride: state.adaptiveStride,
-        indoorSteps: indoorPdr.steps,
-        indoorJumps: indoorPdr.jumps,
-        lastStrideM: indoorPdr.lastStrideM,
-        activeRadiusM: activePlayRadiusM(),
-        captureRadiusM: captureRadius(),
-        riddlesActive: isRiddlesActive(),
-        movementChallengesEnabled: state.movementChallengesEnabled,
-        movementChallengesActive: isMovementChallengesActive(),
-        homePortalActive: isHomePortalActive(),
-        homePortalOverride: state.homePortalOverride,
-        portalCarryCap: getPortalCarryCapacity(),
-        portalDeliveredTotal: state.portalDeliveredTotal,
-        ttsBufferCount: voice.getTtsBufferCount(),
-        carriedCreatures: state.carriedCreatures.map((c) => ({ ...c })),
-        omEfficiencyCount: state.om.efficiencies.length,
-        omLastNavigationType: state.om.events.length ? state.om.events[state.om.events.length - 1].navigationType : null,
-        activeMovement: state.activeMovement ? {
-          creatureId: state.activeMovement.target.arch.id,
-          id: state.activeMovement.challenge.id,
-          tier: state.activeMovement.challenge.tier,
-          action: state.activeMovement.challenge.action,
-          targetCount: state.activeMovement.challenge.targetCount,
-          calmSafe: state.activeMovement.challenge.calmSafe,
-          progress: state.activeMovement.progress,
-          hintsUsed: state.activeMovement.hintsUsed,
-          autoRemindersUsed: state.activeMovement.autoRemindersUsed || 0,
-          wrongAttempts: state.activeMovement.wrongAttempts || 0,
-          maxHints: state.activeMovement.maxHints
-        } : null,
-        tutorialStep: state.tutorialStep,
-        tutorialPendingAction: state.tutorialPendingAction,
-        callHomeActive: state.callHomeActive,
-        indoorFallbackControls: state.indoorFallbackControls,
-        gpsSignalLost: state.gpsSignalLost,
-        gpsAccuracy: state.gpsAccuracy,
-        gpsOrigin: state.gpsOrigin ? { ...state.gpsOrigin } : null,
-        permissions: { ...state.permissions },
-        player: { ...state.player },
-        parkCenter: { ...state.parkCenter },
-        safeSpots: state.safeSpots.map((s) => ({ ...s })),
-        customZone: {
-          phase: state.customZone.phase,
-          draftCount: state.customZone.draftCorners.length,
-          announcedLoopClose: !!state.customZone.announcedLoopClose,
-          activeZoneId: state.customZone.activeZoneId,
-          activeZone: state.customZone.activeZone ? { ...state.customZone.activeZone } : null,
-          localPoly: state.customZone.localPoly.map((p) => ({ ...p })),
-          metrics: state.customZone.metrics ? { ...state.customZone.metrics } : null
-        },
-        linearRoute: {
-          recording: !!state.linearRoute.recording,
-          turnAngleDeg: state.linearRoute.turnAngleDeg,
-          draftCount: state.linearRoute.draftPoints.length,
-          draftPoints: state.linearRoute.draftPoints.map((p) => ({ ...p })),
-          activeRouteId: state.linearRoute.activeRouteId,
-          activeRoute: state.linearRoute.activeRoute ? { ...state.linearRoute.activeRoute } : null,
-          localLine: state.linearRoute.localLine.map((p) => ({ ...p })),
-          lastEndpointReached: state.linearRoute.lastEndpointReached
-        },
-        lastShareUrl: state.lastShareUrl,
-        recordingActive: isOutdoorRecordingActive(),
-        osm: { active: state.osm.active, mode: state.osm.mode, avoidStairs: state.osm.avoidStairs, statusKey: state.osm.statusKey, isOfflinePack: !!state.osm.isOfflinePack, preset: state.osm.preset, counts: { ...state.osm.counts } },
-        pendingRespawns: state.pendingRespawns.map((r) => ({ ...r })),
-        activeRiddle: state.activeRiddle ? {
-          creatureId: state.activeRiddle.target.arch.id,
-          key: state.activeRiddle.riddle.key,
-          isSoundMatch: !!state.activeRiddle.riddle.isSoundMatch,
-          q: state.activeRiddle.riddle.q,
-          choices: state.activeRiddle.riddle.choices.slice(),
-          correct: state.activeRiddle.riddle.correct,
-          selectedIdx: state.activeRiddle.selectedIdx
-        } : null,
-        targets: state.targets.map((tg, idx) => {
-          const dx = tg.x - state.player.x;
-          const dy = tg.y - state.player.y;
-          return {
-            idx,
-            uid: tg.uid,
-            id: tg.arch.id,
-            name: tg.arch.names[state.lang],
-            x: tg.x,
-            y: tg.y,
-            found: tg.found,
-            dist: Math.hypot(dx, dy),
-            relDeg: relativeAngleDeg(dx, dy, state.player.heading),
-            elapsedSec: tg.elapsedSec,
-            timeLimitSec: tg.timeLimitSec,
-            wrongTries: tg.wrongTries,
-            lastPlayedAt: tg.lastPlayedAt
-          };
-        }),
-        lastCallHomePulseAt: state.lastCallHomePulseAt,
-        sfxBusGain: sfxBus && sfxBus.gain ? sfxBus.gain.value : null,
-        lastSpokenText: devSim.lastSpokenText
-      }),
-      setPlayer: ({ x, y, heading } = {}) => {
-        const prevX = state.player.x;
-        const prevY = state.player.y;
-        if (typeof x === 'number' && Number.isFinite(x)) state.player.x = x;
-        if (typeof y === 'number' && Number.isFinite(y)) state.player.y = y;
-        if (typeof heading === 'number' && Number.isFinite(heading)) {
-          state.player.heading = normalizeDeg(heading);
-          indoorPdr.headingDeg = state.player.heading;
-          if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
-        }
-        if (state.player.x !== prevX || state.player.y !== prevY) {
-          recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
-        }
-        if (state.mode === 'indoor' && indoorTracker) {
-          indoorTracker.updateLiveReference(captureCurrentIndoorReference());
-        }
-        if (state.mode === 'gps' && state.gpsOrigin && !state.gpsSignalLost) {
-          state.lastGpsTrustedObsAt = nowPerf();
-          state.lastGpsAnyObsAt = state.lastGpsTrustedObsAt;
-        }
-        tick();
-        renderUI(undefined, true);
-        return { ...state.player };
-      },
-      turn: (deltaDeg) => {
-        state.player.heading = normalizeDeg(state.player.heading + (Number(deltaDeg) || 0));
-        indoorPdr.headingDeg = state.player.heading;
-        if (typeof indoorPdr.syncHeadingReference === 'function') indoorPdr.syncHeadingReference();
-        tick();
-        renderUI(undefined, true);
-        return state.player.heading;
-      },
-      walkTowardCreature: (indexOrId = 0, stepM = 1.0, alignHeading = true) => {
-        const tg = resolveTarget(indexOrId);
-        if (!tg) return null;
-        const dx = tg.x - state.player.x;
-        const dy = tg.y - state.player.y;
-        const dist = Math.hypot(dx, dy);
-        if (alignHeading && dist > 1e-6) {
-          state.player.heading = normalizeDeg((Math.atan2(dx, dy) * 180) / Math.PI);
-        }
-        const move = Math.min(dist, Math.max(0, Number(stepM) || 0));
-        const prevX = state.player.x;
-        const prevY = state.player.y;
-        if (dist > 1e-6) {
-          state.player.x += (dx / dist) * move;
-          state.player.y += (dy / dist) * move;
-          recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
-        }
-        tick();
-        renderUI(undefined, true);
-        return Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
-      },
-      walkAwayFromCreature: (indexOrId = 0, stepM = 1.0) => {
-        const tg = resolveTarget(indexOrId);
-        if (!tg) return null;
-        const dx = state.player.x - tg.x;
-        const dy = state.player.y - tg.y;
-        const dist = Math.hypot(dx, dy);
-        const nx = dist > 1e-6 ? dx / dist : Math.sin((state.player.heading * Math.PI) / 180);
-        const ny = dist > 1e-6 ? dy / dist : Math.cos((state.player.heading * Math.PI) / 180);
-        const prevX = state.player.x;
-        const prevY = state.player.y;
-        state.player.x += nx * (Number(stepM) || 0);
-        state.player.y += ny * (Number(stepM) || 0);
-        recordPlayerMovement(prevX, prevY, state.player.x, state.player.y);
-        tick();
-        renderUI(undefined, true);
-        return Math.hypot(tg.x - state.player.x, tg.y - state.player.y);
-      },
-      setCreatures: (specs = []) => {
-        clearTargets();
-        const rules = getActiveLevelRules();
-        specs.forEach((sp, i) => {
-          const arch = CREATURES.find((c) => c.id === sp.id) || CREATURES[i % CREATURES.length];
-          state.targets.push(createTarget(arch, Number(sp.x) || 0, Number(sp.y) || 0, rules, {
-            uid: sp.uid || `sim-${arch.id}-${i}`,
-            noTimeout: sp.noTimeout !== undefined ? !!sp.noTimeout : false,
-            moveAngle: sp.moveAngle,
-            lastPlayedAt: sp.lastPlayedAt
-          }));
-        });
-        tick();
-        renderUI(undefined, true);
-        return state.targets.length;
-      },
-      moveCreature: (indexOrId, { x, y } = {}) => {
-        const tg = resolveTarget(indexOrId);
-        if (!tg) return false;
-        if (typeof x === 'number' && Number.isFinite(x)) tg.x = x;
-        if (typeof y === 'number' && Number.isFinite(y)) tg.y = y;
-        tick();
-        renderUI(undefined, true);
-        return true;
-      },
-      spawnEncounter: ({ creatureId = 'cricket', distM = 5, bearingRelDeg = 0, noTimeout = true } = {}) => {
-        if (state.mode === 'gps' && !state.gpsOrigin) {
-          state.gpsOrigin = { lat: 64.1466, lon: -21.9426 };
-          state.gpsAccuracy = 5;
-          state.lastGpsTrustedObsAt = nowPerf();
-          state.lastGpsAnyObsAt = state.lastGpsTrustedObsAt;
-        }
-        clearTargets();
-        const arch = CREATURES.find((c) => c.id === creatureId) || CREATURES[0];
-        const absRad = (normalizeDeg(state.player.heading + bearingRelDeg) * Math.PI) / 180;
-        const x = state.player.x + Math.sin(absRad) * distM;
-        const y = state.player.y + Math.cos(absRad) * distM;
-        state.targets.push(createTarget(arch, x, y, getActiveLevelRules(), {
-          uid: `enc-${arch.id}-${nowEpoch()}`,
-          noTimeout: !!noTimeout,
-          lastPlayedAt: nowPerf() - 5000
-        }));
-        tick();
-        renderUI(undefined, true);
-        return { x, y };
-      },
-      gps: {
-        start: () => enableGpsMode(),
-        emitFix: ({ lat, lon, accuracy = 8, timestamp = undefined } = {}) => {
-          if (typeof devSim.geoWatchSuccess === 'function') {
-            const payload = { coords: { latitude: lat, longitude: lon, accuracy } };
-            if (timestamp !== undefined) payload.timestamp = timestamp;
-            devSim.geoWatchSuccess(payload);
-            return true;
-          }
-          return false;
-        },
-        emitLocalMeters: ({ x = 0, y = 0, accuracy = 8, origin = null } = {}) => {
-          const g = metersToGps(x, y, origin);
-          if (typeof devSim.geoWatchSuccess === 'function') {
-            devSim.geoWatchSuccess({ coords: { latitude: g.lat, longitude: g.lon, accuracy } });
-            return true;
-          }
-          return false;
-        },
-        emitNoisyFix: ({ x = 0, y = 0, jitterM = 2.0, accuracy = 12 } = {}) => {
-          const ang = rand() * Math.PI * 2;
-          const r = rand() * jitterM;
-          const g = metersToGps(x + Math.sin(ang) * r, y + Math.cos(ang) * r);
-          if (typeof devSim.geoWatchSuccess === 'function') {
-            devSim.geoWatchSuccess({ coords: { latitude: g.lat, longitude: g.lon, accuracy } });
-            return true;
-          }
-          return false;
-        },
-        walkRoute: (waypoints = [], stepM = 2.0, accuracy = 6) => {
-          if (!Array.isArray(waypoints) || !waypoints.length) return 0;
-          let fixes = 0;
-          let curX = state.player.x;
-          let curY = state.player.y;
-          for (const wp of waypoints) {
-            const tx = Number(wp.x) || 0;
-            const ty = Number(wp.y) || 0;
-            const segDist = Math.hypot(tx - curX, ty - curY);
-            const steps = Math.max(1, Math.ceil(segDist / Math.max(0.5, stepM)));
-            for (let s = 1; s <= steps; s++) {
-              const nx = curX + ((tx - curX) * s) / steps;
-              const ny = curY + ((ty - curY) * s) / steps;
-              const g = metersToGps(nx, ny);
-              if (typeof devSim.geoWatchSuccess === 'function') {
-                devSim.geoWatchSuccess({ coords: { latitude: g.lat, longitude: g.lon, accuracy } });
-                fixes++;
-              }
-              advanceClock(500, 100);
-            }
-            curX = tx;
-            curY = ty;
-          }
-          return fixes;
-        },
-        loseSignal: (code = 2, message = 'GPS signal lost') => {
-          if (typeof devSim.geoWatchError === 'function') {
-            devSim.geoWatchError({ code, message });
-            return true;
-          }
-          return false;
-        },
-        recover: async ({ x = 0, y = 0, accuracy = 6 } = {}) => {
-          devSim.permissions.geolocation = 'granted';
-          if (state.mode !== 'gps' || !devSim.geoWatchSuccess) {
-            await enableGpsMode();
-          }
-          const g = metersToGps(x, y);
-          if (typeof devSim.geoWatchSuccess === 'function') {
-            devSim.geoWatchSuccess({ coords: { latitude: g.lat, longitude: g.lon, accuracy } });
-            return true;
-          }
-          return false;
-        }
-      },
-      sensors: {
-        setPolarity: (sign = null) => {
-          devSim.polaritySign = (sign === -1 || sign === 1) ? sign : undefined;
-        },
-        setCompass: (deg, { absolute = true, jitterDeg = 0, ios = false } = {}) => {
-          const noisy = normalizeDeg((Number(deg) || 0) + (jitterDeg ? (rand() - 0.5) * 2 * jitterDeg : 0));
-          if (ios) {
-            handleOrientation({ type: 'deviceorientation', webkitCompassHeading: noisy, _forceSimGyro: true });
-          } else {
-            handleOrientation({
-              type: absolute ? 'deviceorientationabsolute' : 'deviceorientation',
-              absolute: !!absolute,
-              alpha: normalizeDeg(360 - noisy),
-              _forceSimGyro: true
-            });
-          }
-          tick();
-          return state.player.heading;
-        },
-        setGyro: (headingClockDeg, { jitterDeg = 0 } = {}) => {
-          const noisy = normalizeDeg((Number(headingClockDeg) || 0) + (jitterDeg ? (rand() - 0.5) * 2 * jitterDeg : 0));
-          handleOrientation({ type: 'deviceorientation', absolute: false, alpha: normalizeDeg(360 - noisy), _forceSimGyro: true });
-          tick();
-          return state.player.heading;
-        },
-        walkIndoorSteps: (count = 1, { intervalMs = 520, vertAmp = 2.4, hz = 60, iosPolarity = false } = {}) => {
-          if (!devSim.clockOverride) {
-            devSim.clockOverride = true;
-            devSim.perfMs = state.lastTickAt || performance.now();
-            devSim.epochMs = Date.now();
-          }
-          const prevPol = devSim.polaritySign;
-          if (iosPolarity) devSim.polaritySign = -1;
-          const pol = detectGravityPolaritySign();
-          const dtMs = 1000 / hz;
-          const feedRest = (durMs) => {
-            const nRest = Math.max(1, Math.round(durMs / dtMs));
-            for (let r = 0; r < nRest; r++) {
-              devSim.perfMs += dtMs;
-              devSim.epochMs += dtMs;
-              handleDeviceMotionEvent({
-                accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
-                acceleration: { x: 0, y: 0, z: 0 }
-              });
-            }
-          };
-          if (!indoorPdr.bpInitialized) feedRest(220);
-          const n = Math.max(0, Math.floor(Number(count) || 0));
-          for (let s = 0; s < n; s++) {
-            const samplesPerStep = Math.max(8, Math.round(intervalMs / dtMs));
-            for (let k = 0; k < samplesPerStep; k++) {
-              devSim.perfMs += dtMs;
-              devSim.epochMs += dtMs;
-              const phase = (k / samplesPerStep) * 2 * Math.PI;
-              const vertWave = -0.85 * vertAmp * Math.cos(phase) + 0.30 * vertAmp * Math.sin(2 * phase);
-              const swayX = 0.25 * vertAmp * Math.sin(phase * 0.5);
-              handleDeviceMotionEvent({
-                accelerationIncludingGravity: { x: swayX * pol, y: 0, z: (9.81 + vertWave) * pol },
-                acceleration: { x: swayX, y: 0, z: vertWave }
-              });
-            }
-          }
-          feedRest(200);
-          devSim.polaritySign = prevPol;
-          renderUI(undefined, true);
-          return { ...state.player };
-        },
-        turnGyro3D: (deltaDeg = 45, { durationMs = 500, upright80 = false, wobbleAmp = 0, hz = 60 } = {}) => {
-          if (!devSim.clockOverride) {
-            devSim.clockOverride = true;
-            devSim.perfMs = state.lastTickAt || performance.now();
-            devSim.epochMs = Date.now();
-          }
-          const pol = detectGravityPolaritySign();
-          const pitchRad = ((upright80 ? 80 : 15) * Math.PI) / 180;
-          const uy = Math.sin(pitchRad);
-          const uz = Math.cos(pitchRad);
-          const dtMs = 1000 / hz;
-          const samples = Math.max(6, Math.round(durationMs / dtMs));
-          const settleN = Math.round(220 / dtMs);
-          indoorPdr.mahony.reset();
-          for (let r = 0; r < settleN; r++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 9.81 * uy * pol, z: 9.81 * uz * pol },
-              acceleration: { x: 0, y: 0, z: 0 },
-              rotationRate: { alpha: 0, beta: 0, gamma: 0 }
-            });
-          }
-          const yawRateDegPerSec = (deltaDeg / (samples * dtMs)) * 1000;
-          for (let k = 0; k < samples; k++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            const wob = wobbleAmp * Math.sin((k / samples) * 4 * Math.PI);
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: {
-                x: 0.4 * wob * pol,
-                y: (9.81 + wob) * uy * pol,
-                z: (9.81 + wob) * uz * pol
-              },
-              acceleration: { x: 0.4 * wob, y: wob * uy, z: wob * uz },
-              rotationRate: {
-                alpha: -yawRateDegPerSec * uz,
-                beta: 0,
-                gamma: -yawRateDegPerSec * uy
-              }
-            });
-          }
-          for (let r = 0; r < 10; r++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 9.81 * uy * pol, z: 9.81 * uz * pol },
-              acceleration: { x: 0, y: 0, z: 0 },
-              rotationRate: { alpha: 0, beta: 0, gamma: 0 }
-            });
-          }
-          renderUI(undefined, true);
-          return state.player.heading;
-        },
-        tapScreen: ({ hz = 60 } = {}) => {
-          if (!devSim.clockOverride) {
-            devSim.clockOverride = true;
-            devSim.perfMs = state.lastTickAt || performance.now();
-            devSim.epochMs = Date.now();
-          }
-          const pol = detectGravityPolaritySign();
-          const dtMs = 1000 / hz;
-          const spikes = [0, 0, -0.55, +1.35, -0.35, 0, 0, 0];
-          for (const sp of spikes) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: (9.81 + sp) * pol },
-              acceleration: { x: 0, y: 0, z: sp }
-            });
-          }
-          for (let r = 0; r < 12; r++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
-              acceleration: { x: 0, y: 0, z: 0 }
-            });
-          }
-          renderUI(undefined, true);
-          return indoorPdr.steps;
-        },
-        jump: ({ hz = 60 } = {}) => {
-          if (!devSim.clockOverride) {
-            devSim.clockOverride = true;
-            devSim.perfMs = state.lastTickAt || performance.now();
-            devSim.epochMs = Date.now();
-          }
-          const pol = detectGravityPolaritySign();
-          const dtMs = 1000 / hz;
-          for (let r = 0; r < 12; r++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
-              acceleration: { x: 0, y: 0, z: 0 }
-            });
-          }
-          for (let i = 0; i < 6; i++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: 13.2 * pol },
-              acceleration: { x: 0, y: 0, z: 13.2 - 9.81 }
-            });
-          }
-          for (let i = 0; i < 11; i++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: 1.4 * pol },
-              acceleration: { x: 0, y: 0, z: 1.4 - 9.81 }
-            });
-          }
-          const post = [18.5, 19.2, 14.0, 8.8, 11.1, 10.9, 9.81, 9.81];
-          for (const mag of post) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: mag * pol },
-              acceleration: { x: 0, y: 0, z: mag - 9.81 }
-            });
-          }
-          for (let r = 0; r < 24; r++) {
-            devSim.perfMs += dtMs;
-            devSim.epochMs += dtMs;
-            handleDeviceMotionEvent({
-              accelerationIncludingGravity: { x: 0, y: 0, z: 9.81 * pol },
-              acceleration: { x: 0, y: 0, z: 0 }
-            });
-          }
-          renderUI(undefined, true);
-          return { jumps: indoorPdr.jumps, steps: indoorPdr.steps };
-        },
-        shakePhone: () => {
-          const lastShakeRef = Math.max(state.lastShakeAt || 0, indoorPdr.lastShakeMs || 0);
-          if (!devSim.clockOverride) {
-            devSim.clockOverride = true;
-            devSim.perfMs = Math.max(2500, state.lastTickAt || performance.now(), (indoorPdr.lastSampleMs || 0) + 50);
-            devSim.epochMs = Date.now();
-          } else if (devSim.perfMs - lastShakeRef <= 1850) {
-            devSim.perfMs = lastShakeRef + 1900;
-          }
-          if (Number.isFinite(indoorPdr.lastSampleMs) && devSim.perfMs <= indoorPdr.lastSampleMs) {
-            devSim.perfMs = indoorPdr.lastSampleMs + 50;
-          }
-          const pol = detectGravityPolaritySign();
-          handleDeviceMotionEvent({ accelerationIncludingGravity: { x: 16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: 15.5, y: 0, z: 0 } });
-          devSim.perfMs += 160;
-          devSim.epochMs += 160;
-          handleDeviceMotionEvent({ accelerationIncludingGravity: { x: -16 * pol, y: 0, z: 9.81 * pol }, acceleration: { x: -15.5, y: 0, z: 0 } });
-          renderUI(undefined, true);
-        },
-        setUnavailable: (flag = true) => {
-          devSim.sensorsUnavailable = !!flag;
-        }
-      },
-      permissions: {
-        set: ({ geolocation, orientation, motion } = {}) => {
-          if (geolocation !== undefined) devSim.permissions.geolocation = geolocation;
-          if (orientation !== undefined) devSim.permissions.orientation = orientation;
-          if (motion !== undefined) devSim.permissions.motion = motion;
-          return { ...devSim.permissions };
-        }
-      },
-      world: {
-        loadMockOsm: async (overpassData, origin = null) => {
-          devSim.mockOsmPayload = overpassData;
-          return fetchOsmMapForOrigin(origin);
-        },
-        setNetworkMode: (mode = 'online') => {
-          devSim.networkMode = mode;
-        },
-        isPointSafe: (x, y, forSpawn = true) => isPointSafe(x, y, forSpawn),
-        getGpsReadiness: (opts) => getGpsReadinessState(opts)
-      },
-      lifecycle: {
-        setHidden: (hidden) => {
-          try {
-            Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!hidden });
-            Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
-          } catch (_) {}
-          document.dispatchEvent(new Event('visibilitychange'));
-        },
-        interruptAudio: () => {
-          if (audioCtx && typeof audioCtx._setSimState === 'function') {
-            audioCtx._setSimState('interrupted');
-          } else if (audioCtx && typeof audioCtx.suspend === 'function') {
-            try { audioCtx.suspend(); } catch (_) {}
-          }
-        },
-        resumeAudio: async () => {
-          await ensureAudioRunning();
-          recoverForegroundSession();
-          return audioCtx ? audioCtx.state : 'uninitialized';
-        }
-      },
-      audio: {
-        computeDistanceCues: (distM, radiusM, indoor) => computeDistanceCues(distM, radiusM, indoor),
-        distanceSysKey: (distM) => distanceSysKey(distM),
-        inspect: () => ({
-          ctxState: audioCtx ? audioCtx.state : 'uninitialized',
-          masterVolume: masterGain ? masterGain.gain.value : parseFloat(volSlider.value),
-          sfxBusGain: sfxBus && sfxBus.gain ? sfxBus.gain.value : null,
-          reverbBusGain: reverbBus && reverbBus.gain ? reverbBus.gain.value : null,
-          isVoiceSpeaking: isVoiceSpeaking(),
-          lastSpokenText: devSim.lastSpokenText,
-          srLiveText: srLive ? srLive.textContent : '',
-          sfxLoadedIds: Object.keys(sfxBuffers),
-          lastPortalBeaconDuck: state.lastPortalBeaconDuck ?? 1.0,
-          homePanner: homePanner ? {
-            distGain: homePanner.distGain.gain.value,
-            wetGain: homePanner.wetSend ? homePanner.wetSend.gain.value : 0,
-            pinnaHz: homePanner.pinnaLPF.frequency.value,
-            leftGain: homePanner.leftGain.gain.value,
-            rightGain: homePanner.rightGain.gain.value,
-            leftDelay: homePanner.leftDelay.delayTime.value,
-            rightDelay: homePanner.rightDelay.delayTime.value,
-            leftShadowHz: homePanner.leftShadow.frequency.value,
-            rightShadowHz: homePanner.rightShadow.frequency.value
-          } : null,
-          targets: state.targets.map((tg) => {
-            const dx = tg.x - state.player.x;
-            const dy = tg.y - state.player.y;
-            const dist = Math.hypot(dx, dy);
-            const relDeg = relativeAngleDeg(dx, dy, state.player.heading);
-            const p = tg.panner;
-            return {
-              id: tg.arch.id,
-              found: tg.found,
-              dist,
-              relDeg,
-              lastDuckGain: tg.lastDuckGain ?? 1.0,
-              panner: p ? {
-                distGain: p.distGain.gain.value,
-                wetGain: p.wetSend ? p.wetSend.gain.value : 0,
-                pinnaHz: p.pinnaLPF.frequency.value,
-                leftGain: p.leftGain.gain.value,
-                rightGain: p.rightGain.gain.value,
-                leftDelay: p.leftDelay.delayTime.value,
-                rightDelay: p.rightDelay.delayTime.value,
-                leftShadowHz: p.leftShadow.frequency.value,
-                rightShadowHz: p.rightShadow.frequency.value
-              } : null
-            };
-          })
-        }),
-        setClipData: (kind, key, b64) => {
-          if (!EMBEDDED_AUDIO[kind]) EMBEDDED_AUDIO[kind] = {};
-          if (b64 === null || b64 === undefined) delete EMBEDDED_AUDIO[kind][key];
-          else EMBEDDED_AUDIO[kind][key] = b64;
-          if (kind === 'tts') voice.deleteTtsBuffer(key);
-          if (kind === 'sfx') { delete sfxBuffers[key]; sfxLoadPromise = null; }
-        }
-      },
-      actions: {
-        start: () => setGameRunning(true, false),
-        pause: () => setGameRunning(false, false),
-        hint: () => announceNearest(),
-        beckon: () => beckonNearestCreature(),
-        checkInHome: (resetHeading = false) => recenterIndoorHome(false, resetHeading),
-        interact: () => interactWithNearest(),
-        answerRiddle: (idx) => submitRiddleAnswer(idx),
-        startMovementChallenge: (forcedId = null) => {
-          const nearest = getNearestUnfound();
-          return nearest ? startMovementChallenge(nearest.target, forcedId) : false;
-        },
-        movementStep: () => state.activeMovement ? recordMovementAction(state.activeMovement.challenge.action, true) : false,
-        skipMovement: () => skipMovementChallenge(),
-        deliverPortal: () => deliverCarriedToPortal({ manualCheckIn: true }),
-        startTutorial: () => startTutorial(),
-        repeatTutorial: () => repeatTutorialInstruction(),
-        skipTutorial: () => endTutorial(false),
-        enableIndoor: (autoStart = true) => enableIndoorMode(autoStart),
-        enableSim: () => enableSimMode(),
-        enableGps: () => enableGpsMode(),
-        callHome: () => toggleCallHome(),
-        switchTab: (tab) => switchTab(tab, false),
-        headset: (gesture, source = 'media') => handleHeadsetAction(gesture, source)
-      },
-      learning: {
-        getState: () => ({
-          open: practiceState.open,
-          view: practiceState.view,
-          active: practiceState.active,
-          exerciseId: practiceState.exerciseId,
-          difficulty: practiceState.difficulty,
-          phase: practiceState.phase,
-          paused: practiceState.paused,
-          attempts: practiceState.attempts,
-          completedAttempts: practiceState.completedAttempts,
-          audioReady: typeof isPracticeAudioReady === 'function' ? isPracticeAudioReady() : Boolean(practiceState.audioReady),
-          hintsUsed: practiceState.hintsUsed,
-          targetDirectionDeg: practiceState.targetDirectionDeg,
-          targetDistanceM: practiceState.targetDistanceM,
-          practiceHome: { ...practiceState.practiceHome },
-          practicePlayer: { ...practiceState.practicePlayer },
-          accumTurnDeg: practiceState.accumTurnDeg,
-          stepCount: practiceState.stepCount,
-          activeSources: practiceState.activeAudioSources.length,
-          activePanners: practiceState.activePanners.length,
-          scheduledTimers: practiceState.scheduledTimers.length,
-          soundHistory: soundHistory.map((h) => h.lessonId),
-          lastPreviewPanner: practiceState.lastPreviewPanner,
-          lastHomePanner: practiceState.lastHomePanner,
-          boundaryWarned: practiceState.boundaryWarned,
-          boundarySuspended: practiceState.boundarySuspended,
-          pausedFromHidden: practiceState.pausedFromHidden,
-          memoryReady: practiceState.memoryReady,
-          loopCycles: practiceState.loopCycles,
-          targetDirKey: practiceState.targetDirKey,
-          targetClock: practiceState.targetClock,
-          nearFarDists: practiceState.nearFarDists.slice(),
-          adventureStage: practiceState.adventureStage,
-          mvType: practiceState.mvType,
-          mvTargetDeg: practiceState.mvTargetDeg
-        }),
-        getObjective: () => getCurrentPracticeObjective(),
-        getPlayedSounds: () => practiceState.playedSoundLog.slice(),
-        clearPlayedSounds: () => { practiceState.playedSoundLog.length = 0; },
-        openHub: () => openLearningMenu(),
-        openSounds: () => openSoundLibrary(),
-        playLesson: (id) => playLearningSound(id),
-        playCreaturePreview: (id, opts) => playCreatureSpatialPreview(id, opts),
-        startExercise: (id, diff, opts) => startPracticeSession(id, diff, Object.assign({ skipReadiness: !(opts && opts.runReadinessCheck) }, opts || {})),
-        nextAttempt: () => startPracticeAttempt(),
-        evaluateAttempt: (input) => evaluatePracticeAttempt(input),
-        triggerLoopTick: () => playPracticeLoopSound(),
-        pause: () => pausePracticeSession(),
-        resume: () => resumePracticeSession(),
-        exit: () => exitPracticeSession(false),
-        openWhatHeard: () => openWhatDidIHear(),
-        recordSound: (id) => recordMeaningfulSound(id)
-      },
-      story: {
-        getState: () => ({
-          open: storyState.open,
-          sceneId: storyState.sceneId,
-          idx: storyState.idx,
-          eventId: storyState.events[storyState.idx] ? storyState.events[storyState.idx].eventId : null,
-          totalEvents: storyState.events.length,
-          playing: storyState.playing,
-          paused: storyState.paused,
-          waitingChoice: storyState.waitingChoice,
-          missingAudio: storyState.missingAudio,
-          selectedBranchId: storyState.selectedBranchId,
-          sessionId: storyState.sessionId,
-          activeTimers: storyState.timers.length,
-          transcriptOpen: storyState.transcriptOpen,
-          lastPlayedClipId: storyState.lastPlayedClipId,
-          lastReactionKey: storyState.lastReactionKey,
-          completed: storyState.completed
-        }),
-        buildSequence: (sceneId, firstCreature, branchId) => buildStorySequence(sceneId, firstCreature, branchId),
-        openScene: (sceneId, opts) => openStoryScene(sceneId, opts),
-        pause: () => pauseStoryPlayer(),
-        resume: () => resumeStoryPlayer(),
-        stepBack: () => stepBackStoryPlayer(),
-        restart: () => restartStoryPlayer(),
-        stepForward: () => playStoryEventAt(storyState.idx + 1),
-        choose: (optionId) => selectStoryChoice(optionId),
-        retryMissing: () => retryMissingStoryClip(),
-        readMissingLine: () => readMissingStoryLine(),
-        continueMissing: () => continueMissingStoryLine(),
-        close: (opts) => closeStoryPlayer(opts),
-        playReaction: (creatureId, phase, opts) => playCharacterReaction(creatureId, phase, opts),
-        getReactionHistory: () => devSim.reactionClipsPlayed.slice(),
-        clearReactionHistory: () => { devSim.reactionClipsPlayed.length = 0; },
-        getMeadowCreatures: () => getMeadowCreatures(loadCollection(), storage.loadStoryProgress(state.ageProfile)).map((c) => c.id),
-        getProgress: () => storage.loadStoryProgress(state.ageProfile),
-        getMilestones: (ageProfile) => storage.getStoryMilestones(ageProfile || state.ageProfile),
-        recordHomecoming: (ids, opts) => storage.recordStoryHomecoming(ids, Object.assign({ ageProfile: state.ageProfile }, opts || {})),
-        setTempScene: (() => {
-          const priorScenes = new Map();
-          return (sceneId, sceneObj, clipsMap) => {
-            if (!StoryBank) return false;
-            if (sceneObj === null) {
-              if (priorScenes.has(sceneId)) {
-                StoryBank.scenes[sceneId] = priorScenes.get(sceneId);
-                priorScenes.delete(sceneId);
-              } else {
-                delete StoryBank.scenes[sceneId];
-              }
-            } else {
-              if (!priorScenes.has(sceneId) && Object.prototype.hasOwnProperty.call(StoryBank.scenes, sceneId)) {
-                priorScenes.set(sceneId, StoryBank.scenes[sceneId]);
-              }
-              StoryBank.scenes[sceneId] = sceneObj;
-              if (clipsMap) Object.assign(StoryBank.clips, clipsMap);
-            }
-            clearLastCollectionSig();
-            renderCollection();
-            return true;
-          };
-        })()
-      },
-      privacy: {
-        scrubReportCoords: (text) => scrubReportCoords(text),
-        sanitizeBugReportPayload: (payload) => sanitizeBugReportPayload(payload)
-      }
-    };
+  const _mod_OpsDevApi = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./ops-dev-api.js')
+    : (window.SoundSeekersModules && window.SoundSeekersModules.OpsDevApi);
+  if (!_mod_OpsDevApi || typeof _mod_OpsDevApi.createOpsDevApiController !== 'function') {
+    throw new Error('SoundSeekers requires game/ops-dev-api.js to be loaded before game/app.js');
   }
+  const _OpsDevApi = _mod_OpsDevApi.createOpsDevApiController({
+    CREATURES,
+    DEV_SIM_ENABLED,
+    EMBEDDED_AUDIO,
+    OSM_PRESETS,
+    StoryBank,
+    activePlayRadiusM: (...a) => activePlayRadiusM(...a),
+    announceNearest: (...a) => announceNearest(...a),
+    get_audioCtx: () => (typeof audioCtx !== 'undefined' ? audioCtx : null),
+    beckonNearestCreature: (...a) => beckonNearestCreature(...a),
+    buildStorySequence: (...a) => buildStorySequence(...a),
+    captureCurrentIndoorReference: (...a) => captureCurrentIndoorReference(...a),
+    captureRadius: (...a) => captureRadius(...a),
+    clearLastCollectionSig: (...a) => clearLastCollectionSig(...a),
+    clearSeededRng: (...a) => clearSeededRng(...a),
+    clearTargets: (...a) => clearTargets(...a),
+    closeStoryPlayer: (...a) => closeStoryPlayer(...a),
+    computeDistanceCues,
+    continueMissingStoryLine: (...a) => continueMissingStoryLine(...a),
+    createTarget: (...a) => createTarget(...a),
+    deliverCarriedToPortal: (...a) => deliverCarriedToPortal(...a),
+    detectGravityPolaritySign: (...a) => detectGravityPolaritySign(...a),
+    get_devSim: () => (typeof devSim !== 'undefined' ? devSim : null),
+    distanceSysKey: (...a) => distanceSysKey(...a),
+    enableGpsMode: (...a) => enableGpsMode(...a),
+    enableIndoorMode: (...a) => enableIndoorMode(...a),
+    enableSimMode: (...a) => enableSimMode(...a),
+    endTutorial: (...a) => endTutorial(...a),
+    ensureAudioRunning: (...a) => ensureAudioRunning(...a),
+    evaluatePracticeAttempt: (...a) => evaluatePracticeAttempt(...a),
+    exitPracticeSession: (...a) => exitPracticeSession(...a),
+    fetchOsmMapForOrigin: (...a) => fetchOsmMapForOrigin(...a),
+    getActiveLevelRules: (...a) => getActiveLevelRules(...a),
+    getCurrentPracticeObjective: (...a) => getCurrentPracticeObjective(...a),
+    getGpsReadinessState: (...a) => getGpsReadinessState(...a),
+    getLevelConfig,
+    getLevelForScore,
+    getMeadowCreatures: (...a) => getMeadowCreatures(...a),
+    getNearestUnfound: (...a) => getNearestUnfound(...a),
+    getPortalCarryCapacity: (...a) => getPortalCarryCapacity(...a),
+    handleDeviceMotionEvent,
+    handleHeadsetAction: (...a) => handleHeadsetAction(...a),
+    handleOrientation,
+    hasActiveIndoorRoom: (...a) => hasActiveIndoorRoom(...a),
+    get_homePanner: () => (typeof homePanner !== 'undefined' ? homePanner : null),
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_indoorTracker: () => (typeof indoorTracker !== 'undefined' ? indoorTracker : null),
+    interactWithNearest: (...a) => interactWithNearest(...a),
+    introNextActionCard,
+    isHomePortalActive: (...a) => isHomePortalActive(...a),
+    isMovementChallengesActive: (...a) => isMovementChallengesActive(...a),
+    isOutdoorRecordingActive: (...a) => isOutdoorRecordingActive(...a),
+    isPointSafe: (...a) => isPointSafe(...a),
+    isPracticeAudioReady: (...a) => isPracticeAudioReady(...a),
+    isRiddlesActive: (...a) => isRiddlesActive(...a),
+    isVoiceSpeaking: (...a) => isVoiceSpeaking(...a),
+    loadCollection: (...a) => loadCollection(...a),
+    get_masterGain: () => (typeof masterGain !== 'undefined' ? masterGain : null),
+    metersOffsetToLatLon: (...a) => metersOffsetToLatLon(...a),
+    normalizeDeg: (...a) => normalizeDeg(...a),
+    nowEpoch: (...a) => nowEpoch(...a),
+    nowPerf: (...a) => nowPerf(...a),
+    openLearningMenu: (...a) => openLearningMenu(...a),
+    openSoundLibrary: (...a) => openSoundLibrary(...a),
+    openStoryScene: (...a) => openStoryScene(...a),
+    openWhatDidIHear: (...a) => openWhatDidIHear(...a),
+    pausePracticeSession: (...a) => pausePracticeSession(...a),
+    pauseStoryPlayer: (...a) => pauseStoryPlayer(...a),
+    playCharacterReaction: (...a) => playCharacterReaction(...a),
+    playCreatureSpatialPreview: (...a) => playCreatureSpatialPreview(...a),
+    playLearningSound: (...a) => playLearningSound(...a),
+    playPracticeLoopSound: (...a) => playPracticeLoopSound(...a),
+    playStoryEventAt: (...a) => playStoryEventAt(...a),
+    positionRecoveryBanner,
+    get_practiceState: () => (typeof practiceState !== 'undefined' ? practiceState : null),
+    rand: (...a) => rand(...a),
+    readMissingStoryLine: (...a) => readMissingStoryLine(...a),
+    recenterIndoorHome: (...a) => recenterIndoorHome(...a),
+    recordMeaningfulSound: (...a) => recordMeaningfulSound(...a),
+    recordMovementAction: (...a) => recordMovementAction(...a),
+    recordPlayerMovement: (...a) => recordPlayerMovement(...a),
+    recoverForegroundSession: (...a) => recoverForegroundSession(...a),
+    relativeAngleDeg: (...a) => relativeAngleDeg(...a),
+    renderCollection: (...a) => renderCollection(...a),
+    renderUI: (...a) => renderUI(...a),
+    repeatTutorialInstruction: (...a) => repeatTutorialInstruction(...a),
+    restartStoryPlayer: (...a) => restartStoryPlayer(...a),
+    resumePracticeSession: (...a) => resumePracticeSession(...a),
+    resumeStoryPlayer: (...a) => resumeStoryPlayer(...a),
+    retryMissingStoryClip: (...a) => retryMissingStoryClip(...a),
+    get_reverbBus: () => (typeof reverbBus !== 'undefined' ? reverbBus : null),
+    sanitizeBugReportPayload: (...a) => sanitizeBugReportPayload(...a),
+    scrubReportCoords: (...a) => scrubReportCoords(...a),
+    selectStoryChoice: (...a) => selectStoryChoice(...a),
+    setGameRunning: (...a) => setGameRunning(...a),
+    setSeededRng: (...a) => setSeededRng(...a),
+    sfxBuffers,
+    get_sfxBus: () => (typeof sfxBus !== 'undefined' ? sfxBus : null),
+    get_sfxLoadPromise: () => (typeof sfxLoadPromise !== 'undefined' ? sfxLoadPromise : null),
+    skipMovementChallenge: (...a) => skipMovementChallenge(...a),
+    soundHistory,
+    srLive,
+    startMovementChallenge: (...a) => startMovementChallenge(...a),
+    startPracticeAttempt: (...a) => startPracticeAttempt(...a),
+    startPracticeSession: (...a) => startPracticeSession(...a),
+    startPromptCard,
+    startTutorial: (...a) => startTutorial(...a),
+    state,
+    stepBackStoryPlayer: (...a) => stepBackStoryPlayer(...a),
+    storage,
+    get_storyState: () => (typeof storyState !== 'undefined' ? storyState : null),
+    submitRiddleAnswer: (...a) => submitRiddleAnswer(...a),
+    switchTab: (...a) => switchTab(...a),
+    tick: (...a) => tick(...a),
+    get_tickTimer: () => (typeof tickTimer !== 'undefined' ? tickTimer : null),
+    toggleCallHome: (...a) => toggleCallHome(...a),
+    voice,
+    volSlider,
+    set_sfxLoadPromise: (v) => { sfxLoadPromise = v; return v; }
+  });
+  _OpsDevApi.install();
 
   // =========================================================================
   // 13. Learn the Sounds, Practise a Skill & "What Did I Just Hear?"
@@ -7205,75 +4897,6 @@
   });
   const { storyState, getStoryUi, getStorySpeakerName, clearStoryTimers, stopStoryAudio, schedStoryTimer, buildStorySequence, getStoryClipText, renderStoryTranscript, renderStoryChoiceUI, syncStoryPlayerLocale, selectStoryChoice, finishStoryScene, showMissingStoryAudio, retryMissingStoryClip, readMissingStoryLine, continueMissingStoryLine, playStoryEventAt, resolveStoryCheckpointPosition, openStoryScene, pauseStoryPlayer, resumeStoryPlayer, stepBackStoryPlayer, restartStoryPlayer, isElementVisibleForFocus, closeStoryPlayer, playCharacterReaction } = _storyPlayer;
 
-  let activeOfflinePrepReqId = 0;
-  let activeOfflinePrepLang = null;
-  let activeOfflinePrepMissingChapters = 0;
-
-  async function prepareOfflineAudioForLang(targetLang = state.lang) {
-    const LL = Llearn();
-    const statusEl = $('offlinePrepStatus');
-    const reqId = ++activeOfflinePrepReqId;
-    activeOfflinePrepLang = targetLang;
-    // Request persistent storage & advisory estimate where supported without hardcoding storage caps.
-    try {
-      if (navigator.storage && typeof navigator.storage.persist === 'function') {
-        await navigator.storage.persist().catch(() => false);
-      }
-      if (navigator.storage && typeof navigator.storage.estimate === 'function') {
-        await navigator.storage.estimate().catch(() => null);
-      }
-    } catch (_) {}
-
-    if (reqId !== activeOfflinePrepReqId) return false;
-
-    const hasSw = ('serviceWorker' in navigator) && navigator.serviceWorker && navigator.serviceWorker.ready && typeof navigator.serviceWorker.ready.then === 'function';
-    if (!hasSw) {
-      if (statusEl && LL.offlineUnavailable) setTextIfChanged(statusEl, LL.offlineUnavailable);
-      return false;
-    }
-
-    let urls = ['./audio_sfx.json', `./audio_${targetLang}.json`];
-    let missingChapters = 0;
-    try {
-      const manifest = voice && typeof voice.loadBinaryManifest === 'function'
-        ? await voice.loadBinaryManifest()
-        : null;
-      if (manifest && Array.isArray(manifest.packs) && manifest.packs.length > 0) {
-        urls = ['./audio_packs_manifest.json'];
-        manifest.packs.forEach((p) => {
-          if (p.kind === 'sfx' || (p.kind === 'tts' && p.lang === targetLang)) {
-            if (p.indexUrl) urls.push(p.indexUrl);
-            if (p.binUrl) urls.push(p.binUrl);
-          }
-        });
-        const cov = manifest.chapterCoverage && manifest.chapterCoverage[targetLang];
-        if (cov && typeof cov === 'object') {
-          missingChapters = Object.values(cov).filter((c) => c && !c.complete).length;
-        }
-      }
-    } catch (_) {}
-
-    if (reqId !== activeOfflinePrepReqId) return false;
-
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      if (reqId !== activeOfflinePrepReqId || targetLang !== state.lang) return false;
-      const worker = (reg && reg.active) || navigator.serviceWorker.controller;
-      if (worker && typeof worker.postMessage === 'function') {
-        activeOfflinePrepMissingChapters = missingChapters;
-        if (statusEl && LL.offlineDownloading) {
-          setTextIfChanged(statusEl, LL.offlineDownloading(0, urls.length));
-        }
-        worker.postMessage({ type: 'WARM_AUDIO', urls, lang: targetLang, requestId: reqId });
-        return true;
-      }
-    } catch (_) {}
-
-    if (statusEl && LL.offlineUnavailable) {
-      setTextIfChanged(statusEl, LL.offlineUnavailable);
-    }
-    return false;
-  }
 
   if ($('btnOfflinePrepare')) {
     $('btnOfflinePrepare').addEventListener('click', () => {

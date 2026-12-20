@@ -396,12 +396,53 @@
     };
   }
 
+  /**
+   * Symmetric DOM/global event listener registry.
+   * Call `reg.on(target, type, fn, opts)` instead of raw `addEventListener`,
+   * and `reg.dispose()` to remove every registered listener symmetrically.
+   */
+  function createListenerRegistry() {
+    const entries = [];
+    function on(target, type, listener, options) {
+      if (!target || typeof target.addEventListener !== 'function' || typeof listener !== 'function') {
+        return function noopOff() {};
+      }
+      target.addEventListener(type, listener, options);
+      const rec = { target, type, listener, options, active: true };
+      entries.push(rec);
+      return function off() {
+        if (!rec.active) return;
+        rec.active = false;
+        if (typeof target.removeEventListener === 'function') {
+          target.removeEventListener(type, listener, options);
+        }
+      };
+    }
+    function size() {
+      let n = 0;
+      for (let i = 0; i < entries.length; i++) if (entries[i].active) n += 1;
+      return n;
+    }
+    function dispose() {
+      while (entries.length > 0) {
+        const rec = entries.pop();
+        if (!rec.active) continue;
+        rec.active = false;
+        if (rec.target && typeof rec.target.removeEventListener === 'function') {
+          rec.target.removeEventListener(rec.type, rec.listener, rec.options);
+        }
+      }
+    }
+    return { on, size, dispose, reset: dispose };
+  }
+
   const api = {
     stripTrailingIcon,
     setTextIfChanged,
     setAttrIfChanged,
     setValIfChanged,
     setLabelWithIcon,
+    createListenerRegistry,
     createUiA11yController
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
