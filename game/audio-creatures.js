@@ -58,7 +58,9 @@
       let sfxFetchFailed = false;
       try {
         if (needSfx) {
-          d.loadExternalAudioBundle(d.state.lang);
+          // Await loadExternalAudioBundle() itself (covers both binary manifest/pack downloads AND legacy JSON fallback),
+          // not just voice.getExternalSfxPromise() (which stays null on the binary pack path).
+          await Promise.resolve(d.loadExternalAudioBundle(d.state.lang));
           const sfxP = d.voice.getExternalSfxPromise();
           if (sfxP) await sfxP;
         } else if (needLang) {
