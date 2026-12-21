@@ -69,7 +69,12 @@ function _calibrateHeadingForward(_d) {
 function _toggleCallHome(_d) {
     _d.initAudio();
     if (!_d.state.callHomeActive) {
-      if (_d.state.audioRecoveryOpen || (_d.isPositionConfirmationRequired && _d.isPositionConfirmationRequired())) {
+      if (_d.state.audioRecoveryOpen) {
+        _d.speakSystem(_d.t().audioRecoveryDesc, true);
+        return;
+      }
+      if (_d.isPositionConfirmationRequired && _d.isPositionConfirmationRequired()) {
+        _d.speakSystem(_d.t().posRecoveryDesc, true);
         return;
       }
       if (_d.state.mode === 'gps' && !_d.isGpsReady()) {
@@ -495,7 +500,7 @@ function _showIntroNextActionCard(_d, creatureName) {
     if (_d.introNextTitle) _d.setTextIfChanged(_d.introNextTitle, L.introNextTitle(creatureName));
     if (_d.introNextDesc) _d.setTextIfChanged(_d.introNextDesc, L.introNextDesc(creatureName));
     if (_d.btnIntroNextHunt) _d.setTextIfChanged(_d.btnIntroNextHunt, L.introNextHuntBtn);
-    if (_d.btnIntroOpenCollection) _d.setTextIfChanged(_d.btnIntroOpenCollection, _d.stripTrailingIcon(L.tabCollection));
+    if (_d.btnIntroOpenCollection) _d.setTextIfChanged(_d.btnIntroOpenCollection, _d.stripTrailingIcon(L.viewCollectionBtn || L.tabCollection));
     if (_d.introNextActionCard) _d.introNextActionCard.classList.remove('hidden');
     if (!_d.isBrowsingMenus()) {
       if (_d.introNextTitle) _d.focusSafely(_d.introNextTitle);

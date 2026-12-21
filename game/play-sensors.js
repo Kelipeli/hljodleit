@@ -506,11 +506,15 @@
       const useH = typeof res.stepHeadingDeg === 'number' ? res.stepHeadingDeg : _d.state.player.heading;
       const headRad = (useH * Math.PI) / 180;
       const stepLen = res.strideM || _d.state.strideM || 0.52;
+      _d.state.lastIndoorStepAt = now;
+      if (_d.get_indoorDriftLeash()) _d.get_indoorDriftLeash().onStep(stepLen, useH);
       const prevX = _d.state.player.x;
       const prevY = _d.state.player.y;
-      _d.state.player.x = prevX + Math.sin(headRad) * stepLen;
-      _d.state.player.y = prevY + Math.cos(headRad) * stepLen;
-      _d.recordPlayerMovement(prevX, prevY, _d.state.player.x, _d.state.player.y);
+      const clamped = _clampIndoorPosition(_d, prevX + Math.sin(headRad) * stepLen, prevY + Math.cos(headRad) * stepLen);
+      _d.state.player.x = clamped.x;
+      _d.state.player.y = clamped.y;
+      _d.recordPlayerMovement(prevX, prevY, clamped.x, clamped.y);
+      if (_d.get_indoorTracker()) _d.get_indoorTracker().updateLiveReference(_d.captureCurrentIndoorReference());
       if (_d.evaluateAndAnnounceBoundary(now, _d.activePlayRadiusM())) return;
     }
     const mvNow = _d.state.activeMovement;

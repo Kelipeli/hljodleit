@@ -66,7 +66,11 @@ function _completeTutorialCatch(d, target) {
       d.renderUI(undefined, true);
       return;
     }
-    d.storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: d.state.ageProfile });
+    if (typeof d.recordAndAnnounceStoryHomecoming === 'function') {
+      d.recordAndAnnounceStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: d.state.ageProfile });
+    } else {
+      d.storage.recordStoryHomecoming([target.arch.id], { fromTutorial: true, ageProfile: d.state.ageProfile });
+    }
     d.playPiperClip(target.arch.id, 'win', d.getTutorialDoneText());
     d.schedulePendingTutorialAction('finish', 2600, {
       silentDone: false,
@@ -689,7 +693,8 @@ function _announceNearest(d, opts = {}) {
     }
     const nearest = d.getNearestUnfound();
     if (!nearest) {
-      d.speakSystem(d.state.pendingRespawns.length > 0 ? d.t().respawningBadge : d.t().msgAllFound, true, ['all_found']);
+      const respawning = d.state.pendingRespawns.length > 0;
+      d.speakSystem(respawning ? d.t().respawningBadge : d.t().msgAllFound, true, respawning ? null : ['all_found']);
       return;
     }
     const name = nearest.target.arch.names[d.state.lang];

@@ -47,6 +47,14 @@
     );
   }
 
+  function areRespawnsActive(s, f) {
+    return Boolean(
+      isPlayActive(s, f.gpsReady) && f.audioReady && s.tutorialStep === 0 &&
+      !s.settingsOpen && !s.collectionOpen && !s.quickDrawerOpen &&
+      !s.levelBannerOpen && !f.portalEscortFull
+    );
+  }
+
   function isPausedOverlay(d) {
     return Boolean(d.isBrowsingMenus() || d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice);
   }
@@ -380,8 +388,10 @@
 
   function stepRespawnsAndDeadlines(d, f) {
     const s = d.state;
-    if (!areTimersActive(s, f) || d.get_inBeckonSyncTick()) return false;
-    if (stepPendingRespawns(d, f)) return true;
+    if (d.get_inBeckonSyncTick()) return false;
+    // Allow pendingRespawns to finish during manual Call Home outside portal delivery while keeping escape deadlines paused.
+    if (areRespawnsActive(s, f) && stepPendingRespawns(d, f)) return true;
+    if (!areTimersActive(s, f)) return false;
     const rules = d.getActiveLevelRules();
     const nearestNow = d.getNearestUnfound();
     const canEscape = !rules.calmMode && (rules.latePolicy === 'escape' || rules.latePolicy === 'grace_then_escape');
@@ -490,15 +500,17 @@
       return;
     }
     if (d.get_sfxLoadInFlight()) return;
-    tg.lastPlayedAt = f.now;
-    s.lastAnyCreatureCallAt = f.now;
-    d.playCreatureSfx(tg, d.AudioWorld.computeTargetDuckGain({
+    const played = d.playCreatureSfx(tg, d.AudioWorld.computeTargetDuckGain({
       isIndoor: f.isIndoor, focusDuckEnabled: d.chkFocusDuck.checked,
       facingNearest: f.facingNearest, isNearest: f.nearest && f.nearest.target === tg,
       portalEscortFull: f.portalEscortFull,
       // Single-stage centralized bus ducking in audio-director.js already ducks sfxBus & reverbBus to 0.28 during speech.
       voiceSpeaking: false
     }));
+    if (played !== false) {
+      tg.lastPlayedAt = f.now;
+      s.lastAnyCreatureCallAt = f.now;
+    }
   }
 
   function canAutoAnnounceTarget(d, s, f, tg) {
@@ -537,9 +549,10 @@
       }
     };
     const isClose = tier === 'close';
-    if (isClose) tg.announcedClose = true; else tg.announcedFar = true;
     const msg = isClose ? d.t().msgDistClose(name, dirText, distText) : d.t().msgDistFar(name, dirText, distText);
-    d.speakSystem(msg, false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts);
+    if (d.speakSystem(msg, false, [`name_${tg.arch.id}`, dirKey, distKey], false, null, liveCueOpts) !== false) {
+      if (isClose) tg.announcedClose = true; else tg.announcedFar = true;
+    }
   }
 
   function updateSingleTarget(d, f, tg) {
@@ -574,8 +587,8 @@
     f.closeThresh = Math.max(f.capR + (f.isIndoor ? 0.8 : 3), Math.round(f.audioRangeM * 0.28));
     f.facingNearest = Boolean(f.nearest && Math.abs(d.relativeAngleDeg(f.nearest.dx, f.nearest.dy, s.player.heading)) <= 25);
     f.linearPassDist = Math.max(25, d.getOutdoorSpawnRange().maxM * 1.4);
-    // SAF-001: Evaluate outdoor boundary safety BEFORE target auto-announcements.
-    if (!f.isIndoor && s.running && f.gpsReady && !s.activeRiddle && !d.isBrowsingMenus()) {
+    // SAF-001: Evaluate outdoor boundary safety BEFORE target auto-announcements (including while a riddle modal is open).
+    if (!f.isIndoor && s.running && f.gpsReady && !d.isBrowsingMenus()) {
       f.boundaryOutThisTick = evaluateAndAnnounceBoundary(d, f.now, f.activeR);
     }
     let count = 0;
@@ -593,14 +606,23 @@
     const s = d.state;
     if (!d.isHomePortalActive() || s.carriedCreatures.length === 0 || (s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) return;
     const pRad = d.portalRadiusM();
+    const nearOuter = (s.mode === 'indoor') ? (pRad * 1.45) : (pRad + 3.0);
+    const resetDist = Math.max(pRad * 2.2, nearOuter + 2.0);
+    if (s.portalAnnouncedNear && homeDist > resetDist) s.portalAnnouncedNear = false;
     const anyFromOutside = s.carriedCreatures.some((c) => (c.caughtDistFromHome || 0) > pRad * 0.85);
+    const srReady = !d.chkSrMode || !d.chkSrMode.checked || f.now >= (s.srBusyUntilMs || 0);
     if (homeDist <= pRad && anyFromOutside) {
       d.deliverCarriedToPortal({ silentFocus: true });
     } else if (
-      homeDist <= pRad * 1.45 && homeDist > pRad && !s.portalAnnouncedNear && anyFromOutside &&
-      !d.voice.isBusy() && f.now >= (s.boundaryPriorityUntil || 0) && f.now >= (s.accomplishmentHoldUntil || 0)
+      homeDist <= nearOuter && homeDist > pRad && !s.portalAnnouncedNear && anyFromOutside &&
+      f.now >= (s.boundaryPriorityUntil || 0) &&
+      (s.mode !== 'indoor' || (srReady && !d.voice.isBusy() && f.now >= (s.accomplishmentHoldUntil || 0)))
     ) {
+      // Outdoors, fire the portal approach chime + spoken arrival cue immediately upon entering (pRad, nearOuter]
+      // even if a catch celebration hold is still active, so brisk walkers never pass silently into auto-delivery.
+      // Safety boundary warnings (boundaryPriorityUntil) always take precedence.
       s.portalAnnouncedNear = true;
+      if (typeof d.playHomeCheckInChime === 'function') d.playHomeCheckInChime();
       d.haptic([25, 35, 25]);
       d.playPortalVoice('near', d.t().msgPortalNear, d.t().explorerMsgNear, null, true);
     }

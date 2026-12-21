@@ -38,7 +38,7 @@
       efficiencies: [],
       events: []
     };
-    if (_d.state.riddlesUserOverride !== 'on') {
+    if (_d.state.riddlesUserOverride !== 'on' && _d.state.ageProfile !== 'adult') {
       _d.chkRiddlesEnabled.checked = false;
     }
     _d.dismissLevelBanner();

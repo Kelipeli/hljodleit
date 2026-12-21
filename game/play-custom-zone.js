@@ -247,7 +247,7 @@
   }
 
   function _cancelCustomZoneRecording(_c) {
-    const hadFocus = _c.deps.isFocusInside(_c.deps.getCustomZoneHomeStep()) || _c.deps.isFocusInside(_c.deps.$('getCustomZoneRecordRow()')) || _c.deps.isFocusInside(_c.deps.getCustomZoneNameRow());
+    const hadFocus = _c.deps.isFocusInside(_c.deps.getCustomZoneHomeStep()) || _c.deps.isFocusInside(_c.deps.getCustomZoneRecordRow()) || _c.deps.isFocusInside(_c.deps.getCustomZoneNameRow());
     _c.deps.state.customZone.phase = 'idle';
     _c.deps.state.customZone.draftCorners = [];
     _c.deps.state.customZone.draftMetrics = null;
@@ -363,7 +363,7 @@
       createdAt: _c.deps.nowEpoch()
     };
 
-    const hadFocusInside = _c.deps.isFocusInside(_c.deps.getCustomZoneHomeStep()) || _c.deps.isFocusInside(_c.deps.$('getCustomZoneRecordRow()')) || _c.deps.isFocusInside(_c.deps.getCustomZoneNameRow());
+    const hadFocusInside = _c.deps.isFocusInside(_c.deps.getCustomZoneHomeStep()) || _c.deps.isFocusInside(_c.deps.getCustomZoneRecordRow()) || _c.deps.isFocusInside(_c.deps.getCustomZoneNameRow());
     if (!_saveCustomZoneRecord(_c, zone)) {
       _c.deps.speakSystem(L.msgSaveFailed, true);
       return false;

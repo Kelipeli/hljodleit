@@ -10,7 +10,8 @@
 function _isHomePortalActive(d) {
     if (d.state.homePortalOverride === 'on') return true;
     if (d.state.homePortalOverride === 'off') return false;
-    return d.state.mode === 'indoor';
+    // Assignment 8G owner decision: portal OFF by default for under6 players so youngest players catch freely.
+    return d.state.mode === 'indoor' && d.state.ageProfile !== 'under6';
   }
 
 function _getPortalCarryCapacity(d) {
@@ -19,7 +20,8 @@ function _getPortalCarryCapacity(d) {
   }
 
 function _portalRadiusM(d) {
-    if (d.state.mode !== 'indoor') return 4.5;
+    // Assignment 8G owner decision: 3.0 m outdoor portal radius for older players (age6to12, adult); preserve 4.5 m for under6.
+    if (d.state.mode !== 'indoor') return d.state.ageProfile === 'under6' ? 4.5 : 3.0;
     const r = d.isIndoorRoomActive()
       ? Math.min(d.state.indoorRoom.halfW || 2.0, d.state.indoorRoom.halfL || 2.0)
       : (d.state.indoorRadiusM || 5.0);
@@ -273,7 +275,7 @@ function _recordAndAnnounceStoryHomecoming(d, creatureIds, opts = {}) {
       const titlesObj = scene && (scene.titles || scene.title);
       const rawTitle = (titlesObj && (titlesObj[d.state.lang] || titlesObj.en)) || chId;
       const title = String(rawTitle).replace(/^[^—]+—\s*/, '').trim() || rawTitle;
-      const numMatch = /^ch(\d+)d.$/.exec(chId);
+      const numMatch = /^ch(\d+)$/.exec(chId);
       const num = numMatch ? Number(numMatch[1]) : 1;
       if (chId === 'ch1' && typeof L.msgStoryChapterUnlockedFirst === 'function') {
         unlockMsgs.push(L.msgStoryChapterUnlockedFirst(title));

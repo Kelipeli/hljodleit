@@ -51,16 +51,29 @@
       if (!audioCtx || !EMBEDDED_AUDIO.sfx) return;
       const needSfx = Object.keys(EMBEDDED_AUDIO.sfx).length === 0;
       const needLang = !d.hasEmbeddedLangAudio(d.state.lang);
-      if (needSfx) {
-        d.loadExternalAudioBundle(d.state.lang);
-        const sfxP = d.voice.getExternalSfxPromise();
-        if (sfxP) await sfxP;
-      } else if (needLang) {
-        d.loadExternalAudioBundle(d.state.lang);
-      }
       const existing = d.getSfxLoadPromise();
       if (existing) return existing;
+      // Set in-flight flag BEFORE awaiting external SFX pack fetch so tick()/interact() do not falsely flash audioRecoveryBanner.
       d.setSfxLoadInFlight(true);
+      let sfxFetchFailed = false;
+      try {
+        if (needSfx) {
+          d.loadExternalAudioBundle(d.state.lang);
+          const sfxP = d.voice.getExternalSfxPromise();
+          if (sfxP) await sfxP;
+        } else if (needLang) {
+          d.loadExternalAudioBundle(d.state.lang);
+        }
+      } catch (err) {
+        sfxFetchFailed = true;
+        console.warn('External SFX bundle fetch failed:', err);
+      }
+      const existingAfterFetch = d.getSfxLoadPromise();
+      if (existingAfterFetch) return existingAfterFetch;
+      if (sfxFetchFailed && Object.keys(EMBEDDED_AUDIO.sfx).length === 0) {
+        d.setSfxLoadInFlight(false);
+        return;
+      }
       const myGen = d.nextSfxLoadGen();
       let hadDecodeFailure = false;
       const sfxBuffers = d.sfxBuffers;

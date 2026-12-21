@@ -3143,32 +3143,46 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     fresh.cleanup();
   });
 
-  it('M2: runs 5-step Fairytale Portal tutorial indoors, skips forced riddle for Under-6, and handles mid-step portal toggle OFF cleanly', async () => {
+  // Assignment 8G owner decision update: under6 now defaults to Home Portal OFF (4-step tutorial) so youngest
+  // players can catch freely. The 5-step portal escort and mid-Step-5 toggle OFF paths remain tested explicitly below.
+  it('M2: defaults Under-6 to 4-step no-portal tutorial indoors, and runs 5-step Fairytale Portal tutorial when explicitly enabled', async () => {
     const env = createGameEnv();
     const doc = env.document;
     env.dev.advanceTime(10);
     doc.getElementById('langSelect').value = 'en';
     doc.getElementById('langSelect').dispatchEvent({ type: 'change', target: doc.getElementById('langSelect') });
 
-    // 1. Under-6 profile: Tutorial respects Riddles OFF (no forced quiz!) and teaches Step 5 Fairytale Portal!
+    // 1. Under-6 profile defaults to Riddles OFF AND Home Portal OFF (4-step tutorial, no forced quiz or escort).
     const ageSel = doc.getElementById('ageProfileSelect');
     ageSel.value = 'under6';
     ageSel.dispatchEvent({ type: 'change', target: ageSel });
     assert.equal(doc.getElementById('chkRiddlesEnabled').checked, false);
+    assert.equal(doc.getElementById('chkHomePortal').checked, false);
 
     doc.getElementById('btnTutorial').click();
     assert.equal(env.dev.getState().tutorialStep, 1);
-    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 5');
+    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 4');
     assert.equal(env.dev.getState().riddlesActive, false, 'Under-6 Tutorial must not force riddles when Riddles are OFF');
 
-    // Walk up to the Cricket -> Step 4 must show calm no-riddle text and catch directly into Step 5 Portal escort!
+    // Walk up to the Cricket -> catches directly and finishes without portal escort when portal is OFF
     env.dev.setPlayer({ x: 2.2, y: 0, heading: 90 });
     assert.equal(env.dev.getState().tutorialStep, 4);
     assert.ok(!doc.getElementById('tutorialText').textContent.toLowerCase().includes('riddle'), 'Under-6 Step 4 copy must not mention riddles');
-
     doc.getElementById('btnInteract').click();
     assert.equal(env.dev.getState().activeRiddle, null, 'Under-6 Tutorial catch must NOT open a riddle');
-    assert.equal(env.dev.getState().tutorialStep, 5, 'Under-6 Tutorial must advance directly to Step 5 Portal');
+    assert.equal(env.dev.getState().carriedCreatures.length, 0);
+    env.dev.advanceTime(2800);
+    assert.equal(env.dev.getState().tutorialStep, 0);
+
+    // 2. Explicitly enable Fairytale Portal for Under-6: Tutorial uses 5 steps and teaches Step 5 Portal escort!
+    doc.getElementById('chkHomePortal').click();
+    assert.equal(doc.getElementById('chkHomePortal').checked, true);
+    doc.getElementById('btnTutorial').click();
+    assert.equal(env.dev.getState().tutorialStep, 1);
+    assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 5');
+    env.dev.setPlayer({ x: 2.2, y: 0, heading: 90 });
+    doc.getElementById('btnInteract').click();
+    assert.equal(env.dev.getState().tutorialStep, 5, 'With Portal explicitly ON, Under-6 Tutorial advances to Step 5 Portal');
     assert.equal(env.dev.getState().carriedCreatures.length, 1);
 
     // Tapping Send Home via Portal finishes Tutorial cleanly
@@ -3177,7 +3191,7 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(env.dev.getState().tutorialStep, 0);
     assert.equal(env.dev.getState().carriedCreatures.length, 0);
 
-    // 2. Toggling Portal OFF mid-Step 5 finishes tutorial cleanly instead of stranding the player
+    // 3. Toggling Portal OFF mid-Step 5 finishes tutorial cleanly instead of stranding the player
     doc.getElementById('btnTutorial').click();
     env.dev.setPlayer({ x: 2.2, y: 0, heading: 90 });
     doc.getElementById('btnInteract').click();
@@ -3186,7 +3200,7 @@ describe('16. Critic & Focus Group Roadmap Milestones (Onboarding, 5-Step Tutori
     assert.equal(env.dev.getState().tutorialStep, 0, 'Turning Portal OFF during Step 5 must finish tutorial cleanly');
     assert.equal(env.dev.getState().carriedCreatures.length, 0);
 
-    // 3. Re-starting Tutorial with Portal OFF uses 4 steps (Step 1 / 4)
+    // 4. Re-starting Tutorial with Portal OFF uses 4 steps (Step 1 / 4)
     doc.getElementById('btnTutorial').click();
     assert.equal(doc.getElementById('tutorialStepBadge').textContent, 'Step 1 / 4');
     env.cleanup();

@@ -1622,11 +1622,11 @@
         </div>
         <div class="summary-box" id="indoorSensorStatus" aria-live="off" style="font-size:0.84rem;">Stefna: 0° N • Skref: 0 • Hljóð: —</div>
         <div class="btn-row">
-          <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss 🏠</button>
+          <button id="btnIndoorStartCenter" class="small primary" type="button">Stilla miðju hér og byrja innanhúss <span aria-hidden="true">🏠</span></button>
           <button id="btnQuickMapRoom" class="small" type="button">Kortleggja herbergi (2 veggir)</button>
           <span id="btnClearRoomWrap" class="hidden"><button id="btnClearIndoorRoom" class="small" type="button">Nota radíus</button></span>
-          <button id="btnRecenterHome" class="small" type="button">Á heimareit 📍</button>
-          <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram 🧭</button>
+          <button id="btnRecenterHome" class="small" type="button">Á heimareit <span aria-hidden="true">📍</span></button>
+          <button id="btnCalibrateHeadingIndoor" class="small" type="button">Stilla fram <span aria-hidden="true">🧭</span></button>
         </div>
         <div class="route-list" id="indoorRoomList"></div>
       </div>
@@ -1646,24 +1646,24 @@
         <div id="outdoorCustomZoneWrap" class="custom-zone-box hidden">
           <div class="summary-box" id="customZoneStatus" aria-live="off">Ekkert gengið svæði valið enn.</div>
           <div class="btn-row" id="customZoneIdleRow">
-            <button id="btnZoneStart" class="small primary" type="button">Ganga nýtt svæði 📍</button>
-            <span id="customZoneMoveHomeWrap" class="hidden"><button id="btnZoneMoveHome" class="small" type="button">Færa heimareit hingað 🏠</button></span>
+            <button id="btnZoneStart" class="small primary" type="button">Ganga nýtt svæði <span aria-hidden="true">📍</span></button>
+            <span id="customZoneMoveHomeWrap" class="hidden"><button id="btnZoneMoveHome" class="small" type="button">Færa heimareit hingað <span aria-hidden="true">🏠</span></button></span>
             <button id="btnZoneImportToggle" class="small" type="button">Flytja inn</button>
           </div>
           <div id="customZoneNameRow" class="hidden">
             <input id="customZoneNameInput" type="text" maxlength="32" aria-label="Heiti sérsniðins svæðis" placeholder="Heiti svæðis (t.d. Skólalóð)..." />
           </div>
           <div class="btn-row hidden" id="customZoneRecordRow">
-            <button id="btnZoneMarkCorner" class="small primary" type="button">Merkja horn 📍</button>
-            <button id="btnZoneUndoCorner" class="small" type="button">Afturkalla horn ↩️</button>
-            <button id="btnZoneFinishCorners" class="small" type="button" disabled>Ljúka svæði ✅</button>
+            <button id="btnZoneMarkCorner" class="small primary" type="button">Merkja horn <span aria-hidden="true">📍</span></button>
+            <button id="btnZoneUndoCorner" class="small" type="button">Afturkalla horn <span aria-hidden="true">↩️</span></button>
+            <button id="btnZoneFinishCorners" class="small" type="button" disabled>Ljúka svæði <span aria-hidden="true">✅</span></button>
             <button id="btnZoneCancelRecord" class="small warn" type="button">Hætta við</button>
           </div>
           <div id="customZoneHomeStep" class="custom-zone-home-step hidden">
             <p id="customZoneHomePrompt" style="margin:0; font-size:0.9rem; font-weight:600; color:#fef08a;">Veldu heimareit til að skila verum heim:</p>
             <div class="btn-row">
-              <button id="btnZoneHomeHere" class="small primary" type="button">Heimareitur þar sem ég stend 📍</button>
-              <button id="btnZoneHomeCenter" class="small" type="button">Nota miðju svæðis 🎯</button>
+              <button id="btnZoneHomeHere" class="small primary" type="button">Heimareitur þar sem ég stend <span aria-hidden="true">📍</span></button>
+              <button id="btnZoneHomeCenter" class="small" type="button">Nota miðju svæðis <span aria-hidden="true">🎯</span></button>
               <button id="btnZoneCancelHome" class="small warn" type="button">Hætta við</button>
             </div>
           </div>
@@ -1680,17 +1680,17 @@
             </select>
           </div>
           <div class="btn-row" id="linearRouteIdleRow">
-            <button id="btnLinearStart" class="small primary" type="button">Taka upp gönguleið 🧭</button>
-            <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota stígakort 🌍</button></span>
+            <button id="btnLinearStart" class="small primary" type="button">Taka upp gönguleið <span aria-hidden="true">🧭</span></button>
+            <span id="linearClearActiveWrap" class="hidden"><button id="btnLinearUseOsm" class="small" type="button">Nota stígakort <span aria-hidden="true">🌍</span></button></span>
             <button id="btnLinearImportToggle" class="small" type="button">Flytja inn</button>
           </div>
           <div id="linearRouteNameRow" class="hidden">
             <input id="linearRouteNameInput" type="text" maxlength="32" aria-label="Heiti gönguleiðar" placeholder="Heiti leiðar (t.d. Í skólann)..." />
           </div>
           <div class="btn-row hidden" id="linearRouteRecordRow">
-            <button id="btnLinearMarkPt" class="small primary" type="button">Merkja punkt 📍</button>
-            <button id="btnLinearUndoPt" class="small" type="button">Afturkalla punkt ↩️</button>
-            <button id="btnLinearFinish" class="small" type="button" disabled>Vista gönguleið ✅</button>
+            <button id="btnLinearMarkPt" class="small primary" type="button">Merkja punkt <span aria-hidden="true">📍</span></button>
+            <button id="btnLinearUndoPt" class="small" type="button">Afturkalla punkt <span aria-hidden="true">↩️</span></button>
+            <button id="btnLinearFinish" class="small" type="button" disabled>Vista gönguleið <span aria-hidden="true">✅</span></button>
             <button id="btnLinearCancel" class="small warn" type="button">Hætta við</button>
           </div>
           <div class="route-list" id="linearRouteList"></div>
@@ -1951,12 +1951,12 @@
 
         <!-- Victory / Level-Up Celebration Card -->
         <section class="card victory-card hidden" id="victoryCard" role="dialog" aria-modal="true" aria-labelledby="victoryTitle" style="margin-bottom: 14px;">
-          <h2 id="victoryTitle" tabindex="-1">Allar verur fundnar! 🏆</h2>
+          <h2 id="victoryTitle" tabindex="-1">Allar verur fundnar! <span aria-hidden="true">🏆</span></h2>
           <p id="victoryStats" style="margin:0; color:#dcfce7; font-size:0.98rem;"></p>
           <p id="victoryRule" style="margin:0; color:#bae6fd; font-size:0.9rem;"></p>
           <div class="btn-row" style="justify-content:center;">
-            <button id="btnPlayAgain" class="primary" type="button">Spila aftur! 🎉</button>
-            <button id="btnVictoryCollection" class="small" type="button">Skoða hljóðsafn 📚</button>
+            <button id="btnPlayAgain" class="primary" type="button">Spila aftur! <span aria-hidden="true">🎉</span></button>
+            <button id="btnVictoryCollection" class="small" type="button">Skoða hljóðsafn <span aria-hidden="true">📚</span></button>
           </div>
         </section>
 
@@ -1965,7 +1965,7 @@
           <div class="btn-row" style="justify-content: space-between;">
             <h2 id="riddleTitle" style="color:#e9d5ff;" tabindex="-1">Gáta!</h2>
             <div class="btn-row" style="gap:6px;">
-              <button id="btnRepeatRiddle" class="small purple" type="button">Endurtaka gátu 🔊</button>
+              <button id="btnRepeatRiddle" class="small purple" type="button">Endurtaka gátu <span aria-hidden="true">🔊</span></button>
               <button id="btnRiddlePause" class="small warn" type="button">Pása</button>
             </div>
           </div>
@@ -1977,9 +1977,9 @@
         <!-- Active Movement Challenge Panel -->
         <section class="card movement-card hidden" id="movementCard" role="dialog" aria-modal="true" aria-labelledby="movementTitle" style="margin-bottom: 14px;">
           <div class="btn-row" style="justify-content: space-between;">
-            <h2 id="movementTitle" style="color:#86efac;" tabindex="-1">Hreyfiþraut! 🏃</h2>
+            <h2 id="movementTitle" style="color:#86efac;" tabindex="-1">Hreyfiþraut! <span aria-hidden="true">🏃</span></h2>
             <div class="btn-row" style="gap:6px;">
-              <button id="btnRepeatMovement" class="small" type="button">Endurtaka þraut 🔊</button>
+              <button id="btnRepeatMovement" class="small" type="button">Endurtaka þraut <span aria-hidden="true">🔊</span></button>
               <button id="btnMovementPause" class="small warn" type="button">Pása</button>
             </div>
           </div>
@@ -2260,7 +2260,7 @@
         <!-- Pure-Black Single-Focus CVI View (shown during active play when CVI Focus is enabled) -->
         <section class="cvi-focus-card hidden" id="cviFocusCard" role="region" aria-label="Einfaldur skjár">
           <div class="cvi-focus-ring" id="cviFocusRing" aria-hidden="true">
-            <span class="cvi-focus-glyph" id="cviFocusGlyph">✦</span>
+            <span class="cvi-focus-glyph" id="cviFocusGlyph" aria-hidden="true">✦</span>
           </div>
           <div class="cvi-focus-actions">
             <button id="btnCviHint" type="button">Hvar er hún?</button>
@@ -2313,9 +2313,9 @@
 
           <!-- Core Big Play Buttons (Always Super Clean & Accessible) -->
           <div class="action-stack">
-            <button id="btnStart" class="big-action primary" type="button">Byrja hljóðævintýri ▶️</button>
+            <button id="btnStart" class="big-action primary" type="button">Byrja hljóðævintýri <span aria-hidden="true">▶️</span></button>
             <button id="btnInteract" class="big-action success" type="button" disabled>Gakktu nær til að segja hæ</button>
-            <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) 🧭</button>
+            <button id="btnAnnounce" class="big-action" type="button" disabled>Hvar er hún? (Vísbending) <span aria-hidden="true">🧭</span></button>
           </div>
 
           <div id="sessionControlRowWrap" class="btn-row hidden" style="margin-top:8px;">
@@ -2357,11 +2357,11 @@
         <section class="card hidden" id="simControls" aria-label="Hreyfihnappar" style="margin-bottom: 14px;">
           <div id="simButtonsWrap">
             <div class="dpad" id="dpadGrid" role="group" aria-label="Hreyfihnappar">
-              <button id="btnTurnLeft" type="button">Vinstri ↺</button>
-              <button id="btnWalkFwd" class="primary" type="button">Áfram ↑</button>
-              <button id="btnTurnRight" type="button">Hægri ↻</button>
+              <button id="btnTurnLeft" type="button">Vinstri <span aria-hidden="true">↺</span></button>
+              <button id="btnWalkFwd" class="primary" type="button">Áfram <span aria-hidden="true">↑</span></button>
+              <button id="btnTurnRight" type="button">Hægri <span aria-hidden="true">↻</span></button>
               <div></div>
-              <button id="btnWalkBack" type="button">Til baka ↓</button>
+              <button id="btnWalkBack" type="button">Til baka <span aria-hidden="true">↓</span></button>
               <div></div>
             </div>
           </div>
@@ -2381,7 +2381,7 @@
     <!-- =================================================================== -->
     <div id="panelCollection" class="tab-panel" role="tabpanel" aria-labelledby="tabCollection" hidden>
       <section class="card">
-        <h2 id="collectionHeading" style="margin-top:0;">Hljóðsafn 📚</h2>
+        <h2 id="collectionHeading" style="margin-top:0;">Hljóðsafn <span aria-hidden="true">📚</span></h2>
         <div class="summary-box" id="collectionStats" style="margin-bottom:10px;">Fundnar verur alls: 0</div>
         <div class="btn-row" style="margin-bottom:14px;">
           <button id="btnBackFromCollection" class="small" type="button">Til baka í leik</button>
@@ -2403,7 +2403,7 @@
     <div id="panelSettings" class="tab-panel" role="tabpanel" aria-labelledby="tabSettings" hidden>
       <section class="card">
         <div class="btn-row" style="justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h2 id="settingsHeading" style="margin:0;">Stillingar ⚙️</h2>
+          <h2 id="settingsHeading" style="margin:0;">Stillingar <span aria-hidden="true">⚙️</span></h2>
           <button id="btnBackFromSettings" class="small" type="button">Til baka í leik</button>
         </div>
 
@@ -2503,7 +2503,7 @@
                 <span class="slider-val" id="volVal" aria-hidden="true">85%</span>
               </div>
               <div class="btn-row">
-                <button id="btnTestAudio" class="small primary" type="button">Prófa 3D hljóð og rödd 🔊</button>
+                <button id="btnTestAudio" class="small primary" type="button">Prófa 3D hljóð og rödd <span aria-hidden="true">🔊</span></button>
               </div>
             </div>
 
@@ -2556,7 +2556,7 @@
               </p>
               <div class="btn-row">
                 <button id="btnOpenIndoorQuick" class="small primary" type="button">Opna innistillingar</button>
-                <span id="settingsIndoorSwitchWrap" class="hidden"><button id="btnIndoorMode" class="small" type="button">Innanhúss hamur 🏠</button></span>
+                <span id="settingsIndoorSwitchWrap" class="hidden"><button id="btnIndoorMode" class="small" type="button">Innanhúss hamur <span aria-hidden="true">🏠</span></button></span>
               </div>
             </div>
 
@@ -2627,8 +2627,8 @@
                 <label for="safeSpotRadiusSlider" id="lblSafeSpotRadius">Radíus staðar:</label>
                 <input id="safeSpotRadiusSlider" type="range" min="0.5" max="15" step="0.5" value="2.0" />
                 <span id="safeSpotRadiusVal" aria-hidden="true">2.0 m</span>
-                <button id="btnToggleRadarEdit" class="small" type="button">Pikka á kort 🎯</button>
-                <button id="btnClearSafeSpots" class="small warn" type="button">Hreinsa 🗑️</button>
+                <button id="btnToggleRadarEdit" class="small" type="button">Pikka á kort <span aria-hidden="true">🎯</span></button>
+                <button id="btnClearSafeSpots" class="small warn" type="button">Hreinsa <span aria-hidden="true">🗑️</span></button>
               </div>
               <div class="safe-spot-list" id="safeSpotList"></div>
             </div>
@@ -2714,9 +2714,9 @@
                 Valfrjálst fyrir kyrrsetu: Til að strjúka á skjánum í kyrrsetuham skaltu slökkva á skjálesara (VoiceOver / TalkBack) — eða kveikja á Beinni snertingu (Direct Touch) í VoiceOver snúðnum — á meðan þú spilar, og kveikja aftur þegar þú ert búinn.
               </p>
               <div class="btn-row">
-                <button id="btnSimMode" class="small primary" type="button">Skipta í kyrrsetuham 📱</button>
-                <button id="btnRespawn" class="small" type="button">Nýjar verur ✨</button>
-                <button id="btnDropHere" class="small" type="button">Sleppa veru hér 📍</button>
+                <button id="btnSimMode" class="small primary" type="button">Skipta í kyrrsetuham <span aria-hidden="true">📱</span></button>
+                <button id="btnRespawn" class="small" type="button">Nýjar verur <span aria-hidden="true">✨</span></button>
+                <button id="btnDropHere" class="small" type="button">Sleppa veru hér <span aria-hidden="true">📍</span></button>
               </div>
               <div>
                 <label for="simTurnStepSelect" id="lblSimTurnStep" style="display:block; font-size:0.88rem; color:var(--muted); margin-bottom:4px;">Snúningsskref á hverri stroku:</label>
@@ -2742,10 +2742,10 @@
                 <h5 id="lblSummaryGroup" style="margin:6px 0 6px; font-size:0.92rem;">Gönguyfirlit (O&amp;M)</h5>
                 <div class="summary-box" id="omSummaryBox">—</div>
                 <div class="btn-row" style="margin-top:8px;">
-                  <button id="btnSpeakOm" class="small primary" type="button">Lesa gönguyfirlit 🔊</button>
-                  <button id="btnCopyOm" class="small" type="button">Afrita skýrslu 📋</button>
-                  <button id="btnExportOm" class="small" type="button">Sækja CSV ⬇️</button>
-                  <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur 🔄</button>
+                  <button id="btnSpeakOm" class="small primary" type="button">Lesa gönguyfirlit <span aria-hidden="true">🔊</span></button>
+                  <button id="btnCopyOm" class="small" type="button">Afrita skýrslu <span aria-hidden="true">📋</span></button>
+                  <button id="btnExportOm" class="small" type="button">Sækja CSV <span aria-hidden="true">⬇️</span></button>
+                  <button id="btnResetScore" class="small warn" type="button">Nýr stigaleikur <span aria-hidden="true">🔄</span></button>
                   <button id="btnCopyDiag" class="small" type="button">Afrita greiningarskrá</button>
                 </div>
                 <div style="margin-top:10px;">

@@ -1222,7 +1222,26 @@
     updateOsmStatusUI: (...a) => updateOsmStatusUI(...a),
     updateSummaryBox: (...a) => updateSummaryBox(...a)
   });
-  const { OSM_CACHE_KEY, PREFS_SCHEMA_VERSION, applyAgeProfile, syncModeCheckboxes, cancelRadarPeek, triggerRadarPeek, applyDisplayVisibility, switchTab, loadUsedMovementIds, saveUsedMovementIds, loadUsedRiddleKeys, saveUsedRiddleKeys, loadScoreRecord, saveScoreRecord, savePrefs, applyThemeFlags } = _uiSettings;
+  const { OSM_CACHE_KEY, PREFS_SCHEMA_VERSION, applyAgeProfile: _applyAgeProfileInner, syncModeCheckboxes, cancelRadarPeek, triggerRadarPeek, applyDisplayVisibility, switchTab, loadUsedMovementIds, saveUsedMovementIds, loadUsedRiddleKeys, saveUsedRiddleKeys, loadScoreRecord, saveScoreRecord, savePrefs, applyThemeFlags } = _uiSettings;
+  function applyAgeProfile(profile, opts = { save: true }) {
+    _applyAgeProfileInner(profile, opts);
+    if (typeof syncHomePortalCheckbox === 'function') syncHomePortalCheckbox();
+    if (typeof isHomePortalActive === 'function' && !isHomePortalActive()) {
+      if (state.tutorialStep === 5) {
+        if (state.carriedCreatures.length > 0) {
+          completePendingEscortsWithoutReturn({ respawnIfNeeded: false, announce: false });
+        }
+        if (isBrowsingMenus()) schedulePendingTutorialAction('finish', 0, { silentDone: false, firstDeliveredId: null });
+        else endTutorial(true);
+      } else if (state.carriedCreatures.length > 0) {
+        completePendingEscortsWithoutReturn({ respawnIfNeeded: true, announce: true });
+      }
+    }
+    if (state.tutorialStep > 0 && typeof tutorialTotalSteps === 'function') {
+      const badgeEl = document.getElementById('tutorialStepBadge');
+      if (badgeEl) badgeEl.textContent = t().tutStepBadge(Math.min(state.tutorialStep, tutorialTotalSteps()), tutorialTotalSteps());
+    }
+  }
 
   function applyLoadedEnum(val, allowed, setter, el, fallback) {
     if (val && allowed.includes(val)) {
@@ -1339,6 +1358,7 @@
   }
   function finalizeLoadedPrefs(needsMigration) {
     applyThemeFlags();
+    if (typeof syncHomePortalCheckbox === 'function') syncHomePortalCheckbox();
     if (typeof applyDisplayVisibility === 'function') applyDisplayVisibility();
     if (typeof renderSafeSpots === 'function') renderSafeSpots();
     if (needsMigration) savePrefs();
@@ -2892,6 +2912,7 @@
     playCreatureSfx: (...a) => playCreatureSfx(...a),
     playFairytalePortalBeacon,
     playHomeBrookPulse,
+    playHomeCheckInChime,
     playLinearEndChime,
     playLinearTurnAheadChime,
     playNearExcitementChirp,

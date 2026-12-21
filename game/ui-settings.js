@@ -36,8 +36,11 @@
       _c.deps.state.difficulty = 'medium';
       if (_c.deps.state.riddlesExplicitUserSet && _c.deps.state.riddlesUserOverride === 'off') {
         if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = false;
+      } else if (_c.deps.state.riddlesExplicitUserSet && _c.deps.state.riddlesUserOverride === 'on') {
+        if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = true;
       } else {
-        _c.deps.state.riddlesUserOverride = 'on';
+        // Do not persist 'on' into riddlesUserOverride from an age preset so switching back to under6 never leaks riddles ON.
+        _c.deps.state.riddlesUserOverride = null;
         if (_c.deps.chkRiddlesEnabled) _c.deps.chkRiddlesEnabled.checked = true;
       }
       if (_c.deps.chkCalmMode) _c.deps.chkCalmMode.checked = false;
@@ -181,7 +184,8 @@
     _toggleHidden(d.$('btnHomeCheckInPlayWrap'), st.mode !== 'indoor' || !gameStartedOrRunning);
     _toggleHidden(d.$('btnCallHomeWrap'), !gameStartedOrRunning);
     _toggleHidden(d.$('btnWhatDidIHearWrap'), st.running || d.soundHistory.length === 0);
-    _toggleHidden(d.$('btnBeckonWrap'), st.mode !== 'indoor' && !(d.chkCalmMode && d.chkCalmMode.checked));
+    // Assignment 8G owner decision: keep manual lure visible during standard outdoor gameplay as well as Calm Mode.
+    _toggleHidden(d.$('btnBeckonWrap'), false);
   }
 
   function _syncDisplaySettingsInputs(_c) {

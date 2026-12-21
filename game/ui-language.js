@@ -135,7 +135,7 @@
         if (__getLangEl(_c, 'introNextDesc') && typeof L.introNextDesc === 'function') __a11y(_c).setTextIfChanged(__getLangEl(_c, 'introNextDesc'), L.introNextDesc(introName));
       }
       setTxt('btnIntroNextHunt', L.introNextHuntBtn);
-      setTxt('btnIntroOpenCollection', __a11y(_c).stripTrailingIcon(L.tabCollection));
+      setTxt('btnIntroOpenCollection', __a11y(_c).stripTrailingIcon(L.viewCollectionBtn || L.tabCollection));
       setTxt('btnWhatDidIHear', L.whatDidIHearBtn);
       if (typeof _c.deps.syncLearningLabels === 'function') _c.deps.syncLearningLabels();
       _c.deps.updateAgeProfileSummary();
