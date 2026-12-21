@@ -738,6 +738,10 @@
 
   if (_el(_d, 'btnOutdoorRecenter')) {
     _reg.on(_el(_d, 'btnOutdoorRecenter'), 'click', () => {
+      if (_d.state.mode === 'gps' && _d.isGpsReady && !_d.isGpsReady()) {
+        _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+        return;
+      }
       if (_d.state.outdoorAreaMode === 'custom' && _d.hasActiveCustomZone()) {
         _d.moveCustomZoneHomeHere();
         return;

@@ -211,6 +211,13 @@ function _skipMovementChallenge(d) {
 function _recordMovementAction(d, actionType, fromAccessibleBtn = false, opts = null) {
     const mv = d.state.activeMovement;
     if (!mv || !d.state.running) return false;
+    if (d.isAudioRecoveryBlocking && d.isAudioRecoveryBlocking()) return false;
+    // Block sensor-driven walking steps while position confirmation is required or outdoor GPS is unready;
+    // keep stationary turns and the explicit accessible button fallback (#btnMovementStep) usable.
+    if (!fromAccessibleBtn && (actionType === 'steps' || actionType === 'step')) {
+      if (d.isPositionConfirmationRequired && d.isPositionConfirmationRequired()) return false;
+      if (d.state.mode === 'gps' && d.isGpsReady && !d.isGpsReady()) return false;
+    }
     const expected = mv.challenge.action;
     const preserveTurnAccum = Boolean(opts && opts.preserveTurnAccum);
 

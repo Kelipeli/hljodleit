@@ -180,6 +180,9 @@
     applyBusGain(bus, targetGain, gpsMuted, nowT, tau) {
       if (!bus || !bus.gain) return;
       try {
+        if (gpsMuted && typeof bus.gain.cancelScheduledValues === 'function') {
+          bus.gain.cancelScheduledValues(nowT);
+        }
         if (typeof bus.gain.setTargetAtTime === 'function') bus.gain.setTargetAtTime(targetGain, nowT, tau);
         else bus.gain.value = targetGain;
         if (gpsMuted) bus.gain.value = 0;

@@ -55,6 +55,11 @@ function _completePendingEscortsWithoutReturn(d, opts = {}) {
     const count = carried.length;
     d.state.carriedCreatures = [];
     d.state.portalAnnouncedNear = false;
+    // Clear Call Home upon completing delivery so isRoaming()/areTimersActive() resume and pendingRespawns never freeze.
+    if (d.state.callHomeActive) {
+      d.state.callHomeActive = false;
+      if (typeof d.updateMediaMetadata === 'function') d.updateMediaMetadata(true);
+    }
     d.state.portalDeliveredTotal += count;
     d.recordPortalDelivery(count);
     d.storage.recordStoryHomecoming(carried.map((c) => c.id), { fromTutorial: d.state.tutorialStep > 0, ageProfile: d.state.ageProfile });
@@ -96,6 +101,11 @@ function _completePendingEscortsWithoutReturn(d, opts = {}) {
 function _releasePortalQueue(d, respawnIfNeeded = true) {
     d.state.carriedCreatures = [];
     d.state.portalAnnouncedNear = false;
+    // Clear Call Home upon completing delivery so isRoaming()/areTimersActive() resume and pendingRespawns never freeze.
+    if (d.state.callHomeActive) {
+      d.state.callHomeActive = false;
+      if (typeof d.updateMediaMetadata === 'function') d.updateMediaMetadata(true);
+    }
     // Separate escort return distance/hints from the next creature hunt's O&M efficiency
     d.state.om.walkedSinceCatch = 0;
     d.state.hintsSinceLastCatch = 0;
@@ -406,6 +416,11 @@ function _deliverCarriedToPortal(d, opts = {}) {
     const count = carried.length;
     d.state.carriedCreatures = [];
     d.state.portalAnnouncedNear = false;
+    // Clear Call Home upon completing delivery so isRoaming()/areTimersActive() resume and pendingRespawns never freeze.
+    if (d.state.callHomeActive) {
+      d.state.callHomeActive = false;
+      if (typeof d.updateMediaMetadata === 'function') d.updateMediaMetadata(true);
+    }
     // Separate escort return distance/hints from the next creature hunt's O&M efficiency
     d.state.om.walkedSinceCatch = 0;
     d.state.hintsSinceLastCatch = 0;

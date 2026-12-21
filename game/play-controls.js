@@ -68,9 +68,14 @@ function _calibrateHeadingForward(_d) {
 
 function _toggleCallHome(_d) {
     _d.initAudio();
-    if (!_d.state.callHomeActive && _d.state.mode === 'gps' && !_d.isGpsReady()) {
-      _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
-      return;
+    if (!_d.state.callHomeActive) {
+      if (_d.state.audioRecoveryOpen || (_d.isPositionConfirmationRequired && _d.isPositionConfirmationRequired())) {
+        return;
+      }
+      if (_d.state.mode === 'gps' && !_d.isGpsReady()) {
+        _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+        return;
+      }
     }
     _d.state.callHomeActive = !_d.state.callHomeActive;
     _d.state.lastTickAt = _d.nowPerf();
@@ -177,6 +182,10 @@ function _handleCallHomeHeadsetCmd(_d, cmd) {
       return true;
     }
     if (cmd === 'secondary') {
+      if (_d.state.mode === 'gps' && !_d.isGpsReady()) {
+        _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+        return false;
+      }
       _d.playHeadsetAck('step');
       const hdx = _d.state.parkCenter.x - _d.state.player.x;
       const hdy = _d.state.parkCenter.y - _d.state.player.y;
@@ -225,6 +234,10 @@ function _handleRiddleHeadsetCmd(_d, cmd, now) {
       return true;
     }
     if (cmd === 'secondary') {
+      if (_d.state.mode === 'gps' && !_d.isGpsReady()) {
+        _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+        return false;
+      }
       _d.playHeadsetAck('step');
       _d.highlightRiddleChoice(_d.state.activeRiddle.selectedIdx + 1, true);
       _speakSingleRiddleChoice(_d, _d.state.activeRiddle.riddle, _d.state.activeRiddle.selectedIdx);
@@ -246,6 +259,10 @@ function _handleDefaultHeadsetCmd(_d, cmd) {
       return true;
     }
     if (cmd === 'secondary') {
+      if (_d.state.mode === 'gps' && !_d.isGpsReady()) {
+        _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+        return false;
+      }
       _d.playHeadsetAck('step');
       _d.announceNearest();
       return true;
@@ -293,6 +310,14 @@ function _handleHeadsetAction(_d, gesture, sourceAction = 'media') {
 
     const cmd = _resolveHeadsetCommand(_d, gesture);
     if (!cmd) return false;
+    // Verify recovery/GPS blocks BEFORE emitting headset confirmation ack chimes.
+    if (_d.state.audioRecoveryOpen || (_d.isPositionConfirmationRequired && _d.isPositionConfirmationRequired())) {
+      return false;
+    }
+    if (_d.state.mode === 'gps' && !_d.isGpsReady() && !_d.state.callHomeActive) {
+      _d.speakSystem(_d.t().msgGpsUnreliableStop, true);
+      return false;
+    }
     if (_d.state.levelBannerOpen) _dismissLevelBanner(_d);
 
     if (_d.state.callHomeActive) {

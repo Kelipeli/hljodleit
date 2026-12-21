@@ -495,7 +495,9 @@
     d.playCreatureSfx(tg, d.AudioWorld.computeTargetDuckGain({
       isIndoor: f.isIndoor, focusDuckEnabled: d.chkFocusDuck.checked,
       facingNearest: f.facingNearest, isNearest: f.nearest && f.nearest.target === tg,
-      portalEscortFull: f.portalEscortFull, voiceSpeaking: d.isVoiceSpeaking()
+      portalEscortFull: f.portalEscortFull,
+      // Single-stage centralized bus ducking in audio-director.js already ducks sfxBus & reverbBus to 0.28 during speech.
+      voiceSpeaking: false
     }));
   }
 
@@ -556,7 +558,8 @@
       tg.panner && ctx && p.dist <= f.capR * 1.45 && p.dist > f.capR && !tg.playedNearChirp
     ) {
       tg.playedNearChirp = true;
-      d.playNearExcitementChirp(tg.panner.input, d.isVoiceSpeaking() ? 0.25 : 1.0);
+      // Single-stage bus ducking handles speech attenuation on sfxBus/reverbBus (avoid double-ducking).
+      d.playNearExcitementChirp(tg.panner.input, 1.0);
     }
     maybePlayCreatureCall(d, f, tg, p.dist);
     maybeAutoAnnounceNearest(d, f, tg, p.dist, p.relDeg);
@@ -646,17 +649,20 @@
     const homeDist = Math.hypot(hdx, hdy);
     const homePanner = d.get_homePanner();
     if (homePanner) homePanner.update(homeDist, d.relativeAngleDeg(hdx, hdy, s.player.heading), f.activeR, d.chkHeadShadow.checked, f.isIndoor);
-    const duck = d.isVoiceSpeaking() ? 0.22 : 1.0;
+    // Single-stage centralized bus ducking handles speech attenuation on sfxBus/reverbBus (avoid double-ducking).
+    // Keep portal-owned state.lastPortalBeaconDuck synced live every tick so it is never stale between pulses.
+    const liveBusDuck = (s.mode === 'gps' && !f.gpsReady) ? 0 : (d.isVoiceSpeaking() ? 0.28 : 1.0);
+    s.lastPortalBeaconDuck = liveBusDuck;
     const mode = homePanner ? selectHomeBeaconMode(d, s, homeDist, f.now) : null;
     if (mode === 'call_home' && f.now - s.lastCallHomePulseAt > 1250) {
-      s.lastCallHomePulseAt = f.now; s.lastPortalBeaconDuck = duck; d.playCallHomeBeacon(homePanner.input, duck);
+      s.lastCallHomePulseAt = f.now; d.playCallHomeBeacon(homePanner.input, 1.0);
     } else if (mode === 'portal' && f.now - s.lastPortalBeaconAt > 1650) {
-      s.lastPortalBeaconAt = f.now; s.lastPortalBeaconDuck = duck; d.playFairytalePortalBeacon(homePanner.input, duck);
+      s.lastPortalBeaconAt = f.now; d.playFairytalePortalBeacon(homePanner.input, 1.0);
     } else if (mode === 'anchor' && f.now - s.lastHomePulseAt > 1900) {
-      s.lastHomePulseAt = f.now; d.playHomeBrookPulse(homePanner.input, duck);
+      s.lastHomePulseAt = f.now; d.playHomeBrookPulse(homePanner.input, 1.0);
     }
     if (d.chkAmbientBreeze && d.chkAmbientBreeze.checked && f.now - (s.lastAmbientBreezeAt || 0) >= 3400) {
-      s.lastAmbientBreezeAt = f.now; d.playAmbientBreezePulse(duck);
+      s.lastAmbientBreezeAt = f.now; d.playAmbientBreezePulse(1.0);
     }
     if (!d.isBrowsingMenus() && f.gpsReady) {
       updatePortalArrival(d, f, homeDist);

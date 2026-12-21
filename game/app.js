@@ -2569,8 +2569,11 @@
     getSpreadProtocol: (...a) => getSpreadProtocol(...a),
     haptic: (...a) => haptic(...a),
     get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    isAudioRecoveryBlocking: (...a) => isAudioRecoveryBlocking(...a),
     isBrowsingMenus: (...a) => isBrowsingMenus(...a),
     isFocusInside: (...a) => isFocusInside(...a),
+    isGpsReady: (...a) => isGpsReady(...a),
+    isPositionConfirmationRequired: (...a) => isPositionConfirmationRequired(...a),
     movementCard,
     movementHint,
     movementProgress,
@@ -4005,15 +4008,24 @@
 
   function announceResumeOrientation() {
     const dest = getActiveNavigationDestination();
+    const carriedCount = state.carriedCreatures ? state.carriedCreatures.length : 0;
+    const carryPrefix = (carriedCount > 0 && isHomePortalActive() && (!dest || dest.kind !== 'portal'))
+      ? (() => {
+          const c0 = state.carriedCreatures[0];
+          const arch0 = CREATURES.find((c) => c.id === c0.id);
+          const n0 = arch0 ? arch0.names[state.lang] : '';
+          return `${t().msgPortalCarryShort(n0)} `;
+        })()
+      : '';
     if (dest && dest.kind === 'portal') {
       const hRel = relativeAngleDeg(dest.dx, dest.dy, state.player.heading);
       speakSystem(t().msgResumeOrient(t().msgCallHomeHint(directionPhrase(hRel), Math.max(0, Math.round(dest.dist)))), true, ['resume_round']);
     } else if (dest && dest.kind === 'creature' && dest.target) {
       const cRel = relativeAngleDeg(dest.dx, dest.dy, state.player.heading);
       const cName = dest.target.arch.names[state.lang];
-      speakSystem(t().msgResumeOrient(t().msgHint(cName, directionPhrase(cRel), distancePhrase(dest.dist))), true, ['resume_round']);
+      speakSystem(t().msgResumeOrient(`${carryPrefix}${t().msgHint(cName, directionPhrase(cRel), distancePhrase(dest.dist))}`), true, ['resume_round']);
     } else {
-      speakSystem(t().msgResume, true, ['resume_round']);
+      speakSystem(carryPrefix ? t().msgResumeOrient(carryPrefix.trim()) : t().msgResume, true, ['resume_round']);
     }
   }
 

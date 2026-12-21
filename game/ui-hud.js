@@ -660,10 +660,18 @@
   function _syncCallHomeButtons(_c, L) {
     const active = Boolean(_c.deps.state.callHomeActive);
     const label = active ? L.callHomeActiveBtn : L.callHomeBtn;
+    const pressedStr = active ? 'true' : 'false';
+    const setAria = (el) => {
+      if (!el) return;
+      if (typeof _c.deps.setAttrIfChanged === 'function') _c.deps.setAttrIfChanged(el, 'aria-pressed', pressedStr);
+      else if (typeof el.setAttribute === 'function') el.setAttribute('aria-pressed', pressedStr);
+    };
     _c.deps.setLabelWithIcon(_c.deps.btnCallHome, label);
+    setAria(_c.deps.btnCallHome);
     if (_c.deps.btnCallHome.classList.contains('active') !== active) _c.deps.btnCallHome.classList.toggle('active', active);
     if (_c.deps.btnCviCallHome) {
       _c.deps.setLabelWithIcon(_c.deps.btnCviCallHome, label);
+      setAria(_c.deps.btnCviCallHome);
       if (_c.deps.btnCviCallHome.classList.contains('active') !== active) _c.deps.btnCviCallHome.classList.toggle('active', active);
     }
   }

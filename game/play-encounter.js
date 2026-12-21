@@ -560,7 +560,10 @@ function _beckonNearestCreature(d, opts = {}) {
     if (nearest.dist <= capR) {
       return _handleBeckonWithinCapture(d, nearest, fromJump, now, cooldownMs);
     }
-    if (nearest.dist > _computeBeckonMaxRadius(d) || now - d.state.lastBeckonAt < cooldownMs) return false;
+    if (nearest.dist > _computeBeckonMaxRadius(d) || now - d.state.lastBeckonAt < cooldownMs) {
+      if (!fromJump && d.t().msgBeckonBlocked) d.announceSR(d.t().msgBeckonBlocked);
+      return false;
+    }
 
     const tg = nearest.target;
     const defaultBeckonMax = d.state.mode === 'indoor' ? 0.85 : 1.4;
@@ -574,7 +577,10 @@ function _beckonNearestCreature(d, opts = {}) {
       : Math.min(rawStep, Math.max(0, nearest.dist - 0.1));
 
     const nextPos = _findBeckonNextPosition(d, tg, nearest, stepCloser);
-    if (!nextPos) return false;
+    if (!nextPos) {
+      if (!fromJump && d.t().msgBeckonBlocked) d.announceSR(d.t().msgBeckonBlocked);
+      return false;
+    }
 
     d.state.lastBeckonAt = now;
     tg.x = nextPos.x;

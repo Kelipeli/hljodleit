@@ -891,6 +891,7 @@
         };
         try {
           src.start();
+          notifyStateChange();
         } catch (startErr) {
           if (typeof console !== 'undefined' && console.warn) console.warn('voice-player start failed', startErr);
           finish();
@@ -1019,6 +1020,7 @@
       voiceSafetyUntil = nowPerf() + Math.min(18000, Math.max(600, clipMs + 400));
       currentVoiceSource = src;
       currentVoiceClipId = clipId;
+      notifyStateChange();
     }
 
     async function tryPlayViaWebAudio(clipId, mySeq, onEnded, setCancelDecode, isCancelled) {

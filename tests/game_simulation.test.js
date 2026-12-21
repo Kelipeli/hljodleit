@@ -276,12 +276,16 @@ describe('2. Spatial Audio, Distance Curves, Speech Ducking & Recovery', () => {
     assert.equal(snap.targets[0].lastDuckGain, 1.0);
     assert.ok(Math.abs(snap.targets[1].lastDuckGain - 0.48) < 0.01);
 
-    // Trigger spoken hint -> offline Piper voice becomes active -> next creature SFX tick is ducked by 0.25x
+    // Trigger spoken hint -> offline Piper voice becomes active -> centralized sfxBus ducks to 0.28 (single-stage, no double-ducking).
+    // Historical 8F note: prior to Assignment 8F, targets[0].lastDuckGain was ALSO multiplied by 0.25 (0.28 * 0.25 = 0.07, -23.1 dB).
     env.dev.actions.hint();
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
-    env.dev.advanceTime(3500);
+    env.dev.advanceTime(150, 50);
     snap = env.dev.audio.inspect();
-    assert.ok(snap.targets[0].lastDuckGain <= 0.26, `Expected creature SFX ducked <= 0.25 during speech, got ${snap.targets[0].lastDuckGain}`);
+    assert.ok(snap.sfxBusGain <= 0.30, `Expected sfxBus ducked to ~0.28 during speech, got ${snap.sfxBusGain}`);
+    env.dev.advanceTime(3350, 250);
+    snap = env.dev.audio.inspect();
+    assert.equal(snap.targets[0].lastDuckGain, 1.0, `Expected single-stage bus ducking (no per-source voice multiplier), got ${snap.targets[0].lastDuckGain}`);
 
     // Finish queued voice playback -> creature SFX returns to full 1.0
     for (let i = 0; i < 4; i++) {
@@ -2952,11 +2956,12 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     const hpBehind = env.dev.audio.inspect().homePanner;
     assert.ok(hpBehind.pinnaHz < hpAhead.pinnaHz * 0.35, `Behind Home Base pinnaHz (${hpBehind.pinnaHz}) must be darker than ahead (${hpAhead.pinnaHz})`);
 
-    // 2. Portal beacon ducks to <= 0.25x while voice is speaking (never shouts over instructions!)
+    // 2. Portal beacon ducks via centralized sfxBus (~0.28x, single-stage, no double-ducking) while voice is speaking (never shouts over instructions!).
+    // Historical 8F note: prior to Assignment 8F, lastPortalBeaconDuck was 0.22 multiplied on top of sfxBus=0.28 (0.0616, -24.21 dB) and stayed stale between pulses.
     env.dev.actions.hint(); // starts voice speaking
     assert.equal(env.dev.audio.inspect().isVoiceSpeaking, true);
     env.dev.advanceTime(2200);
-    assert.ok(env.dev.audio.inspect().lastPortalBeaconDuck <= 0.25, `Portal beacon must duck during voice speech, got ${env.dev.audio.inspect().lastPortalBeaconDuck}`);
+    assert.ok(env.dev.audio.inspect().lastPortalBeaconDuck <= 0.30, `Portal beacon must duck to ~0.28 during voice speech, got ${env.dev.audio.inspect().lastPortalBeaconDuck}`);
 
     // 3. Single-channel voice mutex: rapid hints + Portal catch + Level-Up never leave >1 active voice BufferSource playing simultaneously!
     const ctx = env.audioContexts[0];

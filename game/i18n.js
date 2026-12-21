@@ -998,6 +998,7 @@
           homeCheckInBtn: 'Á heimareit 📍',
           beckonBtn: 'Lokkahljóð 🎵',
           msgBeckoned: (name) => `Þú lokkaðir ${name} aðeins nær þér!`,
+    msgBeckonBlocked: 'Ekki tókst að lokka veruna nær núna.',
           msgHomeCheckedIn: (driftM) => driftM >= 0.3
             ? `Heimareitur staðfestur — staðsetning endurstillt (${driftM.toFixed(1)} m skekkja hreinsuð). Verurnar halda sínum stað!`
             : 'Heimareitur staðfestur — verurnar halda sínum stað!',
@@ -2073,6 +2074,7 @@
           homeCheckInBtn: 'At Home Base 📍',
           beckonBtn: 'Beckon Closer 🎵',
           msgBeckoned: (name) => `You beckoned ${name} a step closer!`,
+    msgBeckonBlocked: 'Cannot beckon the creature closer right now.',
           msgHomeCheckedIn: (driftM) => driftM >= 0.3
             ? `Home Base checked in — position reset (${driftM.toFixed(1)} m drift cleared). Creatures stayed in place!`
             : 'Home Base checked in — creatures stayed in place!',
@@ -3148,6 +3150,7 @@
           homeCheckInBtn: 'Ved hjemmebase 📍',
           beckonBtn: 'Lok nærmere 🎵',
           msgBeckoned: (name) => `Du lokkede ${name} lidt tættere på!`,
+    msgBeckonBlocked: 'Kan ikke lokke væsnet tættere på lige nu.',
           msgHomeCheckedIn: (driftM) => driftM >= 0.3
             ? `Hjemmebase bekræftet — position nulstillet (${driftM.toFixed(1)} m afvigelse ryddet). Væsnerne blev på deres plads!`
             : 'Hjemmebase bekræftet — væsnerne blev på deres plads!',
