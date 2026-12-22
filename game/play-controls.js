@@ -113,7 +113,7 @@ function _speakSingleRiddleChoice(_d, riddle, selIdx) {
       _d.playSysClipQueue([`num_${selIdx + 1}`, `name_${riddle.choiceIds[selIdx]}`]);
       return;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window && _d.hasNativeSpeechVoice(_d.t().locale)) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis && typeof window.speechSynthesis.speak === 'function') {
       let utt = null;
       try {
         utt = new SpeechSynthesisUtterance(`${selIdx + 1}. ${riddle.choices[selIdx]}`);
@@ -129,6 +129,9 @@ function _speakSingleRiddleChoice(_d, riddle, selIdx) {
         _d.updateContinuousSpeechDucking();
         utt.onend = doneSingle;
         utt.onerror = doneSingle;
+        if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
+          try { window.speechSynthesis.resume(); } catch (_) { void _; }
+        }
         window.speechSynthesis.speak(utt);
         return;
       } catch (_) {
@@ -245,7 +248,6 @@ function _handleRiddleHeadsetCmd(_d, cmd, now) {
       }
       _d.playHeadsetAck('step');
       _d.highlightRiddleChoice(_d.state.activeRiddle.selectedIdx + 1, true);
-      _speakSingleRiddleChoice(_d, _d.state.activeRiddle.riddle, _d.state.activeRiddle.selectedIdx);
       return true;
     }
     if (cmd === 'tertiary') {

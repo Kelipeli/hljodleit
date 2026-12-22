@@ -374,7 +374,14 @@ function _spawnParkTargets(d, announce = true, opts = {}) {
     const roundCreatures = [...undiscovered, ...discovered].slice(0, ROUND_SIZE);
 
     const protocol = _getSpreadProtocol(d, d.activePlayRadiusM(), roundCreatures.length);
-    const positions = _computeSpreadPositions(d, roundCreatures.length, d.state.parkCenter, protocol);
+    let positions = _computeSpreadPositions(d, roundCreatures.length, d.state.parkCenter, protocol);
+    // 8G.1 Section 6: In tiny indoor rooms, never silently spawn inside captureRadius() causing unintended immediate capture.
+    if (d.state.mode === 'indoor' && d.state.tutorialStep === 0) {
+      const px = Number.isFinite(d.state.player.x) ? d.state.player.x : 0;
+      const py = Number.isFinite(d.state.player.y) ? d.state.player.y : 0;
+      const capR = d.captureRadius();
+      positions = positions.filter((pos) => pos && Math.hypot(pos.x - px, pos.y - py) > capR);
+    }
 
     roundCreatures.forEach((arch, idx) => {
       const pos = positions[idx];
@@ -430,7 +437,11 @@ function _spawnSingleCreature(d, avoidArchId, reason) {
     const activeR = d.activePlayRadiusM();
     const protocol = _getSpreadProtocol(d, activeR, rules.maxActive);
     const pos = _pickScurryPosition(d, null, protocol);
-    if (!pos) {
+    const tooCloseIndoor = Boolean(
+      pos && d.state.mode === 'indoor' && d.state.tutorialStep === 0 &&
+      Math.hypot(pos.x - (Number.isFinite(d.state.player.x) ? d.state.player.x : 0), pos.y - (Number.isFinite(d.state.player.y) ? d.state.player.y : 0)) <= d.captureRadius()
+    );
+    if (!pos || tooCloseIndoor) {
       d.recordDiag('spawn', `no_safe_spot reason=${reason || 'respawn'}`);
       const nowSp = d.nowPerf();
       const lastAnn = Number.isFinite(d.state.lastNoSafeSpawnAnnouncedAt) ? d.state.lastNoSafeSpawnAnnouncedAt : -Infinity;

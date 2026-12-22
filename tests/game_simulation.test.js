@@ -2823,6 +2823,9 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
       env.dev.advanceTime(500, 500);
     }
     env.dev.actions.interact();
+    // 8G.1 owner specification: age6to12/adult MUST return within portalRadiusM() before manual delivery.
+    assert.equal(env.dev.actions.deliverPortal(), false, 'Remote delivery at 2.5m must be rejected for age6to12');
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
     env.dev.actions.deliverPortal();
     assert.equal(env.dev.getState().level, 1);
     // Catch #2 (slow catch with hint -> puts score in 300..349, still Level 1 until Portal +50!)
@@ -2837,6 +2840,7 @@ describe('15. Fairytale Portal Home Base (Default Indoor ON, Toggle, 3D Escort, 
     const preDelivery = env.dev.getState();
     assert.ok(preDelivery.score >= 300 && preDelivery.score < 350, `Expected score in 300..349 before portal bonus, got ${preDelivery.score}`);
     assert.equal(preDelivery.level, 1);
+    env.dev.setPlayer({ x: 0, y: 0, heading: 0 });
     env.dev.actions.deliverPortal(); // +50 Portal Bonus pushes score >= 350 -> MUST level up to Level 2!
     const postDelivery = env.dev.getState();
     assert.equal(postDelivery.level, 2, 'Portal delivery bonus crossing 350 pts must trigger Level 2');

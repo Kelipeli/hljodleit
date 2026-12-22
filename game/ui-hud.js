@@ -447,14 +447,17 @@
       const carriedCount = _c.deps.state.carriedCreatures.length;
       const portalCap = _c.deps.getPortalCarryCapacity();
       const portalEscortFull = portalActive && carriedCount >= portalCap;
+      const portalProximityRequired = _c.deps.state.ageProfile !== 'under6';
       const homeDx = _c.deps.state.parkCenter.x - _c.deps.state.player.x;
       const homeDy = _c.deps.state.parkCenter.y - _c.deps.state.player.y;
       const homeDist = Math.hypot(homeDx, homeDy);
       const atPortal = homeDist <= _c.deps.portalRadiusM();
+      const canDeliverNow = !portalProximityRequired || atPortal;
+      const partialBagPortalFallback = portalActive && carriedCount > 0 && !portalEscortFull && !nearest;
       const showCviCard = !!_c.deps.state.cviFocus && _c.deps.state.running && _c.deps.state.activeTab === 'play' && !_c.deps.state.quickDrawerOpen && !_c.deps.state.activeRiddle && !_c.deps.state.activeMovement;
       const showPortalBanner = !showCviCard && portalActive && carriedCount > 0 && !_c.deps.state.activeRiddle && !_c.deps.state.activeMovement;
       const showIndoorBoundaryBanner = !showCviCard && _c.deps.state.mode === 'indoor' && _c.deps.state.running && _c.deps.state.tutorialStep === 0 && !_c.deps.state.activeRiddle && !_c.deps.state.activeMovement && _c.deps.isPlayerOutsideIndoorBounds();
-      return { portalActive, carriedCount, portalCap, portalEscortFull, homeDx, homeDy, homeDist, atPortal, showCviCard, showPortalBanner, showIndoorBoundaryBanner };
+      return { portalActive, carriedCount, portalCap, portalEscortFull, portalProximityRequired, canDeliverNow, partialBagPortalFallback, homeDx, homeDy, homeDist, atPortal, showCviCard, showPortalBanner, showIndoorBoundaryBanner };
     }
 
   function _setAriaDisabled(btn, ariaDis) {
@@ -468,8 +471,9 @@
 
   function _syncInteractButtonState(_c, geom, nearest, capR) {
     const blocked = !_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement;
-    const nativeDisabled = geom.portalEscortFull ? blocked : (!nearest || blocked);
-    const unavailable = geom.portalEscortFull ? blocked : (!nearest || nearest.dist > capR || blocked);
+    const isPortalAct = geom.portalEscortFull || geom.partialBagPortalFallback;
+    const nativeDisabled = isPortalAct ? blocked : (!nearest || blocked);
+    const unavailable = isPortalAct ? (blocked || !geom.canDeliverNow) : (!nearest || nearest.dist > capR || blocked);
     const ariaDisabled = (!nativeDisabled && unavailable) ? 'true' : 'false';
     const btn = _c.deps.btnInteract;
     const changed = Boolean(btn && (btn.disabled !== nativeDisabled || (btn.getAttribute('aria-disabled') || 'false') !== ariaDisabled));
@@ -534,7 +538,7 @@
       const beckonMaxR = (_c.deps.state.mode === 'indoor' && _c.deps.isIndoorRoomActive())
         ? Math.max(3.5, Math.hypot(_c.deps.state.indoorRoom.widthM, _c.deps.state.indoorRoom.lengthM))
         : Math.max(3.5, activeR * 1.9);
-      const beckonBlockedCommon = !nearest || !_c.deps.state.running || _c.deps.isAudioRecoveryBlocking() || _c.deps.state.introAwaitingChoice || (_c.deps.state.mode === 'gps' && !_c.deps.isGpsReady()) || (_c.deps.state.mode === 'indoor' && _c.deps.isPositionConfirmationRequired()) || nearest.dist > beckonMaxR || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement || portalEscortFull;
+      const beckonBlockedCommon = !nearest || !_c.deps.state.running || Boolean(_c.deps.state.callHomeActive) || _c.deps.isAudioRecoveryBlocking() || _c.deps.state.introAwaitingChoice || (_c.deps.state.mode === 'gps' && !_c.deps.isGpsReady()) || (_c.deps.state.mode === 'indoor' && _c.deps.isPositionConfirmationRequired()) || nearest.dist > beckonMaxR || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement || portalEscortFull;
       const beckonSoftDisabled = !beckonBlockedCommon && nearest.dist <= capR;
       if (_c.deps.btnBeckon.disabled !== beckonBlockedCommon) _c.deps.btnBeckon.disabled = beckonBlockedCommon;
       if (beckonSoftDisabled) {
@@ -584,7 +588,11 @@
           ? L.explorerPortalBannerSub(carriedNames, _c.deps.distancePhrase(geom.homeDist), _c.deps.directionPhrase(homeRel))
           : L.portalBannerSub(carriedNames, _c.deps.distancePhrase(geom.homeDist), _c.deps.directionPhrase(homeRel));
         _c.deps.setTextIfChanged(_c.deps.portalBannerSub, portalSub);
-        if (_c.deps.btnDeliverPortal) _c.deps.setLabelWithIcon(_c.deps.btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
+        if (_c.deps.btnDeliverPortal) {
+          _c.deps.setLabelWithIcon(_c.deps.btnDeliverPortal, isExp ? L.explorerPortalDeliverBtn : (L.portalBannerDeliverBtn || L.portalDeliverBtn));
+          const deliverAriaDis = (!_c.deps.state.running || !!_c.deps.state.activeRiddle || !!_c.deps.state.activeMovement || !geom.canDeliverNow) ? 'true' : 'false';
+          _setAriaDisabled(_c.deps.btnDeliverPortal, deliverAriaDis);
+        }
       }
       if (_c.deps.indoorBoundaryBanner && geom.showIndoorBoundaryBanner) {
         const homeRel = (_c.deps.relativeAngleDeg || (_SpatialGeo && _SpatialGeo.relativeAngleDeg))(geom.homeDx, geom.homeDy, _c.deps.state.player.heading);
@@ -690,7 +698,7 @@
     const walkLbl = (isExp && typeof L.explorerPortalInteractWalkBtn === 'function')
       ? L.explorerPortalInteractWalkBtn(distPhrase)
       : L.portalInteractWalkBtn(distPhrase);
-    _c.deps.setLabelWithIcon(btn, geom.atPortal ? deliverLbl : walkLbl);
+    _c.deps.setLabelWithIcon(btn, geom.canDeliverNow ? deliverLbl : walkLbl);
   }
 
   function _renderGpsWaitingControls(_c, L, force) {
@@ -732,7 +740,7 @@
 
   function _renderInteractAndNearest(_c, L, geom, nearest, capR, force) {
     _syncCallHomeButtons(_c, L);
-    if (geom.portalEscortFull) {
+    if (geom.portalEscortFull || geom.partialBagPortalFallback) {
       _renderPortalEscortControls(_c, L, geom);
       return;
     }

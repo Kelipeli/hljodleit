@@ -39,9 +39,12 @@
     }
 
     function _formatHeaderLines(s) {
+      var verLine = 'Version: ' + String(s.version || 'unknown')
+        + (s.buildId ? (' | Build: ' + String(s.buildId)) : '')
+        + (s.platform ? (' | Platform: ' + String(s.platform)) : '');
       return [
         'Hljodleit / SoundSeekers Local Diagnostics',
-        'Version: ' + String(s.version || 'unknown') + (s.platform ? (' | Platform: ' + String(s.platform)) : ''),
+        verLine,
         'Lang: ' + String(s.lang || 'is') + ' | Age: ' + String(s.ageProfile || 'age6to12') + ' | Mode: ' + String(s.mode || 'indoor') + ' (' + String(s.subMode || 'radius') + ')',
         'Running: ' + Boolean(s.running) + ' | Configured: ' + Boolean(s.sessionConfigured) + ' | StartedOnce: ' + Boolean(s.hasStartedOnce),
         'Audio: ' + String(s.audioState || 'none') + ' | VoiceSpeaking: ' + Boolean(s.voiceSpeaking) + ' | Synth: ' + String(s.synthState || 'n/a')
@@ -52,12 +55,16 @@
       var spawnMin = s.spawnMinM !== undefined ? s.spawnMinM : '?';
       var spawnMax = s.spawnMaxM !== undefined ? s.spawnMaxM : '?';
       var accTxt = (s.gpsAccuracy !== null && s.gpsAccuracy !== undefined) ? (s.gpsAccuracy + 'm') : 'n/a';
-      return [
+      var roomTxt = s.indoorRoomSize ? (', room=' + String(s.indoorRoomSize)) : '';
+      var lines = [
         'Perms: geo=' + String(s.permGeo || 'unknown') + ', motion=' + String(s.permMotion || 'unknown') + ', orient=' + String(s.permOrient || 'unknown'),
         'Player: x=' + Number(s.playerX || 0).toFixed(1) + 'm, y=' + Number(s.playerY || 0).toFixed(1) + 'm, h=' + Math.round(Number(s.playerHeading || 0)) + 'deg',
-        'Indoor: r=' + String(s.indoorRadiusM) + 'm, catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium') + ', steps=' + Number(s.indoorSteps || 0) + ', motionEv=' + Number(s.motionEvents || 0),
+        'Indoor: r=' + String(s.indoorRadiusM) + 'm' + roomTxt + ', catch=' + String(s.indoorCatchRadiusM) + 'm, stride=' + String(s.strideM) + 'm, sens=' + String(s.indoorStepSens || 'medium') + ', steps=' + Number(s.indoorSteps || 0) + ', motionEv=' + Number(s.motionEvents || 0),
         'Outdoor: r=' + String(s.playRadiusM) + 'm, spawn=' + String(spawnMin) + '-' + String(spawnMax) + 'm, acc=' + accTxt + ', stepGate=' + Boolean(s.stepGateActive)
       ];
+      if (s.trackingConfidence) lines.push('TrackingConfidence: ' + String(s.trackingConfidence));
+      if (s.lastRecoverableError) lines.push('LastRecoverableError: ' + String(s.lastRecoverableError));
+      return lines;
     }
 
     function _formatOptionalLines(s) {

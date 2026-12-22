@@ -316,8 +316,19 @@
     speakSystem(text, interrupt = true, sysKeys = null, skipLog = false, onEnded = null, queueOpts = null) {
       const d = this.deps;
       const state = d.state;
+      const msgStr = String(text || '');
+      // 8G.1: conservative deduplication ONLY for non-interrupting consecutive identical status messages
+      if (!interrupt && msgStr) {
+        const nowDedup = typeof d.nowPerf === 'function' ? d.nowPerf() : Date.now();
+        if (this._lastNonIntText === msgStr && nowDedup - (this._lastNonIntAt || -Infinity) < 2500) {
+          if (typeof onEnded === 'function') onEnded();
+          return false;
+        }
+        this._lastNonIntText = msgStr;
+        this._lastNonIntAt = nowDedup;
+      }
       const devSim = d.getDevSim();
-      if (devSim) devSim.lastSpokenText = String(text || '');
+      if (devSim) devSim.lastSpokenText = msgStr;
       if (!skipLog) d.addLog(text);
       const bothOff = (!d.chkSrMode || !d.chkSrMode.checked) && (!d.chkSpeech || !d.chkSpeech.checked);
       d.announceSR(text, bothOff);

@@ -29,6 +29,37 @@ function _portalRadiusM(d) {
     return r <= 3.5 ? Math.min(base, Math.max(0.75, r * 0.34)) : base;
   }
 
+function _isPortalProximityRequired(d) {
+    // Assignment 8G.1 owner specification:
+    // under6 may manually deliver from anywhere within active game when portal is enabled;
+    // age6to12 and adult MUST be within portalRadiusM() (3.0 m outdoor default, room-scaled indoor).
+    return d.state.ageProfile !== 'under6';
+  }
+
+function _getPortalDistanceM(d) {
+    const cx = (d.state.parkCenter && Number.isFinite(d.state.parkCenter.x)) ? d.state.parkCenter.x : 0;
+    const cy = (d.state.parkCenter && Number.isFinite(d.state.parkCenter.y)) ? d.state.parkCenter.y : 0;
+    const px = (d.state.player && Number.isFinite(d.state.player.x)) ? d.state.player.x : 0;
+    const py = (d.state.player && Number.isFinite(d.state.player.y)) ? d.state.player.y : 0;
+    return Math.hypot(cx - px, cy - py);
+  }
+
+function _isPortalDeliveryWithinRange(d, homeDist) {
+    if (!_isPortalProximityRequired(d)) return true;
+    const dist = Number.isFinite(homeDist) ? homeDist : _getPortalDistanceM(d);
+    return dist <= _portalRadiusM(d);
+  }
+
+const _portalOutOfRangeHintAt = new WeakMap();
+
+function _announcePortalOutOfRange(d) {
+    const now = typeof d.nowPerf === 'function' ? d.nowPerf() : Date.now();
+    const lastAt = _portalOutOfRangeHintAt.has(d) ? _portalOutOfRangeHintAt.get(d) : -Infinity;
+    if (now - lastAt < 2500) return;
+    _portalOutOfRangeHintAt.set(d, now);
+    _announcePortalDirection(d);
+  }
+
 function _isPortalDeliveryPending(d) {
     return _isHomePortalActive(d) && d.state.carriedCreatures.length >= _getPortalCarryCapacity(d);
   }
@@ -309,6 +340,10 @@ function _canDeliverToPortal(d, opts) {
       if (opts && opts.manualCheckIn) d.speakSystem(d.t().msgGpsUnreliableStop, true);
       return false;
     }
+    if (!_isPortalDeliveryWithinRange(d)) {
+      if (opts && opts.manualCheckIn) _announcePortalOutOfRange(d);
+      return false;
+    }
     return true;
   }
 
@@ -485,6 +520,9 @@ function _deliverCarriedToPortal(d, opts = {}) {
     isHomePortalActive() { return _isHomePortalActive(this.deps); }
     getPortalCarryCapacity() { return _getPortalCarryCapacity(this.deps); }
     portalRadiusM() { return _portalRadiusM(this.deps); }
+    isPortalProximityRequired() { return _isPortalProximityRequired(this.deps); }
+    getPortalDistanceM() { return _getPortalDistanceM(this.deps); }
+    isPortalDeliveryWithinRange(homeDist) { return _isPortalDeliveryWithinRange(this.deps, homeDist); }
     isPortalDeliveryPending() { return _isPortalDeliveryPending(this.deps); }
     syncHomePortalCheckbox() { return _syncHomePortalCheckbox(this.deps); }
     advanceWalkGoalRescues(count) { return _advanceWalkGoalRescues(this.deps, count); }
@@ -497,7 +535,7 @@ function _deliverCarriedToPortal(d, opts = {}) {
     recordAndAnnounceStoryHomecoming(creatureIds, opts = {}) { return _recordAndAnnounceStoryHomecoming(this.deps, creatureIds, opts); }
     deliverCarriedToPortal(opts = {}) { return _deliverCarriedToPortal(this.deps, opts); }
 
-    reset() {}
+    reset() { _portalOutOfRangeHintAt.delete(this.deps); }
     dispose() { this.reset(); }
   }
 

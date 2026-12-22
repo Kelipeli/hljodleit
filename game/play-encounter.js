@@ -15,19 +15,16 @@ function _interactWithNearest(d) {
       return;
     }
     if (d.isPortalDeliveryPending()) {
-      const homeDist = Math.hypot(d.state.parkCenter.x - d.state.player.x, d.state.parkCenter.y - d.state.player.y);
-      const tutorialStep5Forgiving = d.state.tutorialStep === 5 && d.state.mode === 'indoor' && (
-        homeDist <= Math.max(d.portalRadiusM() * 1.6, 2.2) ||
-        d.state.carriedCreatures.every((c) => (c.caughtDistFromHome || 0) <= d.portalRadiusM() * 0.85)
-      );
-      if (homeDist <= d.portalRadiusM() || tutorialStep5Forgiving) {
-        d.deliverCarriedToPortal();
-      } else {
-        d.announcePortalDirection();
+      if (!d.deliverCarriedToPortal({ manualCheckIn: true })) {
+        // deliverCarriedToPortal emits cooldown-gated out-of-range guidance when proximity is required.
       }
       return;
     }
     const nearest = d.getNearestUnfound();
+    if (!nearest && d.isHomePortalActive() && d.state.carriedCreatures && d.state.carriedCreatures.length > 0) {
+      d.deliverCarriedToPortal({ manualCheckIn: true });
+      return;
+    }
     if (nearest && nearest.dist <= d.captureRadius()) {
       if (!d.checkAudioReadinessForGameplayAction(nearest.target)) return;
       if (d.shouldTriggerMovementChallenge(nearest.target)) d.startMovementChallenge(nearest.target);
@@ -449,7 +446,7 @@ function _formatLureDist(d, meters) {
 
 
 function _canBeckonNow(d) {
-    if (!d.state.running || d.state.activeRiddle || d.state.activeMovement || d.isPortalDeliveryPending()) return false;
+    if (!d.state.running || d.state.activeRiddle || d.state.activeMovement || d.isPortalDeliveryPending() || d.state.callHomeActive) return false;
     if (d.isAudioRecoveryBlocking() || d.state.introAwaitingChoice) return false;
     if (d.get_audioCtx() && d.get_audioCtx().state === 'interrupted') return false;
     if (d.state.mode === 'gps' && !d.isGpsReady()) return false;
@@ -554,6 +551,10 @@ function _handleBeckonWithinCapture(d, nearest, fromJump, now, cooldownMs) {
   }
 
 function _beckonNearestCreature(d, opts = {}) {
+    if (d.state.callHomeActive) {
+      if (!(opts && opts.fromJump) && d.t().msgBeckonBlocked) d.announceSR(d.t().msgBeckonBlocked);
+      return false;
+    }
     if (!_canBeckonNow(d)) return false;
     const nearest = d.getNearestUnfound();
     if (!nearest) return false;
@@ -664,6 +665,10 @@ function _buildTutorialStep3HintCallback(d, hintMsg) {
 function _announceNearest(d, opts = {}) {
     if (!d.state.running) {
       d.speakSystem(d.t().msgPausedHint, true, ['paused_hint']);
+      return;
+    }
+    if (d.state.activeRiddle && typeof d.playActiveRiddleAudio === 'function') {
+      d.playActiveRiddleAudio();
       return;
     }
     if (d.isPositionConfirmationRequired()) {

@@ -27,6 +27,14 @@ function _highlightRiddleChoice(d, idx, announce = true) {
     if (announce) {
       const sel = d.state.activeRiddle.selectedIdx;
       d.announceSR(`${sel + 1}. ${riddle.choices[sel]}`);
+      if (!d.chkSrMode.checked && d.chkSpeech.checked) {
+        if (typeof d.stopAllVoice === 'function') d.stopAllVoice();
+        if (riddle.isSoundMatch && Array.isArray(riddle.choiceIds) && riddle.choiceIds[sel] && d.EMBEDDED_AUDIO && d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${d.state.lang}|sys|name_${riddle.choiceIds[sel]}`]) {
+          d.playSysClipQueue([`num_${sel + 1}`, `name_${riddle.choiceIds[sel]}`]);
+        } else {
+          _speakChoiceTextViaSynth(d, `${sel + 1}. ${riddle.choices[sel]}`);
+        }
+      }
     }
     d.updateMediaMetadata(true);
   }
@@ -49,45 +57,106 @@ function _buildSoundMatchRiddle(d, target) {
     };
   }
 
+function _getNoAudioContinueBtn(d) {
+    if (d && d.btnRiddleContinueNoAudio) return d.btnRiddleContinueNoAudio;
+    return (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById('btnRiddleContinueNoAudio')
+      : null;
+  }
+
+function _setNoAudioContinueVisible(d, visible) {
+    const btn = _getNoAudioContinueBtn(d);
+    if (!btn) return;
+    if (visible) {
+      if (d.t && d.t().riddleContinueNoAudioBtn) {
+        btn.textContent = d.t().riddleContinueNoAudioBtn;
+        btn.setAttribute('aria-label', d.t().riddleContinueNoAudioBtn);
+      }
+      btn.classList.remove('hidden');
+    } else {
+      btn.classList.add('hidden');
+    }
+  }
+
+function _hasCompleteSoundMatchClips(d) {
+    const tts = d.EMBEDDED_AUDIO && d.EMBEDDED_AUDIO.tts;
+    if (!tts) return false;
+    const lang = d.state.lang;
+    if (!tts[`${lang}|sys|sound_match`] || !tts[`${lang}|sys|num_1`] || !tts[`${lang}|sys|num_2`] || !tts[`${lang}|sys|num_3`]) {
+      return false;
+    }
+    let nameCount = 0;
+    for (let i = 0; i < (d.CREATURES || []).length; i++) {
+      if (tts[`${lang}|sys|name_${d.CREATURES[i].id}`]) nameCount += 1;
+    }
+    return nameCount >= 3;
+  }
+
+function _speakChoiceTextViaSynth(d, text) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis || typeof window.speechSynthesis.speak !== 'function') {
+      return false;
+    }
+    let utt = null;
+    try {
+      utt = new SpeechSynthesisUtterance(text);
+      utt.lang = d.t().locale;
+      utt.rate = 1.0;
+      const doneChoice = () => {
+        d.activeSynthUtterances.delete(utt);
+        if (d.activeSynthUtterances.size === 0) d.voice.setSynthSpeakUntil(0);
+        d.updateContinuousSpeechDucking();
+      };
+      d.trackSynthUtterance(utt);
+      d.voice.setSynthSpeakUntil(d.nowPerf() + Math.min(9000, Math.max(4000, String(text || '').length * 80)));
+      d.updateContinuousSpeechDucking();
+      utt.onend = doneChoice;
+      utt.onerror = doneChoice;
+      if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
+        try { window.speechSynthesis.resume(); } catch (_) { void _; }
+      }
+      window.speechSynthesis.speak(utt);
+      return true;
+    } catch (_) {
+      if (utt) d.activeSynthUtterances.delete(utt);
+      return false;
+    }
+  }
+
 function _speakRiddleChoices(d, riddle) {
     if (!d.state.activeRiddle) return;
     const choicesSpoken = riddle.choices.map((c, i) => `${i + 1}: ${c}`).join('. ');
     if (d.chkSrMode.checked) {
+      _setNoAudioContinueVisible(d, false);
       d.announceSR(`${riddle.q} ${choicesSpoken}.`);
       return;
     }
     d.announceSR(choicesSpoken);
-    if (!d.chkSpeech.checked) return;
+    if (!d.chkSpeech.checked) {
+      _setNoAudioContinueVisible(d, false);
+      return;
+    }
 
     if (riddle.isSoundMatch && Array.isArray(riddle.choiceIds)) {
       const seqKeys = [];
       riddle.choiceIds.forEach((cid, i) => {
         seqKeys.push(`num_${i + 1}`, `name_${cid}`);
       });
-      d.playSysClipQueue(seqKeys);
-      return;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window && d.hasNativeSpeechVoice(d.t().locale)) {
-      let utt = null;
-      try {
-        utt = new SpeechSynthesisUtterance(choicesSpoken);
-        utt.lang = d.t().locale;
-        utt.rate = 1.0;
-        const doneChoice = () => {
-          d.activeSynthUtterances.delete(utt);
-          if (d.activeSynthUtterances.size === 0) d.voice.setSynthSpeakUntil(0);
-          d.updateContinuousSpeechDucking();
-        };
-        d.trackSynthUtterance(utt);
-        d.voice.setSynthSpeakUntil(d.nowPerf() + Math.min(9000, Math.max(4000, choicesSpoken.length * 80)));
-        d.updateContinuousSpeechDucking();
-        utt.onend = doneChoice;
-        utt.onerror = doneChoice;
-        window.speechSynthesis.speak(utt);
-      } catch (_) {
-        if (utt) d.activeSynthUtterances.delete(utt);
+      const audioCtx = typeof d.get_audioCtx === 'function' ? d.get_audioCtx() : null;
+      const tts = d.EMBEDDED_AUDIO && d.EMBEDDED_AUDIO.tts;
+      const hasAllClips = Boolean(
+        audioCtx && audioCtx.state === 'running' && d.get_voiceBus && d.get_voiceBus() && tts &&
+        seqKeys.every((k) => Boolean(tts[`${d.state.lang}|sys|${k}`]))
+      );
+      if (hasAllClips) {
+        _setNoAudioContinueVisible(d, false);
+        d.playSysClipQueue(seqKeys);
+        return;
       }
     }
+    // 8G.1: Attempt speechSynthesis even when getVoices() does not advertise a matching locale voice
+    // (e.g. iOS Safari Icelandic or headless environments). Keep SR mode strictly separate above.
+    const spoke = _speakChoiceTextViaSynth(d, choicesSpoken);
+    _setNoAudioContinueVisible(d, !spoke);
   }
 
 function _playActiveRiddleAudio(d) {
@@ -277,6 +346,8 @@ function _startRiddle(d, target, choiceListeners) {
     });
 
     d.riddleCard.classList.remove('hidden');
+    const canSpeakChoices = d.chkSrMode.checked || !d.chkSpeech.checked || (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis && typeof window.speechSynthesis.speak === 'function') || (riddle.isSoundMatch && _hasCompleteSoundMatchClips(d));
+    _setNoAudioContinueVisible(d, !canSpeakChoices);
     d.syncModalIsolation();
     _highlightRiddleChoice(d, 0, false);
     if (d.riddleTitle && typeof d.riddleTitle.focus === 'function') {
@@ -310,6 +381,11 @@ function _refreshActiveRiddleLocale(d) {
     d.state.activeRiddle = { target, riddle: nextRiddle, selectedIdx };
     d.setLabelWithIcon(d.riddleTitle, nextRiddle.isSoundMatch ? d.t().soundMatchTitle : `${target.arch.names[d.state.lang]} ${target.arch.icon || ''}`.trim());
     d.riddleQuestion.textContent = nextRiddle.q;
+    const noAudBtn = _getNoAudioContinueBtn(d);
+    if (noAudBtn && !noAudBtn.classList.contains('hidden') && d.t && d.t().riddleContinueNoAudioBtn) {
+      noAudBtn.textContent = d.t().riddleContinueNoAudioBtn;
+      noAudBtn.setAttribute('aria-label', d.t().riddleContinueNoAudioBtn);
+    }
     const buttons = d.riddleChoices.querySelectorAll('button');
     nextRiddle.choices.forEach((choiceText, idx) => {
       const icon = Array.isArray(nextRiddle.choiceIcons) ? nextRiddle.choiceIcons[idx] : '';
@@ -327,6 +403,7 @@ function _closeRiddle(d, choiceListeners) {
       d.state.riddleAudioTimerId = null;
     }
     d.state.activeRiddle = null;
+    _setNoAudioContinueVisible(d, false);
     d.riddleCard.classList.add('hidden');
     d.syncModalIsolation();
     if (hadFocus) {

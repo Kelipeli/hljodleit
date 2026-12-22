@@ -642,15 +642,39 @@
           } catch (_) { void _; /* expected optional API / best-effort teardown */ }
           document.dispatchEvent(new Event('visibilitychange'));
         },
-        interruptAudio: () => {
-          if (_d.get_audioCtx() && typeof _d.get_audioCtx()._setSimState === 'function') {
-            _d.get_audioCtx()._setSimState('interrupted');
-          } else if (_d.get_audioCtx() && typeof _d.get_audioCtx().suspend === 'function') {
-            try { _d.get_audioCtx().suspend(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+        interruptAudio: async () => {
+          const ctx = _d.get_audioCtx();
+          if (!ctx) return 'uninitialized';
+          if (typeof ctx._setSimState === 'function') {
+            ctx._setSimState('interrupted');
+            if (typeof ctx.dispatchEvent === 'function') {
+              try { ctx.dispatchEvent(new Event('statechange')); } catch (_) { void _; }
+            }
+            return ctx.state;
           }
+          if (typeof ctx.suspend === 'function') {
+            const waitStateChange = (ctx.state === 'running' && typeof ctx.addEventListener === 'function')
+              ? new Promise((resolve) => {
+                  let settled = false;
+                  const done = () => {
+                    if (settled) return;
+                    settled = true;
+                    try { ctx.removeEventListener('statechange', onChange); } catch (_) { void _; }
+                    clearTimeout(tid);
+                    resolve();
+                  };
+                  const onChange = () => { if (ctx.state !== 'running') done(); };
+                  const tid = setTimeout(done, 1000);
+                  ctx.addEventListener('statechange', onChange);
+                })
+              : null;
+            try { await ctx.suspend(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
+            if (waitStateChange && ctx.state === 'running') await waitStateChange;
+          }
+          return ctx.state;
         },
         resumeAudio: async () => {
-          await _d.ensureAudioRunning();
+          await _d.ensureAudioRunning(true);
           _d.recoverForegroundSession();
           return _d.get_audioCtx() ? _d.get_audioCtx().state : 'uninitialized';
         }

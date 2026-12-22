@@ -182,12 +182,17 @@ describe('SoundSeekers 2.0 — Assignment 5A: Indoor Boundary Protection & Posit
       doc.getElementById('btnInteract').click();
       assert.equal(env.dev.getState().carriedCreatures.length, 1);
 
-      env.dev.setPlayer({ x: 0.60, y: 0.60, heading: 90 }); // ~0.85m from center (inside 1.1m indoor portal radius)
+      // 8G.1 owner specification: for a 2.0m indoor room, portalRadiusM() is room-scaled to 0.75m (0.60, 0.60 = 0.85m is outside).
+      env.dev.setPlayer({ x: 0.60, y: 0.60, heading: 90 });
+      doc.getElementById('btnDeliverPortal').click();
+      assert.equal(env.dev.getState().carriedCreatures.length, 1, 'Manual delivery outside room-scaled 0.75m portal radius must be rejected');
+
+      env.dev.setPlayer({ x: 0.50, y: 0.50, heading: 90 }); // ~0.71m from center (inside room-scaled 0.75m indoor portal radius)
       doc.getElementById('btnDeliverPortal').click();
       const afterManual = env.dev.getState();
       assert.equal(afterManual.carriedCreatures.length, 0, 'Manual delivery near edge must succeed');
-      assert.ok(Math.abs(afterManual.player.x - 0.60) < 0.01, `Manual delivery must preserve x=0.60, got ${afterManual.player.x}`);
-      assert.ok(Math.abs(afterManual.player.y - 0.60) < 0.01, `Manual delivery must preserve y=0.60, got ${afterManual.player.y}`);
+      assert.ok(Math.abs(afterManual.player.x - 0.50) < 0.01, `Manual delivery must preserve x=0.50, got ${afterManual.player.x}`);
+      assert.ok(Math.abs(afterManual.player.y - 0.50) < 0.01, `Manual delivery must preserve y=0.50, got ${afterManual.player.y}`);
       assert.equal(afterManual.player.heading, 90);
 
       // Delivery at exact center (0, 0) remains (0, 0)

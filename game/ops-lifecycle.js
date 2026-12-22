@@ -75,9 +75,30 @@ function _buildDiagnosticsReport(_d) {
     const toggles = _formatDiagToggles(_d);
     const mapState = _formatDiagMapState(_d);
     const encounterState = _formatDiagEncounterState(_d);
+    const diag = _d.get_diag();
+    const recentEvs = (diag && typeof diag.getEvents === 'function') ? diag.getEvents() : [];
+    let lastRecoverableError = 'none';
+    for (let i = recentEvs.length - 1; i >= 0; i--) {
+      if (/\b(error|fail|failed|rejected|lost|denied|invalid|no_safe_spot|blocked|unreliable)\b/i.test(recentEvs[i])) {
+        lastRecoverableError = recentEvs[i];
+        break;
+      }
+    }
+    const room = _d.state.indoorRoom;
+    const indoorRoomSize = (room && room.widthM && room.lengthM && _d.state.indoorPlayMode === 'room')
+      ? `${Number(room.widthM).toFixed(1)}x${Number(room.lengthM).toFixed(1)}m`
+      : null;
+    const trackingConfidence = _d.state.mode === 'indoor'
+      ? `indoor(${_d.state.posRecoveryReason || (_d.state.running ? 'ok' : 'paused')})`
+      : (_d.state.mode === 'gps'
+        ? `gps(acc=${_d.state.gpsAccuracy !== null && _d.state.gpsAccuracy !== undefined ? Math.round(_d.state.gpsAccuracy) + 'm' : 'n/a'},lost=${Boolean(_d.state.gpsSignalLost)})`
+        : 'sim');
+    const buildIdMatch = verStr.match(/([0-9]+\.[0-9]+\.[0-9]+[^\s]*)/);
+    const buildId = buildIdMatch ? buildIdMatch[1] : verStr;
 
-    return _d.get_diag().formatReport({
+    return diag.formatReport({
       version: verStr,
+      buildId,
       platform,
       lang: _d.state.lang,
       ageProfile: _d.state.ageProfile,
@@ -96,6 +117,7 @@ function _buildDiagnosticsReport(_d) {
       playerY: _d.state.player.y,
       playerHeading: _d.state.player.heading,
       indoorRadiusM: _d.state.indoorRadiusM,
+      indoorRoomSize,
       indoorCatchRadiusM: _d.state.indoorCatchRadiusM,
       strideM: _d.state.strideM,
       indoorStepSens: _d.state.indoorStepSens,
@@ -106,6 +128,8 @@ function _buildDiagnosticsReport(_d) {
       spawnMaxM: _d.state.outdoorSpawnMaxM,
       gpsAccuracy: _d.state.gpsAccuracy,
       stepGateActive: _d.state.outdoorMotionSeenAt > 0,
+      trackingConfidence,
+      lastRecoverableError,
       level: _d.state.level,
       score: _d.state.score,
       catchesTotal: _d.state.catchesTotal,

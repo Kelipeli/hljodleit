@@ -326,6 +326,16 @@
       _d.focusSafely(_d.btnRiddlePause);
     });
   }
+  const btnRiddleContinueNoAudio = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+    ? document.getElementById('btnRiddleContinueNoAudio')
+    : null;
+  if (btnRiddleContinueNoAudio) {
+    _reg.on(btnRiddleContinueNoAudio, 'click', () => {
+      if (!_d.state.activeRiddle || !_d.state.activeRiddle.target) return;
+      if (!_d.state.running || _d.isPositionConfirmationRequired() || _d.isAudioRecoveryBlocking()) return;
+      _d.completeCreatureCatch(_d.state.activeRiddle.target);
+    });
+  }
 
   if (_d.btnRepeatMovement) {
     _reg.on(_d.btnRepeatMovement, 'click', () => {
