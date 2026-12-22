@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.27.11" />
+  <meta name="app-version" content="v1.27.12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -2682,7 +2682,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.11</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.12</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
               <div class="btn-row" style="margin-top:8px;">
@@ -2767,6 +2767,7 @@
                   <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
                   <input id="bugReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%; margin-bottom:6px;" />
                   <p id="bugReportPrivacyNote" class="hint-text" style="text-align:left; margin:0 0 6px;">Aðeins valinn flokkur og tæknileg staða eru send. Einkanótur og GPS staðsetning fara aldrei frá símanum.</p>
+                  <label style="display:flex; align-items:flex-start; gap:8px; margin:6px 0 8px; font-size:0.88rem;"><input type="checkbox" id="chkDetailedBugReport" /> <span id="lblDetailedBugReport">Senda ítarlega greiningu og lýsingu (prófunarhamur)</span></label>
                   <div class="btn-row" style="margin-top:4px;">
                     <button id="btnSendReport" class="small primary" type="button">Senda villuskýrslu</button>
                   </div>
@@ -2822,6 +2823,7 @@
                   </select>
                   <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
                   <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
+                  <label style="display:flex; align-items:flex-start; gap:8px; margin:4px 0 6px; font-size:0.86rem;"><input type="checkbox" id="chkBetaDetailedBugReport" /> <span id="lblBetaDetailedBugReport">Senda ítarlega greiningu og lýsingu (prófunarhamur)</span></label>
                   <div class="btn-row" style="margin-top:2px;">
                     <button id="btnBetaSendReport" class="small primary" type="button">Senda villuskýrslu</button>
                   </div>
@@ -12723,6 +12725,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           diagCopied: 'Greiningarskrá afrituð á klemmuspjald (aðeins á þessum síma).',
           diagCopyFailed: 'Ekki tókst að afrita greiningarskrá á klemmuspjald — sjá atburðaskrá.',
           sendReportBtn: 'Senda villuskýrslu',
+          detailedReportOpt: 'Senda ítarlega greiningu og lýsingu (prófunarhamur)',
           reportNoteLabel: 'Stutt lýsing (valfrjálst)',
           reportNotePlaceholder: 'T.d. ekkert hljóð eftir hlé',
           reportSending: 'Sendi villuskýrslu...',
@@ -13800,6 +13803,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           diagCopied: 'Diagnostics copied to clipboard (local to this phone only).',
           diagCopyFailed: 'Could not copy diagnostics to clipboard — check the event log.',
           sendReportBtn: 'Send error report',
+          detailedReportOpt: 'Include detailed diagnostics & note (testing)',
           reportNoteLabel: 'Short note (optional)',
           reportNotePlaceholder: 'E.g. no sound after pausing',
           reportSending: 'Sending error report...',
@@ -14877,6 +14881,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           diagCopied: 'Diagnostik kopieret til udklipsholder (kun på denne telefon).',
           diagCopyFailed: 'Kunne ikke kopiere diagnostik til udklipsholder — se hændelsesloggen.',
           sendReportBtn: 'Send fejlrapport',
+          detailedReportOpt: 'Inkluder detaljeret fejlfinding og beskrivelse (testtilstand)',
           reportNoteLabel: 'Kort beskrivelse (valgfrit)',
           reportNotePlaceholder: 'F.eks. ingen lyd efter pause',
           reportSending: 'Sender fejlrapport...',
@@ -23627,6 +23632,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
       BUG_REPORT_ENDPOINT, MAX_PENDING_BUG_REPORTS, PENDING_REPORT_KEY,
       buildTransmissibleDiagnostics, getGeneralPlatformCategory, inferReportCategory,
       isBrowsingMenus, nowEpoch, haptic, playHeadsetAck, sanitizeSafeDiagnosticsObject,
+      buildDetailedTransmissibleDiagnostics, sanitizeDetailedDiagnosticsObject,
+      getChkDetailedBugReport, getChkBetaDetailedBugReport, savePrefs,
       getBugReportNoteInput, getBetaReportNoteInput, getReportStatusText, getBetaReportStatusText,
       getBtnSendReport, getBtnBetaSendReport, getChkSrMode, recordDiag
     } = deps;
@@ -23673,9 +23680,59 @@ globalThis.HljodleitStoryScore = Object.freeze({
     return null;
   }
 
+  function isDetailedModeEnabled(explicitFlag) {
+    if (typeof explicitFlag === 'boolean') return explicitFlag;
+    const c1 = typeof getChkDetailedBugReport === 'function' ? getChkDetailedBugReport() : null;
+    const c2 = typeof getChkBetaDetailedBugReport === 'function' ? getChkBetaDetailedBugReport() : null;
+    return Boolean((c1 && c1.checked) || (c2 && c2.checked));
+  }
+
+  function parseDetailedDiagnostics(rawDiag, sanitizeFn, onError) {
+    if (typeof sanitizeFn !== 'function') return null;
+    if (typeof rawDiag === 'string' && rawDiag.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawDiag);
+        return (parsed && parsed.schema === 'detailed-v1') ? sanitizeFn(parsed, scrubReportCoords) : null;
+      } catch (err) {
+        if (typeof onError === 'function') onError(err);
+        return null;
+      }
+    }
+    if (rawDiag && typeof rawDiag === 'object' && rawDiag.schema === 'detailed-v1') {
+      return sanitizeFn(rawDiag, scrubReportCoords);
+    }
+    return null;
+  }
+
   function sanitizeBugReportPayload(raw) {
     const src = (raw && typeof raw === 'object') ? raw : {};
     const category = inferReportCategory(src.category, src.note);
+    const detailed = Boolean(src.detailed);
+    if (detailed) {
+      const detDiagObj = parseDetailedDiagnostics(src.diagnostics, sanitizeDetailedDiagnosticsObject, (err) => {
+        if (typeof recordDiag === 'function') {
+          recordDiag('storage', `sanitizeBugReportPayload detailed parse failed: ${err && err.message ? err.message : String(err)}`);
+        }
+      });
+      const detDiag = detDiagObj
+        ? JSON.stringify(detDiagObj)
+        : (typeof buildDetailedTransmissibleDiagnostics === 'function'
+          ? buildDetailedTransmissibleDiagnostics(scrubReportCoords)
+          : buildTransmissibleDiagnostics());
+      const scrubbedNote = scrubReportCoords(String(src.note || '')).trim().slice(0, 300);
+      return {
+        clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
+        version: String(src.version || 'dev').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32),
+        lang: ['is', 'en', 'da'].includes(src.lang) ? src.lang : state.lang,
+        mode: ['indoor', 'gps', 'sim'].includes(src.mode) ? src.mode : state.mode,
+        srMode: Boolean(src.srMode),
+        category,
+        device: getGeneralPlatformCategory(),
+        detailed: true,
+        note: scrubbedNote || `category:${category}`,
+        diagnostics: detDiag
+      };
+    }
     // Strict allowlist: never transmit unrestricted free-text notes, raw URLs, raw user-agent, private names, or unknown fields.
     const safeDiagObj = parseSafeDiagnostics(src.diagnostics, sanitizeSafeDiagnosticsObject, (err) => {
       if (typeof recordDiag === 'function') {
@@ -23820,7 +23877,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
     return `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  function resolveReportPayload(typedNote, selectedCategory) {
+  function resolveReportPayload(typedNote, selectedCategory, detailedMode = false) {
     let payload = null;
     if (!typedNote && (!selectedCategory || selectedCategory === 'other')) {
       const queued = loadPendingBugReports();
@@ -23829,6 +23886,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
     if (!payload || typeof payload !== 'object') {
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+      const useDetailed = Boolean(detailedMode);
       payload = {
         clientId: makeReportClientId(),
         version: verStr,
@@ -23837,8 +23895,11 @@ globalThis.HljodleitStoryScore = Object.freeze({
         srMode: !!(getChkSrMode() && getChkSrMode().checked),
         category: inferReportCategory(selectedCategory, typedNote),
         device: getGeneralPlatformCategory(),
+        detailed: useDetailed,
         note: typedNote,
-        diagnostics: buildTransmissibleDiagnostics()
+        diagnostics: useDetailed && typeof buildDetailedTransmissibleDiagnostics === 'function'
+          ? buildDetailedTransmissibleDiagnostics(scrubReportCoords)
+          : buildTransmissibleDiagnostics()
       };
     } else if (!payload.clientId) {
       payload.clientId = makeReportClientId();
@@ -23899,8 +23960,9 @@ globalThis.HljodleitStoryScore = Object.freeze({
     if (bugReportSending) return;
     const typedNote = noteEl ? String(noteEl.value || '').trim().slice(0, 300) : '';
     const selectedCategory = categoryEl && categoryEl.value ? String(categoryEl.value) : null;
+    const detailedMode = isDetailedModeEnabled();
     persistLocalNote(typedNote);
-    const payload = resolveReportPayload(typedNote, selectedCategory);
+    const payload = resolveReportPayload(typedNote, selectedCategory, detailedMode);
 
     if (isBrowserOffline()) {
       const enq = enqueuePendingBugReport(payload);
@@ -24017,6 +24079,16 @@ globalThis.HljodleitStoryScore = Object.freeze({
     }, 1200);
   }
 
+  const chkDet = typeof getChkDetailedBugReport === 'function' ? getChkDetailedBugReport() : null;
+  const chkBetaDet = typeof getChkBetaDetailedBugReport === 'function' ? getChkBetaDetailedBugReport() : null;
+  function syncDetailedCheckboxes(sourceEl) {
+    const val = Boolean(sourceEl && sourceEl.checked);
+    if (chkDet && chkDet !== sourceEl) chkDet.checked = val;
+    if (chkBetaDet && chkBetaDet !== sourceEl) chkBetaDet.checked = val;
+    if (typeof savePrefs === 'function') savePrefs();
+  }
+  bindListener(chkDet, 'change', () => syncDetailedCheckboxes(chkDet));
+  bindListener(chkBetaDet, 'change', () => syncDetailedCheckboxes(chkBetaDet));
   bindListener(getBtnSendReport(), 'click', () => submitBugReport(getBugReportNoteInput(), getReportStatusText(), $('bugCategorySelect')));
   bindListener(getBtnBetaSendReport(), 'click', () => submitBugReport(getBetaReportNoteInput(), getBetaReportStatusText(), $('betaBugCategorySelect')));
 
@@ -28932,7 +29004,8 @@ globalThis.HljodleitStoryScore = Object.freeze({
         autoFlippedPathsOnly: !!_c.deps.state.osm.autoFlippedPathsOnly,
         avoidStairs: _c.deps.state.osm.avoidStairs,
         osmPreset: _c.deps.state.osm.preset,
-        onboardingDone: !!_c.deps.state.onboardingDone
+        onboardingDone: !!_c.deps.state.onboardingDone,
+        detailedBugReport: Boolean(_c.deps.chkDetailedBugReport && _c.deps.chkDetailedBugReport.checked)
     });
   }
 
@@ -30155,12 +30228,14 @@ globalThis.HljodleitStoryScore = Object.freeze({
       setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
       if (__getLangEl(_c, 'btnCopyDiag')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCopyDiag'), L.copyDiagBtn);
       setTxt('lblBugReportNote', L.reportNoteLabel);
+      setTxt('lblDetailedBugReport', L.detailedReportOpt);
       if (__getLangEl(_c, 'bugReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'bugReportNoteInput').placeholder = L.reportNotePlaceholder;
       if (__getLangEl(_c, 'btnSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnSendReport'), L.sendReportBtn);
       if (typeof _c.deps.updateBetaBannerLabel === 'function') _c.deps.updateBetaBannerLabel();
       else setTxt('betaBannerSummary', L.betaBannerSummary);
       setTxt('betaBannerHint', L.betaBannerHint);
       setTxt('lblBetaReportNote', L.reportNoteLabel);
+      setTxt('lblBetaDetailedBugReport', L.detailedReportOpt);
       if (__getLangEl(_c, 'betaReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'betaReportNoteInput').placeholder = L.reportNotePlaceholder;
       if (__getLangEl(_c, 'btnBetaSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnBetaSendReport'), L.sendReportBtn);
     }
@@ -31060,6 +31135,42 @@ globalThis.HljodleitStoryScore = Object.freeze({
       this.wakeLockRequestPromise = null;
       this.activeWakeLock = null;
       this.wakeLockReleaseHandler = null;
+      this.lastSpeakDiag = {
+        path: 'none',
+        reason: 'none',
+        keys: [],
+        missingKey: null,
+        lang: null,
+        atMs: 0,
+        error: null
+      };
+    }
+
+    getLastSpeakDiag() {
+      const s = this.lastSpeakDiag || {};
+      return {
+        path: s.path || 'none',
+        reason: s.reason || 'none',
+        keys: Array.isArray(s.keys) ? s.keys.slice(0, 8) : [],
+        missingKey: s.missingKey || null,
+        lang: s.lang || null,
+        atMs: Number.isFinite(s.atMs) ? s.atMs : 0,
+        error: s.error || null
+      };
+    }
+
+    _recordSpeakDiag(path, reason, lang, keys, missingKey = null, error = null) {
+      const d = this.deps;
+      const atMs = (d && typeof d.nowPerf === 'function') ? Math.round(d.nowPerf()) : Date.now();
+      this.lastSpeakDiag = {
+        path,
+        reason,
+        keys: Array.isArray(keys) ? keys.slice(0, 8).map((k) => String(k).slice(0, 40)) : [],
+        missingKey: missingKey ? String(missingKey).slice(0, 48) : null,
+        lang: lang ? String(lang).slice(0, 8) : null,
+        atMs: Number.isFinite(atMs) ? atMs : 0,
+        error: error ? String(error).slice(0, 60) : null
+      };
     }
 
     reportAudioDiag(event) {
@@ -31352,16 +31463,37 @@ globalThis.HljodleitStoryScore = Object.freeze({
       const bothOff = (!d.chkSrMode || !d.chkSrMode.checked) && (!d.chkSpeech || !d.chkSpeech.checked);
       d.announceSR(text, bothOff);
       if (d.chkSrMode.checked || !d.chkSpeech.checked) {
+        this._recordSpeakDiag('sr_only', d.chkSrMode.checked ? 'sr_mode' : 'speech_off', state.lang, sysKeys);
         if (d.chkSrMode.checked) this.updateSrBusyEstimate(text, interrupt);
         if (typeof onEnded === 'function') onEnded();
         return true;
       }
       const audioCtx = d.getAudioCtx();
-      const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && d.getVoiceBus()
-        && sysKeys.every((k) => d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
+      const ttsMap = d.EMBEDDED_AUDIO && d.EMBEDDED_AUDIO.tts;
+      const hasKeysArr = Array.isArray(sysKeys) && sysKeys.length > 0;
+      const voiceBus = d.getVoiceBus();
+      let missingKey = null;
+      if (hasKeysArr) {
+        for (let i = 0; i < sysKeys.length; i++) {
+          const k = sysKeys[i];
+          if (!(ttsMap && ttsMap[`${state.lang}|sys|${k}`])) {
+            missingKey = k;
+            break;
+          }
+        }
+      }
+      const hasOfflineKeys = hasKeysArr && audioCtx && audioCtx.state === 'running' && voiceBus && !missingKey;
       if (hasOfflineKeys) {
+        this._recordSpeakDiag('neural_pack', 'ok', state.lang, sysKeys, null, null);
         return this.playOfflineSysKeys(sysKeys, interrupt, onEnded, queueOpts);
       }
+      let fallbackReason = 'unknown';
+      if (!hasKeysArr) fallbackReason = 'no_sys_keys';
+      else if (!audioCtx) fallbackReason = 'no_audio_ctx';
+      else if (audioCtx.state !== 'running') fallbackReason = `ctx_${audioCtx.state}`;
+      else if (!voiceBus) fallbackReason = 'no_voice_bus';
+      else if (missingKey) fallbackReason = 'missing_keys';
+      this._recordSpeakDiag('speech_synthesis', fallbackReason, state.lang, sysKeys, missingKey, null);
       return this.speakViaSpeechSynthesis(text, interrupt, onEnded);
     }
 
@@ -31398,13 +31530,21 @@ globalThis.HljodleitStoryScore = Object.freeze({
         this.updateContinuousSpeechDucking();
         d.trackSynthUtterance(utt);
         utt.onend = finishUtt;
-        utt.onerror = finishUtt;
+        utt.onerror = (ev) => {
+          if (this.lastSpeakDiag) {
+            this.lastSpeakDiag.error = String((ev && ev.error) || 'synth_error').slice(0, 60);
+          }
+          finishUtt();
+        };
         if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
           try { window.speechSynthesis.resume(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         window.speechSynthesis.speak(utt);
         return true;
-      } catch (_) {
+      } catch (err) {
+        if (this.lastSpeakDiag) {
+          this.lastSpeakDiag.error = String((err && err.message) || err || 'synth_throw').slice(0, 60);
+        }
         if (utt) d.activeSynthUtterances.delete(utt);
         if (typeof onEnded === 'function') onEnded();
         return false;
@@ -37105,6 +37245,237 @@ function _buildTransmissibleDiagnostics(_d) {
     return JSON.stringify(safeObj);
   }
 
+  const ALLOWED_SPEAK_PATHS = new Set(['none', 'sr_only', 'neural_pack', 'speech_synthesis']);
+  const ALLOWED_INDOOR_HEADING_MODES = new Set(['gyro', 'compass']);
+  const ALLOWED_HEADING_MODES = new Set(['compass', 'auto', 'course']);
+  const ALLOWED_STEP_SENS = new Set(['very_light', 'light', 'medium', 'firm']);
+  const ALLOWED_HEADSET_MODES = new Set(['handsfree', 'pausesafe', 'off']);
+  const DETAILED_DIAG_MAX_BYTES = 9500;
+
+  function _cleanInt(val, minV, maxV, fallback = 0) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(minV, Math.min(maxV, Math.floor(n)));
+  }
+
+  function _cleanNum(val, minV, maxV, decimals = 2, fallback = 0) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.max(minV, Math.min(maxV, n));
+    const scale = Math.pow(10, decimals);
+    return Math.round(clamped * scale) / scale;
+  }
+
+  function _cleanStr(val, maxLen, scrub) {
+    if (val === null || val === undefined) return '';
+    return scrub(String(val)).trim().slice(0, maxLen);
+  }
+
+  function _sanitizeLastSpeak(raw, scrub) {
+    const ls = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const keysIn = Array.isArray(ls.keys) ? ls.keys.slice(0, 8) : [];
+    const safeKeys = keysIn.map((k) => _cleanStr(k, 40, scrub)).filter(Boolean);
+    return {
+      path: ALLOWED_SPEAK_PATHS.has(ls.path) ? ls.path : 'none',
+      reason: _cleanStr(ls.reason || 'none', 40, scrub) || 'none',
+      keys: safeKeys,
+      missingKey: ls.missingKey ? _cleanStr(ls.missingKey, 48, scrub) : null,
+      lang: ['is', 'en', 'da'].includes(ls.lang) ? ls.lang : null,
+      atMs: _cleanInt(ls.atMs, 0, 1e9, 0),
+      error: ls.error ? _cleanStr(ls.error, 60, scrub) : null
+    };
+  }
+
+  function _sanitizeAudioDiag(raw, scrub) {
+    const a = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    return {
+      ctxState: ALLOWED_AUDIO_STATES.has(a.ctxState) ? a.ctxState : 'idle',
+      sampleRate: _cleanInt(a.sampleRate, 0, 192000, 0),
+      voiceSpeaking: Boolean(a.voiceSpeaking),
+      synthSpeaking: Boolean(a.synthSpeaking),
+      synthPending: Boolean(a.synthPending),
+      synthVoicesCount: _cleanInt(a.synthVoicesCount, 0, 2000, 0),
+      synthLangVoicesCount: _cleanInt(a.synthLangVoicesCount, 0, 500, 0),
+      ttsKeysCount: _cleanInt(a.ttsKeysCount, 0, 20000, 0),
+      langSysKeysCount: _cleanInt(a.langSysKeysCount, 0, 5000, 0),
+      sfxKeysCount: _cleanInt(a.sfxKeysCount, 0, 5000, 0),
+      lastSpeak: _sanitizeLastSpeak(a.lastSpeak, scrub)
+    };
+  }
+
+  function _sanitizeSensorsDiag(raw, scrub) {
+    const s = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const b = (s.gyroBias && typeof s.gyroBias === 'object' && !Array.isArray(s.gyroBias)) ? s.gyroBias : {};
+    return {
+      indoorHeadingMode: ALLOWED_INDOOR_HEADING_MODES.has(s.indoorHeadingMode) ? s.indoorHeadingMode : 'gyro',
+      headingMode: ALLOWED_HEADING_MODES.has(s.headingMode) ? s.headingMode : 'auto',
+      indoorStepSens: ALLOWED_STEP_SENS.has(s.indoorStepSens) ? s.indoorStepSens : 'medium',
+      strideM: _cleanNum(s.strideM, 0.1, 2.5, 2, 0.52),
+      strideActiveSource: _cleanStr(s.strideActiveSource || 'age_default', 24, scrub) || 'age_default',
+      hasGyro: Boolean(s.hasGyro),
+      gyroFrozen: Boolean(s.gyroFrozen),
+      gyroBiasLearned: Boolean(s.gyroBiasLearned),
+      magTrusted: Boolean(s.magTrusted),
+      gyroBias: {
+        x: _cleanNum(b.x, -10, 10, 3, 0),
+        y: _cleanNum(b.y, -10, 10, 3, 0),
+        z: _cleanNum(b.z, -10, 10, 3, 0)
+      },
+      hasOrientationHeading: Boolean(s.hasOrientationHeading),
+      hasAbsoluteCompass: Boolean(s.hasAbsoluteCompass),
+      headingDeg: _cleanInt(s.headingDeg, 0, 360, 0),
+      indoorSteps: _cleanInt(s.indoorSteps, 0, 1000000, 0),
+      motionEventCount: _cleanInt(s.motionEventCount, 0, 100000000, 0),
+      lastMotionAgeMs: _cleanInt(s.lastMotionAgeMs, -1, 86400000, -1),
+      lastGyroAgeMs: _cleanInt(s.lastGyroAgeMs, -1, 86400000, -1),
+      lastOrientAgeMs: _cleanInt(s.lastOrientAgeMs, -1, 86400000, -1),
+      trackingConfidence: _cleanStr(s.trackingConfidence || 'unknown', 48, scrub) || 'unknown'
+    };
+  }
+
+  function _sanitizeTogglesDiag(raw) {
+    const tg = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    return {
+      riddles: Boolean(tg.riddles),
+      move: Boolean(tg.move),
+      portal: Boolean(tg.portal),
+      calm: Boolean(tg.calm),
+      headShadow: Boolean(tg.headShadow),
+      focusDuck: Boolean(tg.focusDuck),
+      autoAnn: Boolean(tg.autoAnn),
+      headset: ALLOWED_HEADSET_MODES.has(tg.headset) ? tg.headset : 'handsfree'
+    };
+  }
+
+  function _sanitizeDetailedDiagnosticsObject(_d, parsed, scrubFn) {
+    const base = _sanitizeSafeDiagnosticsObject(_d, parsed);
+    if (!base) return null;
+    const scrub = typeof scrubFn === 'function' ? scrubFn : (s) => String(s || '');
+    const swIn = (parsed.sw && typeof parsed.sw === 'object' && !Array.isArray(parsed.sw)) ? parsed.sw : {};
+    const eventsIn = Array.isArray(parsed.recentEvents) ? parsed.recentEvents.slice(-40) : [];
+    const safeEvents = eventsIn.map((e) => _cleanStr(e, 160, scrub)).filter(Boolean);
+    const out = {
+      ...base,
+      schema: 'detailed-v1',
+      ua: _cleanStr(parsed.ua, 160, scrub),
+      sw: {
+        controlled: Boolean(swIn.controlled),
+        version: _cleanStr(swIn.version || 'dev', 32, scrub) || 'dev'
+      },
+      audio: _sanitizeAudioDiag(parsed.audio, scrub),
+      sensors: _sanitizeSensorsDiag(parsed.sensors, scrub),
+      toggles: _sanitizeTogglesDiag(parsed.toggles),
+      recentEvents: safeEvents
+    };
+    while (out.recentEvents.length > 0 && JSON.stringify(out).length > DETAILED_DIAG_MAX_BYTES) {
+      out.recentEvents.shift();
+    }
+    return out;
+  }
+
+  function _countLangSysKeys(ttsMap, lang) {
+    if (!ttsMap || typeof ttsMap !== 'object') return { total: 0, langSys: 0 };
+    const prefix = `${lang || 'is'}|sys|`;
+    const keys = Object.keys(ttsMap);
+    let langSys = 0;
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].startsWith(prefix)) langSys++;
+    }
+    return { total: keys.length, langSys };
+  }
+
+  function _sensorAgeMs(nowMs, ts) {
+    return (typeof ts === 'number' && Number.isFinite(ts) && ts > 0 && nowMs >= ts)
+      ? Math.round(nowMs - ts)
+      : -1;
+  }
+
+  function _buildDetailedTransmissibleDiagnostics(_d, scrubFn) {
+    const base = JSON.parse(_buildTransmissibleDiagnostics(_d));
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    const ua = nav && nav.userAgent ? String(nav.userAgent).slice(0, 160) : '';
+    const swControlled = Boolean(nav && nav.serviceWorker && nav.serviceWorker.controller);
+    const verEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('appVersionBadge') : null;
+    const appVersion = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+    const ctx = typeof _d.get_audioCtx === 'function' ? _d.get_audioCtx() : null;
+    const ss = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
+    const langPrefix = String(_d.state.lang || 'is').toLowerCase();
+    let synthVoices = [];
+    try {
+      synthVoices = (ss && typeof ss.getVoices === 'function') ? (ss.getVoices() || []) : [];
+    } catch (_) {
+      synthVoices = [];
+    }
+    const langVoicesCount = synthVoices.filter((v) => v && v.lang && String(v.lang).toLowerCase().startsWith(langPrefix)).length;
+    const bundle = _d.EMBEDDED_AUDIO || null;
+    const ttsCounts = _countLangSysKeys(bundle && bundle.tts, langPrefix);
+    const sfxKeysCount = (bundle && bundle.sfx && typeof bundle.sfx === 'object') ? Object.keys(bundle.sfx).length : 0;
+    const lastSpeak = typeof _d.getLastSpeakDiag === 'function'
+      ? _d.getLastSpeakDiag()
+      : (_d._audioDirector && typeof _d._audioDirector.getLastSpeakDiag === 'function' ? _d._audioDirector.getLastSpeakDiag() : null);
+    const pdr = typeof _d.get_indoorPdr === 'function' ? _d.get_indoorPdr() : null;
+    const nowMs = typeof _d.nowPerf === 'function' ? _d.nowPerf() : Date.now();
+    const diag = typeof _d.get_diag === 'function' ? _d.get_diag() : null;
+    const recentEvents = (diag && typeof diag.getEvents === 'function') ? diag.getEvents().slice(-40) : [];
+    const s = _d.state;
+    const trackingConfidence = s.mode === 'indoor'
+      ? `indoor(${s.indoorTrackingConfidence || s.posRecoveryReason || (s.running ? 'ok' : 'paused')})`
+      : (s.mode === 'gps' ? `gps(lost=${Boolean(s.gpsSignalLost)})` : 'sim');
+    const raw = {
+      ...base,
+      schema: 'detailed-v1',
+      ua,
+      sw: { controlled: swControlled, version: appVersion },
+      audio: {
+        ctxState: ctx ? ctx.state : 'idle',
+        sampleRate: ctx && Number.isFinite(ctx.sampleRate) ? ctx.sampleRate : 0,
+        voiceSpeaking: typeof _d.isVoiceSpeaking === 'function' ? Boolean(_d.isVoiceSpeaking()) : false,
+        synthSpeaking: Boolean(ss && ss.speaking),
+        synthPending: Boolean(ss && ss.pending),
+        synthVoicesCount: synthVoices.length,
+        synthLangVoicesCount: langVoicesCount,
+        ttsKeysCount: ttsCounts.total,
+        langSysKeysCount: ttsCounts.langSys,
+        sfxKeysCount,
+        lastSpeak: lastSpeak || undefined
+      },
+      sensors: {
+        indoorHeadingMode: s.indoorHeadingMode || 'gyro',
+        headingMode: s.headingMode || 'auto',
+        indoorStepSens: s.indoorStepSens || 'medium',
+        strideM: s.strideM,
+        strideActiveSource: s.strideActiveSource || 'age_default',
+        hasGyro: Boolean(pdr && pdr.hasGyro),
+        gyroFrozen: Boolean(pdr && pdr.gyroFrozen),
+        gyroBiasLearned: Boolean(pdr && pdr.gyroBiasLearned),
+        magTrusted: Boolean(pdr && pdr._fs && pdr._fs.magTrusted),
+        gyroBias: (pdr && pdr.gyroBias) ? pdr.gyroBias : { x: 0, y: 0, z: 0 },
+        hasOrientationHeading: Boolean(s.hasOrientationHeading),
+        hasAbsoluteCompass: Boolean(s.hasAbsoluteCompass),
+        headingDeg: s.player && Number.isFinite(s.player.heading) ? Math.round(((s.player.heading % 360) + 360) % 360) : 0,
+        indoorSteps: pdr && Number.isFinite(pdr.steps) ? pdr.steps : 0,
+        motionEventCount: typeof _d.get_motionEventCount === 'function' ? _d.get_motionEventCount() : 0,
+        lastMotionAgeMs: _sensorAgeMs(nowMs, s.lastMotionEventAt),
+        lastGyroAgeMs: _sensorAgeMs(nowMs, s.lastGyroValidAt),
+        lastOrientAgeMs: _sensorAgeMs(nowMs, s.lastOrientationAt),
+        trackingConfidence
+      },
+      toggles: {
+        riddles: typeof _d.isRiddlesActive === 'function' ? Boolean(_d.isRiddlesActive()) : false,
+        move: typeof _d.isMovementChallengesActive === 'function' ? Boolean(_d.isMovementChallengesActive()) : false,
+        portal: Boolean(_d.isHomePortalActive()),
+        calm: Boolean(_d.chkCalmMode && _d.chkCalmMode.checked),
+        headShadow: Boolean(_d.chkHeadShadow && _d.chkHeadShadow.checked),
+        focusDuck: Boolean(_d.chkFocusDuck && _d.chkFocusDuck.checked),
+        autoAnn: Boolean(_d.chkAutoAnnounce && _d.chkAutoAnnounce.checked),
+        headset: s.headsetMode || 'handsfree'
+      },
+      recentEvents
+    };
+    const sanitized = _sanitizeDetailedDiagnosticsObject(_d, raw, scrubFn);
+    return JSON.stringify(sanitized);
+  }
+
   class OpsDevBridgeController {
     constructor(deps) {
       if (!deps || typeof deps !== 'object') {
@@ -37124,6 +37495,8 @@ function _buildTransmissibleDiagnostics(_d) {
     inferReportCategory(rawCategory, typedNote) { return _inferReportCategory(this.deps, rawCategory, typedNote); }
     sanitizeSafeDiagnosticsObject(parsed) { return _sanitizeSafeDiagnosticsObject(this.deps, parsed); }
     buildTransmissibleDiagnostics() { return _buildTransmissibleDiagnostics(this.deps); }
+    sanitizeDetailedDiagnosticsObject(parsed, scrubFn) { return _sanitizeDetailedDiagnosticsObject(this.deps, parsed, scrubFn); }
+    buildDetailedTransmissibleDiagnostics(scrubFn) { return _buildDetailedTransmissibleDiagnostics(this.deps, scrubFn); }
 
     reset() {
       lastLevelRulesSig = '';
@@ -43340,10 +43713,12 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
   const btnCopyDiag = $('btnCopyDiag');
   const btnSendReport = $('btnSendReport');
   const bugReportNoteInput = $('bugReportNoteInput');
+  const chkDetailedBugReport = $('chkDetailedBugReport');
   const reportStatusText = $('reportStatusText');
   const betaBannerWrap = $('betaBannerWrap');
   const betaReportBanner = $('betaReportBanner');
   const betaReportNoteInput = $('betaReportNoteInput');
+  const chkBetaDetailedBugReport = $('chkBetaDetailedBugReport');
   const btnBetaSendReport = $('btnBetaSendReport');
   const betaReportStatusText = $('betaReportStatusText');
   const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
@@ -44036,7 +44411,7 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
   const _uiSettings = _mod_UiSettings.createUiSettingsController({
     $, state, storage, t, HELP_CONTENT,
     ageProfileSelect, chkAmbientBreeze, chkAutoAnnounce, chkCalmMode,
-    chkComputerControls, chkCviFocus, chkFocusDuck, chkFocusSparkle,
+    chkComputerControls, chkCviFocus, chkDetailedBugReport, chkFocusDuck, chkFocusSparkle,
     chkHeadShadow, chkHighContrast, chkHomeAnchor, chkModeIndoor, chkModeOutdoor,
     chkRiddlesEnabled, chkShakeGreet, chkShowCreatures, chkShowHud, chkShowRadar,
     chkShowStats, chkSpeech, chkSrMode, chkStepSounds, creatureList,
@@ -44325,6 +44700,8 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
       applyLoadedSafeSpots(p.safeSpots);
       applyLoadedOsmPrefs(p.osmMode, p.autoFlippedPathsOnly, p.avoidStairs, p.osmPreset);
       applyLoadedBool(p.onboardingDone, (v) => { state.onboardingDone = v; }, null, true);
+      applyLoadedCheckbox(p.detailedBugReport, chkDetailedBugReport);
+      if (chkBetaDetailedBugReport && chkDetailedBugReport) chkBetaDetailedBugReport.checked = Boolean(chkDetailedBugReport.checked);
       finalizeLoadedPrefs(!Number.isFinite(p.prefsVersion) || p.prefsVersion < 3);
     } catch (err) {
       recordDiag('storage', `loadPrefs failed: ${err && err.message ? err.message : String(err)}`);
@@ -44536,6 +44913,18 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
     _audioDirector,
     _uiA11y,
     get_audioCtx: () => audioRuntime.audioCtx,
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_motionEventCount: () => sensorRuntime.motionEventCount,
+    EMBEDDED_AUDIO,
+    getLastSpeakDiag: () => _audioDirector.getLastSpeakDiag(),
+    isVoiceSpeaking: (...a) => isVoiceSpeaking(...a),
+    isRiddlesActive: (...a) => isRiddlesActive(...a),
+    isMovementChallengesActive: (...a) => isMovementChallengesActive(...a),
+    chkCalmMode,
+    chkHeadShadow,
+    chkFocusDuck,
+    chkAutoAnnounce,
+    nowPerf,
     chkSpeech,
     chkSrMode,
     get_diag: () => (typeof diag !== 'undefined' ? diag : null),
@@ -44562,6 +44951,8 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
   function inferReportCategory(rawCategory, typedNote) { return _OpsDevBridge.inferReportCategory(rawCategory, typedNote); }
   function sanitizeSafeDiagnosticsObject(parsed) { return _OpsDevBridge.sanitizeSafeDiagnosticsObject(parsed); }
   function buildTransmissibleDiagnostics() { return _OpsDevBridge.buildTransmissibleDiagnostics(); }
+  function sanitizeDetailedDiagnosticsObject(parsed, scrubFn) { return _OpsDevBridge.sanitizeDetailedDiagnosticsObject(parsed, scrubFn); }
+  function buildDetailedTransmissibleDiagnostics(scrubFn) { return _OpsDevBridge.buildDetailedTransmissibleDiagnostics(scrubFn); }
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
     ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
@@ -46638,6 +47029,11 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
     haptic: (...a) => haptic(...a),
     playHeadsetAck: (...a) => playHeadsetAck(...a),
     sanitizeSafeDiagnosticsObject: (...a) => sanitizeSafeDiagnosticsObject(...a),
+    buildDetailedTransmissibleDiagnostics: (...a) => buildDetailedTransmissibleDiagnostics(...a),
+    sanitizeDetailedDiagnosticsObject: (...a) => sanitizeDetailedDiagnosticsObject(...a),
+    getChkDetailedBugReport: () => chkDetailedBugReport,
+    getChkBetaDetailedBugReport: () => chkBetaDetailedBugReport,
+    savePrefs: (...a) => savePrefs(...a),
     getBugReportNoteInput: () => bugReportNoteInput, getBetaReportNoteInput: () => betaReportNoteInput,
     getReportStatusText: () => reportStatusText, getBetaReportStatusText: () => betaReportStatusText,
     getBtnSendReport: () => btnSendReport, getBtnBetaSendReport: () => btnBetaSendReport,
