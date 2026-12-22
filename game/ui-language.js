@@ -255,12 +255,14 @@
       setTxt('lblSavedDrillsGroup', L.lblSavedDrillsGroup);
       if (__getLangEl(_c, 'btnCopyDiag')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnCopyDiag'), L.copyDiagBtn);
       setTxt('lblBugReportNote', L.reportNoteLabel);
+      setTxt('lblDetailedBugReport', L.detailedReportOpt);
       if (__getLangEl(_c, 'bugReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'bugReportNoteInput').placeholder = L.reportNotePlaceholder;
       if (__getLangEl(_c, 'btnSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnSendReport'), L.sendReportBtn);
       if (typeof _c.deps.updateBetaBannerLabel === 'function') _c.deps.updateBetaBannerLabel();
       else setTxt('betaBannerSummary', L.betaBannerSummary);
       setTxt('betaBannerHint', L.betaBannerHint);
       setTxt('lblBetaReportNote', L.reportNoteLabel);
+      setTxt('lblBetaDetailedBugReport', L.detailedReportOpt);
       if (__getLangEl(_c, 'betaReportNoteInput') && L.reportNotePlaceholder) __getLangEl(_c, 'betaReportNoteInput').placeholder = L.reportNotePlaceholder;
       if (__getLangEl(_c, 'btnBetaSendReport')) __a11y(_c).setTextIfChanged(__getLangEl(_c, 'btnBetaSendReport'), L.sendReportBtn);
     }

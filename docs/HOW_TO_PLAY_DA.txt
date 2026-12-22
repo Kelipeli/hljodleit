@@ -90,7 +90,7 @@ Indstillingsoversigt og standardværdier
 ---------------------------------------
 Øverst på skærmen: Sprog (Islandsk standard), Indendørs/Udendørs valg og
 Tilpas (isoleret hurtigopsætning med Luk øverst og Færdig nederst).
-Spilskærm: Start/Pause, Hvor er det?, Sig hej, Lok nærmere, Kald hjem og Ved
+Spilskærm: Start/Pause, Hvor er den?, Sig hej, Lok nærmere, Kald hjem og Ved
 hjemmebase (indendørs). Indendørs hurtigopsætning: Indendørs radius (5,0 m),
 Kortlæg rum, Ved hjemmebase, Kalibrer frem og gemte rum. Udendørs
 hurtigopsætning: Udendørs tilstand (Radius, Parker og stier, Gået område
@@ -130,7 +130,7 @@ Hjælp og ofte stillede spørgsmål
 Q1. Jeg kan ikke høre væsnet. Hvad kan jeg gøre?
 A. Skru op for telefonens lyd, tjek lydløs-knappen, og prøv 3D-lyd og stemme
    på velkomstkortet eller i Indstillinger → Spilregler og lyd. Tryk på Hvor
-   er det? på spilskærmen for et hint. På iPhone kan du trykke på Pause og
+   er den? på spilskærmen for et hint. På iPhone kan du trykke på Pause og
    derefter Fortsæt, hvis lyden stopper efter app-skift.
 
 Q2. Kan jeg spille med telefonens højttaler uden hovedtelefoner?

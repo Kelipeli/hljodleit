@@ -41,6 +41,42 @@
       this.wakeLockRequestPromise = null;
       this.activeWakeLock = null;
       this.wakeLockReleaseHandler = null;
+      this.lastSpeakDiag = {
+        path: 'none',
+        reason: 'none',
+        keys: [],
+        missingKey: null,
+        lang: null,
+        atMs: 0,
+        error: null
+      };
+    }
+
+    getLastSpeakDiag() {
+      const s = this.lastSpeakDiag || {};
+      return {
+        path: s.path || 'none',
+        reason: s.reason || 'none',
+        keys: Array.isArray(s.keys) ? s.keys.slice(0, 8) : [],
+        missingKey: s.missingKey || null,
+        lang: s.lang || null,
+        atMs: Number.isFinite(s.atMs) ? s.atMs : 0,
+        error: s.error || null
+      };
+    }
+
+    _recordSpeakDiag(path, reason, lang, keys, missingKey = null, error = null) {
+      const d = this.deps;
+      const atMs = (d && typeof d.nowPerf === 'function') ? Math.round(d.nowPerf()) : Date.now();
+      this.lastSpeakDiag = {
+        path,
+        reason,
+        keys: Array.isArray(keys) ? keys.slice(0, 8).map((k) => String(k).slice(0, 40)) : [],
+        missingKey: missingKey ? String(missingKey).slice(0, 48) : null,
+        lang: lang ? String(lang).slice(0, 8) : null,
+        atMs: Number.isFinite(atMs) ? atMs : 0,
+        error: error ? String(error).slice(0, 60) : null
+      };
     }
 
     reportAudioDiag(event) {
@@ -333,16 +369,37 @@
       const bothOff = (!d.chkSrMode || !d.chkSrMode.checked) && (!d.chkSpeech || !d.chkSpeech.checked);
       d.announceSR(text, bothOff);
       if (d.chkSrMode.checked || !d.chkSpeech.checked) {
+        this._recordSpeakDiag('sr_only', d.chkSrMode.checked ? 'sr_mode' : 'speech_off', state.lang, sysKeys);
         if (d.chkSrMode.checked) this.updateSrBusyEstimate(text, interrupt);
         if (typeof onEnded === 'function') onEnded();
         return true;
       }
       const audioCtx = d.getAudioCtx();
-      const hasOfflineKeys = Array.isArray(sysKeys) && sysKeys.length > 0 && audioCtx && audioCtx.state === 'running' && d.getVoiceBus()
-        && sysKeys.every((k) => d.EMBEDDED_AUDIO.tts && d.EMBEDDED_AUDIO.tts[`${state.lang}|sys|${k}`]);
+      const ttsMap = d.EMBEDDED_AUDIO && d.EMBEDDED_AUDIO.tts;
+      const hasKeysArr = Array.isArray(sysKeys) && sysKeys.length > 0;
+      const voiceBus = d.getVoiceBus();
+      let missingKey = null;
+      if (hasKeysArr) {
+        for (let i = 0; i < sysKeys.length; i++) {
+          const k = sysKeys[i];
+          if (!(ttsMap && ttsMap[`${state.lang}|sys|${k}`])) {
+            missingKey = k;
+            break;
+          }
+        }
+      }
+      const hasOfflineKeys = hasKeysArr && audioCtx && audioCtx.state === 'running' && voiceBus && !missingKey;
       if (hasOfflineKeys) {
+        this._recordSpeakDiag('neural_pack', 'ok', state.lang, sysKeys, null, null);
         return this.playOfflineSysKeys(sysKeys, interrupt, onEnded, queueOpts);
       }
+      let fallbackReason = 'unknown';
+      if (!hasKeysArr) fallbackReason = 'no_sys_keys';
+      else if (!audioCtx) fallbackReason = 'no_audio_ctx';
+      else if (audioCtx.state !== 'running') fallbackReason = `ctx_${audioCtx.state}`;
+      else if (!voiceBus) fallbackReason = 'no_voice_bus';
+      else if (missingKey) fallbackReason = 'missing_keys';
+      this._recordSpeakDiag('speech_synthesis', fallbackReason, state.lang, sysKeys, missingKey, null);
       return this.speakViaSpeechSynthesis(text, interrupt, onEnded);
     }
 
@@ -379,13 +436,21 @@
         this.updateContinuousSpeechDucking();
         d.trackSynthUtterance(utt);
         utt.onend = finishUtt;
-        utt.onerror = finishUtt;
+        utt.onerror = (ev) => {
+          if (this.lastSpeakDiag) {
+            this.lastSpeakDiag.error = String((ev && ev.error) || 'synth_error').slice(0, 60);
+          }
+          finishUtt();
+        };
         if (window.speechSynthesis.paused && typeof window.speechSynthesis.resume === 'function') {
           try { window.speechSynthesis.resume(); } catch (_) { void _; /* expected optional API / best-effort teardown */ }
         }
         window.speechSynthesis.speak(utt);
         return true;
-      } catch (_) {
+      } catch (err) {
+        if (this.lastSpeakDiag) {
+          this.lastSpeakDiag.error = String((err && err.message) || err || 'synth_throw').slice(0, 60);
+        }
         if (utt) d.activeSynthUtterances.delete(utt);
         if (typeof onEnded === 'function') onEnded();
         return false;

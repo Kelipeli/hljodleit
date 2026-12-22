@@ -477,10 +477,12 @@
   const btnCopyDiag = $('btnCopyDiag');
   const btnSendReport = $('btnSendReport');
   const bugReportNoteInput = $('bugReportNoteInput');
+  const chkDetailedBugReport = $('chkDetailedBugReport');
   const reportStatusText = $('reportStatusText');
   const betaBannerWrap = $('betaBannerWrap');
   const betaReportBanner = $('betaReportBanner');
   const betaReportNoteInput = $('betaReportNoteInput');
+  const chkBetaDetailedBugReport = $('chkBetaDetailedBugReport');
   const btnBetaSendReport = $('btnBetaSendReport');
   const betaReportStatusText = $('betaReportStatusText');
   const BUG_REPORT_ENDPOINT = 'https://hljodleit-bug-report.hljodleit.workers.dev/report';
@@ -1173,7 +1175,7 @@
   const _uiSettings = _mod_UiSettings.createUiSettingsController({
     $, state, storage, t, HELP_CONTENT,
     ageProfileSelect, chkAmbientBreeze, chkAutoAnnounce, chkCalmMode,
-    chkComputerControls, chkCviFocus, chkFocusDuck, chkFocusSparkle,
+    chkComputerControls, chkCviFocus, chkDetailedBugReport, chkFocusDuck, chkFocusSparkle,
     chkHeadShadow, chkHighContrast, chkHomeAnchor, chkModeIndoor, chkModeOutdoor,
     chkRiddlesEnabled, chkShakeGreet, chkShowCreatures, chkShowHud, chkShowRadar,
     chkShowStats, chkSpeech, chkSrMode, chkStepSounds, creatureList,
@@ -1462,6 +1464,8 @@
       applyLoadedSafeSpots(p.safeSpots);
       applyLoadedOsmPrefs(p.osmMode, p.autoFlippedPathsOnly, p.avoidStairs, p.osmPreset);
       applyLoadedBool(p.onboardingDone, (v) => { state.onboardingDone = v; }, null, true);
+      applyLoadedCheckbox(p.detailedBugReport, chkDetailedBugReport);
+      if (chkBetaDetailedBugReport && chkDetailedBugReport) chkBetaDetailedBugReport.checked = Boolean(chkDetailedBugReport.checked);
       finalizeLoadedPrefs(!Number.isFinite(p.prefsVersion) || p.prefsVersion < 3);
     } catch (err) {
       recordDiag('storage', `loadPrefs failed: ${err && err.message ? err.message : String(err)}`);
@@ -1673,6 +1677,18 @@
     _audioDirector,
     _uiA11y,
     get_audioCtx: () => audioRuntime.audioCtx,
+    get_indoorPdr: () => (typeof indoorPdr !== 'undefined' ? indoorPdr : null),
+    get_motionEventCount: () => sensorRuntime.motionEventCount,
+    EMBEDDED_AUDIO,
+    getLastSpeakDiag: () => _audioDirector.getLastSpeakDiag(),
+    isVoiceSpeaking: (...a) => isVoiceSpeaking(...a),
+    isRiddlesActive: (...a) => isRiddlesActive(...a),
+    isMovementChallengesActive: (...a) => isMovementChallengesActive(...a),
+    chkCalmMode,
+    chkHeadShadow,
+    chkFocusDuck,
+    chkAutoAnnounce,
+    nowPerf,
     chkSpeech,
     chkSrMode,
     get_diag: () => (typeof diag !== 'undefined' ? diag : null),
@@ -1699,6 +1715,8 @@
   function inferReportCategory(rawCategory, typedNote) { return _OpsDevBridge.inferReportCategory(rawCategory, typedNote); }
   function sanitizeSafeDiagnosticsObject(parsed) { return _OpsDevBridge.sanitizeSafeDiagnosticsObject(parsed); }
   function buildTransmissibleDiagnostics() { return _OpsDevBridge.buildTransmissibleDiagnostics(); }
+  function sanitizeDetailedDiagnosticsObject(parsed, scrubFn) { return _OpsDevBridge.sanitizeDetailedDiagnosticsObject(parsed, scrubFn); }
+  function buildDetailedTransmissibleDiagnostics(scrubFn) { return _OpsDevBridge.buildDetailedTransmissibleDiagnostics(scrubFn); }
   const diag = (typeof HljodleitDiagnostics !== 'undefined' && HljodleitDiagnostics)
     ? HljodleitDiagnostics.createDiagnosticsLogger({ maxEntries: 120, nowPerf: () => nowPerf() })
     : { record() {}, getEvents() { return []; }, clear() {}, formatReport() { return ''; } };
@@ -3775,6 +3793,11 @@
     haptic: (...a) => haptic(...a),
     playHeadsetAck: (...a) => playHeadsetAck(...a),
     sanitizeSafeDiagnosticsObject: (...a) => sanitizeSafeDiagnosticsObject(...a),
+    buildDetailedTransmissibleDiagnostics: (...a) => buildDetailedTransmissibleDiagnostics(...a),
+    sanitizeDetailedDiagnosticsObject: (...a) => sanitizeDetailedDiagnosticsObject(...a),
+    getChkDetailedBugReport: () => chkDetailedBugReport,
+    getChkBetaDetailedBugReport: () => chkBetaDetailedBugReport,
+    savePrefs: (...a) => savePrefs(...a),
     getBugReportNoteInput: () => bugReportNoteInput, getBetaReportNoteInput: () => betaReportNoteInput,
     getReportStatusText: () => reportStatusText, getBetaReportStatusText: () => betaReportStatusText,
     getBtnSendReport: () => btnSendReport, getBtnBetaSendReport: () => btnBetaSendReport,

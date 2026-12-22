@@ -381,7 +381,8 @@
         autoFlippedPathsOnly: !!_c.deps.state.osm.autoFlippedPathsOnly,
         avoidStairs: _c.deps.state.osm.avoidStairs,
         osmPreset: _c.deps.state.osm.preset,
-        onboardingDone: !!_c.deps.state.onboardingDone
+        onboardingDone: !!_c.deps.state.onboardingDone,
+        detailedBugReport: Boolean(_c.deps.chkDetailedBugReport && _c.deps.chkDetailedBugReport.checked)
     });
   }
 

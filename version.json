@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 27,
-  "patch": 10,
-  "last_content_hash": "b528daefe51116fffaa216a3bfa9653df834990d1316fcfb3e5df3187a50ea73",
-  "last_built_sha256": "c849c1f38dbc9a67f04f238d2c9fc41268e32c7f7e4e79117679963d0b0c4943",
+  "patch": 12,
+  "last_content_hash": "76ff7969045de52e9174d75a0d21b2dba3ec39b7661a179de19e90c305d2c0f6",
+  "last_built_sha256": "f3f4351340fc48a5b76e60d70f2bff02029c6981858b61ba4c451f50379fd4c5",
   "history": [
     {
       "version": "v1.0.0",
@@ -904,6 +904,15 @@
       "sha256": "c849c1f38dbc9a67f04f238d2c9fc41268e32c7f7e4e79117679963d0b0c4943",
       "content_hash": "b528daefe51116fffaa216a3bfa9653df834990d1316fcfb3e5df3187a50ea73",
       "note": ""
+    },
+    {
+      "version": "v1.27.12",
+      "timestamp": "2026-12-22 12:54 UTC",
+      "filename": "soundseekers-poc-v1.27.12.html",
+      "size_kb": 72444.1,
+      "sha256": "f3f4351340fc48a5b76e60d70f2bff02029c6981858b61ba4c451f50379fd4c5",
+      "content_hash": "76ff7969045de52e9174d75a0d21b2dba3ec39b7661a179de19e90c305d2c0f6",
+      "note": "v1.27.12: opt-in detailed bug reports with gyro/audio telemetry and scrubbed notes"
     }
   ],
   "last_audio_sha": "0229c7fb1e"

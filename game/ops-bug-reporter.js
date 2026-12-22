@@ -18,6 +18,8 @@
       BUG_REPORT_ENDPOINT, MAX_PENDING_BUG_REPORTS, PENDING_REPORT_KEY,
       buildTransmissibleDiagnostics, getGeneralPlatformCategory, inferReportCategory,
       isBrowsingMenus, nowEpoch, haptic, playHeadsetAck, sanitizeSafeDiagnosticsObject,
+      buildDetailedTransmissibleDiagnostics, sanitizeDetailedDiagnosticsObject,
+      getChkDetailedBugReport, getChkBetaDetailedBugReport, savePrefs,
       getBugReportNoteInput, getBetaReportNoteInput, getReportStatusText, getBetaReportStatusText,
       getBtnSendReport, getBtnBetaSendReport, getChkSrMode, recordDiag
     } = deps;
@@ -64,9 +66,59 @@
     return null;
   }
 
+  function isDetailedModeEnabled(explicitFlag) {
+    if (typeof explicitFlag === 'boolean') return explicitFlag;
+    const c1 = typeof getChkDetailedBugReport === 'function' ? getChkDetailedBugReport() : null;
+    const c2 = typeof getChkBetaDetailedBugReport === 'function' ? getChkBetaDetailedBugReport() : null;
+    return Boolean((c1 && c1.checked) || (c2 && c2.checked));
+  }
+
+  function parseDetailedDiagnostics(rawDiag, sanitizeFn, onError) {
+    if (typeof sanitizeFn !== 'function') return null;
+    if (typeof rawDiag === 'string' && rawDiag.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawDiag);
+        return (parsed && parsed.schema === 'detailed-v1') ? sanitizeFn(parsed, scrubReportCoords) : null;
+      } catch (err) {
+        if (typeof onError === 'function') onError(err);
+        return null;
+      }
+    }
+    if (rawDiag && typeof rawDiag === 'object' && rawDiag.schema === 'detailed-v1') {
+      return sanitizeFn(rawDiag, scrubReportCoords);
+    }
+    return null;
+  }
+
   function sanitizeBugReportPayload(raw) {
     const src = (raw && typeof raw === 'object') ? raw : {};
     const category = inferReportCategory(src.category, src.note);
+    const detailed = Boolean(src.detailed);
+    if (detailed) {
+      const detDiagObj = parseDetailedDiagnostics(src.diagnostics, sanitizeDetailedDiagnosticsObject, (err) => {
+        if (typeof recordDiag === 'function') {
+          recordDiag('storage', `sanitizeBugReportPayload detailed parse failed: ${err && err.message ? err.message : String(err)}`);
+        }
+      });
+      const detDiag = detDiagObj
+        ? JSON.stringify(detDiagObj)
+        : (typeof buildDetailedTransmissibleDiagnostics === 'function'
+          ? buildDetailedTransmissibleDiagnostics(scrubReportCoords)
+          : buildTransmissibleDiagnostics());
+      const scrubbedNote = scrubReportCoords(String(src.note || '')).trim().slice(0, 300);
+      return {
+        clientId: String(src.clientId || `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64),
+        version: String(src.version || 'dev').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 32),
+        lang: ['is', 'en', 'da'].includes(src.lang) ? src.lang : state.lang,
+        mode: ['indoor', 'gps', 'sim'].includes(src.mode) ? src.mode : state.mode,
+        srMode: Boolean(src.srMode),
+        category,
+        device: getGeneralPlatformCategory(),
+        detailed: true,
+        note: scrubbedNote || `category:${category}`,
+        diagnostics: detDiag
+      };
+    }
     // Strict allowlist: never transmit unrestricted free-text notes, raw URLs, raw user-agent, private names, or unknown fields.
     const safeDiagObj = parseSafeDiagnostics(src.diagnostics, sanitizeSafeDiagnosticsObject, (err) => {
       if (typeof recordDiag === 'function') {
@@ -211,7 +263,7 @@
     return `rep-${nowEpoch()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  function resolveReportPayload(typedNote, selectedCategory) {
+  function resolveReportPayload(typedNote, selectedCategory, detailedMode = false) {
     let payload = null;
     if (!typedNote && (!selectedCategory || selectedCategory === 'other')) {
       const queued = loadPendingBugReports();
@@ -220,6 +272,7 @@
     if (!payload || typeof payload !== 'object') {
       const verEl = $('appVersionBadge');
       const verStr = verEl && verEl.textContent ? verEl.textContent.trim() : 'dev';
+      const useDetailed = Boolean(detailedMode);
       payload = {
         clientId: makeReportClientId(),
         version: verStr,
@@ -228,8 +281,11 @@
         srMode: !!(getChkSrMode() && getChkSrMode().checked),
         category: inferReportCategory(selectedCategory, typedNote),
         device: getGeneralPlatformCategory(),
+        detailed: useDetailed,
         note: typedNote,
-        diagnostics: buildTransmissibleDiagnostics()
+        diagnostics: useDetailed && typeof buildDetailedTransmissibleDiagnostics === 'function'
+          ? buildDetailedTransmissibleDiagnostics(scrubReportCoords)
+          : buildTransmissibleDiagnostics()
       };
     } else if (!payload.clientId) {
       payload.clientId = makeReportClientId();
@@ -290,8 +346,9 @@
     if (bugReportSending) return;
     const typedNote = noteEl ? String(noteEl.value || '').trim().slice(0, 300) : '';
     const selectedCategory = categoryEl && categoryEl.value ? String(categoryEl.value) : null;
+    const detailedMode = isDetailedModeEnabled();
     persistLocalNote(typedNote);
-    const payload = resolveReportPayload(typedNote, selectedCategory);
+    const payload = resolveReportPayload(typedNote, selectedCategory, detailedMode);
 
     if (isBrowserOffline()) {
       const enq = enqueuePendingBugReport(payload);
@@ -408,6 +465,16 @@
     }, 1200);
   }
 
+  const chkDet = typeof getChkDetailedBugReport === 'function' ? getChkDetailedBugReport() : null;
+  const chkBetaDet = typeof getChkBetaDetailedBugReport === 'function' ? getChkBetaDetailedBugReport() : null;
+  function syncDetailedCheckboxes(sourceEl) {
+    const val = Boolean(sourceEl && sourceEl.checked);
+    if (chkDet && chkDet !== sourceEl) chkDet.checked = val;
+    if (chkBetaDet && chkBetaDet !== sourceEl) chkBetaDet.checked = val;
+    if (typeof savePrefs === 'function') savePrefs();
+  }
+  bindListener(chkDet, 'change', () => syncDetailedCheckboxes(chkDet));
+  bindListener(chkBetaDet, 'change', () => syncDetailedCheckboxes(chkBetaDet));
   bindListener(getBtnSendReport(), 'click', () => submitBugReport(getBugReportNoteInput(), getReportStatusText(), $('bugCategorySelect')));
   bindListener(getBtnBetaSendReport(), 'click', () => submitBugReport(getBetaReportNoteInput(), getBetaReportStatusText(), $('betaBugCategorySelect')));
 

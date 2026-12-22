@@ -1,6 +1,6 @@
-const CACHE_NAME = 'hljodleit-pwa-v1.27.10';
+const CACHE_NAME = 'hljodleit-pwa-v1.27.12';
 const AUDIO_CACHE_NAME = 'hljodleit-audio-v2-0229c7fb1e';
-const AUDIO_PACK_META = {"audio_da_core.pack.bin":{"byteLength":11522413,"kind":"bin","sha256":"6d873c3e59b05741045ba79ebebbe78ed0738682a4f0e2431c885814748b4217"},"audio_da_core.pack.json":{"byteLength":14293,"kind":"index","minKeys":443,"sha256":"bcdbbb162671ed6755e27dc66b06ed5ad8c0eb13317784d86d72099c33b4dee9"},"audio_da_story_ch1.pack.bin":{"byteLength":1620007,"kind":"bin","sha256":"44dea1034760690845fdb14fa11fabd9bf8c55647186b5d68ec536d16eafab8a"},"audio_da_story_ch1.pack.json":{"byteLength":2619,"kind":"index","minKeys":59,"sha256":"24529a3239fbebb63f0fbc819708c7cbfeb1b13d1857d0ff3943efad6897ee0f"},"audio_da_story_ch2.pack.bin":{"byteLength":751332,"kind":"bin","sha256":"301cba427007427bd4d277a3b4e35023f86fb746fda830028976a3dda79a4d88"},"audio_da_story_ch2.pack.json":{"byteLength":1306,"kind":"index","minKeys":31,"sha256":"9c8d471edda34d040b5a480fb182f016814fa64d9951e0a62a2b783d9a7d2068"},"audio_da_story_ch3.pack.bin":{"byteLength":687805,"kind":"bin","sha256":"9a2f5a4c0c36c57b6b406c2c1feb0b580ea99b5aab84e503d54ac735a37af33a"},"audio_da_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"e38ead3cd7b66fc97b36e9cd02dabc3dfacd83c04e05c67f4bec8e4bca91079d"},"audio_da_story_ch4.pack.bin":{"byteLength":619328,"kind":"bin","sha256":"0070fd0c874a3cf3e868a9ba8d83968b6d7a465c363e85770c0814334f53948a"},"audio_da_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"fe68b24d7048279606f890c6a07d6f90b5e97ca7783d114f40efe188ea0977fc"},"audio_da_story_ch5.pack.bin":{"byteLength":708456,"kind":"bin","sha256":"a0bf05f249d601969c357da6cea2bf372354be9ade622e5f302ac33e8e17c96f"},"audio_da_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"be1981088f8a258b2019d7a6e410dc3b63dccb76ba694b9d25b1c93bce35c942"},"audio_en_core.pack.bin":{"byteLength":13011498,"kind":"bin","sha256":"4db0abe3654ab8a3c81c2e00fc12b08ade8811ce67ffafbc78eaa4c6d1847685"},"audio_en_core.pack.json":{"byteLength":14351,"kind":"index","minKeys":443,"sha256":"6bf1a2efdeea79665eee31b07783c087170aeac7303d861ecc6d0264122d092a"},"audio_en_story_ch1.pack.bin":{"byteLength":1768593,"kind":"bin","sha256":"010f8b1d0fabf7fd8a21cdbdb18cf6ea0fa69852e162545cb6cd29b37bd98192"},"audio_en_story_ch1.pack.json":{"byteLength":2626,"kind":"index","minKeys":59,"sha256":"de07a28e615efadc9e6cfd4dc6ae1e1e74d9517dfafd96afbd3e6feed97b6acd"},"audio_en_story_ch2.pack.bin":{"byteLength":791769,"kind":"bin","sha256":"4c62cfc8833dc7d19c1d7f5e50475d3c0b9174a589dfb358a4e85fdc89e19df9"},"audio_en_story_ch2.pack.json":{"byteLength":1307,"kind":"index","minKeys":31,"sha256":"7eac9d9292d4d8cca9c3976bbb58410f9133e953d40d0f4b736e388f3c7e8ec5"},"audio_en_story_ch3.pack.bin":{"byteLength":724478,"kind":"bin","sha256":"0e67bbcabc88846a1927d7da50e5608e1a920c8067ba873f0d17d598e41d6664"},"audio_en_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"3b4b8d949ba25adfb42234aa2035ccc40c06c10357f4c370c35a46fdb5a68f9a"},"audio_en_story_ch4.pack.bin":{"byteLength":618701,"kind":"bin","sha256":"9b3c89f7ae04a605963afcc57d97a5204da19f7b50785ac16c8ccf4eef1d37b1"},"audio_en_story_ch4.pack.json":{"byteLength":1119,"kind":"index","minKeys":26,"sha256":"c00864aee2a494eac9652dfc2188364659f8f6f990721a487d975317a91b35c4"},"audio_en_story_ch5.pack.bin":{"byteLength":721152,"kind":"bin","sha256":"400eab08f079e2baf5b154c9aad10468bac4d292ea6d9089ab9c5dab100160ab"},"audio_en_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"793793edf4cfc6622f6f1e66337602086002ff01f03e59817216e500bf6fdb47"},"audio_is_core.pack.bin":{"byteLength":13130958,"kind":"bin","sha256":"5844bf82bec87b6f6e690ea461ddad8f8b79a05ff2c53cb0cbb38c29e432ae65"},"audio_is_core.pack.json":{"byteLength":14361,"kind":"index","minKeys":443,"sha256":"e29f71d7f74dbf477c99fe274d1268e9f3751c2058137d4584665ce813921d48"},"audio_is_story_ch1.pack.bin":{"byteLength":1779720,"kind":"bin","sha256":"f44dcfeac1af9eba931e25e46ea9b962f1197edaeaed9a0b489981a79ebdc068"},"audio_is_story_ch1.pack.json":{"byteLength":2627,"kind":"index","minKeys":59,"sha256":"2f22de0acaecb2c5a6a6edca2529814205b4893e5bc845e341aee44794eb3dce"},"audio_is_story_ch2.pack.bin":{"byteLength":1038781,"kind":"bin","sha256":"30c6e1f16b861fa78fb00848be29ab2ab915f2660290e8a20a78ac2ebe55c3d7"},"audio_is_story_ch2.pack.json":{"byteLength":1313,"kind":"index","minKeys":31,"sha256":"ef347dbc1b4e7ca70f7c1c0814253591afba8a51e9510cb14c786719aab1377e"},"audio_is_story_ch3.pack.bin":{"byteLength":759275,"kind":"bin","sha256":"2417d0bf2c1ab1c4f0c6dc85ff509a8748111ad9e6d721d09a8ee94d5dcb3408"},"audio_is_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"2d06236336895c7c15ed51269e66e0a0332380a868078cfca0bb2ca824ed1b30"},"audio_is_story_ch4.pack.bin":{"byteLength":648012,"kind":"bin","sha256":"847658e446ff6f9fea5b7e3c46098aa4de74cb6a8bceb69a457b7da26b82b870"},"audio_is_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"9b7162e92240c2e15f7792e25377d1c4015fcc2f84422a100d59ec075b68007f"},"audio_is_story_ch5.pack.bin":{"byteLength":882117,"kind":"bin","sha256":"16c52a98dbd44f849e0a74f024efd0092d4498fc6ac1dcde641cd2ade304570c"},"audio_is_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"05da873f3b2e4cb7b29e982629eec43bbd73f567d62deb6967d413c1d19ff4bc"},"audio_packs_manifest.json":{"byteLength":8044,"kind":"manifest","sha256":"57761562e603ec01d191ce81e7a871605a5dda99baac743fcbee6d96449b68a3"},"audio_sfx.pack.bin":{"byteLength":132894,"kind":"bin","sha256":"3182434f1b317e3e28493959ef7a21ce04617cf917e056feeb3e9eaf35bace51"},"audio_sfx.pack.json":{"byteLength":382,"kind":"index","minKeys":7,"sha256":"78971b84fbe414532766b8e667a8f78a918e6bbfe7f76e79189750d360ff4cde"}};
+const AUDIO_PACK_META = {"audio_da_core.pack.bin":{"byteLength":11522413,"kind":"bin","sha256":"6d873c3e59b05741045ba79ebebbe78ed0738682a4f0e2431c885814748b4217"},"audio_da_core.pack.json":{"byteLength":14293,"kind":"index","minKeys":443,"sha256":"bcdbbb162671ed6755e27dc66b06ed5ad8c0eb13317784d86d72099c33b4dee9"},"audio_da_story_ch1.pack.bin":{"byteLength":1620007,"kind":"bin","sha256":"44dea1034760690845fdb14fa11fabd9bf8c55647186b5d68ec536d16eafab8a"},"audio_da_story_ch1.pack.json":{"byteLength":2619,"kind":"index","minKeys":59,"sha256":"24529a3239fbebb63f0fbc819708c7cbfeb1b13d1857d0ff3943efad6897ee0f"},"audio_da_story_ch2.pack.bin":{"byteLength":751332,"kind":"bin","sha256":"301cba427007427bd4d277a3b4e35023f86fb746fda830028976a3dda79a4d88"},"audio_da_story_ch2.pack.json":{"byteLength":1306,"kind":"index","minKeys":31,"sha256":"9c8d471edda34d040b5a480fb182f016814fa64d9951e0a62a2b783d9a7d2068"},"audio_da_story_ch3.pack.bin":{"byteLength":687805,"kind":"bin","sha256":"9a2f5a4c0c36c57b6b406c2c1feb0b580ea99b5aab84e503d54ac735a37af33a"},"audio_da_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"e38ead3cd7b66fc97b36e9cd02dabc3dfacd83c04e05c67f4bec8e4bca91079d"},"audio_da_story_ch4.pack.bin":{"byteLength":619328,"kind":"bin","sha256":"0070fd0c874a3cf3e868a9ba8d83968b6d7a465c363e85770c0814334f53948a"},"audio_da_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"fe68b24d7048279606f890c6a07d6f90b5e97ca7783d114f40efe188ea0977fc"},"audio_da_story_ch5.pack.bin":{"byteLength":708456,"kind":"bin","sha256":"a0bf05f249d601969c357da6cea2bf372354be9ade622e5f302ac33e8e17c96f"},"audio_da_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"be1981088f8a258b2019d7a6e410dc3b63dccb76ba694b9d25b1c93bce35c942"},"audio_en_core.pack.bin":{"byteLength":13011498,"kind":"bin","sha256":"4db0abe3654ab8a3c81c2e00fc12b08ade8811ce67ffafbc78eaa4c6d1847685"},"audio_en_core.pack.json":{"byteLength":14351,"kind":"index","minKeys":443,"sha256":"6bf1a2efdeea79665eee31b07783c087170aeac7303d861ecc6d0264122d092a"},"audio_en_story_ch1.pack.bin":{"byteLength":1768593,"kind":"bin","sha256":"010f8b1d0fabf7fd8a21cdbdb18cf6ea0fa69852e162545cb6cd29b37bd98192"},"audio_en_story_ch1.pack.json":{"byteLength":2626,"kind":"index","minKeys":59,"sha256":"de07a28e615efadc9e6cfd4dc6ae1e1e74d9517dfafd96afbd3e6feed97b6acd"},"audio_en_story_ch2.pack.bin":{"byteLength":791769,"kind":"bin","sha256":"4c62cfc8833dc7d19c1d7f5e50475d3c0b9174a589dfb358a4e85fdc89e19df9"},"audio_en_story_ch2.pack.json":{"byteLength":1307,"kind":"index","minKeys":31,"sha256":"7eac9d9292d4d8cca9c3976bbb58410f9133e953d40d0f4b736e388f3c7e8ec5"},"audio_en_story_ch3.pack.bin":{"byteLength":724478,"kind":"bin","sha256":"0e67bbcabc88846a1927d7da50e5608e1a920c8067ba873f0d17d598e41d6664"},"audio_en_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"3b4b8d949ba25adfb42234aa2035ccc40c06c10357f4c370c35a46fdb5a68f9a"},"audio_en_story_ch4.pack.bin":{"byteLength":618701,"kind":"bin","sha256":"9b3c89f7ae04a605963afcc57d97a5204da19f7b50785ac16c8ccf4eef1d37b1"},"audio_en_story_ch4.pack.json":{"byteLength":1119,"kind":"index","minKeys":26,"sha256":"c00864aee2a494eac9652dfc2188364659f8f6f990721a487d975317a91b35c4"},"audio_en_story_ch5.pack.bin":{"byteLength":721152,"kind":"bin","sha256":"400eab08f079e2baf5b154c9aad10468bac4d292ea6d9089ab9c5dab100160ab"},"audio_en_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"793793edf4cfc6622f6f1e66337602086002ff01f03e59817216e500bf6fdb47"},"audio_is_core.pack.bin":{"byteLength":13130958,"kind":"bin","sha256":"5844bf82bec87b6f6e690ea461ddad8f8b79a05ff2c53cb0cbb38c29e432ae65"},"audio_is_core.pack.json":{"byteLength":14361,"kind":"index","minKeys":443,"sha256":"e29f71d7f74dbf477c99fe274d1268e9f3751c2058137d4584665ce813921d48"},"audio_is_story_ch1.pack.bin":{"byteLength":1779720,"kind":"bin","sha256":"f44dcfeac1af9eba931e25e46ea9b962f1197edaeaed9a0b489981a79ebdc068"},"audio_is_story_ch1.pack.json":{"byteLength":2627,"kind":"index","minKeys":59,"sha256":"2f22de0acaecb2c5a6a6edca2529814205b4893e5bc845e341aee44794eb3dce"},"audio_is_story_ch2.pack.bin":{"byteLength":1038781,"kind":"bin","sha256":"30c6e1f16b861fa78fb00848be29ab2ab915f2660290e8a20a78ac2ebe55c3d7"},"audio_is_story_ch2.pack.json":{"byteLength":1313,"kind":"index","minKeys":31,"sha256":"ef347dbc1b4e7ca70f7c1c0814253591afba8a51e9510cb14c786719aab1377e"},"audio_is_story_ch3.pack.bin":{"byteLength":759275,"kind":"bin","sha256":"2417d0bf2c1ab1c4f0c6dc85ff509a8748111ad9e6d721d09a8ee94d5dcb3408"},"audio_is_story_ch3.pack.json":{"byteLength":1185,"kind":"index","minKeys":28,"sha256":"2d06236336895c7c15ed51269e66e0a0332380a868078cfca0bb2ca824ed1b30"},"audio_is_story_ch4.pack.bin":{"byteLength":648012,"kind":"bin","sha256":"847658e446ff6f9fea5b7e3c46098aa4de74cb6a8bceb69a457b7da26b82b870"},"audio_is_story_ch4.pack.json":{"byteLength":1118,"kind":"index","minKeys":26,"sha256":"9b7162e92240c2e15f7792e25377d1c4015fcc2f84422a100d59ec075b68007f"},"audio_is_story_ch5.pack.bin":{"byteLength":882117,"kind":"bin","sha256":"16c52a98dbd44f849e0a74f024efd0092d4498fc6ac1dcde641cd2ade304570c"},"audio_is_story_ch5.pack.json":{"byteLength":1320,"kind":"index","minKeys":32,"sha256":"05da873f3b2e4cb7b29e982629eec43bbd73f567d62deb6967d413c1d19ff4bc"},"audio_packs_manifest.json":{"byteLength":30332,"kind":"manifest","sha256":"3004855fb176c926f7d765be20ff98068935019475ff47353f020affc0d08dec"},"audio_sfx.pack.bin":{"byteLength":132894,"kind":"bin","sha256":"3182434f1b317e3e28493959ef7a21ce04617cf917e056feeb3e9eaf35bace51"},"audio_sfx.pack.json":{"byteLength":382,"kind":"index","minKeys":7,"sha256":"78971b84fbe414532766b8e667a8f78a918e6bbfe7f76e79189750d360ff4cde"}};
 const NETWORK_TIMEOUT_MS = 2500;
 const CORE_ASSETS = [
   './index.html'
@@ -14,16 +14,6 @@ const OPTIONAL_ASSETS = [
   './HOW_TO_PLAY_EN.txt',
   './HOW_TO_PLAY_DA.txt'
 ];
-
-function isValidJsonResponse(res) {
-  if (!res || !res.ok) return false;
-  const ct = res.headers && typeof res.headers.get === 'function'
-    ? String(res.headers.get('content-type') || '').toLowerCase()
-    : '';
-  // Allow empty content-type only when test/local server omits it, but reject HTML captive-portal responses
-  if (ct.includes('text/html')) return false;
-  return !ct || ct.includes('json') || ct.includes('octet-stream') || ct.includes('text/plain');
-}
 
 async function sha256HexBytes(buf) {
   if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return null;
@@ -190,10 +180,20 @@ async function warmSingleAudioUrl(cache, rawUrl) {
       await cache.delete(rawUrl, { ignoreSearch: true }).catch(() => {});
     }
     let res;
+    let ac = null;
+    let timerId = null;
     try {
-      res = await fetch(rawUrl);
+      const fetchOpts = {};
+      if (typeof AbortController === 'function' && typeof setTimeout === 'function') {
+        ac = new AbortController();
+        fetchOpts.signal = ac.signal;
+        timerId = setTimeout(() => { try { ac.abort(); } catch (_) {} }, 15000);
+      }
+      res = await fetch(rawUrl, fetchOpts);
     } catch (netErr) {
       return { url: rawUrl, ok: false, reason: 'network_error', quotaExceeded: false };
+    } finally {
+      if (timerId !== null && typeof clearTimeout === 'function') clearTimeout(timerId);
     }
     if (!await isValidAudioPackResponse(res, rawUrl)) {
       return { url: rawUrl, ok: false, reason: 'invalid_pack', quotaExceeded: false };
@@ -291,9 +291,43 @@ async function isValidAppShellResponse(res, pathname) {
     }
   }
   if (lowerPath.endsWith('/manifest.json') || lowerPath === './manifest.json') {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
     try {
       const obj = await res.clone().json();
       return Boolean(obj && typeof obj === 'object' && obj.name && obj.start_url);
+    } catch (_) {
+      return false;
+    }
+  }
+  if (lowerPath.endsWith('.js') || lowerPath.endsWith('.mjs')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
+    try {
+      const body = await res.clone().text();
+      if (/^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(body)) return false;
+    } catch (_) {
+      return false;
+    }
+    return true;
+  }
+  if (lowerPath.endsWith('.png')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('image/')) return false;
+    return true;
+  }
+  if (lowerPath.endsWith('.txt')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct.includes('text/html')) return false;
+    return true;
+  }
+  if (lowerPath.endsWith('.html')) {
+    const ct = res.headers && typeof res.headers.get === 'function' ? String(res.headers.get('content-type') || '').toLowerCase() : '';
+    if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml')) return false;
+    try {
+      const html = await res.clone().text();
+      if (!html || html.length < 100) return false;
+      return /hlj[oó][dð]leit|soundseekers|motion lab/i.test(html);
     } catch (_) {
       return false;
     }
@@ -314,7 +348,12 @@ self.addEventListener('install', (e) => {
           if (!okShell) throw new Error('Invalid core asset response: ' + url);
           await c.put(url, res);
         }));
-        await Promise.allSettled(OPTIONAL_ASSETS.map((url) => c.add(url)));
+        await Promise.allSettled(OPTIONAL_ASSETS.map(async (url) => {
+          const res = await fetch(url);
+          if (res && res.ok && await isValidAppShellResponse(res, url)) {
+            await c.put(url, res);
+          }
+        }));
       })
       .then(() => self.skipWaiting())
   );
