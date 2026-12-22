@@ -65,6 +65,9 @@ function _getNoAudioContinueBtn(d) {
   }
 
 function _setNoAudioContinueVisible(d, visible) {
+    const wrap = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById('btnRiddleContinueNoAudioWrap')
+      : null;
     const btn = _getNoAudioContinueBtn(d);
     if (!btn) return;
     if (visible) {
@@ -72,9 +75,11 @@ function _setNoAudioContinueVisible(d, visible) {
         btn.textContent = d.t().riddleContinueNoAudioBtn;
         btn.setAttribute('aria-label', d.t().riddleContinueNoAudioBtn);
       }
-      btn.classList.remove('hidden');
+      if (wrap) wrap.classList.remove('hidden');
+      else btn.classList.remove('hidden');
     } else {
-      btn.classList.add('hidden');
+      if (wrap) wrap.classList.add('hidden');
+      else btn.classList.add('hidden');
     }
   }
 

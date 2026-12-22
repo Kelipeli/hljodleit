@@ -124,8 +124,9 @@ test('8G.1 riddle: absent speechSynthesis and missing Piper clips still permits 
     await finishActiveVoiceSources(env);
     env.dev.advanceTime(300, 50);
     assert.ok(env.dev.getState().activeRiddle, 'Riddle must still open');
+    const skipWrap = env.document.getElementById('btnRiddleContinueNoAudioWrap');
     const skipBtn = env.document.getElementById('btnRiddleContinueNoAudio');
-    assert.ok(skipBtn && !skipBtn.classList.contains('hidden'), 'Accessible no-audio continuation control must be visible when neither TTS nor recorded choice clips exist');
+    assert.ok(skipBtn && skipWrap && !skipWrap.classList.contains('hidden'), 'Accessible no-audio continuation control must be visible when neither TTS nor recorded choice clips exist');
     const catchesBefore = env.dev.getState().catchesTotal || 0;
     skipBtn.click();
     env.dev.advanceTime(200, 50);

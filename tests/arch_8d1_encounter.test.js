@@ -1126,6 +1126,13 @@ test('play-riddle tracks choice button listeners symmetrically across restart, c
 
     d.chkSrMode.checked = false;
     d.chkSpeech.checked = true;
+    d.get_audioCtx = () => ({ state: 'running' });
+    d.get_voiceBus = () => ({});
+    d.EMBEDDED_AUDIO.tts = { 'en|sys|sound_match': 'stub' };
+    sm.choiceIds.forEach((cid, i) => {
+      d.EMBEDDED_AUDIO.tts[`en|sys|num_${i + 1}`] = 'stub';
+      d.EMBEDDED_AUDIO.tts[`en|sys|name_${cid}`] = 'stub';
+    });
     ctrl.speakRiddleChoices(sm);
     assert.equal(clipQueues.length, 1);
 
