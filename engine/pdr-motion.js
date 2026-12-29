@@ -38,8 +38,10 @@
     WEINBERG_SWING_MAX_MS2: 10.0,
     LOBE_MAX_DUR_MS: 1550,
     VALLEY_EXPIRY_MS: 2600,
-    ONSET_EXPIRY_MS: 2700,
-    TURN_ONSET_RATE_DEG_S: 22.0
+    ONSET_EXPIRY_MS: 3200,
+    TURN_ONSET_RATE_DEG_S: 22.0,
+    RAPID_SPIN_SUPPRESS_DEG_S: 58.0,
+    COMP_TURN_PAUSE_DEG_S: 6.0
   });
 
   // M3sw stillness-corroborated gyro bias & innovation-gated magnetometer trust parameters.
@@ -320,12 +322,43 @@
     return cachedPolaritySign;
   }
 
-  const PRESET_MEDIUM = Object.freeze({ minProm: 1.02, minPeak: 0.48, minLobeMs: 90, minGapMs: 310 });
-  const PRESET_FIRM = Object.freeze({ minProm: 1.45, minPeak: 0.68, minLobeMs: 100, minGapMs: 340 });
+  let cachedAxisUa = null;
+  let cachedAxisPlatform = null;
+  let cachedAxisTouch = -1;
+  let cachedAxisOrder = 'w3c';
+  function detectGyroAxisOrder(nav, overrideOrder) {
+    if (overrideOrder === 'w3c' || overrideOrder === 'ios_xyz') return overrideOrder;
+    const navObj = nav !== undefined ? nav : (typeof navigator !== 'undefined' ? navigator : null);
+    if (!navObj) return 'w3c';
+    const ua = navObj.userAgent || '';
+    const plat = navObj.platform || '';
+    const touch = navObj.maxTouchPoints || 0;
+    if (ua === cachedAxisUa && plat === cachedAxisPlatform && touch === cachedAxisTouch) return cachedAxisOrder;
+    // Verified on real iOS 18.7 Safari trace: WebKit emits rotationRate.{alpha,beta,gamma} = (X,Y,Z).
+    const isIOS = /iPad|iPhone|iPod/i.test(ua) || (plat === 'MacIntel' && touch > 1);
+    cachedAxisUa = ua;
+    cachedAxisPlatform = plat;
+    cachedAxisTouch = touch;
+    cachedAxisOrder = isIOS ? 'ios_xyz' : 'w3c';
+    return cachedAxisOrder;
+  }
+
+  function mapRotationAxes(rotationRate, hasRotA, hasRotB, hasRotG, axisOrder, gyroLim) {
+    const a = hasRotA ? clampNum(rotationRate.alpha, -gyroLim, gyroLim) : 0;
+    const b = hasRotB ? clampNum(rotationRate.beta, -gyroLim, gyroLim) : 0;
+    const g = hasRotG ? clampNum(rotationRate.gamma, -gyroLim, gyroLim) : 0;
+    if (axisOrder === 'ios_xyz') {
+      return { gxRaw: a, gyRaw: b, gzRaw: g, hasAll: hasRotA && hasRotB && hasRotG };
+    }
+    return { gxRaw: b, gyRaw: g, gzRaw: a, hasAll: hasRotA && hasRotB && hasRotG };
+  }
+
+  const PRESET_MEDIUM = Object.freeze({ minProm: 1.02, minPeak: 0.48, minLobeMs: 90, minGapMs: 310, bpScale: 0.62, entryBp: 0.10, valleyBp: -0.10 });
+  const PRESET_FIRM = Object.freeze({ minProm: 1.45, minPeak: 0.68, minLobeMs: 100, minGapMs: 340, bpScale: 1.00, entryBp: 0.12, valleyBp: -0.14 });
   const PDR_SENSITIVITY_PRESETS = Object.freeze({
-    very_light: Object.freeze({ minProm: 0.62, minPeak: 0.30, minLobeMs: 80,  minGapMs: 270 }),
-    gentle:     Object.freeze({ minProm: 0.78, minPeak: 0.37, minLobeMs: 85,  minGapMs: 280 }),
-    light:      Object.freeze({ minProm: 0.88, minPeak: 0.42, minLobeMs: 85,  minGapMs: 295 }),
+    very_light: Object.freeze({ minProm: 0.62, minPeak: 0.30, minLobeMs: 80,  minGapMs: 270, bpScale: 0.46, entryBp: 0.075, valleyBp: -0.07 }),
+    gentle:     Object.freeze({ minProm: 0.78, minPeak: 0.37, minLobeMs: 85,  minGapMs: 280, bpScale: 0.52, entryBp: 0.085, valleyBp: -0.08 }),
+    light:      Object.freeze({ minProm: 0.88, minPeak: 0.42, minLobeMs: 85,  minGapMs: 295, bpScale: 0.55, entryBp: 0.085, valleyBp: -0.085 }),
     medium:     PRESET_MEDIUM,
     normal:     PRESET_MEDIUM,
     hand:       PRESET_MEDIUM,
@@ -336,11 +369,13 @@
   function resolveSensConfig(sensMode, sensConfig) {
     const base = PDR_SENSITIVITY_PRESETS[sensMode] || PDR_SENSITIVITY_PRESETS.medium;
     if (sensConfig && typeof sensConfig === 'object') {
-      const minProm = Number.isFinite(sensConfig.minProm) ? Math.max(0.25, sensConfig.minProm) : base.minProm;
-      const minPeak = Number.isFinite(sensConfig.minPeak) ? Math.max(0.12, sensConfig.minPeak) : base.minPeak;
+      const customMinProm = Number.isFinite(sensConfig.minProm);
+      const customMinPeak = Number.isFinite(sensConfig.minPeak);
+      const minProm = customMinProm ? Math.max(0.25, sensConfig.minProm) : base.minProm;
+      const minPeak = customMinPeak ? Math.max(0.12, sensConfig.minPeak) : base.minPeak;
       const minLobeMs = Number.isFinite(sensConfig.minLobeMs) ? Math.max(40, sensConfig.minLobeMs) : base.minLobeMs;
       const minGapMs = Number.isFinite(sensConfig.minGapMs) ? Math.max(200, sensConfig.minGapMs) : base.minGapMs;
-      return { minProm, minPeak, minLobeMs, minGapMs };
+      return { minProm, minPeak, minLobeMs, minGapMs, customMinProm, customMinPeak, bpScale: base.bpScale || 1.0, entryBp: base.entryBp || 0.12, valleyBp: base.valleyBp || -0.15 };
     }
     return base;
   }
@@ -360,6 +395,10 @@
       const kP = Number.isFinite(config.mahonyKp) ? config.mahonyKp : PDR_DEFAULTS.MAHONY_KP;
       const kI = Number.isFinite(config.mahonyKi) ? config.mahonyKi : PDR_DEFAULTS.MAHONY_KI;
       this.outdoorLegacy = Boolean(config && config.outdoorLegacy);
+      this.initialAxisOrder = (config && (config.gyroAxisOrder === 'ios_xyz' || config.gyroAxisOrder === 'w3c'))
+        ? config.gyroAxisOrder
+        : 'w3c';
+      this.gyroAxisOrder = this.initialAxisOrder;
       this.mahony = new Mahony6AxisGravity(kP, kI);
       this.bpHpf = new BilinearBiquad('hpf', PDR_DEFAULTS.BP_HPF_HZ);
       this.bpLpf = new BilinearBiquad('lpf', PDR_DEFAULTS.BP_LPF_HZ);
@@ -412,9 +451,11 @@
       this.bpInitialized = false;
       this.bpEnv = 0;
       this.hfEnv = 0;
-      this.noiseFloor = 0.08;
+      this.noiseFloor = 0.06;
       this.gyroBias = savedBias;
       this.gyroBiasLearned = savedBiasLearned;
+      this.gyroAxisOrder = this.initialAxisOrder || 'w3c';
+      this._axisWin = { active: false, startMs: 0, prevOrientDeg: null, accumOrientDeg: 0, intW3c: 0, intIos: 0, pathW3c: 0, pathIos: 0, matches: 0, mismatches: 0, locked: false };
       this.stillSinceMs = null;
       this.recentYawPeakDegPerSec = 0;
       this.inPositiveLobe = false;
@@ -603,6 +644,7 @@
       this.externalTurnRateDegPerSec = 0;
       this.lastSampleMs = null;
       this.prevDtSec = 1 / 60;
+      if (this._axisWin) this._axisWin.active = false;
       this.bpInitialized = false;
       this.bpHpf.reset();
       this.bpLpf.reset();
@@ -734,7 +776,8 @@
           this.orientOriginDeg = normalizeDeg((this.lastGyroAnchorOrientDeg !== null ? this.lastGyroAnchorOrientDeg : norm) - this.headingDeg);
         } else {
           const calStillBlock = this.gyroBiasLearned && f.accSteady && f.gyroSteady;
-          if (f.magTrusted && !this.gyroFrozen && !calStillBlock && f.magCleanAccumMs >= 350) {
+          const turningFast = !this.outdoorLegacy && Math.abs(this.recentYawPeakDegPerSec) > PDR_DEFAULTS.COMP_TURN_PAUSE_DEG_S;
+          if (f.magTrusted && !this.gyroFrozen && !calStillBlock && !turningFast && f.magCleanAccumMs >= 350) {
             const targetH = normalizeDeg(norm + f.innovRefDeg);
             const err = shortestAngleDiffDeg(this.headingDeg, targetH);
             const alpha = 1 - Math.exp(-dtOrient / M3SW_CFG.compGainTauSec);
@@ -812,6 +855,7 @@
         shakeEnabled = true,
         jumpEnabled = true,
         allowGyroHeading = true,
+        gyroAxisOrder = 'w3c',
         shakeCooldownMs: rawShakeCooldown = 1600
       } = sample;
 
@@ -853,6 +897,7 @@
 
       // Reject duplicate or out-of-order timestamps without mutating lastSampleMs or integrating phantom yaw.
       if (this.lastSampleMs !== null && nowMs <= this.lastSampleMs) {
+        if (this._axisWin && nowMs < this.lastSampleMs) this._axisWin.active = false;
         return this._makeResult({ hasValidAccel, hasValidRot: hasRot });
       }
 
@@ -889,9 +934,18 @@
 
       const accelMag = hasValidAccel ? rawAccelMagPre : PDR_DEFAULTS.GRAVITY_NOMINAL_MS2;
       const gyroLim = PDR_DEFAULTS.GYRO_CLAMP_DEG_S;
-      const gxRaw = hasRotB ? clampNum(rotationRate.beta, -gyroLim, gyroLim) : 0;
-      const gyRaw = hasRotG ? clampNum(rotationRate.gamma, -gyroLim, gyroLim) : 0;
-      const gzRaw = hasRotA ? clampNum(rotationRate.alpha, -gyroLim, gyroLim) : 0;
+      const activeAxisOrder = outdoorLegacy
+        ? 'w3c'
+        : ((gyroAxisOrder === 'ios_xyz' || gyroAxisOrder === 'w3c')
+          ? gyroAxisOrder
+          : (this.gyroAxisOrder || 'w3c'));
+      if (!outdoorLegacy && (gyroAxisOrder === 'ios_xyz' || gyroAxisOrder === 'w3c')) {
+        this.gyroAxisOrder = gyroAxisOrder;
+      }
+      const mapped = mapRotationAxes(rotationRate, hasRotA, hasRotB, hasRotG, activeAxisOrder, gyroLim);
+      const gxRaw = mapped.gxRaw;
+      const gyRaw = mapped.gyRaw;
+      const gzRaw = mapped.gzRaw;
       const rawGyroMag = Math.hypot(gxRaw, gyRaw, gzRaw);
       let gxDeg = gxRaw;
       let gyDeg = gyRaw;
@@ -1061,6 +1115,94 @@
         gyroUpdated = false;
       }
       this.recentYawPeakDegPerSec = Math.max(this.recentYawPeakDegPerSec * rotDecay, Math.abs(yawRateDegPerSec));
+
+      // Online gyro axis-order self-verifier (only when caller passes gyroAxisOrder: 'auto' and orientation is live).
+      // Deliberately NOT gated on _fs.magTrusted because a wrong axis order blows up innovation and clears magTrusted.
+      const orientFresh = this.lastOrientDeg !== null && (this.lastOrientMs === null || (nowMs - this.lastOrientMs <= 250 && nowMs >= this.lastOrientMs - 50));
+      if (!outdoorLegacy && gyroAxisOrder === 'auto' && !this._axisWin.locked) {
+        const aw = this._axisWin;
+        if (!hasAllRot || !hasValidAccel || !orientFresh) {
+          aw.active = false;
+        } else {
+          const rawA = clampNum(rotationRate.alpha, -gyroLim, gyroLim);
+          const rawB = clampNum(rotationRate.beta, -gyroLim, gyroLim);
+          const rawG = clampNum(rotationRate.gamma, -gyroLim, gyroLim);
+          const yawW3c = -(rawB * upVec[0] + rawG * upVec[1] + rawA * upVec[2]);
+          const yawIos = -(rawA * upVec[0] + rawB * upVec[1] + rawG * upVec[2]);
+          if (!aw.active) {
+            if (Math.abs(yawW3c) > 10 || Math.abs(yawIos) > 10) {
+              aw.active = true;
+              aw.startMs = nowMs;
+              aw.prevOrientDeg = this.lastOrientDeg;
+              aw.accumOrientDeg = 0;
+              aw.intW3c = yawW3c * dt;
+              aw.intIos = yawIos * dt;
+              aw.pathW3c = Math.abs(yawW3c * dt);
+              aw.pathIos = Math.abs(yawIos * dt);
+            }
+          } else {
+            const dur = nowMs - aw.startMs;
+            if (dur < 0 || dur > 2400) {
+              aw.active = false;
+            } else {
+              const dW3c = yawW3c * dt;
+              const dIos = yawIos * dt;
+              aw.intW3c += dW3c;
+              aw.intIos += dIos;
+              aw.pathW3c += Math.abs(dW3c);
+              aw.pathIos += Math.abs(dIos);
+              aw.accumOrientDeg += shortestAngleDiffDeg(aw.prevOrientDeg, this.lastOrientDeg);
+              aw.prevOrientDeg = this.lastOrientDeg;
+              const dOri = aw.accumOrientDeg;
+              const absOri = Math.abs(dOri);
+              if (dur >= 450 && absOri >= 18) {
+                // Skip reversing turns where orientation lag (e.g. WebKit ~250ms) creates spurious sign mismatch.
+                const uniW3c = aw.pathW3c >= 12 && Math.abs(aw.intW3c) >= aw.pathW3c * 0.80;
+                const uniIos = aw.pathIos >= 12 && Math.abs(aw.intIos) >= aw.pathIos * 0.80;
+                const curUni = activeAxisOrder === 'ios_xyz' ? uniIos : uniW3c;
+                const altUni = activeAxisOrder === 'ios_xyz' ? uniW3c : uniIos;
+                const eW3c = Math.abs(aw.intW3c - dOri);
+                const eIos = Math.abs(aw.intIos - dOri);
+                const curErr = activeAxisOrder === 'ios_xyz' ? eIos : eW3c;
+                const altErr = activeAxisOrder === 'ios_xyz' ? eW3c : eIos;
+                const curInt = activeAxisOrder === 'ios_xyz' ? aw.intIos : aw.intW3c;
+                const altInt = activeAxisOrder === 'ios_xyz' ? aw.intW3c : aw.intIos;
+                const altOrder = activeAxisOrder === 'ios_xyz' ? 'w3c' : 'ios_xyz';
+                const matchTol = Math.max(6, absOri * 0.25);
+                const rejectTol = Math.max(12, absOri * 0.55);
+                if (curUni && curErr <= matchTol && altErr >= rejectTol) {
+                  aw.matches += 1;
+                  aw.mismatches = 0;
+                  if (aw.matches >= 2) aw.locked = true;
+                } else if (altUni && altErr <= matchTol && curErr >= rejectTol && Math.abs(altInt) >= 15) {
+                  aw.mismatches += 1;
+                  aw.matches = 0;
+                  // Require 2 independent clean unidirectional mismatches to avoid single-turn magnet/tilt false locks.
+                  if (aw.mismatches >= 2) {
+                    this.gyroAxisOrder = altOrder;
+                    this.initialAxisOrder = altOrder;
+                    this.gyroBias = { x: 0, y: 0, z: 0 };
+                    this.gyroBiasLearned = false;
+                    if (allowGyroHeading && !this.gyroFrozen) {
+                      this.headingDeg = normalizeDeg(this.headingDeg + clampNum(altInt - curInt, -60, 60));
+                      gyroUpdated = true;
+                    }
+                    this.syncHeadingReference();
+                    if (this.lastOrientDeg !== null) {
+                      this.orientOriginDeg = normalizeDeg(this.lastOrientDeg - this.headingDeg);
+                      this.lastGyroAnchorOrientDeg = this.lastOrientDeg;
+                    }
+                    aw.mismatches = 0;
+                    aw.matches = 0;
+                    aw.locked = true;
+                  }
+                }
+                aw.active = false;
+              }
+            }
+          }
+        }
+      }
 
       if (!hasValidAccel) {
         this.unloadedStartMs = null;
@@ -1300,7 +1442,7 @@
       // while still raising noiseFloor under continuous narrowband vibration).
       if (this.cadenceConfidence === 0 && Math.abs(bp) < 0.35 && Math.abs(vertDyn) < 0.50 && (nowMs - this.lastCandMs > 2000)) {
         const nfAlpha = 1 - Math.exp(-dt / 1.5);
-        this.noiseFloor = clampNum(this.noiseFloor + nfAlpha * (Math.abs(bp) - this.noiseFloor), 0.04, 0.25);
+        this.noiseFloor = clampNum(this.noiseFloor + nfAlpha * (Math.abs(bp) - this.noiseFloor), 0.025, 0.25);
       }
 
       if (bp <= 0) {
@@ -1312,8 +1454,10 @@
         this.cycleRawMin = valleyStale ? Math.min(0, vertDyn) : Math.min(this.cycleRawMin, vertDyn);
       }
 
+      const entryBp = cfg.entryBp || 0.10;
+      const valleyBpGate = cfg.valleyBp || -0.10;
       if (!this.inPositiveLobe) {
-        if (bp > 0.12) {
+        if (bp > entryBp) {
           this.inPositiveLobe = true;
           this.lobeStartMs = nowMs;
           this.lobePeakBp = bp;
@@ -1338,8 +1482,8 @@
         if (vertDyn > this.cycleRawMax) this.cycleRawMax = vertDyn;
 
         const lobeDurMs = nowMs - this.lobeStartMs;
-        if (bp <= Math.max(0.08, this.lobePeakBp * 0.85)) {
-          const hasValley = (nowMs - this.recentValleyMs <= PDR_DEFAULTS.VALLEY_EXPIRY_MS) && (this.recentValleyBp < -0.15);
+        if (bp <= Math.max(entryBp * 0.65, this.lobePeakBp * 0.85)) {
+          const hasValley = (nowMs - this.recentValleyMs <= PDR_DEFAULTS.VALLEY_EXPIRY_MS) && (this.recentValleyBp < valleyBpGate);
           const prom = hasValley ? (this.lobePeakBp - this.recentValleyBp) : (this.lobePeakBp * 1.9);
           const gapMs = this.lobePeakMs - this.lastCandMs;
 
@@ -1350,93 +1494,110 @@
           this.recentValleyBp = Math.min(0, bp);
           this.recentValleyMs = nowMs;
 
-          const slowRefractory = this.lastLobeDurMs > 320 ? Math.min(1000, this.lastLobeDurMs * 1.45) : 0;
+          const slowRefractory = this.lastLobeDurMs > 420 ? Math.min(720, this.lastLobeDurMs * 1.15) : 0;
           const minGap = Math.max(
             slowRefractory,
             this.cadenceConfidence >= 0.4
-              ? Math.max(270, Math.min(cfg.minGapMs, this.cadenceMs * 0.52))
+              ? Math.max(270, Math.min(cfg.minGapMs, this.cadenceMs * 0.50))
               : cfg.minGapMs
           );
           const validTiming = lobeDurMs >= cfg.minLobeMs && lobeDurMs <= PDR_DEFAULTS.LOBE_MAX_DUR_MS && gapMs >= minGap;
           const isTapOrShake = this._isImpulsiveTapOrShake(this.lobePeakBp, this.lobePeakVertAbs, this.lobePeakHfRatio, lobeDurMs);
+          const candValidPre = this.firstStepCandidate && this.lobePeakMs <= this.firstStepCandidate.expiresAtMs;
+          const inActiveWalkPre = this.cadenceConfidence >= 0.40 || (this.lobePeakMs - this.lastStepMs <= maxIdleMs);
           const horizDominated = this.lobePeakHorizMag > Math.max(4.5, this.lobePeakVertAbs * 3.2) ||
-            (this.lobePeakHorizMag > 2.6 && this.lobePeakHorizMag > this.lobePeakVertAbs * 2.2);
+            (this.lobePeakHorizMag > 1.35 && this.lobePeakHorizMag > this.lobePeakVertAbs * 2.8);
 
           if (validTiming && !isTapOrShake && !horizDominated && accelMag >= 4.0) {
-            const candValid = this.firstStepCandidate && this.lobePeakMs <= this.firstStepCandidate.expiresAtMs;
-            const inActiveWalk = this.cadenceConfidence >= 0.40 || (this.lobePeakMs - this.lastStepMs <= maxIdleMs);
-            const scaledMinPeak = cfg.minPeak * PDR_DEFAULTS.UNITY_GAIN_SCALE;
+            const candValid = candValidPre;
+            const inActiveWalk = inActiveWalkPre;
+            const scaledMinPeak = cfg.customMinPeak
+              ? cfg.minPeak * PDR_DEFAULTS.UNITY_GAIN_SCALE
+              : cfg.minPeak * PDR_DEFAULTS.UNITY_GAIN_SCALE * (cfg.bpScale || 1.0);
 
-            const onBeat = this.cadenceConfidence >= 0.35 && Math.abs(gapMs - this.cadenceMs) / Math.max(350, this.cadenceMs) < 0.34;
+            const onBeat = this.cadenceConfidence >= 0.35 && Math.abs(gapMs - this.cadenceMs) / Math.max(350, this.cadenceMs) < 0.38;
             let dominantPeak = scaledMinPeak;
             for (let i = 0; i < this.recentPeaks.length; i++) {
               if (this.recentPeaks[i] > dominantPeak) dominantPeak = this.recentPeaks[i];
             }
             const reqPeak = onBeat
-              ? Math.max(this.noiseFloor * 4.0, Math.min(scaledMinPeak * 0.62, dominantPeak * 0.40))
-              : Math.max(this.noiseFloor * 4.2, scaledMinPeak * 0.78);
-            const reqProm = Math.max(cfg.minProm * (onBeat ? 0.62 : 0.78), reqPeak * 1.85);
+              ? Math.max(this.noiseFloor * 3.6, Math.min(scaledMinPeak * 0.72, dominantPeak * 0.38))
+              : Math.max(this.noiseFloor * 3.8, scaledMinPeak * 0.85);
+            const reqProm = Math.max(
+              cfg.customMinProm ? cfg.minProm : 0,
+              scaledMinPeak * (onBeat ? 1.35 : 1.70),
+              reqPeak * 1.80
+            );
             const notFilterRing = this.lobePeakVertPos >= reqPeak * 0.68;
 
             if (notFilterRing && this.lobePeakBp >= reqPeak && prom >= reqProm) {
               this.lastLobeDurMs = lobeDurMs;
               const stepLenM = this._computeStride(rawSwing, baseStrideM, adaptiveStride, calibratedSwingRef);
 
-              // Turning-onset consistency gate: when starting from standstill while actively turning,
-              // require 3 rhythmic steps before committing (separates curved walk from turning in place).
+              // Separate rapid spinning/chair-turns from moderate curved walking.
               const activeTurnNow = Math.max(Math.abs(yawRateDegPerSec), extTurn);
-              if (!inActiveWalk && activeTurnNow > PDR_DEFAULTS.TURN_ONSET_RATE_DEG_S) {
-                let wIdx = 0;
-                for (let i = 0; i < this.turnOnsetBuf.length; i++) {
-                  if (this.lobePeakMs - this.turnOnsetBuf[i].detectedAtMs <= 5000) {
-                    this.turnOnsetBuf[wIdx++] = this.turnOnsetBuf[i];
-                  }
-                }
-                this.turnOnsetBuf.length = wIdx;
-                this.turnOnsetBuf.push({
-                  strideM: stepLenM,
-                  rawSwing,
-                  headingDeg: this.lobePeakHeadingDeg,
-                  detectedAtMs: this.lobePeakMs,
-                  peakBp: this.lobePeakBp
-                });
-                this.lastCandMs = this.lobePeakMs;
-
-                if (this.turnOnsetBuf.length >= 3) {
-                  const len = this.turnOnsetBuf.length;
-                  const c0 = this.turnOnsetBuf[len - 3];
-                  const c1 = this.turnOnsetBuf[len - 2];
-                  const c2 = this.turnOnsetBuf[len - 1];
-                  const dt1 = c1.detectedAtMs - c0.detectedAtMs;
-                  const dt2 = c2.detectedAtMs - c1.detectedAtMs;
-                  const periodMatch = Math.abs(dt2 - dt1) / Math.max(350, dt1) < 0.25;
-                  const pMin = Math.min(c0.peakBp, c1.peakBp, c2.peakBp);
-                  const pMax = Math.max(c0.peakBp, c1.peakBp, c2.peakBp);
-                  if (periodMatch && (pMin / pMax) >= 0.68) {
-                    this.cadenceMs = (dt1 + dt2) / 2;
-                    this.cadenceConfidence = 0.75;
-                    this.recentPeaks.length = 0;
-                    this.recentPeaks.push(c0.peakBp, c1.peakBp, c2.peakBp);
-                    this.lastStepMs = c2.detectedAtMs;
-                    for (const prev of [c0, c1]) {
-                      const r = (prev.headingDeg * Math.PI) / 180;
-                      this.x += Math.sin(r) * prev.strideM;
-                      this.y += Math.cos(r) * prev.strideM;
+              const recentSpin = this.recentYawPeakDegPerSec > PDR_DEFAULTS.RAPID_SPIN_SUPPRESS_DEG_S + 8;
+              const turnCentrifugalBump = (activeTurnNow > PDR_DEFAULTS.RAPID_SPIN_SUPPRESS_DEG_S || recentSpin) &&
+                this.lobePeakHorizMag > this.lobePeakVertAbs * 0.65;
+              const turningOnsetNow = activeTurnNow > PDR_DEFAULTS.TURN_ONSET_RATE_DEG_S ||
+                (this.recentYawPeakDegPerSec > PDR_DEFAULTS.TURN_ONSET_RATE_DEG_S && this.lobePeakHorizMag > Math.max(1.8, this.lobePeakVertAbs * 1.05));
+              if (turnCentrifugalBump) {
+                this.turnOnsetBuf.length = 0;
+              } else if (!inActiveWalk && (activeTurnNow > PDR_DEFAULTS.RAPID_SPIN_SUPPRESS_DEG_S || (recentSpin && this.lobePeakHorizMag > this.lobePeakVertAbs * 0.55))) {
+                this.turnOnsetBuf.length = 0;
+              } else if (!inActiveWalk && turningOnsetNow) {
+                const cleanVertical = (
+                  this.lobePeakHfRatio <= 0.85 &&
+                  lobeDurMs >= 135 &&
+                  this.lobePeakHorizMag <= Math.min(1.5, this.lobePeakVertAbs * 0.65)
+                );
+                if (!cleanVertical) {
+                  this.turnOnsetBuf.length = 0;
+                } else {
+                  let wIdx = 0;
+                  for (let i = 0; i < this.turnOnsetBuf.length; i++) {
+                    if (this.lobePeakMs - this.turnOnsetBuf[i].detectedAtMs <= 4500) {
+                      this.turnOnsetBuf[wIdx++] = this.turnOnsetBuf[i];
                     }
-                    this.turnOnsetBuf.length = 0;
-                    return this._commitStepNow({
-                      strideM: c0.strideM + c1.strideM + c2.strideM,
-                      applyStrideM: c2.strideM,
-                      lastStrideM: c2.strideM,
-                      stepCount: 3,
-                      headingDeg: c2.headingDeg,
-                      detectedAtMs: c2.detectedAtMs,
-                      rawSwing: c2.rawSwing,
-                      stepSwings: [c0.rawSwing, c1.rawSwing, c2.rawSwing],
-                      prevStep: null
-                    }, telemetry);
                   }
-                  this.turnOnsetBuf.splice(0, len - 2);
+                  this.turnOnsetBuf.length = wIdx;
+                  this.turnOnsetBuf.push({
+                    strideM: stepLenM,
+                    rawSwing,
+                    headingDeg: this.lobePeakHeadingDeg,
+                    detectedAtMs: this.lobePeakMs,
+                    peakBp: this.lobePeakBp
+                  });
+                  this.lastCandMs = this.lobePeakMs;
+
+                  // Moderate curved walking (22-58 deg/s) with clean vertical gait: confirm on 2 steps (no 3-step teleport).
+                  if (this.turnOnsetBuf.length >= 2) {
+                    const len = this.turnOnsetBuf.length;
+                    const c0 = this.turnOnsetBuf[len - 2];
+                    const c1 = this.turnOnsetBuf[len - 1];
+                    const dt1 = c1.detectedAtMs - c0.detectedAtMs;
+                    const pMin = Math.min(c0.peakBp, c1.peakBp);
+                    const pMax = Math.max(c0.peakBp, c1.peakBp);
+                    if (dt1 >= 290 && dt1 <= 2200 && (pMin / pMax) >= 0.45) {
+                      this.cadenceMs = dt1;
+                      this.cadenceConfidence = 0.65;
+                      this.recentPeaks.length = 0;
+                      this.recentPeaks.push(c0.peakBp, c1.peakBp);
+                      this.lastStepMs = c1.detectedAtMs;
+                      this.turnOnsetBuf.length = 0;
+                      return this._commitStepNow({
+                        strideM: c0.strideM + c1.strideM,
+                        lastStrideM: c1.strideM,
+                        stepCount: 2,
+                        headingDeg: c1.headingDeg,
+                        detectedAtMs: c1.detectedAtMs,
+                        rawSwing: c1.rawSwing,
+                        stepSwings: [c0.rawSwing, c1.rawSwing],
+                        prevStep: c0
+                      }, telemetry);
+                    }
+                  }
+                  if (this.turnOnsetBuf.length > 2) this.turnOnsetBuf.splice(0, this.turnOnsetBuf.length - 2);
                 }
               } else {
                 // Normal non-turning onset or active walking
@@ -1460,7 +1621,28 @@
                 this.recentPeaks.push(this.lobePeakBp);
                 if (this.recentPeaks.length > 4) this.recentPeaks.shift();
 
-                const crispFirstStep = this.lobePeakBp >= scaledMinPeak * 1.45 && prom >= scaledMinPeak * 2.4;
+                // Clean waveform-verified single step from standstill: lets blind children take 1 careful step,
+                // stop >3s to listen, and still get immediate credit without allowing taps/sway/fidgets/rest-noise.
+                const bpVertGain = this.lobePeakVertPos > 0.01 ? (this.lobePeakBp / this.lobePeakVertPos) : 0;
+                const cleanSingleStep = (
+                  this.lobePeakBp >= Math.max(0.58, scaledMinPeak * 1.25) &&
+                  prom >= Math.max(0.85, scaledMinPeak * 1.95) &&
+                  lobeDurMs >= 115 && lobeDurMs <= 920 &&
+                  this.lobePeakHfRatio <= 0.65 &&
+                  bpVertGain >= 0.42 &&
+                  this.lobePeakHorizMag <= Math.min(1.5, this.lobePeakVertAbs * 0.85) &&
+                  this.lobePeakVertPos >= 0.98 &&
+                  activeTurnNow <= 15 &&
+                  this.noiseFloor < 0.13
+                );
+                const crispFirstStep = cleanSingleStep || (
+                  this.lobePeakBp >= scaledMinPeak * 1.45 &&
+                  prom >= scaledMinPeak * 2.4 &&
+                  this.lobePeakHorizMag <= Math.max(1.8, this.lobePeakVertAbs * 1.15) &&
+                  this.lobePeakHfRatio <= 0.72 &&
+                  bpVertGain >= 0.40 &&
+                  this.noiseFloor < 0.13
+                );
                 if (!inActiveWalk && !candValid && !crispFirstStep) {
                   this.firstStepCandidate = {
                     strideM: stepLenM,
@@ -1507,6 +1689,7 @@
     Mahony6AxisGravity,
     PDR_SENSITIVITY_PRESETS,
     detectGravityPolaritySign,
+    detectGyroAxisOrder,
     IndoorPdrEngine
   };
 

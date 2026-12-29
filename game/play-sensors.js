@@ -329,7 +329,7 @@
     _d.updatePracticeSession({ headingDeg: nextH, sensorLive: true });
   }
 
-  function _applyIndoorOrientation(_d, ev, normRaw, now) {
+  function _applyIndoorOrientation(_d, ev, normRaw, now, ctrl) {
     if (_d.state.indoorOriginDeg === null) {
       _d.state.indoorOriginDeg = _d.normalizeDeg(normRaw - (Number.isFinite(_d.state.player.heading) ? _d.state.player.heading : 0));
     }
@@ -338,10 +338,11 @@
     _d.state.player.heading = _d.smoothHeading(_d.state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
     if (typeof _d.get_indoorPdr() !== 'undefined' && _d.get_indoorPdr()) _d.get_indoorPdr().headingDeg = _d.state.player.heading;
     if (_d.state.running && _d.state.activeMovement && !_d.isBrowsingMenus()) _d.feedMovementHeading(_d.state.player.heading);
-    const hDiff = Math.abs(((_d.state.player.heading - prevHeading + 540) % 360) - 180);
+    const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
     if (_d.state.running && !_d.isBrowsingMenus() && hDiff >= 0.8) {
-      if (ev._forceSimGyro || (now - (_d.state.lastHeadingTickAt || 0) >= 40 && now - (_d.state.lastTickAt || 0) >= 40)) {
+      if (ev._forceSimGyro || (now - (_d.state.lastHeadingTickAt || 0) >= 33 && now - (_d.state.lastTickAt || 0) >= 33)) {
         _d.state.lastHeadingTickAt = now;
+        if (ctrl) ctrl._lastTickedHeadingDeg = _d.state.player.heading;
         _d.tick();
       }
     }
@@ -355,7 +356,7 @@
     if (_d.state.running && _d.state.activeMovement && !_d.isBrowsingMenus()) _d.feedMovementHeading(_d.state.player.heading);
   }
 
-  function _handleOrientation(_d, ev) {
+  function _handleOrientation(_d, ev, ctrl) {
     if (_d.DEV_SIM_ENABLED && _d.get_devSim().sensorsUnavailable) return;
     if (typeof document !== 'undefined' && document.hidden) return;
     const practiceActive = _isPracticeHeadingSession(_d);
@@ -390,7 +391,7 @@
     _recordTurnRateFromOrientation(_d, practiceActive, prevRaw, prevAt, normRaw, now);
 
     if (practiceActive) _applyPracticeOrientation(_d, ev, normRaw, now);
-    else if (_d.state.mode === 'indoor') _applyIndoorOrientation(_d, ev, normRaw, now);
+    else if (_d.state.mode === 'indoor') _applyIndoorOrientation(_d, ev, normRaw, now, ctrl);
     else _applyOutdoorOrientation(_d, normRaw);
   }
 
@@ -399,6 +400,15 @@
       typeof navigator !== 'undefined' ? navigator : null,
       _d.DEV_SIM_ENABLED ? _d.get_devSim().polaritySign : undefined
     );
+  }
+
+  function _detectGyroAxisOrder(_d) {
+    if (_d.PdrMotion && typeof _d.PdrMotion.detectGyroAxisOrder === 'function') {
+      const ds = _d.DEV_SIM_ENABLED && typeof _d.get_devSim === 'function' ? _d.get_devSim() : null;
+      if (ds && (ds.gyroAxisOrder === 'w3c' || ds.gyroAxisOrder === 'ios_xyz')) return ds.gyroAxisOrder;
+      return _d.PdrMotion.detectGyroAxisOrder(typeof navigator !== 'undefined' ? navigator : null);
+    }
+    return 'w3c';
   }
 
   function _flagUnobservedIndoorMotion(_d, ev) {
@@ -423,12 +433,22 @@
     const calibratedSwingRef = (!isOutdoorMotion && _d.state.strideActiveSource === 'calibrated' && Number.isFinite(_d.state.personalSwingRef))
       ? _d.state.personalSwingRef
       : null;
+    const ds = _d.DEV_SIM_ENABLED && typeof _d.get_devSim === 'function' ? _d.get_devSim() : null;
+    const explicitAxis = ds && (ds.gyroAxisOrder === 'w3c' || ds.gyroAxisOrder === 'ios_xyz') ? ds.gyroAxisOrder : null;
+    const pdr = _d.get_indoorPdr();
+    if (pdr && !isOutdoorMotion && !explicitAxis && typeof pdr.initialAxisOrder === 'string' && !pdr._axisSeededByHost) {
+      const detectedOrder = _detectGyroAxisOrder(_d);
+      pdr.initialAxisOrder = detectedOrder;
+      pdr.gyroAxisOrder = detectedOrder;
+      pdr._axisSeededByHost = true;
+    }
     return {
       nowMs: now,
       accWithGrav: ev.accelerationIncludingGravity,
       linAcc: ev.acceleration,
       rotationRate: ev.rotationRate,
       polaritySign: _detectGravityPolaritySign(_d),
+      gyroAxisOrder: isOutdoorMotion ? 'w3c' : (explicitAxis || 'auto'),
       sensMode: _d.state.indoorStepSens || 'medium',
       baseStrideM: _d.state.strideM || 0.52,
       adaptiveStride: _d.state.adaptiveStride !== false,
@@ -591,7 +611,18 @@
     return Boolean(_d.state.mode === 'indoor' && !_d.isIndoorMovementAllowed() && !roomRec && !strideCalActive && !practiceActive);
   }
 
-  function _dispatchLiveGameplayMotion(_d, res, now, useGyroHeading, prevHeading) {
+  function _accumHeadingDelta(ctrl, curHeading, fallbackPrev) {
+    if (ctrl && (ctrl._lastTickedHeadingDeg === null || !Number.isFinite(ctrl._lastTickedHeadingDeg))) {
+      if (Number.isFinite(fallbackPrev)) ctrl._lastTickedHeadingDeg = fallbackPrev;
+    }
+    const ref = (ctrl && typeof ctrl._lastTickedHeadingDeg === 'number' && Number.isFinite(ctrl._lastTickedHeadingDeg))
+      ? ctrl._lastTickedHeadingDeg
+      : fallbackPrev;
+    const rawDiff = ((curHeading - ref) % 360 + 540) % 360 - 180;
+    return Math.abs(rawDiff);
+  }
+
+  function _dispatchLiveGameplayMotion(_d, res, now, useGyroHeading, prevHeading, ctrl) {
     // Never mutate live gameplay, audio, or #srLive while browsing Quick Setup or Settings
     if (_d.isBrowsingMenus()) return;
     // Keep 3D Gyro heading locked while thinking about a riddle, while ignoring steps/jumps/shakes
@@ -606,15 +637,16 @@
     }
     if (res.step) { _applyIndoorStepMotion(_d, res, now); return; }
     if (res.gyroUpdated) {
-      const hDiff = Math.abs(((_d.state.player.heading - prevHeading + 540) % 360) - 180);
-      if (hDiff >= 0.4 && now - (_d.state.lastHeadingTickAt || 0) >= 40) {
+      const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
+      if (hDiff >= 0.8 && now - (_d.state.lastHeadingTickAt || 0) >= 33) {
         _d.state.lastHeadingTickAt = now;
+        if (ctrl) ctrl._lastTickedHeadingDeg = _d.state.player.heading;
         _d.tick();
       }
     }
   }
 
-  function _handleDeviceMotionEvent(_d, ev) {
+  function _handleDeviceMotionEvent(_d, ev, ctrl) {
     if (_d.DEV_SIM_ENABLED && _d.get_devSim().sensorsUnavailable) return;
     // MOV-006: Ignore all movement, scoring, and calibration samples while the app is hidden.
     if (typeof document !== 'undefined' && document.hidden) {
@@ -649,7 +681,7 @@
     if (useGyroHeading && res.gyroUpdated) _d.state.player.heading = res.headingDeg;
     if (strideCalActive) { _applyStrideCalMotion(_d, res); return; }
     if (roomRec) { _applyRoomMappingMotion(_d, res); return; }
-    _dispatchLiveGameplayMotion(_d, res, now, useGyroHeading, prevHeading);
+    _dispatchLiveGameplayMotion(_d, res, now, useGyroHeading, prevHeading, ctrl);
   }
 
   class PlaySensorsController {
@@ -659,6 +691,7 @@
       }
       this.deps = deps;
       this._ownedSensorProvider = null;
+      this._lastTickedHeadingDeg = null;
     }
 
     async requestMotionPermissions() { return _requestMotionPermissions(this); }
@@ -667,11 +700,12 @@
     getActiveSessionHeading() { return _getActiveSessionHeading(this.deps); }
     setActiveSessionHeading(deg) { return _setActiveSessionHeading(this.deps, deg); }
     getCachedTiltHeading(alpha, beta, gamma, screenAngle) { return _getCachedTiltHeading(this.deps, alpha, beta, gamma, screenAngle); }
-    handleOrientation(ev) { return _handleOrientation(this.deps, ev); }
+    handleOrientation(ev) { return _handleOrientation(this.deps, ev, this); }
     detectGravityPolaritySign() { return _detectGravityPolaritySign(this.deps); }
-    handleDeviceMotionEvent(ev) { return _handleDeviceMotionEvent(this.deps, ev); }
+    handleDeviceMotionEvent(ev) { return _handleDeviceMotionEvent(this.deps, ev, this); }
 
     reset() {
+      this._lastTickedHeadingDeg = null;
       if (this._ownedSensorProvider && typeof this._ownedSensorProvider.detach === 'function') {
         this._ownedSensorProvider.detach();
       }
