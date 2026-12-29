@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.27.13" />
+  <meta name="app-version" content="v1.27.14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -2682,7 +2682,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.13</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.14</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
               <div class="btn-row" style="margin-top:8px;">
@@ -2764,9 +2764,9 @@
                     <option value="offline">Spilun án nets</option>
                     <option value="freeze">Leikur frosnaði eða stoppaði</option>
                   </select>
-                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
+                  <label for="bugReportNoteInput" id="lblBugReportNote" style="display:block; margin-bottom:4px; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
                   <input id="bugReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%; margin-bottom:6px;" />
-                  <p id="bugReportPrivacyNote" class="hint-text" style="text-align:left; margin:0 0 6px;">Aðeins valinn flokkur og tæknileg staða eru send. Einkanótur og GPS staðsetning fara aldrei frá símanum.</p>
+                  <p id="bugReportPrivacyNote" class="hint-text" style="text-align:left; margin:0 0 6px;">Sjálfgefið fara aðeins flokkur og tæknileg staða, aldrei nótur eða GPS-staðsetning. Ef þú hakar við ítarlega greiningu hér að neðan fylgir stutt lýsing (án persónuupplýsinga) og hljóð- og skynjaragreining, en samt aldrei GPS-staðsetning.</p>
                   <label style="display:flex; align-items:flex-start; gap:8px; margin:6px 0 8px; font-size:0.88rem;"><input type="checkbox" id="chkDetailedBugReport" /> <span id="lblDetailedBugReport">Senda ítarlega greiningu og lýsingu (prófunarhamur)</span></label>
                   <div class="btn-row" style="margin-top:4px;">
                     <button id="btnSendReport" class="small primary" type="button">Senda villuskýrslu</button>
@@ -2821,7 +2821,7 @@
                     <option value="offline">Spilun án nets</option>
                     <option value="freeze">Leikur frosnaði eða stoppaði</option>
                   </select>
-                  <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Einkanóta á tæki (ekki send)</label>
+                  <label for="betaReportNoteInput" id="lblBetaReportNote" style="display:block; font-size:0.88rem;">Stutt lýsing (valfrjálst)</label>
                   <input id="betaReportNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="T.d. ekkert hljóð eftir hlé" style="width:100%;" />
                   <label style="display:flex; align-items:flex-start; gap:8px; margin:4px 0 6px; font-size:0.86rem;"><input type="checkbox" id="chkBetaDetailedBugReport" /> <span id="lblBetaDetailedBugReport">Senda ítarlega greiningu og lýsingu (prófunarhamur)</span></label>
                   <div class="btn-row" style="margin-top:2px;">
@@ -12962,7 +12962,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportCatOffline: 'Spilun án nets',
           reportCatFreeze: 'Leikur frosnaði eða stoppaði',
           reportCatOther: 'Annað',
-          reportPrivacyNotice: 'Aðeins valinn flokkur og tæknileg staða eru send. Einkanótur og GPS staðsetning fara aldrei frá símanum.',
+          reportPrivacyNotice: 'Sjálfgefið fara aðeins flokkur og tæknileg staða, aldrei nótur eða GPS-staðsetning. Ef þú hakar við ítarlega greiningu hér að neðan fylgir stutt lýsing (án persónuupplýsinga) og hljóð- og skynjaragreining, en samt aldrei GPS-staðsetning.',
           reportQueueFull: 'Biðröð skýrslna er full (5 biðskýrslur). Sendu eldri skýrslur þegar netsamband kemur aftur.',
           betaBannerPendingCount: (n) => `Prófunarútgáfa: ${n} skýrslur bíða sendingar`,
           indoorRoomSizeGroupAria: 'Fjarlægð frá miðju (radíus)',
@@ -14040,7 +14040,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportCatOffline: 'Offline play',
           reportCatFreeze: 'Game frozen or stopped',
           reportCatOther: 'Other',
-          reportPrivacyNotice: 'Only the selected category and technical status are sent. Private notes and GPS locations never leave your phone.',
+          reportPrivacyNotice: 'By default, only the selected category and technical status are sent; notes and GPS location never leave your phone. If you enable detailed diagnostics below, your short note (with personal details scrubbed) and audio/sensor telemetry are included, still without any GPS location.',
           reportQueueFull: 'The offline report queue is full (5 pending reports). Please reconnect so queued reports can be sent first.',
           betaBannerPendingCount: (n) => `Beta: ${n} reports waiting to send`,
           indoorRoomSizeGroupAria: 'Distance from center (radius)',
@@ -15118,7 +15118,7 @@ globalThis.HljodleitStoryScore = Object.freeze({
           reportCatOffline: 'Offline spil',
           reportCatFreeze: 'Spillet frøs eller stoppede',
           reportCatOther: 'Andet',
-          reportPrivacyNotice: 'Kun den valgte kategori og tekniske status sendes. Private noter og GPS-placering forlader aldrig din telefon.',
+          reportPrivacyNotice: 'Som standard sendes kun valgt kategori og teknisk status; noter og GPS-placering forlader aldrig din telefon. Hvis du vælger detaljeret fejlfinding herunder, medsendes din korte beskrivelse (uden personoplysninger) samt lyd- og sensordata, stadig uden GPS-placering.',
           reportQueueFull: 'Køen til rapporter er fuld (5 afventende rapporter). Opret forbindelse igen for at sende dem først.',
           betaBannerPendingCount: (n) => `Beta: ${n} rapporter afventer afsendelse`,
           indoorRoomSizeGroupAria: 'Afstand fra midten (radius)',
@@ -37033,6 +37033,27 @@ function _getTargetRemainingDeadlineSec(d, target, rules) {
 
   // --- Phase 7: Home beacon, portal, linear trail, tutorial, reactions, render ---
 
+  function refreshIndoorSpatialHeading(d) {
+    const s = d.state;
+    if (s.mode !== 'indoor' || !isPlayActive(s, true) || isPausedOverlay(d) ||
+        d.isPositionConfirmationRequired() || !d.isIndoorMovementAllowed() ||
+        d.get_audioCtx()?.state !== 'running') return;
+
+    const radius = d.activePlayRadiusM();
+    const headShadow = d.chkHeadShadow.checked;
+    const player = s.player;
+    for (const target of s.targets) {
+      if (!target?.panner || target.found) continue;
+      const dx = target.x - player.x, dy = target.y - player.y;
+      target.panner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+    const homePanner = d.get_homePanner();
+    if (homePanner) {
+      const dx = s.parkCenter.x - player.x, dy = s.parkCenter.y - player.y;
+      homePanner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+  }
+
   function updatePortalArrival(d, f, homeDist) {
     const s = d.state;
     if (!d.isHomePortalActive() || s.carriedCreatures.length === 0 || (s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) return;
@@ -37213,6 +37234,7 @@ function _getTargetRemainingDeadlineSec(d, target, rules) {
       getRemainingIndoorClearanceM: () => getRemainingIndoorClearanceM(deps),
       evaluateAndAnnounceBoundary: (now, activeR) => evaluateAndAnnounceBoundary(deps, now, activeR),
       tick: () => runTick(deps, frame),
+      refreshIndoorSpatialHeading: () => refreshIndoorSpatialHeading(deps),
       updateIndoorSensorStatus: (force = false) => updateIndoorSensorStatus(deps, force),
       reset,
       dispose: reset
@@ -38734,6 +38756,7 @@ function _exitCurrentHunt(_d) {
     _d.state.player.heading = _d.smoothHeading(_d.state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
     if (typeof _d.get_indoorPdr() !== 'undefined' && _d.get_indoorPdr()) _d.get_indoorPdr().headingDeg = _d.state.player.heading;
     if (_d.state.running && _d.state.activeMovement && !_d.isBrowsingMenus()) _d.feedMovementHeading(_d.state.player.heading);
+    if (_d.state.player.heading !== prevHeading && typeof _d.refreshIndoorSpatialHeading === 'function') _d.refreshIndoorSpatialHeading();
     const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
     if (_d.state.running && !_d.isBrowsingMenus() && hDiff >= 0.8) {
       if (ev._forceSimGyro || (now - (_d.state.lastHeadingTickAt || 0) >= 33 && now - (_d.state.lastTickAt || 0) >= 33)) {
@@ -39033,6 +39056,8 @@ function _exitCurrentHunt(_d) {
     }
     if (res.step) { _applyIndoorStepMotion(_d, res, now); return; }
     if (res.gyroUpdated) {
+      // Update existing audio cues immediately on sub-threshold turns without waiting for a gameplay tick.
+      if (useGyroHeading && _d.state.player.heading !== prevHeading && typeof _d.refreshIndoorSpatialHeading === 'function') _d.refreshIndoorSpatialHeading();
       const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
       if (hDiff >= 0.8 && now - (_d.state.lastHeadingTickAt || 0) >= 33) {
         _d.state.lastHeadingTickAt = now;
@@ -46651,6 +46676,7 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
     dismissLevelBanner: (...a) => dismissLevelBanner(...a),
     evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
     feedMovementHeading: (...a) => feedMovementHeading(...a),
+    refreshIndoorSpatialHeading: () => _PlayTick.refreshIndoorSpatialHeading(),
     handleDeviceMotionEvent,
     handleOrientation,
     hasUnobservedMotionSample: (...a) => hasUnobservedMotionSample(...a),
