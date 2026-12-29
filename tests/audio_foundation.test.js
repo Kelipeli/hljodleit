@@ -202,6 +202,8 @@ describe('Audio Foundation — Routing, Manifests, Fault Tolerance & Offline Pla
   it('5, 6 & 7. Rejects unknown, missing, and absent-from-pack clips without falling back to ch1 or downloading other chapters', async () => {
     const { manifest, clipPackMap } = loadAllPublishedStoryClips();
     const manifestWithMap = { ...manifest, clipPackMap };
+    const legacyManifest = { ...manifest };
+    delete legacyManifest.clipPackMap;
 
     // Unknown clip under authoritative manifest -> fetches zero packs, returns false
     const fetchedUnknown = [];
@@ -223,7 +225,7 @@ describe('Audio Foundation — Routing, Manifests, Fault Tolerance & Offline Pla
       isStandalone: false,
       getLang: () => 'en',
       isHttpEnv: () => true,
-      fetchFn: makeDocsFetch(manifest, fetchedFuture)
+      fetchFn: makeDocsFetch(legacyManifest, fetchedFuture)
     });
     const okFuture = await vp2.ensurePackLoaded({ lang: 'en', clipId: 'en|story|ch9_pip_01' });
     assert.equal(okFuture, false);
@@ -236,7 +238,7 @@ describe('Audio Foundation — Routing, Manifests, Fault Tolerance & Offline Pla
       isStandalone: false,
       getLang: () => 'en',
       isHttpEnv: () => true,
-      fetchFn: makeDocsFetch(manifest, fetchedAbsent)
+      fetchFn: makeDocsFetch(legacyManifest, fetchedAbsent)
     });
     const okAbsent = await vp3.ensurePackLoaded({ lang: 'en', clipId: 'en|story|ch2_does_not_exist' });
     assert.equal(okAbsent, false, 'ensurePackLoaded must return false when loaded pack lacks requested clip');

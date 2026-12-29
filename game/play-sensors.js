@@ -338,6 +338,7 @@
     _d.state.player.heading = _d.smoothHeading(_d.state.player.heading, relHeading, ev._forceSimGyro ? 1.0 : 0.45);
     if (typeof _d.get_indoorPdr() !== 'undefined' && _d.get_indoorPdr()) _d.get_indoorPdr().headingDeg = _d.state.player.heading;
     if (_d.state.running && _d.state.activeMovement && !_d.isBrowsingMenus()) _d.feedMovementHeading(_d.state.player.heading);
+    if (_d.state.player.heading !== prevHeading && typeof _d.refreshIndoorSpatialHeading === 'function') _d.refreshIndoorSpatialHeading();
     const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
     if (_d.state.running && !_d.isBrowsingMenus() && hDiff >= 0.8) {
       if (ev._forceSimGyro || (now - (_d.state.lastHeadingTickAt || 0) >= 33 && now - (_d.state.lastTickAt || 0) >= 33)) {
@@ -637,6 +638,8 @@
     }
     if (res.step) { _applyIndoorStepMotion(_d, res, now); return; }
     if (res.gyroUpdated) {
+      // Update existing audio cues immediately on sub-threshold turns without waiting for a gameplay tick.
+      if (useGyroHeading && _d.state.player.heading !== prevHeading && typeof _d.refreshIndoorSpatialHeading === 'function') _d.refreshIndoorSpatialHeading();
       const hDiff = _accumHeadingDelta(ctrl, _d.state.player.heading, prevHeading);
       if (hDiff >= 0.8 && now - (_d.state.lastHeadingTickAt || 0) >= 33) {
         _d.state.lastHeadingTickAt = now;

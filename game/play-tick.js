@@ -602,6 +602,27 @@
 
   // --- Phase 7: Home beacon, portal, linear trail, tutorial, reactions, render ---
 
+  function refreshIndoorSpatialHeading(d) {
+    const s = d.state;
+    if (s.mode !== 'indoor' || !isPlayActive(s, true) || isPausedOverlay(d) ||
+        d.isPositionConfirmationRequired() || !d.isIndoorMovementAllowed() ||
+        d.get_audioCtx()?.state !== 'running') return;
+
+    const radius = d.activePlayRadiusM();
+    const headShadow = d.chkHeadShadow.checked;
+    const player = s.player;
+    for (const target of s.targets) {
+      if (!target?.panner || target.found) continue;
+      const dx = target.x - player.x, dy = target.y - player.y;
+      target.panner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+    const homePanner = d.get_homePanner();
+    if (homePanner) {
+      const dx = s.parkCenter.x - player.x, dy = s.parkCenter.y - player.y;
+      homePanner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+  }
+
   function updatePortalArrival(d, f, homeDist) {
     const s = d.state;
     if (!d.isHomePortalActive() || s.carriedCreatures.length === 0 || (s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) return;
@@ -782,6 +803,7 @@
       getRemainingIndoorClearanceM: () => getRemainingIndoorClearanceM(deps),
       evaluateAndAnnounceBoundary: (now, activeR) => evaluateAndAnnounceBoundary(deps, now, activeR),
       tick: () => runTick(deps, frame),
+      refreshIndoorSpatialHeading: () => refreshIndoorSpatialHeading(deps),
       updateIndoorSensorStatus: (force = false) => updateIndoorSensorStatus(deps, force),
       reset,
       dispose: reset

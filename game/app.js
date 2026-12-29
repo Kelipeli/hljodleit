@@ -3198,6 +3198,7 @@
     dismissLevelBanner: (...a) => dismissLevelBanner(...a),
     evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
     feedMovementHeading: (...a) => feedMovementHeading(...a),
+    refreshIndoorSpatialHeading: () => _PlayTick.refreshIndoorSpatialHeading(),
     handleDeviceMotionEvent,
     handleOrientation,
     hasUnobservedMotionSample: (...a) => hasUnobservedMotionSample(...a),
