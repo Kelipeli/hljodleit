@@ -1,9 +1,9 @@
 {
   "major": 1,
   "minor": 27,
-  "patch": 12,
-  "last_content_hash": "76ff7969045de52e9174d75a0d21b2dba3ec39b7661a179de19e90c305d2c0f6",
-  "last_built_sha256": "f3f4351340fc48a5b76e60d70f2bff02029c6981858b61ba4c451f50379fd4c5",
+  "patch": 13,
+  "last_content_hash": "04a4f465596ee2c69010ad46b985a6bbf3f53e472f81e46590e95a45c9779d1a",
+  "last_built_sha256": "0be938bfac1e6d09a56a8fc7384e5c2ca348e82a21db8b65d3e023710b78f27f",
   "history": [
     {
       "version": "v1.0.0",
@@ -913,6 +913,15 @@
       "sha256": "f3f4351340fc48a5b76e60d70f2bff02029c6981858b61ba4c451f50379fd4c5",
       "content_hash": "76ff7969045de52e9174d75a0d21b2dba3ec39b7661a179de19e90c305d2c0f6",
       "note": "v1.27.12: opt-in detailed bug reports with gyro/audio telemetry and scrubbed notes"
+    },
+    {
+      "version": "v1.27.13",
+      "timestamp": "2026-12-29 10:18 UTC",
+      "filename": "soundseekers-poc-v1.27.13.html",
+      "size_kb": 72456.2,
+      "sha256": "0be938bfac1e6d09a56a8fc7384e5c2ca348e82a21db8b65d3e023710b78f27f",
+      "content_hash": "04a4f465596ee2c69010ad46b985a6bbf3f53e472f81e46590e95a45c9779d1a",
+      "note": "v1.27.13: fix iOS WebKit gyro axis order, refine blind-child light/single/non-rhythmic step detection, and smooth slow-turn heading audio ticks"
     }
   ],
   "last_audio_sha": "0229c7fb1e"
