@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="google" content="notranslate" />
-  <meta name="app-version" content="v1.27.11" />
+  <meta name="app-version" content="v1.27.13" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Hljóðleit" />
   <link rel="manifest" href="manifest.json" />
@@ -2682,7 +2682,7 @@
               <p class="hint-text" style="text-align:left; margin:0;" id="lblCheckUpdateHint">Sækir nýjustu útgáfu án þess að eyða gögnum eða stillingum.</p>
               <div class="btn-row">
                 <button id="btnCheckUpdate" class="small primary" type="button">Athuga uppfærslu <span aria-hidden="true">🔄</span></button>
-                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.11</span>
+                <span id="appVersionBadge" style="font-size:0.84rem; color:var(--muted); align-self:center;">v1.27.13</span>
               </div>
               <p class="hint-text" id="updateStatusText" role="status" aria-live="polite" aria-atomic="true" style="text-align:left; margin:4px 0 0; font-weight:600; color:var(--accent);"></p>
               <div class="btn-row" style="margin-top:8px;">
@@ -36710,6 +36710,27 @@ function _getTargetRemainingDeadlineSec(d, target, rules) {
 
   // --- Phase 7: Home beacon, portal, linear trail, tutorial, reactions, render ---
 
+  function refreshIndoorSpatialHeading(d) {
+    const s = d.state;
+    if (s.mode !== 'indoor' || !isPlayActive(s, true) || isPausedOverlay(d) ||
+        d.isPositionConfirmationRequired() || !d.isIndoorMovementAllowed() ||
+        d.get_audioCtx()?.state !== 'running') return;
+
+    const radius = d.activePlayRadiusM();
+    const headShadow = d.chkHeadShadow.checked;
+    const player = s.player;
+    for (const target of s.targets) {
+      if (!target?.panner || target.found) continue;
+      const dx = target.x - player.x, dy = target.y - player.y;
+      target.panner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+    const homePanner = d.get_homePanner();
+    if (homePanner) {
+      const dx = s.parkCenter.x - player.x, dy = s.parkCenter.y - player.y;
+      homePanner.update(Math.hypot(dx, dy), d.relativeAngleDeg(dx, dy, player.heading), radius, headShadow, true);
+    }
+  }
+
   function updatePortalArrival(d, f, homeDist) {
     const s = d.state;
     if (!d.isHomePortalActive() || s.carriedCreatures.length === 0 || (s.mode === 'gps' && s.gpsRecoveryAwaitingFollowup)) return;
@@ -36890,6 +36911,7 @@ function _getTargetRemainingDeadlineSec(d, target, rules) {
       getRemainingIndoorClearanceM: () => getRemainingIndoorClearanceM(deps),
       evaluateAndAnnounceBoundary: (now, activeR) => evaluateAndAnnounceBoundary(deps, now, activeR),
       tick: () => runTick(deps, frame),
+      refreshIndoorSpatialHeading: () => refreshIndoorSpatialHeading(deps),
       updateIndoorSensorStatus: (force = false) => updateIndoorSensorStatus(deps, force),
       reset,
       dispose: reset
@@ -38446,6 +38468,8 @@ function _exitCurrentHunt(_d) {
     }
     if (res.step) { _applyIndoorStepMotion(_d, res, now); return; }
     if (res.gyroUpdated) {
+      // Update existing audio cues even when each sensor sample turns less than the tick threshold.
+      if (useGyroHeading && _d.state.player.heading !== prevHeading) _d.refreshIndoorSpatialHeading();
       const hDiff = Math.abs(((_d.state.player.heading - prevHeading + 540) % 360) - 180);
       if (hDiff >= 0.4 && now - (_d.state.lastHeadingTickAt || 0) >= 40) {
         _d.state.lastHeadingTickAt = now;
@@ -46043,6 +46067,7 @@ async function _prepareOfflineAudioForLang(_d, targetLang) {
     dismissLevelBanner: (...a) => dismissLevelBanner(...a),
     evaluateAndAnnounceBoundary: (...a) => evaluateAndAnnounceBoundary(...a),
     feedMovementHeading: (...a) => feedMovementHeading(...a),
+    refreshIndoorSpatialHeading: () => _PlayTick.refreshIndoorSpatialHeading(),
     handleDeviceMotionEvent,
     handleOrientation,
     hasUnobservedMotionSample: (...a) => hasUnobservedMotionSample(...a),
